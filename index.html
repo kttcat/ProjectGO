@@ -1402,6 +1402,68 @@ function clampCameraToBuildings(target, desired) {
   desired.z = target.z + dz * s;
 }
 
+// ---------- player 3D collision (building AABBs) ----------
+// Walking uses the footprint grid; flying had no building collision at
+// all, so the player could pass through towers. This resolves the
+// player (a vertical capsule approximated by feet point + radius +
+// height) against the same 460 scene AABBs the camera uses. Scope:
+// flying, plus walking on a building surface (roof/podium), where the
+// ground-level footprint grid would wrongly push the player off.
+// Landing stays with groundHeight's mesh raycast (actual roof shape);
+// the AABB only blocks sideways penetration. A box whose top the
+// player was already at/above at frame start never pushes — the
+// player is landing on it, not entering it.
+//
+// Tunneling: max fly speed 60 m/s * dt cap 0.05 = 3m per frame, and
+// the thinnest AABB is 1.2m, so a single point test can jump through.
+// The move is substepped at <=0.25m and pushed out per substep, which
+// also gives wall sliding. 460 boxes * ~13 substeps of cheap XZ
+// rejects is negligible next to the render loop.
+//
+// -- pure math (also exercised by test-player-aabb.mjs; keep in sync) --
+const PLAYER_RADIUS = 0.4;
+const PLAYER_HEIGHT = 1.7;
+const PLAYER_STEP = 0.25;
+// Resolve pos (mutated) against boxes, walking from prev to pos in
+// substeps. prev/pos are {x,y,z} (feet). Returns true if any push-out
+// happened. Boxes: Float32Array, 6 numbers each, scene coords.
+function resolvePlayerAABB(prev, pos, boxes) {
+  if (!boxes) return false;
+  const dx = pos.x - prev.x, dy = pos.y - prev.y, dz = pos.z - prev.z;
+  const dist = Math.hypot(dx, dy, dz);
+  const steps = Math.max(1, Math.ceil(dist / PLAYER_STEP));
+  const sx = dx / steps, sy = dy / steps, sz = dz / steps;
+  let cx = prev.x, cy = prev.y, cz = prev.z;
+  let hit = false;
+  for (let s = 0; s < steps; s++) {
+    cx += sx; cy += sy; cz += sz;
+    for (let iter = 0; iter < 3; iter++) {
+      let pushed = false;
+      for (let i = 0; i < boxes.length; i += 6) {
+        const minX = boxes[i] - PLAYER_RADIUS, maxX = boxes[i + 3] + PLAYER_RADIUS;
+        const minZ = boxes[i + 2] - PLAYER_RADIUS, maxZ = boxes[i + 5] + PLAYER_RADIUS;
+        if (cx <= minX || cx >= maxX || cz <= minZ || cz >= maxZ) continue;
+        const bottom = boxes[i + 1], top = boxes[i + 4];
+        if (cy >= top - 0.02) continue; // at/above the roof: landing, not entering
+        if (cy + PLAYER_HEIGHT <= bottom) continue; // passes underneath (podium towers)
+        if (prev.y >= top - 0.02) continue; // came from above this frame: groundHeight lands it
+        const pl = cx - minX, pr = maxX - cx, pn = cz - minZ, ps = maxZ - cz;
+        const m = Math.min(pl, pr, pn, ps);
+        if (m === pl) cx = minX;
+        else if (m === pr) cx = maxX;
+        else if (m === pn) cz = minZ;
+        else cz = maxZ;
+        hit = true; pushed = true;
+      }
+      if (!pushed) break;
+    }
+  }
+  pos.x = cx; pos.y = cy; pos.z = cz;
+  return hit;
+}
+// -- end pure math --
+const _prevCharPos = new THREE.Vector3();
+
 // ---------- map boundary: fog-of-war walls + playable bounds ----------
 let bounds = null; // {minX, maxX, minZ, maxZ}, from the terrain heightfield
 let fogWalls = [];
@@ -4947,6 +5009,7 @@ function updateWalk(dt) {
   // driving: the car has its own update (movement, ground, camera)
   if (carState === 'driving') { updateDrive(dt); return; }
   if (bikeState === 'riding') { updateRide(dt); return; }
+  _prevCharPos.copy(charPos); // frame-start feet, for AABB collision substeps
   // movement relative to the camera's view direction
   const fwd = new THREE.Vector3(charPos.x - camera.position.x, 0, charPos.z - camera.position.z);
   if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1);
@@ -5016,8 +5079,17 @@ function updateWalk(dt) {
   }
   // don't walk through buildings (footprint grid; skipped while flying
   // — fly mode is for aerial inspection — and while sitting, asleep, or getting
-  // in/out of the car, so the push-out never fights an animation)
-  if (!inRoom && !flying && sitState === 'stand' && carState === 'none' && bikeState === 'none' && sleepState === 'awake') collideFootprint(charPos, 0.4);
+  // in/out of the car, so the push-out never fights an animation).
+  // Also skipped on a building surface (roof/podium): the footprint
+  // grid is ground-level walls, so it would push a roof-walker off;
+  // the AABB resolve below guards towers rising from that surface.
+  let onBuildingSurface = false;
+  let gyPre = null;
+  if (!inRoom && !flying && sitState === 'stand' && carState === 'none' && bikeState === 'none' && sleepState === 'awake') {
+    gyPre = groundHeight(charPos.x, charPos.z, charPos.y);
+    onBuildingSurface = gyPre > terrainHeight(charPos.x, charPos.z) + 0.5 && charPos.y >= gyPre - 0.6;
+  }
+  if (!onBuildingSurface && !inRoom && !flying && sitState === 'stand' && carState === 'none' && bikeState === 'none' && sleepState === 'awake') collideFootprint(charPos, 0.4);
   // vertical + ground (gy is reused by the fall check below, so it is
   // hoisted — the groundHeight calls keep their original order and refY)
   let gy;
@@ -5034,7 +5106,9 @@ function updateWalk(dt) {
     gy = groundHeight(charPos.x, charPos.z, charPos.y);
     if (charPos.y <= gy) { charPos.y = gy; if (vy <= 0) flying = false; }
   } else {
-    gy = groundHeight(charPos.x, charPos.z, charPos.y);
+    // on a building surface the pre-footprint groundHeight is still
+    // valid (the footprint push was skipped, pos unchanged); reuse it
+    gy = (onBuildingSurface && gyPre !== null) ? gyPre : groundHeight(charPos.x, charPos.z, charPos.y);
     // asleep: the Sleeping clip lies the body ~0.85m above the origin,
     // so the origin rides below the bed's ground level (SLEEP_Y_OFFSET)
     // to land the body on the mattress — the ground lerp would sink
@@ -5042,6 +5116,11 @@ function updateWalk(dt) {
     if (sleepState !== 'awake' && bed) gy = bed.pos.y + SLEEP_Y_OFFSET;
     const rate = gy < charPos.y ? 12 : 6;
     charPos.y += (gy - charPos.y) * Math.min(1, dt * rate);
+  }
+  // 3D building collision: flying, or walking on a building surface.
+  // Ground-level walking keeps the footprint grid only (unchanged).
+  if (!inRoom && (flying || onBuildingSurface) && sitState === 'stand' && carState === 'none' && bikeState === 'none' && sleepState === 'awake') {
+    resolvePlayerAABB(_prevCharPos, charPos, camBoxes);
   }
   // fall damage: on foot in walk mode only (not flying, sitting or
   // driving). The walker is ground-lerped, not ballistic, so
