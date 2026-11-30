@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cropout slice prototype</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
+  #hud { position: fixed; top: 8px; left: 8px; background: rgba(0,0,0,.55); color: #fff; padding: 6px 10px; border-radius: 8px; font-size: 14px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="hud">loading</div>
+<script type="module">
+import * as THREE from 'three';
+// 10-island: seeded island generation (pure logic, no DOM).
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const ISLAND_SIZE = 24; // grid units, centred on 0,0
+
+function createIsland(seed) {
+  const rand = mulberry32(seed);
+  const half = ISLAND_SIZE / 2;
+  const place = (n, minR) => {
+    const out = [];
+    let guard = 0;
+    while (out.length < n && guard++ < n * 60) {
+      const x = (rand() * 2 - 1) * (half - 1);
+      const z = (rand() * 2 - 1) * (half - 1);
+      if (Math.hypot(x, z) < minR) continue;
+      if (out.some((p) => Math.hypot(p.x - x, p.z - z) < 1.2)) continue;
+      out.push({ x, z });
+    }
+    return out;
+  };
+  const trees = place(48, 3).map((p, i) => ({ id: 't' + i, ...p, wood: 5, alive: true }));
+  const bushes = place(28, 2.5).map((p, i) => ({ id: 'b' + i, ...p, food: 6, regrowAt: 0 }));
+  return {
+    seed,
+    size: ISLAND_SIZE,
+    center: { x: 0, z: 0 },
+    monument: { x: 0, z: -2.5 },
+    trees,
+    bushes,
+  };
+}
+
+// 20-econ: resources, CityRT touchpoints, win/lose (pure logic).
+// Three clocks stay separate: sim tick (step), demand layer (30s), milestone (180s).
+const DEMAND_PERIOD = 30;
+const MILESTONE_PERIOD = 180;
+const MONUMENT_GOAL = 100;
+const WOOD_PER_PROGRESS = 1; // 1 wood delivered -> +2 progress
+const PROGRESS_PER_WOOD = 0.5;
+const FOOD_PER_VILLAGER_PER_SEC = 0.09;
+
+function createEcon(villagerCount) {
+  return {
+    food: 40,
+    wood: 0,
+    monument: 0,
+    villagerCount,
+    time: 0,
+    nextDemandAt: 0,
+    nextMilestoneAt: MILESTONE_PERIOD,
+    demand: { food: 50, wood: 50, focus: 'wood' },
+    roadCapacity: 1, // placeholder: paths raise the concurrent-builder threshold
+    milestoneTier: 0,
+    stats: { foodHarvested: 0, woodGathered: 0, tasksCompleted: 0, deliveries: 0 },
+    outcome: null, // 'win' | 'lose'
+  };
+}
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+// CityRT demand score: runs only on the 30s boundary.
+function updateDemand(econ) {
+  const foodNeed = clamp(100 - econ.food * 1.2, 0, 100);
+  const woodNeed = clamp((MONUMENT_GOAL - econ.monument) * 1.1, 0, 100);
+  econ.demand.food = Math.round(0.6 * foodNeed + 0.4 * 30);
+  econ.demand.wood = Math.round(0.6 * woodNeed + 0.4 * 30);
+  econ.demand.focus = econ.food < 25 || econ.demand.food > econ.demand.wood + 15 ? 'food' : 'wood';
+}
+
+// CityRT milestone: runs only on the 180s boundary; raises road capacity (threshold placeholder).
+function updateMilestone(econ) {
+  const ratio = econ.monument / MONUMENT_GOAL;
+  econ.milestoneTier = ratio >= 0.75 ? 3 : ratio >= 0.5 ? 2 : ratio >= 0.25 ? 1 : 0;
+  econ.roadCapacity = 1 + econ.milestoneTier;
+}
+
+function stepEcon(econ, dt) {
+  if (econ.outcome) return;
+  econ.time += dt;
+  econ.food -= FOOD_PER_VILLAGER_PER_SEC * econ.villagerCount * dt;
+  if (econ.time >= econ.nextDemandAt) {
+    updateDemand(econ);
+    econ.nextDemandAt += DEMAND_PERIOD;
+  }
+  if (econ.time >= econ.nextMilestoneAt) {
+    updateMilestone(econ);
+    econ.nextMilestoneAt += MILESTONE_PERIOD;
+  }
+  if (econ.monument >= MONUMENT_GOAL) econ.outcome = 'win';
+  else if (econ.food <= 0) { econ.food = 0; econ.outcome = 'lose'; }
+}
+
+function deliverWood(econ, amount) {
+  econ.wood += amount;
+  econ.monument = Math.min(MONUMENT_GOAL, econ.monument + amount * PROGRESS_PER_WOOD);
+  econ.stats.deliveries++;
+}
+
+function deliverFood(econ, amount) {
+  econ.food += amount;
+  econ.stats.deliveries++;
+}
+
+// 30-ai: scoring-based villager task assignment (pure logic).
+
+const SPEED = 3.2; // grid units per second
+const WORK_TIME = 2.5;
+
+function createVillagers(n, center) {
+  return Array.from({ length: n }, (_, i) => ({
+    id: 'v' + i,
+    x: center.x + (i % 3 - 1) * 0.8,
+    z: center.z + Math.floor(i / 3) * 0.8,
+    state: 'idle', // idle | toTarget | working | toDrop
+    task: null, // 'food' | 'wood'
+    target: null,
+    carry: 0,
+    timer: 0,
+  }));
+}
+
+function nearest(list, v, ok) {
+  let best = null, bd = Infinity;
+  for (const e of list) {
+    if (!ok(e)) continue;
+    const d = Math.hypot(e.x - v.x, e.z - v.z);
+    if (d < bd) { bd = d; best = e; }
+  }
+  return best;
+}
+
+// Scoring: demand focus dominates; distance breaks ties; food emergency overrides.
+function pickTask(v, island, econ) {
+  const bush = nearest(island.bushes, v, (b) => b.food > 0);
+  const tree = nearest(island.trees, v, (t) => t.alive);
+  const dist = (e) => (e ? Math.hypot(e.x - v.x, e.z - v.z) : 999);
+  let foodScore = bush ? econ.demand.food - dist(bush) * 1.5 : -Infinity;
+  let woodScore = tree ? econ.demand.wood - dist(tree) * 1.5 : -Infinity;
+  if (econ.food < 20) foodScore += 60;
+  if (econ.demand.focus === 'food') foodScore += 10; else woodScore += 10;
+  if (foodScore === -Infinity && woodScore === -Infinity) return null;
+  return foodScore >= woodScore
+    ? { task: 'food', target: bush }
+    : { task: 'wood', target: tree };
+}
+
+function moveToward(v, tx, tz, dt) {
+  const dx = tx - v.x, dz = tz - v.z;
+  const d = Math.hypot(dx, dz);
+  if (d < 0.15) return true;
+  const step = Math.min(d, SPEED * dt);
+  v.x += (dx / d) * step;
+  v.z += (dz / d) * step;
+  return d - step < 0.15;
+}
+
+function stepVillager(v, island, econ, dt) {
+  if (econ.outcome) return;
+  switch (v.state) {
+    case 'idle': {
+      const pick = pickTask(v, island, econ);
+      if (pick) { v.task = pick.task; v.target = pick.target; v.state = 'toTarget'; }
+      break;
+    }
+    case 'toTarget': {
+      const t = v.target;
+      const valid = t && (v.task === 'food' ? t.food > 0 : t.alive);
+      if (!valid) { v.state = 'idle'; v.target = null; break; }
+      if (moveToward(v, t.x, t.z, dt)) { v.state = 'working'; v.timer = WORK_TIME; }
+      break;
+    }
+    case 'working': {
+      v.timer -= dt;
+      if (v.timer > 0) break;
+      if (v.task === 'food') {
+        v.carry = v.target.food;
+        econ.stats.foodHarvested += v.carry;
+        v.target.food = 0;
+        v.target.regrowAt = econ.time + 45;
+      } else {
+        v.carry = v.target.wood;
+        econ.stats.woodGathered += v.carry;
+        v.target.alive = false;
+      }
+      v.state = 'toDrop';
+      break;
+    }
+    case 'toDrop': {
+      const drop = v.task === 'wood' ? island.monument : island.center;
+      if (moveToward(v, drop.x, drop.z, dt)) {
+        if (v.task === 'wood') deliverWood(econ, v.carry);
+        else deliverFood(econ, v.carry);
+        v.carry = 0;
+        v.target = null;
+        v.state = 'idle';
+        econ.stats.tasksCompleted++;
+      }
+      break;
+    }
+  }
+}
+
+function stepWorld(island, econ, villagers, dt) {
+  for (const b of island.bushes) {
+    if (b.food === 0 && econ.time >= b.regrowAt) b.food = 6;
+  }
+  for (const v of villagers) stepVillager(v, island, econ, dt);
+}
+
+// 40-gfx: minimal Three.js r160 shell over the pure-logic core.
+
+const seed = Number(new URLSearchParams(location.search).get('seed') || 1);
+const island = createIsland(seed);
+const villagers = createVillagers(5, island.center);
+const econ = createEcon(villagers.length);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87b5d6);
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 200);
+camera.position.set(0, 26, 22);
+camera.lookAt(0, 0, 0);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x446644, 0.9));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.position.set(12, 20, 8);
+scene.add(sun);
+
+const ground = new THREE.Mesh(
+  new THREE.CylinderGeometry(13.5, 15, 1.2, 40),
+  new THREE.MeshStandardMaterial({ color: 0x6fae5a })
+);
+ground.position.y = -0.6;
+scene.add(ground);
+const sea = new THREE.Mesh(
+  new THREE.CircleGeometry(60, 40),
+  new THREE.MeshStandardMaterial({ color: 0x2e6f9e })
+);
+sea.rotation.x = -Math.PI / 2;
+sea.position.y = -1.1;
+scene.add(sea);
+
+const treeMeshes = new Map();
+for (const t of island.trees) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.7, 6), new THREE.MeshStandardMaterial({ color: 0x7a5230 }));
+  trunk.position.y = 0.35;
+  const crown = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.4, 8), new THREE.MeshStandardMaterial({ color: 0x2f7d32 }));
+  crown.position.y = 1.35;
+  g.add(trunk, crown);
+  g.position.set(t.x, 0, t.z);
+  scene.add(g);
+  treeMeshes.set(t.id, g);
+}
+const bushMeshes = new Map();
+for (const b of island.bushes) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), new THREE.MeshStandardMaterial({ color: 0xd94f70 }));
+  m.position.set(b.x, 0.3, b.z);
+  scene.add(m);
+  bushMeshes.set(b.id, m);
+}
+const monumentMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(1.4, 1, 1.4),
+  new THREE.MeshStandardMaterial({ color: 0xb8b0a0 })
+);
+monumentMesh.position.set(island.monument.x, 0.1, island.monument.z);
+scene.add(monumentMesh);
+
+const villagerMeshes = villagers.map(() => {
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.5, 3, 8), new THREE.MeshStandardMaterial({ color: 0x3355cc }));
+  scene.add(m);
+  return m;
+});
+
+const hud = document.getElementById('hud');
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  let dt = Math.min((now - last) / 1000, 0.1);
+  last = now;
+  stepWorld(island, econ, villagers, dt);
+  stepEcon(econ, dt);
+  for (const t of island.trees) treeMeshes.get(t.id).visible = t.alive;
+  for (const b of island.bushes) bushMeshes.get(b.id).visible = b.food > 0;
+  const h = 0.2 + (econ.monument / 100) * 3.2;
+  monumentMesh.scale.y = h;
+  monumentMesh.position.y = h / 2;
+  villagers.forEach((v, i) => villagerMeshes[i].position.set(v.x, 0.5, v.z));
+  hud.textContent =
+    `seed ${seed} | t ${econ.time.toFixed(0)}s | food ${econ.food.toFixed(0)} | monument ${econ.monument.toFixed(0)}%` +
+    ` | demand ${econ.demand.focus} | tasks ${econ.stats.tasksCompleted}` +
+    (econ.outcome ? ` | ${econ.outcome.toUpperCase()}` : '');
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+</script>
+</body>
+</html>
