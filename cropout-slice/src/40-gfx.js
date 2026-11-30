@@ -7,7 +7,7 @@ import { createVillagers, stepWorld } from './30-ai.js';
 const seed = Number(new URLSearchParams(location.search).get('seed') || 1);
 const island = createIsland(seed);
 const villagers = createVillagers(5, island.center);
-const econ = createEcon(villagers.length);
+const econ = createEcon(villagers.length, island);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -86,8 +86,8 @@ function frame(now) {
   monumentMesh.position.y = h / 2;
   villagers.forEach((v, i) => villagerMeshes[i].position.set(v.x, 0.5, v.z));
   hud.textContent =
-    `seed ${seed} | t ${econ.time.toFixed(0)}s | food ${econ.food.toFixed(0)} | monument ${econ.monument.toFixed(0)}%` +
-    ` | demand ${econ.demand.focus} | tasks ${econ.stats.tasksCompleted}` +
+    `seed ${seed} | t ${econ.time.toFixed(0)}s | food ${econ.food.toFixed(0)} | wood ${econ.wood} | monument ${econ.monument.toFixed(0)}%` +
+    ` | gapFood ${econ.demand.gapFoodShare.toFixed(2)} | permit ${econ.monumentPermit ? 'Y' : 'N'} | tasks ${econ.stats.tasksCompleted}` +
     (econ.outcome ? ` | ${econ.outcome.toUpperCase()}` : '');
   renderer.render(scene, camera);
 }

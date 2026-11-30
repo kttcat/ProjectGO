@@ -1,70 +1,97 @@
 // 20-econ: resources, CityRT touchpoints, win/lose (pure logic).
-// Three clocks stay separate: sim tick (step), demand layer (30s), milestone (180s).
+// Clocks stay separate: dispatch 0.5s (30-ai), build pass 5s, demand 30s, milestone 180s.
+export const BUILD_PERIOD = 5;
 export const DEMAND_PERIOD = 30;
 export const MILESTONE_PERIOD = 180;
 export const MONUMENT_GOAL = 100;
-export const WOOD_PER_PROGRESS = 1; // 1 wood delivered -> +2 progress
-export const PROGRESS_PER_WOOD = 0.5;
-export const FOOD_PER_VILLAGER_PER_SEC = 0.09;
+export const D_MAX = 65;
+export const FOOD_PER_VILLAGER_PER_SEC = 0.16;
+export const STAGE_THETA = [1, 3]; // cap needed for stage 0->1 and 1->2
+export const STAGE_BOUNDARY = 50; // monument progress where stage 1->2 gate applies
 
-export function createEcon(villagerCount) {
+export function createEcon(villagerCount, island) {
+  const cap = island.monumentRoadGrades.reduce((a, b) => a + b, 0) + 1;
   return {
-    food: 40,
-    wood: 0,
+    food: 45,
+    foodCap: 80,
+    wood: 0, // stockpile; converted to monument by build passes after permit
     monument: 0,
     villagerCount,
     time: 0,
+    nextBuildAt: BUILD_PERIOD,
     nextDemandAt: 0,
     nextMilestoneAt: MILESTONE_PERIOD,
-    demand: { food: 50, wood: 50, focus: 'wood' },
-    roadCapacity: 1, // placeholder: paths raise the concurrent-builder threshold
-    milestoneTier: 0,
+    demand: { dFood: 0, dWood: 0, gapFoodShare: 0.5 },
+    roadCapacity: cap,
+    developed: 0, // cumulative harvested plots (maturity numerator)
+    totalPlots: island.trees.length + island.bushes.length,
+    m1Streak: 0,
+    m2Streak: 0,
+    warehouse: false,
+    monumentPermit: false,
     stats: { foodHarvested: 0, woodGathered: 0, tasksCompleted: 0, deliveries: 0 },
-    outcome: null, // 'win' | 'lose'
+    demandRuns: [], // sim times when the demand layer ran (test assertion)
+    milestoneRuns: 0,
+    outcome: null,
   };
 }
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-// CityRT demand score: runs only on the 30s boundary.
-export function updateDemand(econ) {
-  const foodNeed = clamp(100 - econ.food * 1.2, 0, 100);
-  const woodNeed = clamp((MONUMENT_GOAL - econ.monument) * 1.1, 0, 100);
-  econ.demand.food = Math.round(0.6 * foodNeed + 0.4 * 30);
-  econ.demand.wood = Math.round(0.6 * woodNeed + 0.4 * 30);
-  econ.demand.focus = econ.food < 25 || econ.demand.food > econ.demand.wood + 15 ? 'food' : 'wood';
+// Demand pass: 30s boundary only. D feeds the Gap build share (what grows next),
+// never task assignment. D above D_MAX zeroes out; weights are not renormalized.
+export function demandPass(econ) {
+  const rawFood = clamp(100 - econ.food * 1.2, 0, 100);
+  const rawWood = clamp((MONUMENT_GOAL - econ.monument) * 1.1, 0, 100);
+  econ.demand.dFood = rawFood > D_MAX ? 0 : Math.round(rawFood);
+  econ.demand.dWood = rawWood > D_MAX ? 0 : Math.round(rawWood);
+  const sum = econ.demand.dFood + econ.demand.dWood;
+  econ.demand.gapFoodShare = sum > 0 ? econ.demand.dFood / sum : 0.5;
 }
 
-// CityRT milestone: runs only on the 180s boundary; raises road capacity (threshold placeholder).
-export function updateMilestone(econ) {
-  const ratio = econ.monument / MONUMENT_GOAL;
-  econ.milestoneTier = ratio >= 0.75 ? 3 : ratio >= 0.5 ? 2 : ratio >= 0.25 ? 1 : 0;
-  econ.roadCapacity = 1 + econ.milestoneTier;
+// Milestone pass: 180s boundary only; a condition must hold at two consecutive
+// boundaries to unlock. M1 -> warehouse, M2 -> monument building permit.
+export function milestonePass(econ) {
+  econ.milestoneRuns++;
+  const mature = econ.developed / econ.totalPlots;
+  econ.m1Streak = mature >= 0.5 && econ.stats.deliveries >= 4 ? econ.m1Streak + 1 : 0;
+  econ.m2Streak = mature >= 0.75 ? econ.m2Streak + 1 : 0;
+  if (econ.m1Streak >= 2 && !econ.warehouse) {
+    econ.warehouse = true;
+    econ.foodCap = 200;
+  }
+  if (econ.m2Streak >= 2) econ.monumentPermit = true;
+}
+
+// Build pass: 5s rhythm. Converts stockpiled wood into monument progress,
+// gated by road capacity per stage. No permit -> no building.
+export function buildPass(econ) {
+  if (!econ.monumentPermit || econ.wood <= 0) return;
+  const stage = econ.monument < STAGE_BOUNDARY ? 0 : 1;
+  if (econ.roadCapacity < STAGE_THETA[stage]) return;
+  const room = stage === 0 ? STAGE_BOUNDARY - econ.monument : MONUMENT_GOAL - econ.monument;
+  const use = Math.min(econ.wood, econ.roadCapacity * 2, room);
+  econ.wood -= use;
+  econ.monument += use;
 }
 
 export function stepEcon(econ, dt) {
   if (econ.outcome) return;
   econ.time += dt;
-  econ.food -= FOOD_PER_VILLAGER_PER_SEC * econ.villagerCount * dt;
-  if (econ.time >= econ.nextDemandAt) {
-    updateDemand(econ);
-    econ.nextDemandAt += DEMAND_PERIOD;
-  }
-  if (econ.time >= econ.nextMilestoneAt) {
-    updateMilestone(econ);
-    econ.nextMilestoneAt += MILESTONE_PERIOD;
-  }
+  econ.food = Math.max(0, econ.food - FOOD_PER_VILLAGER_PER_SEC * econ.villagerCount * dt);
+  if (econ.time >= econ.nextBuildAt) { buildPass(econ); econ.nextBuildAt += BUILD_PERIOD; }
+  if (econ.time >= econ.nextDemandAt) { demandPass(econ); econ.nextDemandAt += DEMAND_PERIOD; }
+  if (econ.time >= econ.nextMilestoneAt) { milestonePass(econ); econ.nextMilestoneAt += MILESTONE_PERIOD; }
   if (econ.monument >= MONUMENT_GOAL) econ.outcome = 'win';
-  else if (econ.food <= 0) { econ.food = 0; econ.outcome = 'lose'; }
+  else if (econ.food <= 0) econ.outcome = 'lose';
 }
 
 export function deliverWood(econ, amount) {
   econ.wood += amount;
-  econ.monument = Math.min(MONUMENT_GOAL, econ.monument + amount * PROGRESS_PER_WOOD);
   econ.stats.deliveries++;
 }
 
 export function deliverFood(econ, amount) {
-  econ.food += amount;
+  econ.food = Math.min(econ.foodCap, econ.food + amount);
   econ.stats.deliveries++;
 }
