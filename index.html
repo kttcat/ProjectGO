@@ -2648,9 +2648,12 @@ function startAction(name) {
   if (sleepState !== 'awake') return; // no martial arts while asleep
   // rigged character: play the Mixamo clip instead of the procedural pose
   if (bryce) {
-    if (name === 'punch') playOneShot('Punching');
+    if (name === 'punch') playOneShot(bryce.clips['CrossPunch'] ? 'CrossPunch' : 'Punching');
     else if (name === 'kick') playOneShot('Kicking');
-    else if (name === 'combo') playOneShot('Punching', () => playOneShot('Punching', () => playOneShot('Kicking')));
+    else if (name === 'combo') {
+      if (bryce.clips['ComboPunch']) playOneShot('ComboPunch');
+      else playOneShot('Punching', () => playOneShot('Punching', () => playOneShot('Kicking')));
+    }
     return;
   }
   if (action) return;
@@ -2692,7 +2695,7 @@ function actionPose(now) {
 // Eating (stall, E), Sleeping (bed, E), Riding (bike, F).
 let bryce = null; // { group, mixer, clips, loco, oneShot, current }
 function loadBryce() {
-  loader.load(R2_BASE + '/bryce_animated.glb', (g) => {
+  loader.load(R2_BASE + '/bryce_animated_xbot_batch_a.glb', (g) => {
     const group = g.scene;
     group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     const mixer = new THREE.AnimationMixer(group);
@@ -2707,7 +2710,7 @@ function loadBryce() {
     applyDressUp(); // re-apply any tint picked before Bryce finished loading
     console.log('Bryce loaded, clips:', Object.keys(clips).join(', '));
   }, undefined, () => {
-    console.warn('bryce_animated.glb not found, using procedural character');
+    console.warn('Bryce GLB not found, using procedural character');
   });
 }
 // Riding tuck (EH98): the Riding clip is an upright pose — with the
@@ -2879,6 +2882,20 @@ function npcPlay(npc, name) {
   npc.action = next;
 }
 
+function npcPlayOneShot(npc, name, target = 1.5) {
+  const clip = bryce.clips[name];
+  if (!clip) return 0;
+  const next = npc.mixer.clipAction(clip);
+  next.reset();
+  next.setLoop(THREE.LoopOnce);
+  next.clampWhenFinished = true;
+  if (npc.action && npc.action !== next) npc.action.crossFadeTo(next, 0.15, false);
+  next.play();
+  next.timeScale = Math.max(1, clip.duration / target);
+  npc.action = next;
+  return clip.duration / next.timeScale;
+}
+
 function npcPickWaypoint(npc) {
   const sx = SPAWN_RAW.x - modelCenter.x;
   const sz = SPAWN_RAW.z - modelCenter.z;
@@ -2920,7 +2937,7 @@ function spawnNpcs() {
       }
     });
     const mixer = new THREE.AnimationMixer(group);
-    const npc = { group, mixer, action: null, state: 'idle', target: null, idleTimer: 1 + Math.random() * 3, yaw: Math.random() * Math.PI * 2, hits: 0, lastHitAt: -99, stateTimer: 0, fallT: 0, kbX: 0, kbZ: 0, kbSpeed: 0, tag: null };
+    const npc = { group, mixer, action: null, state: 'idle', target: null, idleTimer: 1 + Math.random() * 3, yaw: Math.random() * Math.PI * 2, hits: 0, lastHitAt: -99, stateTimer: 0, fallT: 0, kbX: 0, kbZ: 0, kbSpeed: 0, tag: null, downClip: false };
     // random start inside the plaza (never on top of the spawn)
     const a = Math.random() * Math.PI * 2;
     const r = 4 + Math.random() * (NPC_WANDER_RADIUS - 4);
@@ -3019,7 +3036,7 @@ function updateNpcs(dt) {
 //   it. v1 limitation: the attack clip replaces the walk clip, so
 //   Bryce glides (moves without leg animation) for the 1-1.5s of the
 //   sped-up attack — layered upper/lower-body animation is future work.
-const ATTACK_CLIPS = new Set(['Punching', 'Kicking']); // attack one-shots: hit check + no movement lock
+const ATTACK_CLIPS = new Set(['Punching', 'Kicking', 'CrossPunch', 'ComboPunch']); // attack one-shots: hit check + no movement lock
 const NPC_HIT_RANGE = 2.0; // metres — punch/kick reach
 const NPC_HIT_DOT = 0.5; // cos(60°): the NPC must be within ~60° of the player's facing
 const NPC_STUN_TIME = 1.0; // seconds the NPC stands stunned after a hit
@@ -3075,21 +3092,30 @@ function npcTakeHit(npc, dx, dz, dist) {
   npc.kbX = dx * inv;
   npc.kbZ = dz * inv;
   if (npc.hits >= NPC_KNOCKDOWN_HITS) {
-    // 3rd hit in a row: knocked down. Face the player first so the
-    // backward fall lands away from the player.
-    npc.yaw = Math.atan2(-dx, -dz);
+    // 3rd hit in a row: knocked down. The rotation fallback falls
+    // backwards, so it faces the player; DeathFront falls forwards,
+    // so it faces away — either way the body lands away from the player.
+    npc.yaw = bryce.clips['DeathFront'] ? Math.atan2(dx, dz) : Math.atan2(-dx, -dz);
     npc.group.rotation.y = npc.yaw;
     npc.state = 'down';
-    npc.fallT = 0;
-    npc.stateTimer = NPC_DOWN_TIME;
     npc.kbSpeed = NPC_KNOCKDOWN_KB;
-    npcPlay(npc, 'Idle');
+    if (bryce.clips['DeathFront']) {
+      npc.downClip = true;
+      npc.fallT = 1; // clip supplies the fall; skip the rotation-based fall
+      npc.group.rotation.x = 0;
+      npc.stateTimer = NPC_DOWN_TIME + npcPlayOneShot(npc, 'DeathFront');
+    } else {
+      npc.downClip = false;
+      npc.fallT = 0;
+      npc.stateTimer = NPC_DOWN_TIME;
+      npcPlay(npc, 'Idle');
+    }
     if (npc.tag) npc.tag.visible = false; // the tag would lie on the ground behind the head
   } else {
     npc.state = 'stunned';
     npc.stateTimer = NPC_STUN_TIME;
     npc.kbSpeed = NPC_KNOCKBACK_SPEED;
-    npcPlay(npc, 'Idle');
+    npcPlay(npc, bryce.clips['DefeatIdle'] ? 'DefeatIdle' : 'Idle');
   }
 }
 
@@ -3128,6 +3154,15 @@ function npcCombatStep(npc, dt) {
     return true;
   }
   if (npc.state === 'down') {
+    if (npc.downClip) {
+      npc.stateTimer -= dt;
+      if (npc.stateTimer <= 0) {
+        npc.state = 'gettingup';
+        npc.fallT = 0;
+        npcPlay(npc, 'Idle'); // crossfade from the prone end pose back to standing
+      }
+      return true;
+    }
     if (npc.fallT < 1) {
       // falling: tip backwards onto the ground (smoothstep eased).
       // rotation.x is negative = head toward local -Z = on the back.
@@ -3144,6 +3179,17 @@ function npcCombatStep(npc, dt) {
     return true;
   }
   if (npc.state === 'gettingup') {
+    if (npc.downClip) {
+      npc.fallT = Math.min(1, npc.fallT + dt / NPC_RISE_TIME);
+      if (npc.fallT >= 1) {
+        npc.downClip = false;
+        npc.hits = 0;
+        npc.state = 'idle';
+        npc.idleTimer = 1;
+        if (npc.tag) npc.tag.visible = true;
+      }
+      return true;
+    }
     npc.fallT = Math.min(1, npc.fallT + dt / NPC_RISE_TIME);
     const t = npc.fallT * npc.fallT * (3 - 2 * npc.fallT);
     npc.group.rotation.x = -Math.PI / 2 * (1 - t);
