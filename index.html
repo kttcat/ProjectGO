@@ -457,7 +457,7 @@ const dropHint = document.getElementById('drop-hint');
 
 // Build label (test 11⑩: nothing on the page showed the version).
 // Shown on the main menu + the HUD stats line; bump on every push.
-const BUILD_VERSION = '2026-11-23-16';
+const BUILD_VERSION = '2026-11-23-17';
 const R2_BASE = 'https://pub-416445574a884243bd824c17d0b5a289.r2.dev'; // C-1: single source for the R2 host; switch domain here.
 document.getElementById('version-menu').textContent = '版本 ' + BUILD_VERSION;
 
@@ -1078,6 +1078,7 @@ function groundHeight(x, z, refY) {
 let roadGrid = null;  // {cell, originX, originZ, nx, nz, cover, heights}
 let footGrid = null;  // {cell, originX, originZ, nx, nz, bits}
 let roadDataRaw = null, footDataRaw = null, roadDataTried = false;
+let roadCollisionState = { status: 'pending', reason: 'not-loaded', mismatch: null, error: null };
 let roadBlend = 0, lastRoadH = 0; // road/terrain blend for the car
 
 function b64ToBytes(b64) {
@@ -1108,15 +1109,25 @@ function decodeFootGrid(j) {
 }
 
 function tryActivateRoadData() {
-  if (!model || !roadDataRaw || !footDataRaw) return;
+  if (!model || !roadDataRaw || !footDataRaw) {
+    roadCollisionState = { status: 'pending', reason: 'waiting-for-model-or-data', mismatch: null, error: null };
+    return;
+  }
   // baked for one map: the model centre must match (2m tolerance)
-  if (Math.abs(modelCenter.x - roadDataRaw.modelCenter.x) > 2 ||
-      Math.abs(modelCenter.z - roadDataRaw.modelCenter.z) > 2) {
+  const mismatch = {
+    dx: modelCenter.x - roadDataRaw.modelCenter.x,
+    dz: modelCenter.z - roadDataRaw.modelCenter.z,
+  };
+  if (Math.abs(mismatch.dx) > 2 || Math.abs(mismatch.dz) > 2) {
+    console.warn('road/footprint collision OFF: model centre mismatch',
+      modelCenter.x, modelCenter.z, roadDataRaw.modelCenter);
+    roadCollisionState = { status: 'off', reason: 'centre-mismatch', mismatch, error: null };
     roadGrid = null; footGrid = null;
     return;
   }
   if (!roadGrid) roadGrid = decodeRoadGrid(roadDataRaw);
   if (!footGrid) footGrid = decodeFootGrid(footDataRaw);
+  roadCollisionState = { status: 'on', reason: 'active', mismatch, error: null };
 }
 
 function loadRoadData() {
@@ -1129,6 +1140,7 @@ function loadRoadData() {
     roadDataRaw = rj; footDataRaw = fj;
     tryActivateRoadData();
   }).catch((e) => {
+    roadCollisionState = { status: 'off', reason: 'load-failed', mismatch: null, error: e && e.message ? e.message : String(e) };
     console.warn('road data not loaded, driving on terrain without collision:', e);
   });
 }
@@ -1259,17 +1271,27 @@ function collideCar() {
 let camBoxes = null;      // Float32Array, scene coords, 6 numbers per box
 let camBoxesRaw = null;   // parsed JSON (raw coords) until activated
 let camBoxesTried = false;
+let camCollisionState = { status: 'pending', reason: 'not-loaded', mismatch: null, error: null };
 
 const CAM_MARGIN = 0.3;   // stop this far before a wall (m)
 const CAM_MIN_DIST = 1.0; // never closer than this to the target point (m)
 
 function tryActivateCamBoxes() {
-  if (!model || !camBoxesRaw) return;
+  if (!model || !camBoxesRaw) {
+    camCollisionState = { status: 'pending', reason: 'waiting-for-model-or-data', mismatch: null, error: null };
+    return;
+  }
   // baked for one map: centre must match (2m tolerance, same as roads)
   // — plus the Y shift, which also catches a ?model= reload
-  if (Math.abs(modelCenter.x - camBoxesRaw.modelCenter.x) > 2 ||
-      Math.abs(modelCenter.z - camBoxesRaw.modelCenter.z) > 2 ||
-      Math.abs(model.position.y + camBoxesRaw.modelMinY) > 2) {
+  const mismatch = {
+    dx: modelCenter.x - camBoxesRaw.modelCenter.x,
+    dz: modelCenter.z - camBoxesRaw.modelCenter.z,
+    dy: model.position.y + camBoxesRaw.modelMinY,
+  };
+  if (Math.abs(mismatch.dx) > 2 || Math.abs(mismatch.dz) > 2 || Math.abs(mismatch.dy) > 2) {
+    console.warn('camera collision OFF: model centre/Y mismatch',
+      modelCenter.x, modelCenter.z, model.position.y, camBoxesRaw.modelCenter, camBoxesRaw.modelMinY);
+    camCollisionState = { status: 'off', reason: 'centre-or-y-mismatch', mismatch, error: null };
     camBoxes = null;
     return;
   }
@@ -1287,6 +1309,7 @@ function tryActivateCamBoxes() {
     out[o + 5] = b[5] - modelCenter.z;
   }
   camBoxes = out;
+  camCollisionState = { status: 'on', reason: 'active', mismatch, error: null };
 }
 
 function loadCamAABBs() {
@@ -1295,7 +1318,10 @@ function loadCamAABBs() {
   fetch('./buildings-aabb.json')
     .then((r) => { if (!r.ok) throw new Error('buildings-aabb.json ' + r.status); return r.json(); })
     .then((j) => { camBoxesRaw = j; tryActivateCamBoxes(); })
-    .catch((e) => { console.warn('camera collision data not loaded, cameras unclamped:', e); });
+    .catch((e) => {
+      camCollisionState = { status: 'off', reason: 'load-failed', mismatch: null, error: e && e.message ? e.message : String(e) };
+      console.warn('camera collision data not loaded, cameras unclamped:', e);
+    });
 }
 
 // -- pure math (also exercised by test-camera.mjs; keep in sync) --
@@ -1375,6 +1401,68 @@ function clampCameraToBuildings(target, desired) {
   desired.y = target.y + dy * s;
   desired.z = target.z + dz * s;
 }
+
+// ---------- player 3D collision (building AABBs) ----------
+// Walking uses the footprint grid; flying had no building collision at
+// all, so the player could pass through towers. This resolves the
+// player (a vertical capsule approximated by feet point + radius +
+// height) against the same 460 scene AABBs the camera uses. Scope:
+// flying, plus walking on a building surface (roof/podium), where the
+// ground-level footprint grid would wrongly push the player off.
+// Landing stays with groundHeight's mesh raycast (actual roof shape);
+// the AABB only blocks sideways penetration. A box whose top the
+// player was already at/above at frame start never pushes — the
+// player is landing on it, not entering it.
+//
+// Tunneling: max fly speed 60 m/s * dt cap 0.05 = 3m per frame, and
+// the thinnest AABB is 1.2m, so a single point test can jump through.
+// The move is substepped at <=0.25m and pushed out per substep, which
+// also gives wall sliding. 460 boxes * ~13 substeps of cheap XZ
+// rejects is negligible next to the render loop.
+//
+// -- pure math (also exercised by test-player-aabb.mjs; keep in sync) --
+const PLAYER_RADIUS = 0.4;
+const PLAYER_HEIGHT = 1.7;
+const PLAYER_STEP = 0.25;
+// Resolve pos (mutated) against boxes, walking from prev to pos in
+// substeps. prev/pos are {x,y,z} (feet). Returns true if any push-out
+// happened. Boxes: Float32Array, 6 numbers each, scene coords.
+function resolvePlayerAABB(prev, pos, boxes) {
+  if (!boxes) return false;
+  const dx = pos.x - prev.x, dy = pos.y - prev.y, dz = pos.z - prev.z;
+  const dist = Math.hypot(dx, dy, dz);
+  const steps = Math.max(1, Math.ceil(dist / PLAYER_STEP));
+  const sx = dx / steps, sy = dy / steps, sz = dz / steps;
+  let cx = prev.x, cy = prev.y, cz = prev.z;
+  let hit = false;
+  for (let s = 0; s < steps; s++) {
+    cx += sx; cy += sy; cz += sz;
+    for (let iter = 0; iter < 3; iter++) {
+      let pushed = false;
+      for (let i = 0; i < boxes.length; i += 6) {
+        const minX = boxes[i] - PLAYER_RADIUS, maxX = boxes[i + 3] + PLAYER_RADIUS;
+        const minZ = boxes[i + 2] - PLAYER_RADIUS, maxZ = boxes[i + 5] + PLAYER_RADIUS;
+        if (cx <= minX || cx >= maxX || cz <= minZ || cz >= maxZ) continue;
+        const bottom = boxes[i + 1], top = boxes[i + 4];
+        if (cy >= top - 0.02) continue; // at/above the roof: landing, not entering
+        if (cy + PLAYER_HEIGHT <= bottom) continue; // passes underneath (podium towers)
+        if (prev.y >= top - 0.02) continue; // came from above this frame: groundHeight lands it
+        const pl = cx - minX, pr = maxX - cx, pn = cz - minZ, ps = maxZ - cz;
+        const m = Math.min(pl, pr, pn, ps);
+        if (m === pl) cx = minX;
+        else if (m === pr) cx = maxX;
+        else if (m === pn) cz = minZ;
+        else cz = maxZ;
+        hit = true; pushed = true;
+      }
+      if (!pushed) break;
+    }
+  }
+  pos.x = cx; pos.y = cy; pos.z = cz;
+  return hit;
+}
+// -- end pure math --
+const _prevCharPos = new THREE.Vector3();
 
 // ---------- map boundary: fog-of-war walls + playable bounds ----------
 let bounds = null; // {minX, maxX, minZ, maxZ}, from the terrain heightfield
@@ -1763,6 +1851,7 @@ function onLoaded(gltf, name) {
   if (model) scene.remove(model);
   model = gltf.scene;
   model.userData.name = name;
+  window.__pg.loadedGlb = name;
   model.traverse((o) => {
     if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
   });
@@ -2045,6 +2134,9 @@ function setShadows(on) {
 let throttleLevel = 0;
 let lowFpsTime = 0;
 let throttleCooldown = 0;
+let lastFps = null;
+let lastFrameMs = null;
+let lastFpsWindowMs = null;
 function throttleActive() {
   if (!model || inRoom || pauseOpen || settingsOpen) return false;
   return [mainMenuEl, choiceEl, pauseMenuEl, settingsMenuEl, dressupMenuEl]
@@ -2079,6 +2171,30 @@ function updateFpsThrottle(fps, windowSeconds) {
   }
 }
 window.__pg.throttleState = () => ({ level: throttleLevel, lowFpsTime, cooldown: throttleCooldown, active: throttleActive() });
+
+// PERF-01 measurement hook: one snapshot for baseline runs (fixed camera,
+// record calls/triangles/geometries/textures, frame time, DPR, loaded glb,
+// collision activation). Read-only; no visual change.
+window.__pg.collisionState = () => ({
+  road: !!roadGrid, footprint: !!footGrid, camBoxes: !!camBoxes,
+  roadTried: roadDataTried, camTried: camBoxesTried,
+  roadState: roadCollisionState, camState: camCollisionState,
+});
+window.__pg.perfSnapshot = () => ({
+  build: BUILD_VERSION,
+  fps: lastFps,
+  frameMs: lastFrameMs,
+  fpsWindowMs: lastFpsWindowMs,
+  calls: renderer.info.render.calls,
+  triangles: renderer.info.render.triangles,
+  geometries: renderer.info.memory.geometries,
+  textures: renderer.info.memory.textures,
+  pixelRatio: renderer.getPixelRatio(),
+  shadowsOn,
+  loadedGlb: window.__pg.loadedGlb || null,
+  collision: window.__pg.collisionState(),
+  camera: camera ? camera.position.toArray() : null,
+});
 
 // which GPU is the browser actually using? (dual-GPU laptops often run
 // Chrome on the integrated GPU, which is the #1 cause of low FPS here)
@@ -4893,6 +5009,7 @@ function updateWalk(dt) {
   // driving: the car has its own update (movement, ground, camera)
   if (carState === 'driving') { updateDrive(dt); return; }
   if (bikeState === 'riding') { updateRide(dt); return; }
+  _prevCharPos.copy(charPos); // frame-start feet, for AABB collision substeps
   // movement relative to the camera's view direction
   const fwd = new THREE.Vector3(charPos.x - camera.position.x, 0, charPos.z - camera.position.z);
   if (fwd.lengthSq() < 1e-6) fwd.set(0, 0, -1);
@@ -4962,8 +5079,17 @@ function updateWalk(dt) {
   }
   // don't walk through buildings (footprint grid; skipped while flying
   // — fly mode is for aerial inspection — and while sitting, asleep, or getting
-  // in/out of the car, so the push-out never fights an animation)
-  if (!inRoom && !flying && sitState === 'stand' && carState === 'none' && bikeState === 'none' && sleepState === 'awake') collideFootprint(charPos, 0.4);
+  // in/out of the car, so the push-out never fights an animation).
+  // Also skipped on a building surface (roof/podium): the footprint
+  // grid is ground-level walls, so it would push a roof-walker off;
+  // the AABB resolve below guards towers rising from that surface.
+  let onBuildingSurface = false;
+  let gyPre = null;
+  if (!inRoom && !flying && sitState === 'stand' && carState === 'none' && bikeState === 'none' && sleepState === 'awake') {
+    gyPre = groundHeight(charPos.x, charPos.z, charPos.y);
+    onBuildingSurface = gyPre > terrainHeight(charPos.x, charPos.z) + 0.5 && charPos.y >= gyPre - 0.6;
+  }
+  if (!onBuildingSurface && !inRoom && !flying && sitState === 'stand' && carState === 'none' && bikeState === 'none' && sleepState === 'awake') collideFootprint(charPos, 0.4);
   // vertical + ground (gy is reused by the fall check below, so it is
   // hoisted — the groundHeight calls keep their original order and refY)
   let gy;
@@ -4980,7 +5106,9 @@ function updateWalk(dt) {
     gy = groundHeight(charPos.x, charPos.z, charPos.y);
     if (charPos.y <= gy) { charPos.y = gy; if (vy <= 0) flying = false; }
   } else {
-    gy = groundHeight(charPos.x, charPos.z, charPos.y);
+    // on a building surface the pre-footprint groundHeight is still
+    // valid (the footprint push was skipped, pos unchanged); reuse it
+    gy = (onBuildingSurface && gyPre !== null) ? gyPre : groundHeight(charPos.x, charPos.z, charPos.y);
     // asleep: the Sleeping clip lies the body ~0.85m above the origin,
     // so the origin rides below the bed's ground level (SLEEP_Y_OFFSET)
     // to land the body on the mattress — the ground lerp would sink
@@ -4988,6 +5116,11 @@ function updateWalk(dt) {
     if (sleepState !== 'awake' && bed) gy = bed.pos.y + SLEEP_Y_OFFSET;
     const rate = gy < charPos.y ? 12 : 6;
     charPos.y += (gy - charPos.y) * Math.min(1, dt * rate);
+  }
+  // 3D building collision: flying, or walking on a building surface.
+  // Ground-level walking keeps the footprint grid only (unchanged).
+  if (!inRoom && (flying || onBuildingSurface) && sitState === 'stand' && carState === 'none' && bikeState === 'none' && sleepState === 'awake') {
+    resolvePlayerAABB(_prevCharPos, charPos, camBoxes);
   }
   // fall damage: on foot in walk mode only (not flying, sitting or
   // driving). The walker is ground-lerped, not ballistic, so
@@ -5173,7 +5306,10 @@ function updateOnboarding() {
 
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = clock.getDelta();
+  const dt = Math.min(rawDt, 0.05);
+  const frameSeconds = Math.min(rawDt, 1);
+  lastFrameMs = rawDt * 1000;
 
   if (mode === 'walk' && model) updateWalk(dt);
   else if (model) updateFly(dt);
@@ -5195,10 +5331,12 @@ function animate() {
   updateNavHud(dt);
   renderer.render(scene, camera);
 
-  frames++; fpsTime += dt;
+  frames++; fpsTime += frameSeconds;
   if (fpsTime >= 0.5) {
     const fpsWindow = fpsTime;
     const fps = Math.round(frames / fpsTime);
+    lastFps = fps;
+    lastFpsWindowMs = fpsWindow * 1000;
     frames = 0; fpsTime = 0;
     updateFpsThrottle(fps, fpsWindow);
     statsEl.textContent = model
