@@ -27,15 +27,16 @@ function nearest(list, v, ok) {
   return best;
 }
 
-// Scoring: demand focus dominates; distance breaks ties; food emergency overrides.
+// Scoring uses local state only (distance + food emergency). Demand D never
+// enters task assignment; it only feeds the Gap build share in 20-econ.
 export function pickTask(v, island, econ) {
   const bush = nearest(island.bushes, v, (b) => b.food > 0);
   const tree = nearest(island.trees, v, (t) => t.alive);
   const dist = (e) => (e ? Math.hypot(e.x - v.x, e.z - v.z) : 999);
-  let foodScore = bush ? econ.demand.food - dist(bush) * 1.5 : -Infinity;
-  let woodScore = tree ? econ.demand.wood - dist(tree) * 1.5 : -Infinity;
-  if (econ.food < 20) foodScore += 60;
-  if (econ.demand.focus === 'food') foodScore += 10; else woodScore += 10;
+  let foodScore = bush ? 40 - dist(bush) * 1.5 : -Infinity;
+  let woodScore = tree ? 40 - dist(tree) * 1.5 : -Infinity;
+  if (econ.food < 14) foodScore += 60;
+  if (!econ.monumentPermit && econ.wood >= 60) woodScore -= 25; // stockpile full enough pre-permit
   if (foodScore === -Infinity && woodScore === -Infinity) return null;
   return foodScore >= woodScore
     ? { task: 'food', target: bush }
@@ -56,6 +57,9 @@ export function stepVillager(v, island, econ, dt) {
   if (econ.outcome) return;
   switch (v.state) {
     case 'idle': {
+      v.timer -= dt; // dispatch rhythm: re-pick at most every 0.5s
+      if (v.timer > 0) break;
+      v.timer = 0.5;
       const pick = pickTask(v, island, econ);
       if (pick) { v.task = pick.task; v.target = pick.target; v.state = 'toTarget'; }
       break;
@@ -70,11 +74,12 @@ export function stepVillager(v, island, econ, dt) {
     case 'working': {
       v.timer -= dt;
       if (v.timer > 0) break;
+      econ.developed++;
       if (v.task === 'food') {
         v.carry = v.target.food;
         econ.stats.foodHarvested += v.carry;
         v.target.food = 0;
-        v.target.regrowAt = econ.time + 45;
+        v.target.regrowAt = econ.time + 90;
       } else {
         v.carry = v.target.wood;
         econ.stats.woodGathered += v.carry;

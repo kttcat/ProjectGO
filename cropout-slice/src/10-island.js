@@ -27,12 +27,15 @@ export function createIsland(seed) {
     return out;
   };
   const trees = place(48, 3).map((p, i) => ({ id: 't' + i, ...p, wood: 5, alive: true }));
-  const bushes = place(28, 2.5).map((p, i) => ({ id: 'b' + i, ...p, food: 6, regrowAt: 0 }));
+  const bushes = place(14, 2.5).map((p, i) => ({ id: 'b' + i, ...p, food: 6, regrowAt: 0 }));
+  // Road grades around the monument site (N/E/S/W). cap = sum of adjacent grades + 1.
+  const monumentRoadGrades = [1, 1, 1, 0];
   return {
     seed,
     size: ISLAND_SIZE,
     center: { x: 0, z: 0 },
     monument: { x: 0, z: -2.5 },
+    monumentRoadGrades,
     trees,
     bushes,
   };
