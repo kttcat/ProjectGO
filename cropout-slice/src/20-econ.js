@@ -1,3 +1,4 @@
+import { clamp } from './00-util.js';
 // 20-econ: resources, CityRT touchpoints, win/lose (pure logic).
 // Clocks stay separate: dispatch 0.5s (30-ai), build pass 5s, demand 30s, milestone 180s.
 export const BUILD_PERIOD = 5;
@@ -32,11 +33,11 @@ export function createEcon(villagerCount, island) {
     stats: { foodHarvested: 0, woodGathered: 0, tasksCompleted: 0, deliveries: 0 },
     demandRuns: [], // sim times when the demand layer ran (test assertion)
     milestoneRuns: 0,
+    builderCount: 0,
     outcome: null,
   };
 }
 
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 // Demand pass: 30s boundary only. D feeds the Gap build share (what grows next),
 // never task assignment. D above D_MAX zeroes out; weights are not renormalized.
@@ -70,7 +71,8 @@ export function buildPass(econ) {
   const stage = econ.monument < STAGE_BOUNDARY ? 0 : 1;
   if (econ.roadCapacity < STAGE_THETA[stage]) return;
   const room = stage === 0 ? STAGE_BOUNDARY - econ.monument : MONUMENT_GOAL - econ.monument;
-  const use = Math.min(econ.wood, econ.roadCapacity * 2, room);
+  const builders = Math.max(1, econ.builderCount || 1);
+  const use = Math.min(econ.wood, econ.roadCapacity * 2, room, builders * 3);
   econ.wood -= use;
   econ.monument += use;
 }
