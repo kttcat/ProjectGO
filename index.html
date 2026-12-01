@@ -654,7 +654,8 @@ function addWater(size) {
   // a deeper version flooded the north band's west end. Wide (6x) so
   // the harbour reads as open sea to the horizon, not a pond.
   const w = size.x * 6, d = size.z;
-  mkPlane(w, d, -size.x / 2 - w / 2 + size.x * 0.2, 0);
+  // no overlap into the modeled land: water starts at the map edge
+  mkPlane(w, d, -size.x / 2 - w / 2, 0);
   // stacked tiles (map taller than one 600m tile): the southern tile
   // is half harbour, so add a south plane too — land pokes through it
   // where the peninsula tip exists, since the ground there sits above y=1.5
@@ -854,7 +855,9 @@ function buildOuterCity() {
     new THREE.PlaneGeometry(20000, 20000),
     new THREE.MeshStandardMaterial({ color: 0x1a5f7a, roughness: 0.6, metalness: 0.05 }));
   base.rotation.x = -Math.PI / 2;
-  base.position.set(0, 0, 0);
+  // below the modeled terrain everywhere: fills only the void past
+  // the map edge, never covers the original modeling
+  base.position.set(0, -3, 0);
   outerCityGroup.add(base);
 
   // ground under the two bands (mid-grey asphalt; the real terrain ends
