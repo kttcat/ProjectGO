@@ -970,6 +970,16 @@ function buildGround() {
   }
   const terrainSet = new Set(terrains);
   buildingMeshes = meshes.filter((m) => !terrainSet.has(m));
+  // Terrain reads near-black in game (dark aerial texture + shadow
+  // darkening). Brighten the terrain material and stop it receiving
+  // shadows so the ground reads as light pavement, not black.
+  for (const t of terrains) {
+    t.receiveShadow = false;
+    const mats = Array.isArray(t.material) ? t.material : [t.material];
+    for (const m of mats) {
+      if (m && m.color) m.color.setRGB(1.9, 1.9, 1.9);
+    }
+  }
 
   // one heightfield over the union of all terrain meshes (~3m cells)
   const box = new THREE.Box3();
