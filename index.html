@@ -606,7 +606,8 @@ function frameModel() {
 
   // fog + water (harbour, west of the model)
   scene.fog = new THREE.Fog(0x87b5d6, maxDim * 1.6, maxDim * 4.5);
-  addWater(size);
+  // addWater removed 2026-12-01: user wants native terrain only,
+  // no added ground/water planes over the modeling.
 
   metaEl.textContent = '已載入：' + (model.userData.name || '模型');
   setStatus('載入完成，拖曳旋轉、WASD 移動');
@@ -849,21 +850,9 @@ function buildOuterCity() {
     outerCityGroup.add(mesh);
   }
 
-  // world floor: a giant sea-blue plane at y=0 so there is never a
-  // sky-coloured void past the map edge. Real terrain and water sit
-  // above it; land planes below sit 0.5m above it.
-  const base = new THREE.Mesh(
-    new THREE.PlaneGeometry(20000, 20000),
-    new THREE.MeshStandardMaterial({ color: 0x1a5f7a, roughness: 0.6, metalness: 0.05 }));
-  base.rotation.x = -Math.PI / 2;
-  // below the modeled terrain everywhere: fills only the void past
-  // the map edge, never covers the original modeling
-  base.position.set(0, -3, 0);
-  outerCityGroup.add(base);
-
-  // No outer ground slabs: user decision 2026-12-01 — the mkGround
-  // slabs added in 2872f3c (2026-11-22) read as a black ground cover
-  // over the modeling. Removed; outer bands sit on the sea base only.
+  // No added ground at all: user decision 2026-12-01 — only the
+  // native modeled terrain. The mkGround slabs (2872f3c) and the
+  // sea-blue base plane are both removed.
 
   scene.add(outerCityGroup);
 }
