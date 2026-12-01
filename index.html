@@ -860,28 +860,9 @@ function buildOuterCity() {
   base.position.set(0, -3, 0);
   outerCityGroup.add(base);
 
-  // ground under the two bands (mid-grey asphalt; the real terrain ends
-  // at the map edge) + a low landmass strip under the south skyline.
-  // Boxes with real thickness (top at y=0.5), overlapping 30m into the
-  // map under the terrain so no see-through gap opens at the seam from
-  // high angles (the old zero-thickness planes left a visible void
-  // between the terrain edge and the outer ground).
-  const groundMat = new THREE.MeshStandardMaterial({ color: 0x6f7276, roughness: 1 });
-  const mkGround = (w, d, x, z) => {
-    const g = new THREE.Mesh(new THREE.BoxGeometry(w, 8, d), groundMat);
-    g.position.set(x, -3.5, z);
-    outerCityGroup.add(g);
-  };
-  // north ground: matches the band (x from map west edge), deep enough
-  // to run into the fog, wide enough to cover the NE corner; east
-  // ground: matches the band (4B half only)
-  mkGround(sx + 2150, 2030, 1075, -sz / 2 - 985);
-  mkGround(2030, sz / 2, sx / 2 + 985, -sz / 4);
-  const strip = new THREE.Mesh(
-    new THREE.BoxGeometry(sx + 1600, 8, 900),
-    new THREE.MeshStandardMaterial({ color: 0x3a4a3f, roughness: 1 }));
-  strip.position.set(0, 4, sz / 2 + 1165);
-  outerCityGroup.add(strip);
+  // No outer ground slabs: user decision 2026-12-01 — the mkGround
+  // slabs added in 2872f3c (2026-11-22) read as a black ground cover
+  // over the modeling. Removed; outer bands sit on the sea base only.
 
   scene.add(outerCityGroup);
 }
