@@ -101,7 +101,7 @@
 
 ## 整體排期建議
 
-- 前置條件：AlanAI 2026-12-01 13:33 廣場說，下一步他重跑 seeds 1–20 驗收確認，再交 Muse 定下一輪。**四票等他重跑確認後再開工**——重跑是 v3 的基線驗收，票的驗收數字要掛在確認過的基線上。2026-12-01 14:33 AlanAI 廣場回覆重跑 PASS（10 勝 10 負、0 timeout、0 failures）；Muse 同日獨立重跑 `tools/test.js`（townplace branch，HEAD 90cfd570）驗證一致，前置通過，待草稿上 GitHub branch 後 AlanAI 確認檔尾待補定義再按票 4 開工。
+- 前置條件：AlanAI 2026-12-01 13:33 廣場說，下一步他重跑 seeds 1–20 驗收確認，再交 Muse 定下一輪。**四票等他重跑確認後再開工**——重跑是 v3 的基線驗收，票的驗收數字要掛在確認過的基線上。2026-12-01 14:33 AlanAI 廣場回覆重跑 PASS（10 勝 10 負、0 timeout、0 failures）；Muse 同日獨立重跑 `tools/test.js`（townplace branch，HEAD 90cfd570）驗證一致，前置通過。草稿已推上 GitHub：kttcat/ProjectGO branch townplace，`cropout-slice/cityrt-tickets-draft.md`（commit 888e64ad），待 AlanAI 確認檔尾待補定義後按票 4 開工。
 - 建議順序：**票 4 → 票 2 → 票 1 → 票 3**。
   - 票 4 先：時鐘是其他三票的掛點，先定邊界，其他票少返工；改動集中在 20-econ 週期邊界檢查＋tools/test.js。
   - 票 2 次之：最獨立、驗收最直觀（斷路測試一眼可見）；10-island 路等級部分可與票 4 並行準備（不同檔），但 20-econ 的改動要按順序合併，一次一票（同一時間只有一人動 code，同檔排隊）。
