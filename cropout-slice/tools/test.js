@@ -43,8 +43,14 @@ for (let seed = 1; seed <= 20; seed++) {
   }
   const loopClosed = econ.stats.tasksCompleted > 0 && econ.stats.woodGathered > 0 && econ.stats.foodHarvested > 0;
   const milestoneRan = econ.milestoneRuns >= 1 && (econ.outcome !== 'win' || econ.monumentPermit);
+  // Ticket 4: stage changes only on 180s boundaries, spaced at least one cycle.
+  let stageOk = true;
+  for (let i = 0; i < econ.stageChanges.length; i++) {
+    if (Math.abs(econ.stageChanges[i] % 180) > DT) stageOk = false;
+    if (i > 0 && econ.stageChanges[i] - econ.stageChanges[i - 1] < 180 - DT) stageOk = false;
+  }
   const sane = Number.isFinite(econ.food) && Number.isFinite(econ.monument);
-  const ok = loopClosed && sane && boundaryOk && milestoneRan;
+  const ok = loopClosed && sane && boundaryOk && milestoneRan && stageOk;
   if (!ok) failures++;
   if (econ.outcome === 'win') wins++;
   else if (econ.outcome === 'lose') losses++;
@@ -58,4 +64,4 @@ for (let seed = 1; seed <= 20; seed++) {
 
 console.log(`\nwins=${wins} losses=${losses} timeouts=${timeouts} failures=${failures}`);
 if (failures > 0 || wins === 0) process.exit(1);
-console.log('PASS: loop closes, milestone layer runs, demand/milestone respect boundaries, cap gate holds');
+console.log('PASS: loop closes, milestone layer runs, demand/milestone/stage respect boundaries, cap gate holds');

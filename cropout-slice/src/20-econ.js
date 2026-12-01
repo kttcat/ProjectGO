@@ -4,6 +4,7 @@ import { clamp } from './00-util.js';
 export const BUILD_PERIOD = 5;
 export const DEMAND_PERIOD = 30;
 export const MILESTONE_PERIOD = 180;
+export const GROWTH_PERIOD = MILESTONE_PERIOD; // ticket 4: village-scale cycle
 export const MONUMENT_GOAL = 100;
 export const D_MAX = 65;
 export const FOOD_PER_VILLAGER_PER_SEC = 0.16;
@@ -33,6 +34,9 @@ export function createEcon(villagerCount, island) {
     stats: { foodHarvested: 0, woodGathered: 0, tasksCompleted: 0, deliveries: 0 },
     demandRuns: [], // sim times when the demand layer ran (test assertion)
     milestoneRuns: 0,
+    growthStage: 0,
+    stageSince: 0,
+    stageChanges: [], // sim times when growth stage advanced (ticket 4 assertion)
     builderCount: 0,
     outcome: null,
   };
@@ -64,6 +68,19 @@ export function milestonePass(econ) {
   if (econ.m2Streak >= 2) econ.monumentPermit = true;
 }
 
+// Growth pass (ticket 4): growth stage advances only on the 180s cycle
+// boundary, at most one stage per boundary, and each stage lasts at least
+// one full cycle. Stage targets mirror the milestone maturity thresholds.
+export function growthPass(econ) {
+  const mature = econ.developed / econ.totalPlots;
+  const target = mature >= 0.75 ? 2 : mature >= 0.5 ? 1 : 0;
+  if (target > econ.growthStage && econ.time - econ.stageSince >= GROWTH_PERIOD) {
+    econ.growthStage++;
+    econ.stageSince = econ.time;
+    econ.stageChanges.push(econ.time);
+  }
+}
+
 // Build pass: 5s rhythm. Converts stockpiled wood into monument progress,
 // gated by road capacity per stage. No permit -> no building.
 export function buildPass(econ) {
@@ -83,7 +100,7 @@ export function stepEcon(econ, dt) {
   econ.food = Math.max(0, econ.food - FOOD_PER_VILLAGER_PER_SEC * econ.villagerCount * dt);
   if (econ.time >= econ.nextBuildAt) { buildPass(econ); econ.nextBuildAt += BUILD_PERIOD; }
   if (econ.time >= econ.nextDemandAt) { demandPass(econ); econ.nextDemandAt += DEMAND_PERIOD; }
-  if (econ.time >= econ.nextMilestoneAt) { milestonePass(econ); econ.nextMilestoneAt += MILESTONE_PERIOD; }
+  if (econ.time >= econ.nextMilestoneAt) { milestonePass(econ); growthPass(econ); econ.nextMilestoneAt += MILESTONE_PERIOD; }
   if (econ.monument >= MONUMENT_GOAL) econ.outcome = 'win';
   else if (econ.food <= 0) econ.outcome = 'lose';
 }
