@@ -953,7 +953,10 @@ function mergePatchGrey() {
     mergedAny = true;
   }
   if (!mergedAny) return;
-  for (const p of patches) p.parent && p.parent.remove(p);
+  for (const p of patches) {
+    p.parent && p.parent.remove(p);
+    p.geometry.dispose(); // merged copies live on; free the originals
+  }
 }
 
 function buildGround() {
