@@ -2983,6 +2983,36 @@ function spawnNpcs() {
   console.log('NPCs spawned:', npcs.length);
 }
 
+// ---------- NPC dialogue (minimal: prompt + a few lines + gesture) ----------
+const NPC_TALK_RANGE = 2.5;
+const NPC_LINES = [
+  ['天氣不錯，海風很舒服。', '碼頭那邊的船快開了。', '這附近的茶餐廳不錯。'],
+  ['我剛下班，來海邊走走。', '維港的夜景最漂亮。', '你也是來散步的嗎？']
+];
+const NPC_TALK_CLIPS = ['TalkAgree', 'TalkAsk', 'TalkNod'];
+function nearestTalkNpc() {
+  let best = null;
+  for (const npc of npcs) {
+    if (npc.state === 'down' || npc.state === 'gettingup') continue;
+    const p = npc.group.position;
+    const d = Math.hypot(p.x - charPos.x, p.z - charPos.z);
+    if (d <= NPC_TALK_RANGE && (!best || d < best.d)) best = { npc, d };
+  }
+  return best;
+}
+function talkToNpc() {
+  const tn = nearestTalkNpc();
+  if (!tn) return;
+  const npc = tn.npc;
+  const idx = npcs.indexOf(npc);
+  npc.lineIdx = ((npc.lineIdx || 0) + 1) % NPC_LINES[idx % NPC_LINES.length].length;
+  const line = NPC_LINES[idx % NPC_LINES.length][npc.lineIdx];
+  npc.state = 'talk';
+  npc.idleTimer = 3;
+  npcPlayOneShot(npc, NPC_TALK_CLIPS[npc.lineIdx % NPC_TALK_CLIPS.length], 2);
+  showToast('路人：「' + line + '」', 3000);
+}
+
 function updateNpcs(dt) {
   // called every frame from animate(), right after bryce.mixer.update
   if (!npcs.length) return;
@@ -2993,6 +3023,18 @@ function updateNpcs(dt) {
     const p = npc.group.position;
     npcKnockbackStep(npc, dt, sx, sz); // combat knockback (no-op when kbSpeed is 0)
     if (npcCombatStep(npc, dt)) continue; // stunned / down / getting up — handled in npc-combat
+    if (npc.state === 'talk') {
+      // face the player while talking, then resume wandering
+      const ty = Math.atan2(charPos.x - p.x, charPos.z - p.z);
+      let td = ty - npc.yaw;
+      while (td > Math.PI) td -= Math.PI * 2;
+      while (td < -Math.PI) td += Math.PI * 2;
+      npc.yaw += td * Math.min(1, dt * 6);
+      npc.group.rotation.y = npc.yaw;
+      npc.idleTimer -= dt;
+      if (npc.idleTimer <= 0) { npc.state = 'idle'; npc.idleTimer = 1; npcPlay(npc, 'Idle'); }
+      continue;
+    }
     if (npc.state === 'idle') {
       npc.idleTimer -= dt;
       if (npc.idleTimer <= 0) {
@@ -4229,8 +4271,11 @@ function tryInteract() {
       const d = Math.hypot(charPos.x - bed.pos.x, charPos.z - bed.pos.z);
       if (d <= SLEEP_RANGE && d < bestD) { best = 'sleep'; bestD = d; }
     }
+    const tn = nearestTalkNpc();
+    if (tn && tn.d < bestD) { best = 'talk'; bestD = tn.d; }
   }
-  if (best === 'sit') toggleSit();
+  if (best === 'talk') talkToNpc();
+  else if (best === 'sit') toggleSit();
   else if (best === 'eat') eatFood();
   else if (best === 'sleep') trySleep();
   else if (best === 'dressup') openDressUp();
@@ -4700,7 +4745,8 @@ const CTX_LABELS = {
   sleep: '🛏️ 睡覺 (E)',
   car: '🚗 上車 (F)',
   bike: '🏍️ 騎車 (F)',
-  dressup: '👔 換裝 (E)'
+  dressup: '👔 換裝 (E)',
+  talk: '💬 交談 (E)'
 };
 function updateContextButton() {
   let action = null;
@@ -4752,6 +4798,8 @@ function updateContextButton() {
         const d = Math.hypot(charPos.x - bike.pos.x, charPos.z - bike.pos.z);
         if (d <= BIKE_RANGE && d < bestD) { action = 'bike'; bestD = d; }
       }
+      const tn = nearestTalkNpc();
+      if (tn && tn.d < bestD) { action = 'talk'; bestD = tn.d; }
     }
   }
   ctxAction = action;
@@ -4785,6 +4833,7 @@ function doContextAction() {
     case 'dressup': openDressUp(); break;
     case 'car': toggleCar(); break;
     case 'bike': tryBike(); break;
+    case 'talk': talkToNpc(); break;
   }
 }
 interactBtnEl.addEventListener('click', doContextAction);
