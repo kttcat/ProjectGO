@@ -2058,7 +2058,7 @@ if (modelParam) {
     if (shouldAutoLite()) {
       choiceEl.style.display = 'none';
       showToast('已自動選擇輕量畫質', 3000);
-      tryCandidates([R2_BASE + '/ulite-ktx2.glb', R2_BASE + '/full_tst_tile_ulite.glb', R2_BASE + '/lite-ktx2-fixed.glb', R2_BASE + '/full_tst_tile.glb']);
+      tryCandidates([R2_BASE + '/ulite-ktx2-fixed.glb', R2_BASE + '/full_tst_tile_ulite.glb', R2_BASE + '/lite-ktx2-fixed.glb', R2_BASE + '/full_tst_tile.glb']);
       syncZoomLock();
       return;
     }
@@ -2067,7 +2067,7 @@ if (modelParam) {
   });
   document.getElementById('qc-lite').addEventListener('click', () => {
     choiceEl.style.display = 'none';
-    tryCandidates([R2_BASE + '/ulite-ktx2.glb', R2_BASE + '/full_tst_tile_ulite.glb', R2_BASE + '/lite-ktx2-fixed.glb', R2_BASE + '/full_tst_tile.glb']);
+    tryCandidates([R2_BASE + '/ulite-ktx2-fixed.glb', R2_BASE + '/full_tst_tile_ulite.glb', R2_BASE + '/lite-ktx2-fixed.glb', R2_BASE + '/full_tst_tile.glb']);
     syncZoomLock();
   });
   document.getElementById('qc-full').addEventListener('click', () => {
