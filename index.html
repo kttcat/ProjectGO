@@ -445,6 +445,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const app = document.getElementById('app');
 const metaEl = document.getElementById('meta');
@@ -654,7 +655,8 @@ function addWater(size) {
   // a deeper version flooded the north band's west end. Wide (6x) so
   // the harbour reads as open sea to the horizon, not a pond.
   const w = size.x * 6, d = size.z;
-  mkPlane(w, d, -size.x / 2 - w / 2 + size.x * 0.2, 0);
+  // no overlap into the modeled land: water starts at the map edge
+  mkPlane(w, d, -size.x / 2 - w / 2, 0);
   // stacked tiles (map taller than one 600m tile): the southern tile
   // is half harbour, so add a south plane too — land pokes through it
   // where the peninsula tip exists, since the ground there sits above y=1.5
@@ -854,31 +856,14 @@ function buildOuterCity() {
     new THREE.PlaneGeometry(20000, 20000),
     new THREE.MeshStandardMaterial({ color: 0x1a5f7a, roughness: 0.6, metalness: 0.05 }));
   base.rotation.x = -Math.PI / 2;
-  base.position.set(0, 0, 0);
+  // below the modeled terrain everywhere: fills only the void past
+  // the map edge, never covers the original modeling
+  base.position.set(0, -3, 0);
   outerCityGroup.add(base);
 
-  // ground under the two bands (mid-grey asphalt; the real terrain ends
-  // at the map edge) + a low landmass strip under the south skyline.
-  // Boxes with real thickness (top at y=0.5), overlapping 30m into the
-  // map under the terrain so no see-through gap opens at the seam from
-  // high angles (the old zero-thickness planes left a visible void
-  // between the terrain edge and the outer ground).
-  const groundMat = new THREE.MeshStandardMaterial({ color: 0x6f7276, roughness: 1 });
-  const mkGround = (w, d, x, z) => {
-    const g = new THREE.Mesh(new THREE.BoxGeometry(w, 8, d), groundMat);
-    g.position.set(x, -3.5, z);
-    outerCityGroup.add(g);
-  };
-  // north ground: matches the band (x from map west edge), deep enough
-  // to run into the fog, wide enough to cover the NE corner; east
-  // ground: matches the band (4B half only)
-  mkGround(sx + 2150, 2030, 1075, -sz / 2 - 985);
-  mkGround(2030, sz / 2, sx / 2 + 985, -sz / 4);
-  const strip = new THREE.Mesh(
-    new THREE.BoxGeometry(sx + 1600, 8, 900),
-    new THREE.MeshStandardMaterial({ color: 0x3a4a3f, roughness: 1 }));
-  strip.position.set(0, 4, sz / 2 + 1165);
-  outerCityGroup.add(strip);
+  // No outer ground slabs: user decision 2026-12-01 — the mkGround
+  // slabs added in 2872f3c (2026-11-22) read as a black ground cover
+  // over the modeling. Removed; outer bands sit on the sea base only.
 
   scene.add(outerCityGroup);
 }
@@ -941,6 +926,36 @@ const downRay = new THREE.Raycaster();
 // nearest buildings, ~100m from the shoreline. spawnCharacter converts
 // with modelCenter, so the spawn survives the map growing.
 const SPAWN_RAW = { x: 220, z: 465 };
+
+// PERF-02: the 148 ground-floor patch boxes share one material
+// (PatchGrey) — merge them into a single mesh so they cost one draw
+// call instead of 148. World transforms are baked into the merged
+// geometry; the merged mesh stays in the model, so ground/raycast
+// building still sees it (as one entry).
+function mergePatchGrey() {
+  if (!model) return;
+  model.updateMatrixWorld(true);
+  const patches = [];
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    if (mats.length === 1 && mats[0] && mats[0].name === 'PatchGrey') patches.push(o);
+  });
+  if (patches.length < 2) return;
+  const invModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
+  const geos = patches.map((p) => {
+    const g = p.geometry.index ? p.geometry.toNonIndexed() : p.geometry.clone();
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(invModel, p.matrixWorld));
+    return g;
+  });
+  const merged = mergeGeometries(geos, false);
+  if (!merged) return;
+  const mesh = new THREE.Mesh(merged, patches[0].material);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  model.add(mesh);
+  for (const p of patches) p.parent && p.parent.remove(p);
+}
 
 function buildGround() {
   model.updateMatrixWorld(true);
@@ -1892,6 +1907,7 @@ function onLoaded(gltf, name) {
   scene.add(model);
   recenterDone = false;
   frameModel();
+  mergePatchGrey();
   buildGround();
   buildRaycastTargets();
   buildFogWalls();
