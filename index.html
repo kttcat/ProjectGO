@@ -932,17 +932,27 @@ function mergePatchGrey() {
   });
   if (patches.length < 2) return;
   const invModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
-  const geos = patches.map((p) => {
+  // mergeGeometries needs identical attribute sets: group patches by
+  // attribute signature and merge each group (usually one group).
+  const groups = new Map();
+  for (const p of patches) {
     const g = p.geometry.index ? p.geometry.toNonIndexed() : p.geometry.clone();
     g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(invModel, p.matrixWorld));
-    return g;
-  });
-  const merged = mergeGeometries(geos, false);
-  if (!merged) return;
-  const mesh = new THREE.Mesh(merged, patches[0].material);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  model.add(mesh);
+    const sig = Object.keys(g.attributes).sort().join(',');
+    if (!groups.has(sig)) groups.set(sig, []);
+    groups.get(sig).push(g);
+  }
+  let mergedAny = false;
+  for (const geos of groups.values()) {
+    const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+    if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, patches[0].material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    model.add(mesh);
+    mergedAny = true;
+  }
+  if (!mergedAny) return;
   for (const p of patches) p.parent && p.parent.remove(p);
 }
 
