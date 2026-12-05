@@ -33,7 +33,7 @@
   #combatGrid { display: none; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
   #combatGrid.open { display: grid; }
   #combatGrid button { min-height: 44px; }
-  #statsToggle { font-size: 12px; padding: 6px 10px; min-height: 36px; }
+  #statsToggle { font-size: 12px; padding: 6px 10px; min-height: 44px; }
   button {
     font: inherit; font-size: 13px; color: #fff; background: #2563eb; border: 0;
     border-radius: 8px; padding: 8px 12px; cursor: pointer;
@@ -64,7 +64,7 @@
   }
   #onboard-bar.show { display: flex; }
   #onboard-text { white-space: nowrap; }
-  #onboard-bar button { font-size: 12px; padding: 6px 10px; min-height: 36px; flex: none; }
+  #onboard-bar button { font-size: 12px; padding: 6px 10px; min-height: 44px; flex: none; }
   body.onboarding #help { display: none; }
   #drop-hint {
     position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center;
@@ -118,7 +118,7 @@
   .menu-list { text-align: left; margin: 0 0 16px; padding: 0; list-style: none; }
   .menu-list li { color: #cbd5e1; font-size: 13px; line-height: 1.7; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
   .menu-list li:last-child { border-bottom: 0; }
-  .menu-list li.locked { opacity: 0.45; cursor: pointer; }
+  .menu-list li.locked { opacity: 0.45; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
   .menu-list li.locked .lock-tag { color: #94a3b8; font-size: 12px; }
   .menu-list .label { color: #e8eef7; font-weight: 700; }
   .menu-controls { text-align: left; background: rgba(255,255,255,0.05); border-radius: 10px; padding: 12px 14px; margin: 0 0 8px; }
@@ -2453,6 +2453,10 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+// PERF-04: clear held keys on focus loss so movement cannot stick.
+const clearKeys = () => { for (const k in keys) keys[k] = false; };
+window.addEventListener('blur', clearKeys);
+document.addEventListener('visibilitychange', () => { if (document.hidden) clearKeys(); });
 // a clicked button keeps keyboard focus, which can swallow later
 // keypresses (2026-11-23 browser test: A/D stopped working after
 // clicking a HUD button until the canvas was clicked again). Drop
@@ -5477,7 +5481,7 @@ function animate() {
   requestAnimationFrame(animate);
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, 0.05);
-  const frameSeconds = Math.min(rawDt, 1);
+  const frameSeconds = Math.min(rawDt, 5); // PERF-04: FPS/throttle use raw frame time, not the sim-clamped dt
   lastFrameMs = rawDt * 1000;
 
   if (mode === 'walk' && model) updateWalk(dt);
