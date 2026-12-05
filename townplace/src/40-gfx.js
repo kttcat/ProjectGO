@@ -1,5 +1,6 @@
 // 40-gfx: minimal Three.js r160 shell over the pure-logic core.
 import * as THREE from 'three';
+import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
 import { createWorld } from './05-state.js';
 import { stepEcon } from './20-econ.js';
 import { stepWorld } from './30-ai.js';
@@ -19,6 +20,23 @@ export function start(seed) {
   const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 200);
   camera.position.set(0, 26, 22);
   camera.lookAt(0, 0, 0);
+
+  // Player operation ticket: orbit camera (drag rotate, wheel/pinch zoom,
+  // right-drag pan), click to inspect, Space pause, 1/2/3 speed.
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.maxPolarAngle = Math.PI * 0.49;
+  controls.minDistance = 6;
+  controls.maxDistance = 80;
+  let paused = false;
+  let speed = 1;
+  let selected = '';
+  addEventListener('keydown', (e) => {
+    if (e.code === 'Space') { paused = !paused; e.preventDefault(); }
+    if (e.key === '1') speed = 1;
+    if (e.key === '2') speed = 2;
+    if (e.key === '3') speed = 4;
+  });
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x446644, 0.9));
   const sun = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -71,21 +89,43 @@ export function start(seed) {
     return m;
   });
 
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(scene.children, true);
+    selected = '';
+    for (const h of hits) {
+      const vi = villagerMeshes.indexOf(h.object);
+      if (vi >= 0) { selected = `村民 ${vi + 1}：${villagers[vi].state ?? '工作中'}`; break; }
+      if (h.object === monumentMesh) { selected = `紀念碑：${econ.monument}/100`; break; }
+      let matched = false;
+      for (const t of island.trees) if (treeMeshes.get(t.id) === h.object || treeMeshes.get(t.id).children.includes(h.object)) { selected = `樹：木材 ${t.alive ? t.wood : 0}`; matched = true; break; }
+      if (matched) break;
+      for (const b of island.bushes) if (bushMeshes.get(b.id) === h.object) { selected = `灌木：食物 ${b.food}`; matched = true; break; }
+      if (matched) break;
+    }
+  });
+
   const hud = document.getElementById('hud');
   let last = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
     let dt = Math.min((now - last) / 1000, 0.1);
     last = now;
-    stepWorld(island, econ, villagers, dt);
-    stepEcon(econ, dt);
+    if (!paused) {
+      stepWorld(island, econ, villagers, dt * speed);
+      stepEcon(econ, dt * speed);
+    }
+    controls.update();
     for (const t of island.trees) treeMeshes.get(t.id).visible = t.alive;
     for (const b of island.bushes) bushMeshes.get(b.id).visible = b.food > 0;
     const h = 0.2 + (econ.monument / 100) * 3.2;
     monumentMesh.scale.y = h;
     monumentMesh.position.y = h / 2;
     villagers.forEach((v, i) => villagerMeshes[i].position.set(v.x, 0.5, v.z));
-    hud.textContent = hudText(seed, econ);
+    hud.textContent = hudText(seed, econ) + (paused ? '\n已暫停（空白鍵繼續）' : '') + (selected ? '\n' + selected : '');
     renderer.render(scene, camera);
   }
   requestAnimationFrame(frame);
