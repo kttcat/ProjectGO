@@ -74,13 +74,16 @@ export function demandPass(econ) {
   econ.demand.gapFoodShare = sum > 0 ? econ.demand.dFood / sum : 0.5;
 }
 
+// Ticket 3: regional milestones use developed-plot ratio conditions.
 // Milestone pass: 180s boundary only; a condition must hold at two consecutive
 // boundaries to unlock. M1 -> warehouse, M2 -> monument building permit.
+export const M1_RATIO = 0.5;
+export const M2_RATIO = 0.75;
 export function milestonePass(econ) {
   econ.milestoneRuns++;
   const mature = econ.developed / econ.totalPlots;
-  econ.m1Streak = mature >= 0.5 && econ.stats.deliveries >= 4 ? econ.m1Streak + 1 : 0;
-  econ.m2Streak = mature >= 0.75 && econ.publicCoverage >= COVERAGE_THETA ? econ.m2Streak + 1 : 0;
+  econ.m1Streak = mature >= M1_RATIO && econ.stats.deliveries >= 4 ? econ.m1Streak + 1 : 0;
+  econ.m2Streak = mature >= M2_RATIO && econ.publicCoverage >= COVERAGE_THETA ? econ.m2Streak + 1 : 0;
   if (econ.m1Streak >= 2 && !econ.warehouse) {
     econ.warehouse = true;
     econ.foodCap = 200;
