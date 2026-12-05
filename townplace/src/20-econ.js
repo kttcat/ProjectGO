@@ -20,6 +20,16 @@ export function canUpgradeStage(econ, nextStage) {
   return econ.roadCapacity >= STAGE_THETA[nextStage - 1];
 }
 
+// Ticket 1: public coverage = share of plots inside the town-hall radius.
+// No town hall -> coverage 0. Placeholder threshold for the M2 permit.
+export const COVERAGE_THETA = 0.25;
+export function publicCoverageFor(island) {
+  if (!island.townHall) return 0;
+  const plots = [...island.trees, ...island.bushes];
+  const covered = plots.filter((p) => Math.hypot(p.x - island.townHall.x, p.z - island.townHall.z) <= island.townHall.radius).length;
+  return plots.length ? covered / plots.length : 0;
+}
+
 export function createEcon(villagerCount, island) {
   const cap = roadCapacityFor(island);
   return {
@@ -34,6 +44,7 @@ export function createEcon(villagerCount, island) {
     nextMilestoneAt: MILESTONE_PERIOD,
     demand: { dFood: 0, dWood: 0, gapFoodShare: 0.5 },
     roadCapacity: cap,
+    publicCoverage: publicCoverageFor(island),
     developed: 0, // cumulative harvested plots (maturity numerator)
     totalPlots: island.trees.length + island.bushes.length,
     m1Streak: 0,
@@ -69,7 +80,7 @@ export function milestonePass(econ) {
   econ.milestoneRuns++;
   const mature = econ.developed / econ.totalPlots;
   econ.m1Streak = mature >= 0.5 && econ.stats.deliveries >= 4 ? econ.m1Streak + 1 : 0;
-  econ.m2Streak = mature >= 0.75 ? econ.m2Streak + 1 : 0;
+  econ.m2Streak = mature >= 0.75 && econ.publicCoverage >= COVERAGE_THETA ? econ.m2Streak + 1 : 0;
   if (econ.m1Streak >= 2 && !econ.warehouse) {
     econ.warehouse = true;
     econ.foodCap = 200;

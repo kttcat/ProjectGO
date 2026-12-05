@@ -31,6 +31,7 @@ export function createIsland(seed) {
     size: ISLAND_SIZE,
     center: { x: 0, z: 0 },
     monument: { x: 0, z: -2.5 },
+    townHall: { x: 0, z: 0, radius: 8 }, // ticket 1: public-coverage anchor
     monumentRoadGrades,
     trees,
     bushes,
