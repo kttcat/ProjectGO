@@ -520,6 +520,7 @@ const sun = new THREE.DirectionalLight(0xfff2dd, 2.0);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
 sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.3; // PERF-03: large-building acne guard (world units)
 scene.add(sun);
 scene.add(sun.target);
 
@@ -2222,10 +2223,52 @@ window.__pg.perfSnapshot = () => ({
   textures: renderer.info.memory.textures,
   pixelRatio: renderer.getPixelRatio(),
   shadowsOn,
+  shadow: {
+    mapSize: sun.shadow.mapSize.x,
+    normalBias: sun.shadow.normalBias,
+    cameraHalf: sun.shadow.camera.right,
+    cameraFar: sun.shadow.camera.far,
+  },
   loadedGlb: window.__pg.loadedGlb || null,
   collision: window.__pg.collisionState(),
   camera: camera ? camera.position.toArray() : null,
 });
+
+// PERF-03: same-viewpoint shadow A/B. Holds the camera still, samples
+// shadows off then on over N frames each, restores the prior setting.
+// Compare frameMs/calls between the two halves only — a culled viewpoint
+// says nothing about the whole map.
+window.__pg.measureShadowCost = async (frames = 120) => {
+  const waitFrames = (n) => new Promise((res) => {
+    let i = 0;
+    const step = () => (++i >= n ? res() : requestAnimationFrame(step));
+    requestAnimationFrame(step);
+  });
+  const sample = async (on) => {
+    setShadows(on);
+    await waitFrames(15); // let shader recompile / shadow map settle
+    let calls = 0, tris = 0;
+    const t0 = performance.now();
+    for (let i = 0; i < frames; i++) {
+      await waitFrames(1);
+      calls += renderer.info.render.calls;
+      tris += renderer.info.render.triangles;
+    }
+    const ms = performance.now() - t0;
+    return { frameMs: ms / frames, calls: calls / frames, triangles: tris / frames };
+  };
+  const original = shadowsOn;
+  const off = await sample(false);
+  const on = await sample(true);
+  setShadows(original);
+  syncSettingsUI();
+  return {
+    viewpoint: camera ? camera.position.toArray() : null,
+    off, on,
+    deltaFrameMs: on.frameMs - off.frameMs,
+    deltaCalls: on.calls - off.calls,
+  };
+};
 
 // which GPU is the browser actually using? (dual-GPU laptops often run
 // Chrome on the integrated GPU, which is the #1 cause of low FPS here)
