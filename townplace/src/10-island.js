@@ -20,8 +20,12 @@ export function createIsland(seed) {
   };
   const trees = place(48, 3).map((p, i) => ({ id: 't' + i, ...p, wood: 5, alive: true }));
   const bushes = place(14, 2.5).map((p, i) => ({ id: 'b' + i, ...p, food: 6, regrowAt: 0 }));
-  // Road grades around the monument site (N/E/S/W). cap = sum of adjacent grades + 1.
-  const monumentRoadGrades = [1, 1, 1, 0];
+  // Road grades around the monument site (N/E/S/W), ticket 2:
+  // the road toward the town centre is the arterial (grade 2), one seeded
+  // side road is local (grade 1), the rest are unbuilt (0).
+  // Capacity adds +1 for the road connection back to the town hall.
+  const monumentRoadGrades = [0, 0, 2, 0];
+  monumentRoadGrades[seed % 2 === 0 ? 1 : 3] = 1;
   return {
     seed,
     size: ISLAND_SIZE,
