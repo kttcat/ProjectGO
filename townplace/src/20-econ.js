@@ -11,8 +11,17 @@ export const FOOD_PER_VILLAGER_PER_SEC = 0.16;
 export const STAGE_THETA = [1, 3]; // cap needed for stage 0->1 and 1->2
 export const STAGE_BOUNDARY = 50; // monument progress where stage 1->2 gate applies
 
+// Ticket 2: road capacity = adjacent road grades + 1 for the town-hall link.
+export function roadCapacityFor(island) {
+  return island.monumentRoadGrades.reduce((a, b) => a + b, 0) + 1;
+}
+
+export function canUpgradeStage(econ, nextStage) {
+  return econ.roadCapacity >= STAGE_THETA[nextStage - 1];
+}
+
 export function createEcon(villagerCount, island) {
-  const cap = island.monumentRoadGrades.reduce((a, b) => a + b, 0) + 1;
+  const cap = roadCapacityFor(island);
   return {
     food: 45,
     foodCap: 80,
@@ -74,7 +83,7 @@ export function milestonePass(econ) {
 export function growthPass(econ) {
   const mature = econ.developed / econ.totalPlots;
   const target = mature >= 0.75 ? 2 : mature >= 0.5 ? 1 : 0;
-  if (target > econ.growthStage && econ.time - econ.stageSince >= GROWTH_PERIOD) {
+  if (target > econ.growthStage && canUpgradeStage(econ, econ.growthStage + 1) && econ.time - econ.stageSince >= GROWTH_PERIOD) {
     econ.growthStage++;
     econ.stageSince = econ.time;
     econ.stageChanges.push(econ.time);
@@ -86,7 +95,7 @@ export function growthPass(econ) {
 export function buildPass(econ) {
   if (!econ.monumentPermit || econ.wood <= 0) return;
   const stage = econ.monument < STAGE_BOUNDARY ? 0 : 1;
-  if (econ.roadCapacity < STAGE_THETA[stage]) return;
+  if (!canUpgradeStage(econ, stage + 1)) return;
   const room = stage === 0 ? STAGE_BOUNDARY - econ.monument : MONUMENT_GOAL - econ.monument;
   const builders = Math.max(1, econ.builderCount || 1);
   const use = Math.min(econ.wood, econ.roadCapacity * 2, room, builders * 3);
