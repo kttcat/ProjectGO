@@ -1,6 +1,6 @@
 // Headless acceptance: seeds 1-20. Run: node tools/test.js
 import { createIsland } from '../src/10-island.js';
-import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor } from '../src/20-econ.js';
+import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCoverageFor, milestonePass, demandPass } from '../src/20-econ.js';
 import { createVillagers, stepWorld } from '../src/30-ai.js';
 
 const MAX_TIME = 1800;
@@ -36,6 +36,20 @@ let wins = 0, losses = 0, timeouts = 0, failures = 0;
   if (econ.growthStage !== 1) { console.log('FAIL: stage 2 upgraded below theta 3'); failures++; }
   econ.roadCapacity = 3; growthPass(econ);
   if (econ.growthStage !== 2) { console.log('FAIL: stage 2 blocked at theta 3'); failures++; }
+}
+
+// Ticket 1 unit checks: public coverage gates M2; D above D_MAX zeroes out.
+{
+  const island = createIsland(1);
+  if (!(publicCoverageFor(island) > 0)) { console.log('FAIL: town hall coverage zero'); failures++; }
+  const noHall = { ...island, townHall: null };
+  if (publicCoverageFor(noHall) !== 0) { console.log('FAIL: coverage without town hall'); failures++; }
+  const econ = createEcon(5, noHall);
+  econ.developed = econ.totalPlots;
+  milestonePass(econ); milestonePass(econ);
+  if (econ.monumentPermit) { console.log('FAIL: M2 permit without coverage'); failures++; }
+  econ.food = 0; demandPass(econ);
+  if (econ.demand.dFood !== 0) { console.log('FAIL: D above D_MAX not zeroed'); failures++; }
 }
 
 for (let seed = 1; seed <= 20; seed++) {
