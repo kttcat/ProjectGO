@@ -52,6 +52,21 @@ let wins = 0, losses = 0, timeouts = 0, failures = 0;
   if (econ.demand.dFood !== 0) { console.log('FAIL: D above D_MAX not zeroed'); failures++; }
 }
 
+// Ticket 3 unit checks: ratio conditions need two consecutive boundaries.
+{
+  const island = createIsland(1);
+  const econ = createEcon(5, island);
+  econ.developed = Math.ceil(econ.totalPlots * 0.6);
+  econ.stats.deliveries = 4;
+  milestonePass(econ);
+  if (econ.warehouse) { console.log('FAIL: M1 unlocked on first boundary'); failures++; }
+  milestonePass(econ);
+  if (!econ.warehouse) { console.log('FAIL: M1 not unlocked on second boundary'); failures++; }
+  econ.developed = Math.floor(econ.totalPlots * 0.4);
+  milestonePass(econ);
+  if (econ.m1Streak !== 0) { console.log('FAIL: M1 streak not reset below ratio'); failures++; }
+}
+
 for (let seed = 1; seed <= 20; seed++) {
   const island = createIsland(seed);
   const villagers = createVillagers(5, island.center);
