@@ -1,6 +1,6 @@
 // Headless acceptance: seeds 1-20. Run: node tools/test.js
 import { createIsland } from '../src/10-island.js';
-import { createEcon, stepEcon, buildPass } from '../src/20-econ.js';
+import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor } from '../src/20-econ.js';
 import { createVillagers, stepWorld } from '../src/30-ai.js';
 
 const MAX_TIME = 1800;
@@ -19,6 +19,23 @@ let wins = 0, losses = 0, timeouts = 0, failures = 0;
   econ.roadCapacity = 4;
   buildPass(econ);
   if (econ.monument <= 0) { console.log('FAIL: cap gate blocked valid building'); failures++; }
+}
+
+// Ticket 2 unit checks: graded roads, capacity formula, upgrade gate.
+{
+  const island = createIsland(1);
+  if (!island.monumentRoadGrades.includes(2)) { console.log('FAIL: no arterial road grade'); failures++; }
+  if (roadCapacityFor(island) !== island.monumentRoadGrades.reduce((a, b) => a + b, 0) + 1) { console.log('FAIL: road capacity formula'); failures++; }
+  const econ = createEcon(5, island);
+  econ.developed = econ.totalPlots; econ.time = 180;
+  econ.roadCapacity = 0; growthPass(econ);
+  if (econ.growthStage !== 0) { console.log('FAIL: stage upgraded without road capacity'); failures++; }
+  econ.roadCapacity = 1; growthPass(econ);
+  if (econ.growthStage !== 1) { console.log('FAIL: stage 1 blocked at theta 1'); failures++; }
+  econ.time = 360; growthPass(econ);
+  if (econ.growthStage !== 1) { console.log('FAIL: stage 2 upgraded below theta 3'); failures++; }
+  econ.roadCapacity = 3; growthPass(econ);
+  if (econ.growthStage !== 2) { console.log('FAIL: stage 2 blocked at theta 3'); failures++; }
 }
 
 for (let seed = 1; seed <= 20; seed++) {
