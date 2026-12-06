@@ -20,6 +20,23 @@ export function createIsland(seed) {
   };
   const trees = place(48, 3).map((p, i) => ({ id: 't' + i, ...p, wood: 5, alive: true }));
   const bushes = place(14, 2.5).map((p, i) => ({ id: 'b' + i, ...p, food: 6, regrowAt: 0 }));
+  // Expansion plots: two locked clusters (east/west). Their trees/bushes
+  // sit in the same arrays with locked=true (invisible, unharvestable,
+  // excluded from totalPlots) until the player unlocks them.
+  const expansions = [];
+  for (let e = 0; e < 2; e++) {
+    const cx = e === 0 ? 9.5 : -9.5;
+    const items = [];
+    for (let i = 0; i < 6; i++) {
+      const t = { id: `xt${e}-${i}`, x: cx + (rand() * 2 - 1) * 1.6, z: (rand() * 2 - 1) * 4, wood: 5, alive: false, locked: true, expansion: e };
+      trees.push(t); items.push(t);
+    }
+    for (let i = 0; i < 3; i++) {
+      const b = { id: `xb${e}-${i}`, x: cx + (rand() * 2 - 1) * 1.6, z: (rand() * 2 - 1) * 4, food: 0, regrowAt: Infinity, locked: true, expansion: e };
+      bushes.push(b); items.push(b);
+    }
+    expansions.push({ index: e, items });
+  }
   // Road grades around the monument site (N/E/S/W), ticket 2:
   // the road toward the town centre is the arterial (grade 2), one seeded
   // side road is local (grade 1), the rest are unbuilt (0).
@@ -35,5 +52,6 @@ export function createIsland(seed) {
     monumentRoadGrades,
     trees,
     bushes,
+    expansions,
   };
 }
