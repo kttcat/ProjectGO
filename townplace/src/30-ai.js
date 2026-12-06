@@ -1,5 +1,6 @@
 // 30-ai: scoring-based villager task assignment (pure logic).
 import { deliverFood, deliverWood, populationCap } from './20-econ.js';
+import { nearRiver } from './10-island.js';
 
 const SPEED = 3.2; // grid units per second
 const WORK_TIME = 2.5;
@@ -86,7 +87,7 @@ export function stepVillager(v, island, econ, dt) {
         v.carry = v.target.food;
         econ.stats.foodHarvested += v.carry;
         v.target.food = 0;
-        v.target.regrowAt = econ.time + (v.target.farm ? 45 : 90);
+        v.target.regrowAt = econ.time + (v.target.farm ? (nearRiver(island, v.target.x, v.target.z) ? 30 : 45) : 90); // river irrigation
       } else {
         v.carry = v.target.wood;
         econ.stats.woodGathered += v.carry;

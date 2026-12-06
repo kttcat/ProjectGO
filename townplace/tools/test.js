@@ -2,6 +2,7 @@
 import { createIsland } from '../src/10-island.js';
 import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCoverageFor, milestonePass, demandPass, contentBuildings, applyContentEvent, orderBuild, BUILD_COSTS, issueNeed, checkNeed, needProgress, buildCost, unlockExpansion, EXPANSION_COST, facilities, upgradeRoad, deliverWood, deliverFood } from '../src/20-econ.js';
 import { createVillagers, stepWorld, maybeJoinVillager } from '../src/30-ai.js';
+import { nearRiver } from '../src/10-island.js';
 import { defaultSave, serializeSave, parseSave, resolveDoll, validateSave } from '../src/35-doll.js';
 
 // Doll catalog/save unit checks: roundtrip, invalid part/color rejected.
@@ -163,7 +164,7 @@ let wins = 0, losses = 0, timeouts = 0, failures = 0;
   if (maybeJoinVillager(island, e, villagers) !== false) { console.log('FAIL: join needs food'); failures++; }
   e.time = 360; e.food = 60;
   if (maybeJoinVillager(island, e, villagers) !== false) { console.log('FAIL: join needs housing'); failures++; }
-  e.growthStage = 1; e.time = 540;
+  e.houses = 2; e.time = 540;
   if (!(maybeJoinVillager(island, e, villagers) === true && villagers.length === 6 && e.villagerCount === 6)) { console.log('FAIL: villager joins'); failures++; }
 }
 {
@@ -179,6 +180,16 @@ let wins = 0, losses = 0, timeouts = 0, failures = 0;
   if (!(e.farms === 1 && !farm.locked && farm.food === 8 && e.totalPlots === plotsBefore + 1)) { console.log('FAIL: farm unlocks'); failures++; }
   e.farms = 3;
   if (orderBuild(e, 'farm') !== false) { console.log('FAIL: farm cap'); failures++; }
+}
+{
+  const island = createIsland(1);
+  const e = createEcon(5, island);
+  e.wood = 100;
+  if (!orderBuild(e, 'house')) { console.log('FAIL: order house'); failures++; }
+  for (let i = 0; i < 30 && e.buildOrder; i++) buildPass(e);
+  if (e.houses !== 2) { console.log('FAIL: house built'); failures++; }
+  if (!nearRiver(island, 0, 7.2)) { console.log('FAIL: nearRiver'); failures++; }
+  if (nearRiver(island, 0, -5)) { console.log('FAIL: nearRiver far'); failures++; }
 }
 for (let seed = 1; seed <= 20; seed++) {
   const island = createIsland(seed);

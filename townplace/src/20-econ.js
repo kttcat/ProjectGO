@@ -45,7 +45,8 @@ export function contentBuildings(econ) {
 // Player build orders: spend wood to raise a content building early.
 // One order at a time; build passes advance it. Default: no orders,
 // so headless balance (no player) is unchanged.
-export const BUILD_COSTS = { market: 15, well: 20, shed: 10, woodshop: 12, metal: 18, water: 16, fire: 10, earth: 20, farm: 12 };
+export const BUILD_COSTS = { market: 15, well: 20, shed: 10, woodshop: 12, metal: 18, water: 16, fire: 10, earth: 20, farm: 12, house: 10 };
+export const MAX_HOUSES = 6;
 export const MAX_FARMS = 3;
 // Five-element village facilities (skill tree): woodshop is the root;
 // metal/water/fire need it; earth (civil works) needs metal + water and
@@ -74,6 +75,8 @@ export function orderBuild(econ, type) {
   if (!BUILD_COSTS[type] || econ.buildOrder) return false;
   if (type === 'farm') {
     if ((econ.farms || 0) >= MAX_FARMS) return false;
+  } else if (type === 'house') {
+    if ((econ.houses ?? 1) >= MAX_HOUSES) return false;
   } else if (FACILITY_PREREQS[type]) {
     const f = facilities(econ);
     if (f[type]) return false;
@@ -177,6 +180,7 @@ export function createEcon(villagerCount, island) {
     wood: 0, // stockpile; converted to monument by build passes after permit
     monument: 0,
     villagerCount,
+    houses: 1, // housing cluster: each house supports 2 villagers
     time: 0,
     nextBuildAt: BUILD_PERIOD,
     nextDemandAt: 0,
@@ -264,6 +268,7 @@ export function buildPass(econ) {
     if (econ.buildOrder.progress >= BUILD_WORK) {
       econ.built = econ.built || {};
       if (econ.buildOrder.type === 'farm') econ.farms = (econ.farms || 0) + 1;
+      else if (econ.buildOrder.type === 'house') econ.houses = (econ.houses ?? 1) + 1;
       else econ.built[econ.buildOrder.type] = true;
       econ.buildOrder = null;
     }
@@ -313,7 +318,7 @@ export function unlockExpansion(econ, island) {
 // Population: housing (growth stage) caps how many villagers the
 // village can support; surplus food invites a newcomer each cycle.
 export function populationCap(econ) {
-  return 5 + econ.growthStage * 2;
+  return 3 + (econ.houses ?? 1) * 2;
 }
 
 export function deliverWood(econ, amount) {

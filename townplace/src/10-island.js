@@ -3,6 +3,17 @@ import { mulberry32 } from './00-util.js';
 
 export const ISLAND_SIZE = 24; // grid units, centred on 0,0
 
+export function nearRiver(island, x, z) {
+  const pts = island.river || [];
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i], b = pts[i + 1];
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+    if (Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t)) < 2.2) return true;
+  }
+  return false;
+}
+
 export function createIsland(seed) {
   const rand = mulberry32(seed);
   const half = ISLAND_SIZE / 2;
@@ -55,6 +66,7 @@ export function createIsland(seed) {
     monument: { x: 0, z: -2.5 },
     townHall: { x: 0, z: 0, radius: 8 }, // ticket 1: public-coverage anchor
     monumentRoadGrades,
+    river: [{ x: -12, z: 8 }, { x: -4, z: 6.8 }, { x: 4, z: 7.6 }, { x: 12, z: 6.5 }],
     trees,
     bushes,
     expansions,
