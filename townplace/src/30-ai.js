@@ -82,7 +82,12 @@ export function stepVillager(v, island, econ, dt) {
     case 'working': {
       v.timer -= dt;
       if (v.timer > 0) break;
-      econ.developed++;
+      const stillValid = v.task === 'food' ? v.target.food > 0 : v.target.alive;
+      if (!stillValid) { v.state = 'idle'; v.target = null; break; }
+      if (!econ.developedPlots.has(v.target.id)) {
+        econ.developedPlots.add(v.target.id);
+        econ.developed = econ.developedPlots.size;
+      }
       if (v.task === 'food') {
         v.carry = v.target.food;
         econ.stats.foodHarvested += v.carry;
