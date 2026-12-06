@@ -10,12 +10,28 @@ export function serializeGame(seed, island, econ, villagers) {
     villagers: villagers.map((v) => ({ id: v.id, x: v.x, z: v.z, xp: v.xp || 0 })),
   });
 }
-export function applySave(save, island, econ, villagers) {
-  if (!save || save.version !== SAVE_VERSION) return false;
-  Object.assign(econ, save.econ);
-  econ.developedPlots = new Set(save.econ.developedPlots || []);
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+export function applySave(save, island, econ, villagers, expectedSeed) {
+  // Validate everything before mutating: a malformed save must leave
+  // the current game untouched (no half-applied state).
+  if (!save || typeof save !== 'object' || save.version !== SAVE_VERSION) return false;
+  if (expectedSeed !== undefined && save.seed !== expectedSeed) return false;
+  const se = save.econ;
+  if (!se || typeof se !== 'object') return false;
+  if (!isNum(se.food) || !isNum(se.wood) || !isNum(se.time)) return false;
+  if (se.developedPlots !== undefined && !Array.isArray(se.developedPlots)) return false;
+  if (!Array.isArray(save.trees) || !Array.isArray(save.bushes) || !Array.isArray(save.villagers)) return false;
+  for (const st of save.trees) if (!st || typeof st.id !== 'string') return false;
+  for (const sb of save.bushes) if (!sb || typeof sb.id !== 'string' || !isNum(sb.food)) return false;
+  for (const sv of save.villagers) if (!sv || typeof sv.id !== 'string' || !isNum(sv.x) || !isNum(sv.z)) return false;
+  Object.assign(econ, se);
+  econ.developedPlots = new Set(se.developedPlots || []);
   for (const st of save.trees) { const t = island.trees.find((x) => x.id === st.id); if (t) { t.alive = st.alive; t.locked = st.locked; } }
   for (const sb of save.bushes) { const b = island.bushes.find((x) => x.id === sb.id); if (b) { b.food = sb.food; b.locked = sb.locked; b.regrowAt = sb.regrowAt === null ? Infinity : sb.regrowAt; } }
-  for (const sv of save.villagers) { const v = villagers.find((x) => x.id === sv.id); if (v) { v.x = sv.x; v.z = sv.z; v.xp = sv.xp; v.state = 'idle'; v.target = null; v.carry = 0; } }
+  for (const sv of save.villagers) {
+    let v = villagers.find((x) => x.id === sv.id);
+    if (!v) { v = { id: sv.id, state: 'idle', task: null, target: null, carry: 0, timer: 0 }; villagers.push(v); }
+    v.x = sv.x; v.z = sv.z; v.xp = sv.xp || 0; v.state = 'idle'; v.target = null; v.carry = 0;
+  }
   return true;
 }

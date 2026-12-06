@@ -36,7 +36,7 @@ export function start(seed) {
   const consoleEl = document.getElementById('console');
   const CONSOLE_BUILDS = [['market', '市集'], ['well', '水井'], ['shed', '倉庫'], ['farm', '農田'], ['house', '住宅'], ['woodshop', '木工'], ['metal', '鐵工'], ['water', '水工'], ['fire', '營火'], ['earth', '土木']];
   function buildReason(type) {
-    if (econ.over) return '已結算';
+    if (econ.outcome) return '已結算';
     if (econ.buildOrder) return '施工中';
     if (econ.built && econ.built[type] && type !== 'farm' && type !== 'house') return '已建';
     const pre = FACILITY_PREREQS[type];
@@ -44,6 +44,8 @@ export function start(seed) {
     if (econ.wood < BUILD_COSTS[type]) return '木材不足';
     return '';
   }
+  const storageGet = () => { try { return localStorage.getItem('townplace_save'); } catch { return null; } };
+  const storageSet = (v) => { try { localStorage.setItem('townplace_save', v); return true; } catch { return false; } };
   function refreshConsole() {
     if (!consoleEl) return;
     consoleEl.replaceChildren();
@@ -51,7 +53,7 @@ export function start(seed) {
       const b = document.createElement('button');
       b.textContent = reason ? `${label}（${reason}）` : label;
       b.disabled = !!reason;
-      b.addEventListener('click', fn);
+      b.addEventListener('click', () => { if (!frameFailed) fn(); });
       consoleEl.appendChild(b);
     };
     mk('採糧', () => { econ.order = 'food'; }, '');
@@ -59,16 +61,18 @@ export function start(seed) {
     mk('建造', () => { econ.order = 'build'; }, '');
     mk('無指令', () => { econ.order = 'none'; }, '');
     for (const [type, label] of CONSOLE_BUILDS) mk(`${label} ${BUILD_COSTS[type]}木`, () => orderBuild(econ, type), buildReason(type));
-    mk('擴張 25木', () => unlockExpansion(econ, island), econ.over ? '已結算' : econ.wood < 25 ? '木材不足' : '');
-    mk('道路升級', () => upgradeRoad(econ), econ.over ? '已結算' : !(econ.built && econ.built.earth) ? '需土木' : '');
+    mk('擴張 25木', () => unlockExpansion(econ, island), econ.outcome ? '已結算' : econ.wood < 25 ? '木材不足' : '');
+    mk('道路升級', () => upgradeRoad(econ), econ.outcome ? '已結算' : !(econ.built && econ.built.earth) ? '需土木' : '');
     const foodGain = Math.min(18, Math.max(0, econ.foodCap - econ.food));
     mk(`港邊早市 15木→糧+${foodGain.toFixed(0)}`, () => acceptCommission(econ, 'harbor'), commissionReady(econ, 'harbor'));
     mk(`山腳木工坊 15木→加速${econ.prefabCharges || 0}`, () => acceptCommission(econ, 'workshop'), commissionReady(econ, 'workshop'));
-    mk('存檔', () => localStorage.setItem('townplace_save', serializeGame(seed, island, econ, villagers)), '');
-    mk('讀檔', () => { const raw = localStorage.getItem('townplace_save'); if (raw) applySave(JSON.parse(raw), island, econ, villagers); }, localStorage.getItem('townplace_save') ? '' : '無存檔');
+    mk('存檔', () => { if (!storageSet(serializeGame(seed, island, econ, villagers))) selected = '存檔失敗'; }, '');
+    const savedRaw = storageGet();
+    mk('讀檔', () => { try { const raw = storageGet(); if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, seed)) selected = '讀檔失敗'; } catch { selected = '讀檔失敗'; } }, savedRaw ? '' : '無存檔');
   }
   let consoleTimer = 0;
   addEventListener('keydown', (e) => {
+    if (frameFailed) return;
     if (e.code === 'Space') { paused = !paused; e.preventDefault(); }
     if (e.key === '1') speed = 1;
     if (e.key === '2') speed = 1.5;
@@ -77,7 +81,7 @@ export function start(seed) {
     if (e.code === 'KeyW') econ.order = 'wood';
     if (e.code === 'KeyB') econ.order = 'build';
     if (e.code === 'KeyN') econ.order = 'none';
-    if (econ.over) return;
+    if (econ.outcome) return;
     if (e.code === 'Digit4') orderBuild(econ, 'market');
     if (e.code === 'Digit5') orderBuild(econ, 'well');
     if (e.code === 'Digit6') orderBuild(econ, 'shed');
@@ -396,7 +400,7 @@ export function start(seed) {
     let dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     if (!paused) {
-      if (!econ.over) stepWorld(island, econ, villagers, dt * speed);
+      if (!econ.outcome) stepWorld(island, econ, villagers, dt * speed);
       stepEcon(econ, dt * speed);
     }
     controls.update();
