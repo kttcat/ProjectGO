@@ -157,6 +157,18 @@ export function start(seed) {
       m.scale.set(s, s, s);
       m.visible = s > 0.36;
     }
+    // Ticket B display: season tints ground/sea/sky, weather dims the sun.
+    const seasonTints = [
+      { ground: 0xa8d5a2, sea: 0xa8d8ea, sky: 0xfdf3e3 },
+      { ground: 0x9fd08a, sea: 0x8fd0e8, sky: 0xeaf7ff },
+      { ground: 0xd9b380, sea: 0xa8c8d8, sky: 0xffeeda },
+      { ground: 0xe8eef2, sea: 0xb8d4e4, sky: 0xf2f6fa },
+    ];
+    const tint = seasonTints[econ.season] ?? seasonTints[0];
+    ground.material.color.lerp(new THREE.Color(tint.ground), Math.min(1, dt * 0.5));
+    sea.material.color.lerp(new THREE.Color(tint.sea), Math.min(1, dt * 0.5));
+    scene.background.lerp(new THREE.Color(tint.sky), Math.min(1, dt * 0.5));
+    sun.intensity = econ.weather === 1 ? 1.0 : econ.weather === 2 ? 1.2 : 1.4;
     const h = 0.2 + (econ.monument / 100) * 3.2;
     monumentMesh.scale.y = h;
     monumentMesh.position.y = h / 2;
