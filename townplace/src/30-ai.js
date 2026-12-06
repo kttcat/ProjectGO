@@ -1,5 +1,5 @@
 // 30-ai: scoring-based villager task assignment (pure logic).
-import { deliverFood, deliverWood } from './20-econ.js';
+import { deliverFood, deliverWood, populationCap } from './20-econ.js';
 
 const SPEED = 3.2; // grid units per second
 const WORK_TIME = 2.5;
@@ -86,7 +86,7 @@ export function stepVillager(v, island, econ, dt) {
         v.carry = v.target.food;
         econ.stats.foodHarvested += v.carry;
         v.target.food = 0;
-        v.target.regrowAt = econ.time + 90;
+        v.target.regrowAt = econ.time + (v.target.farm ? 45 : 90);
       } else {
         v.carry = v.target.wood;
         econ.stats.woodGathered += v.carry;
@@ -110,10 +110,28 @@ export function stepVillager(v, island, econ, dt) {
   }
 }
 
+// Newcomers: once per 180s cycle, a villager joins if food is plentiful
+// and housing (population cap) allows. Food use scales with headcount.
+export function maybeJoinVillager(island, econ, villagers) {
+  if (econ.time < (econ.nextJoinAt ?? 180)) return false;
+  econ.nextJoinAt = (econ.nextJoinAt ?? 180) + 180;
+  if (econ.food < 45 || villagers.length >= populationCap(econ)) return false;
+  const n = villagers.length;
+  villagers.push({ id: 'v' + n, x: island.center.x + (n % 3 - 1) * 0.8, z: island.center.z + Math.floor(n / 3) * 0.8, state: 'idle', task: null, target: null, carry: 0, timer: 0 });
+  econ.villagerCount = villagers.length;
+  econ.stats.joins = (econ.stats.joins || 0) + 1;
+  return true;
+}
+
 export function stepWorld(island, econ, villagers, dt) {
+  maybeJoinVillager(island, econ, villagers);
   econ.builderCount = villagers.filter((v) => Math.hypot(v.x - island.monument.x, v.z - island.monument.z) < 3.5).length;
   for (const b of island.bushes) {
-    if (!b.locked && b.food === 0 && econ.time >= b.regrowAt) b.food = 6;
+    if (b.farm && b.locked && b.farmIndex < (econ.farms || 0)) {
+      b.locked = false; b.food = 8; b.regrowAt = 0;
+      econ.totalPlots++;
+    }
+    if (!b.locked && b.food === 0 && econ.time >= b.regrowAt) b.food = b.farm ? 8 : 6;
   }
   for (const v of villagers) stepVillager(v, island, econ, dt);
 }
