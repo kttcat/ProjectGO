@@ -23,6 +23,11 @@ export function createIsland(seed) {
   // Expansion plots: two locked clusters (east/west). Their trees/bushes
   // sit in the same arrays with locked=true (invisible, unharvestable,
   // excluded from totalPlots) until the player unlocks them.
+  // Farm plots: three locked fields south of the centre. They live in
+  // bushes (food source) with farm=true; building a farm unlocks one.
+  for (let i = 0; i < 3; i++) {
+    bushes.push({ id: 'f' + i, x: (i - 1) * 2.2, z: 5.5, food: 0, regrowAt: Infinity, locked: true, farm: true, farmIndex: i });
+  }
   const expansions = [];
   for (let e = 0; e < 2; e++) {
     const cx = e === 0 ? 9.5 : -9.5;

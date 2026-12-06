@@ -86,7 +86,7 @@ export function stepVillager(v, island, econ, dt) {
         v.carry = v.target.food;
         econ.stats.foodHarvested += v.carry;
         v.target.food = 0;
-        v.target.regrowAt = econ.time + 90;
+        v.target.regrowAt = econ.time + (v.target.farm ? 45 : 90);
       } else {
         v.carry = v.target.wood;
         econ.stats.woodGathered += v.carry;
@@ -127,7 +127,11 @@ export function stepWorld(island, econ, villagers, dt) {
   maybeJoinVillager(island, econ, villagers);
   econ.builderCount = villagers.filter((v) => Math.hypot(v.x - island.monument.x, v.z - island.monument.z) < 3.5).length;
   for (const b of island.bushes) {
-    if (!b.locked && b.food === 0 && econ.time >= b.regrowAt) b.food = 6;
+    if (b.farm && b.locked && b.farmIndex < (econ.farms || 0)) {
+      b.locked = false; b.food = 8; b.regrowAt = 0;
+      econ.totalPlots++;
+    }
+    if (!b.locked && b.food === 0 && econ.time >= b.regrowAt) b.food = b.farm ? 8 : 6;
   }
   for (const v of villagers) stepVillager(v, island, econ, dt);
 }
