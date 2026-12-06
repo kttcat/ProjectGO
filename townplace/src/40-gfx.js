@@ -33,6 +33,41 @@ export function start(seed) {
   let paused = false;
   let speed = 1;
   let selected = '';
+  const consoleEl = document.getElementById('console');
+  const CONSOLE_BUILDS = [['market', '市集'], ['well', '水井'], ['shed', '倉庫'], ['farm', '農田'], ['house', '住宅'], ['woodshop', '木工'], ['metal', '鐵工'], ['water', '水工'], ['fire', '營火'], ['earth', '土木']];
+  function buildReason(type) {
+    if (econ.over) return '已結算';
+    if (econ.buildOrder) return '施工中';
+    if (econ.built && econ.built[type] && type !== 'farm' && type !== 'house') return '已建';
+    const pre = FACILITY_PREREQS[type];
+    if (pre && !pre.every((p) => econ.built && econ.built[p])) return '前置未滿足';
+    if (econ.wood < BUILD_COSTS[type]) return '木材不足';
+    return '';
+  }
+  function refreshConsole() {
+    if (!consoleEl) return;
+    consoleEl.replaceChildren();
+    const mk = (label, fn, reason) => {
+      const b = document.createElement('button');
+      b.textContent = reason ? `${label}（${reason}）` : label;
+      b.disabled = !!reason;
+      b.addEventListener('click', fn);
+      consoleEl.appendChild(b);
+    };
+    mk('採糧', () => { econ.order = 'food'; }, '');
+    mk('採木', () => { econ.order = 'wood'; }, '');
+    mk('建造', () => { econ.order = 'build'; }, '');
+    mk('無指令', () => { econ.order = 'none'; }, '');
+    for (const [type, label] of CONSOLE_BUILDS) mk(`${label} ${BUILD_COSTS[type]}木`, () => orderBuild(econ, type), buildReason(type));
+    mk('擴張 25木', () => unlockExpansion(econ, island), econ.over ? '已結算' : econ.wood < 25 ? '木材不足' : '');
+    mk('道路升級', () => upgradeRoad(econ), econ.over ? '已結算' : !(econ.built && econ.built.earth) ? '需土木' : '');
+    const foodGain = Math.min(18, Math.max(0, econ.foodCap - econ.food));
+    mk(`港邊早市 15木→糧+${foodGain.toFixed(0)}`, () => acceptCommission(econ, 'harbor'), commissionReady(econ, 'harbor'));
+    mk(`山腳木工坊 15木→加速${econ.prefabCharges || 0}`, () => acceptCommission(econ, 'workshop'), commissionReady(econ, 'workshop'));
+    mk('存檔', () => localStorage.setItem('townplace_save', serializeGame(seed, island, econ, villagers)), '');
+    mk('讀檔', () => { const raw = localStorage.getItem('townplace_save'); if (raw) applySave(JSON.parse(raw), island, econ, villagers); }, localStorage.getItem('townplace_save') ? '' : '無存檔');
+  }
+  let consoleTimer = 0;
   addEventListener('keydown', (e) => {
     if (e.code === 'Space') { paused = !paused; e.preventDefault(); }
     if (e.key === '1') speed = 1;
