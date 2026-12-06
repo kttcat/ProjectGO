@@ -211,6 +211,10 @@ export function start(seed) {
       hat.position.y = 0.2;
       headA.add(hat);
     }
+    g.userData.limbs = {
+      armL: g.getObjectByName('armL'), armR: g.getObjectByName('armR'),
+      legL: g.getObjectByName('legL'), legR: g.getObjectByName('legR'),
+    };
     return g;
   }
   const villagerMeshes = [];
@@ -435,7 +439,20 @@ export function start(seed) {
     monumentMesh.scale.y = h;
     monumentMesh.position.y = h / 2;
     while (villagerMeshes.length < villagers.length) addVillagerMesh(villagerMeshes.length);
-    villagers.forEach((v, i) => villagerMeshes[i].position.set(v.x, 0, v.z));
+    villagers.forEach((v, i) => {
+      const m = villagerMeshes[i];
+      m.position.set(v.x, 0, v.z);
+      const limbs = m.userData.limbs;
+      if (limbs) {
+        const moving = v.state === 'toTarget' || v.state === 'toDrop';
+        v.walkPhase = (v.walkPhase || 0) + (moving ? dt * 9 : 0);
+        const swing = moving ? Math.sin(v.walkPhase) * 0.55 : 0;
+        limbs.armL.rotation.x = swing;
+        limbs.armR.rotation.x = -swing;
+        limbs.legL.rotation.x = -swing;
+        limbs.legR.rotation.x = swing;
+      }
+    });
     consoleTimer -= dt;
     if (consoleTimer <= 0) { consoleTimer = 0.25; refreshConsole(); }
     hud.textContent = hudText(seed, econ) + (paused ? '\n已暫停（空白鍵繼續）' : '') + (selected ? '\n' + selected : '');
