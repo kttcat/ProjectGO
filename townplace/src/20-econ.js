@@ -7,7 +7,7 @@ export const MILESTONE_PERIOD = 180;
 export const GROWTH_PERIOD = MILESTONE_PERIOD; // ticket 4: village-scale cycle
 export const MONUMENT_GOAL = 100;
 export const D_MAX = 65;
-export const FOOD_PER_VILLAGER_PER_SEC = 0.16;
+export const FOOD_PER_VILLAGER_PER_SEC = 0.1928;
 export const STAGE_THETA = [1, 3]; // cap needed for stage 0->1 and 1->2
 export const STAGE_BOUNDARY = 50; // monument progress where stage 1->2 gate applies
 
@@ -190,7 +190,8 @@ export function createEcon(villagerCount, island) {
     baseRoadCapacity: cap,
     roadLevel: 0,
     publicCoverage: publicCoverageFor(island),
-    developed: 0, // cumulative harvested plots (maturity numerator)
+    developed: 0, // unique developed plots (maturity numerator)
+    developedPlots: new Set(),
     totalPlots: island.trees.filter((t) => !t.locked).length + island.bushes.filter((b) => !b.locked).length,
     m1Streak: 0,
     m2Streak: 0,
@@ -221,6 +222,7 @@ export function createEcon(villagerCount, island) {
 // Demand pass: 30s boundary only. D feeds the Gap build share (what grows next),
 // never task assignment. D above D_MAX zeroes out; weights are not renormalized.
 export function demandPass(econ) {
+  econ.demandRuns.push(econ.time);
   const rawFood = clamp(100 - econ.food * 1.2, 0, 100);
   const rawWood = clamp((MONUMENT_GOAL - econ.monument) * 1.1, 0, 100);
   econ.demand.dFood = rawFood > D_MAX ? 0 : Math.round(rawFood);
@@ -269,7 +271,10 @@ export function buildPass(econ) {
       econ.built = econ.built || {};
       if (econ.buildOrder.type === 'farm') econ.farms = (econ.farms || 0) + 1;
       else if (econ.buildOrder.type === 'house') econ.houses = (econ.houses ?? 1) + 1;
-      else econ.built[econ.buildOrder.type] = true;
+      else {
+        econ.built[econ.buildOrder.type] = true;
+        if (econ.buildOrder.type === 'shed') econ.foodCap = Math.max(econ.foodCap, 200);
+      }
       econ.buildOrder = null;
     }
     return;
@@ -311,6 +316,7 @@ export function unlockExpansion(econ, island) {
     else { item.food = 6; item.regrowAt = 0; }
   }
   econ.totalPlots += next.items.length;
+  econ.publicCoverage = publicCoverageFor(island);
   econ.stats.expansions = (econ.stats.expansions || 0) + 1;
   return true;
 }
