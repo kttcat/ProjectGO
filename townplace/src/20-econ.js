@@ -58,6 +58,7 @@ export function facilities(econ) {
 }
 export const ROAD_COSTS = [20, 30];
 export function upgradeRoad(econ) {
+  if (econ.outcome) return false;
   if (!facilities(econ).earth) return false;
   const level = econ.roadLevel || 0;
   if (level >= ROAD_COSTS.length || econ.wood < ROAD_COSTS[level]) return false;
@@ -80,6 +81,7 @@ export function commissionReady(econ, type) {
   return '';
 }
 export function acceptCommission(econ, type) {
+  if (econ.outcome) return false;
   if (commissionReady(econ, type)) return false;
   econ.wood -= COMMISSION_COST;
   econ.commission = type;
@@ -90,6 +92,7 @@ export function acceptCommission(econ, type) {
 }
 
 export function orderBuild(econ, type) {
+  if (econ.outcome) return false;
   if (!BUILD_COSTS[type] || econ.buildOrder) return false;
   if (type === 'farm') {
     if ((econ.farms || 0) >= MAX_FARMS) return false;
@@ -284,7 +287,8 @@ export function growthPass(econ) {
 export function buildPass(econ) {
   if (econ.buildOrder) {
     const builders = Math.max(1, econ.builderCount || 1);
-    econ.buildOrder.progress += builders * 3 * chainMultipliers(econ).build;
+    const prefabBoost = (econ.prefabCharges || 0) > 0 ? 1.25 : 1;
+    econ.buildOrder.progress += builders * 3 * chainMultipliers(econ).build * prefabBoost;
     if (econ.buildOrder.progress >= BUILD_WORK) {
       econ.built = econ.built || {};
       if (econ.buildOrder.type === 'farm') econ.farms = (econ.farms || 0) + 1;
@@ -326,6 +330,7 @@ export function stepEcon(econ, dt) {
 // against the extra resources. No unlock by default in headless runs.
 export const EXPANSION_COST = 25;
 export function unlockExpansion(econ, island) {
+  if (econ.outcome) return false;
   const next = (island.expansions || []).find((e) => e.items.some((i) => i.locked));
   if (!next || econ.wood < EXPANSION_COST) return false;
   econ.wood -= EXPANSION_COST;

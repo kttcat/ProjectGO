@@ -293,6 +293,21 @@ let wins = 0, losses = 0, timeouts = 0;
   if (!applySave(JSON.parse(raw), island2, e2, vs2)) { console.log('FAIL: applySave'); failures++; }
   if (!(e2.food === 42 && e2.wood === 33 && vs2[0].xp === 9 && island2.trees[0].alive === false)) { console.log('FAIL: save roundtrip'); failures++; }
   if (applySave({ version: 99 }, island2, e2, vs2) !== false) { console.log('FAIL: save version guard'); failures++; }
+  const broken = JSON.parse(raw); broken.econ.wood = 999; delete broken.trees;
+  if (applySave(broken, island2, e2, vs2, 3) !== false || e2.wood !== 33) { console.log('FAIL: save atomic reject'); failures++; }
+  if (applySave(JSON.parse(raw), island2, e2, vs2, 99) !== false || e2.wood !== 33) { console.log('FAIL: save cross-seed reject'); failures++; }
+}
+{
+  const island = createIsland(1);
+  const e = createEcon(5, island);
+  e.wood = 100; e.built = { woodshop: true };
+  acceptCommission(e, 'workshop');
+  orderBuild(e, 'shed');
+  buildPass(e);
+  if (!(e.buildOrder && e.buildOrder.progress > 3)) { console.log('FAIL: prefab accelerates'); failures++; }
+  e.outcome = 'win';
+  const woodBefore = e.wood;
+  if (orderBuild(e, 'market') !== false || e.wood !== woodBefore) { console.log('FAIL: outcome locks orders'); failures++; }
 }
 for (let seed = 1; seed <= 20; seed++) {
   const island = createIsland(seed);
