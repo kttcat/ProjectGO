@@ -280,6 +280,20 @@ let wins = 0, losses = 0, timeouts = 0;
   const ach = achievementsFor(e);
   if (!(ach.length >= 4 && summaryText(e).includes('勝利'))) { console.log('FAIL: achievements'); failures++; }
 }
+{
+  const island = createIsland(3);
+  const e = createEcon(5, island);
+  const vs = createVillagers(5, island.center);
+  e.food = 42; e.wood = 33; vs[0].xp = 9; island.trees[0].alive = false;
+  const { serializeGame, applySave } = await import('../src/55-save.js');
+  const raw = serializeGame(3, island, e, vs);
+  const island2 = createIsland(3);
+  const e2 = createEcon(5, island2);
+  const vs2 = createVillagers(5, island2.center);
+  if (!applySave(JSON.parse(raw), island2, e2, vs2)) { console.log('FAIL: applySave'); failures++; }
+  if (!(e2.food === 42 && e2.wood === 33 && vs2[0].xp === 9 && island2.trees[0].alive === false)) { console.log('FAIL: save roundtrip'); failures++; }
+  if (applySave({ version: 99 }, island2, e2, vs2) !== false) { console.log('FAIL: save version guard'); failures++; }
+}
 for (let seed = 1; seed <= 20; seed++) {
   const island = createIsland(seed);
   const villagers = createVillagers(5, island.center);
