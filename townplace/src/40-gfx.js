@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
 import { createWorld } from './05-state.js';
-import { stepEcon, contentBuildings, orderBuild, unlockExpansion, facilities, upgradeRoad, BUILD_COSTS, FACILITY_PREREQS, acceptCommission, commissionReady } from './20-econ.js';
+import { stepEcon, contentBuildings, orderBuild, unlockExpansion, facilities, upgradeRoad, BUILD_COSTS, FACILITY_PREREQS, acceptCommission, commissionReady, buildCost, ROAD_COSTS, MAX_FARMS, MAX_HOUSES } from './20-econ.js';
 import { serializeGame, applySave } from './55-save.js';
 import { stepWorld } from './30-ai.js';
 import { defaultSave, resolveDoll } from './35-doll.js';
@@ -38,37 +38,57 @@ export function start(seed) {
   function buildReason(type) {
     if (econ.outcome) return '已結算';
     if (econ.buildOrder) return '施工中';
-    if (econ.built && econ.built[type] && type !== 'farm' && type !== 'house') return '已建';
+    if (type === 'farm' && (econ.farms || 0) >= MAX_FARMS) return '已達上限';
+    if (type === 'house' && (econ.houses ?? 1) >= MAX_HOUSES) return '已達上限';
+    if (type !== 'farm' && type !== 'house' && contentBuildings(econ)[type]) return '已建';
     const pre = FACILITY_PREREQS[type];
-    if (pre && !pre.every((p) => econ.built && econ.built[p])) return '前置未滿足';
-    if (econ.wood < BUILD_COSTS[type]) return '木材不足';
+    if (pre && !pre.every((pp) => econ.built && econ.built[pp])) return '前置未滿足';
+    const cost = buildCost(econ, type);
+    if (econ.wood < cost) return `木材不足（需${cost}）`;
     return '';
   }
-  const storageGet = () => { try { return localStorage.getItem('townplace_save'); } catch { return null; } };
-  const storageSet = (v) => { try { localStorage.setItem('townplace_save', v); return true; } catch { return false; } };
+  function roadReason() {
+    if (econ.outcome) return '已結算';
+    if (!facilities(econ).earth) return '需土木';
+    const level = econ.roadLevel || 0;
+    if (level >= ROAD_COSTS.length) return '已滿級';
+    if (econ.wood < ROAD_COSTS[level]) return `木材不足（需${ROAD_COSTS[level]}）`;
+    return '';
+  }
+  const consoleButtons = new Map();
+  function consoleButton(key, fn) {
+    let b = consoleButtons.get(key);
+    if (!b) {
+      b = document.createElement('button');
+      b.addEventListener('click', () => { if (!frameFailed) fn(); });
+      consoleButtons.set(key, b);
+      consoleEl.appendChild(b);
+    }
+    return b;
+  }
+  function setButton(key, label, reason, fn) {
+    const b = consoleButton(key, fn);
+    const text = reason ? `${label}（${reason}）` : label;
+    if (b.textContent !== text) b.textContent = text;
+    if (b.disabled !== !!reason) b.disabled = !!reason;
+  }
   function refreshConsole() {
     if (!consoleEl) return;
-    consoleEl.replaceChildren();
-    const mk = (label, fn, reason) => {
-      const b = document.createElement('button');
-      b.textContent = reason ? `${label}（${reason}）` : label;
-      b.disabled = !!reason;
-      b.addEventListener('click', () => { if (!frameFailed) fn(); });
-      consoleEl.appendChild(b);
-    };
-    mk('採糧', () => { econ.order = 'food'; }, '');
-    mk('採木', () => { econ.order = 'wood'; }, '');
-    mk('建造', () => { econ.order = 'build'; }, '');
-    mk('無指令', () => { econ.order = 'none'; }, '');
-    for (const [type, label] of CONSOLE_BUILDS) mk(`${label} ${BUILD_COSTS[type]}木`, () => orderBuild(econ, type), buildReason(type));
-    mk('擴張 25木', () => unlockExpansion(econ, island), econ.outcome ? '已結算' : econ.wood < 25 ? '木材不足' : '');
-    mk('道路升級', () => upgradeRoad(econ), econ.outcome ? '已結算' : !(econ.built && econ.built.earth) ? '需土木' : '');
+    setButton('pause', paused ? '繼續' : '暫停', '', () => { paused = !paused; });
+    setButton('speed', `速度 ${speed}x`, '', () => { speed = speed === 1 ? 1.5 : speed === 1.5 ? 3 : 1; });
+    setButton('order-food', '採糧', econ.outcome ? '已結算' : '', () => { econ.order = 'food'; });
+    setButton('order-wood', '採木', econ.outcome ? '已結算' : '', () => { econ.order = 'wood'; });
+    setButton('order-build', '建造', econ.outcome ? '已結算' : '', () => { econ.order = 'build'; });
+    setButton('order-none', '無指令', econ.outcome ? '已結算' : '', () => { econ.order = 'none'; });
+    for (const [type, label] of CONSOLE_BUILDS) setButton('build-' + type, `${label} ${buildCost(econ, type)}木`, buildReason(type), () => orderBuild(econ, type));
+    setButton('expand', '擴張 25木', econ.outcome ? '已結算' : econ.wood < 25 ? '木材不足（需25）' : '', () => unlockExpansion(econ, island));
+    setButton('road', `道路升級 Lv${econ.roadLevel || 0}`, roadReason(), () => upgradeRoad(econ));
     const foodGain = Math.min(18, Math.max(0, econ.foodCap - econ.food));
-    mk(`港邊早市 15木→糧+${foodGain.toFixed(0)}`, () => acceptCommission(econ, 'harbor'), commissionReady(econ, 'harbor'));
-    mk(`山腳木工坊 15木→加速${econ.prefabCharges || 0}`, () => acceptCommission(econ, 'workshop'), commissionReady(econ, 'workshop'));
-    mk('存檔', () => { if (!storageSet(serializeGame(seed, island, econ, villagers))) selected = '存檔失敗'; }, '');
+    setButton('comm-harbor', `港邊早市 15木→糧+${foodGain.toFixed(0)}`, commissionReady(econ, 'harbor'), () => acceptCommission(econ, 'harbor'));
+    setButton('comm-workshop', `山腳木工坊 15木→加速${econ.prefabCharges || 0}`, commissionReady(econ, 'workshop'), () => acceptCommission(econ, 'workshop'));
+    setButton('save', '存檔', '', () => { if (!storageSet(serializeGame(seed, island, econ, villagers))) selected = '存檔失敗'; });
     const savedRaw = storageGet();
-    mk('讀檔', () => { try { const raw = storageGet(); if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, seed)) selected = '讀檔失敗'; } catch { selected = '讀檔失敗'; } }, savedRaw ? '' : '無存檔');
+    setButton('load', '讀檔', savedRaw ? '' : '無存檔', () => { try { const raw = storageGet(); if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, seed)) selected = '讀檔失敗'; } catch { selected = '讀檔失敗'; } });
   }
   let consoleTimer = 0;
   addEventListener('keydown', (e) => {

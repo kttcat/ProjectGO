@@ -279,6 +279,14 @@ let wins = 0, losses = 0, timeouts = 0;
   const { achievementsFor, summaryText } = await import('../src/60-ui.js');
   const ach = achievementsFor(e);
   if (!(ach.length >= 4 && summaryText(e).includes('勝利'))) { console.log('FAIL: achievements'); failures++; }
+  const { goalLine } = await import('../src/60-ui.js');
+  const g = createEcon(5, island);
+  g.food = 10;
+  if (!goalLine(g).includes('穩住糧食')) { console.log('FAIL: goal low food'); failures++; }
+  g.food = 60;
+  if (!goalLine(g).includes('紀念碑許可')) { console.log('FAIL: goal permit'); failures++; }
+  g.monumentPermit = true; g.wood = 50;
+  if (!goalLine(g).includes('道路容量') && !goalLine(g).includes('推進紀念碑')) { console.log('FAIL: goal monument'); failures++; }
 }
 {
   const island = createIsland(3);
