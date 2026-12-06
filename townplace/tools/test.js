@@ -191,6 +191,40 @@ let wins = 0, losses = 0, timeouts = 0, failures = 0;
   if (!nearRiver(island, 0, 7.2)) { console.log('FAIL: nearRiver'); failures++; }
   if (nearRiver(island, 0, -5)) { console.log('FAIL: nearRiver far'); failures++; }
 }
+{
+  const island = createIsland(1);
+  const e = createEcon(5, island);
+  e.wood = 100;
+  if (!orderBuild(e, 'shed')) { console.log('FAIL: order shed'); failures++; }
+  for (let i = 0; i < 30 && e.buildOrder; i++) buildPass(e);
+  if (e.foodCap !== 200) { console.log('FAIL: shed foodCap'); failures++; }
+  const covBefore = e.publicCoverage;
+  if (!(unlockExpansion(e, island) === true && e.publicCoverage === publicCoverageFor(island))) { console.log('FAIL: coverage recompute'); failures++; }
+  demandPass(e);
+  if (!(e.demandRuns.length === 1 && e.demandRuns[0] === e.time)) { console.log('FAIL: demandRuns'); failures++; }
+  // Duplicate harvest: two villagers on one tree yield wood once.
+  const tree = island.trees.find((t) => t.alive);
+  const vs = createVillagers(2, island.center);
+  for (const v of vs) { v.state = 'working'; v.task = 'wood'; v.target = tree; v.timer = 0; }
+  const devBefore = e.developed;
+  stepWorld(island, e, vs, 0.1);
+  const carriers = vs.filter((v) => v.carry > 0).length;
+  if (!(carriers === 1 && e.developed === devBefore + 1)) { console.log('FAIL: duplicate harvest'); failures++; }
+}
+{
+  // Same bush harvested twice counts as one developed plot.
+  const island = createIsland(1);
+  const e = createEcon(5, island);
+  const bush = island.bushes.find((b) => !b.locked);
+  const vs = createVillagers(1, island.center);
+  const v = vs[0];
+  for (let round = 0; round < 2; round++) {
+    v.state = 'working'; v.task = 'food'; v.target = bush; v.timer = 0; v.carry = 0;
+    stepWorld(island, e, vs, 0.1);
+    bush.food = 6; // regrow
+  }
+  if (e.developed !== 1) { console.log('FAIL: developed dedup'); failures++; }
+}
 for (let seed = 1; seed <= 20; seed++) {
   const island = createIsland(seed);
   const villagers = createVillagers(5, island.center);
