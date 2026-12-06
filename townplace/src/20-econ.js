@@ -45,7 +45,25 @@ export function contentBuildings(econ) {
 // Player build orders: spend wood to raise a content building early.
 // One order at a time; build passes advance it. Default: no orders,
 // so headless balance (no player) is unchanged.
-export const BUILD_COSTS = { market: 15, well: 20, shed: 10 };
+export const BUILD_COSTS = { market: 15, well: 20, shed: 10, woodshop: 12, metal: 18, water: 16, fire: 10, earth: 20 };
+// Five-element village facilities (skill tree): woodshop is the root;
+// metal/water/fire need it; earth (civil works) needs metal + water and
+// unlocks road upgrades. Player-built only; headless balance unchanged.
+export const FACILITY_PREREQS = { woodshop: [], metal: ['woodshop'], water: ['woodshop'], fire: ['woodshop'], earth: ['metal', 'water'] };
+export function facilities(econ) {
+  const b = econ.built || {};
+  return { metal: !!b.metal, woodshop: !!b.woodshop, water: !!b.water, fire: !!b.fire, earth: !!b.earth };
+}
+export const ROAD_COSTS = [20, 30];
+export function upgradeRoad(econ) {
+  if (!facilities(econ).earth) return false;
+  const level = econ.roadLevel || 0;
+  if (level >= ROAD_COSTS.length || econ.wood < ROAD_COSTS[level]) return false;
+  econ.wood -= ROAD_COSTS[level];
+  econ.roadLevel = level + 1;
+  econ.roadCapacity = (econ.baseRoadCapacity ?? econ.roadCapacity) + econ.roadLevel;
+  return true;
+}
 export const BUILD_WORK = 30;
 export function buildCost(econ, type) {
   // Village trust (from met needs) discounts player build orders.
@@ -53,7 +71,11 @@ export function buildCost(econ, type) {
 }
 export function orderBuild(econ, type) {
   if (!BUILD_COSTS[type] || econ.buildOrder) return false;
-  if (contentBuildings(econ)[type]) return false;
+  if (FACILITY_PREREQS[type]) {
+    const f = facilities(econ);
+    if (f[type]) return false;
+    if (!FACILITY_PREREQS[type].every((pre) => f[pre])) return false;
+  } else if (contentBuildings(econ)[type]) return false;
   if (econ.wood < buildCost(econ, type)) return false;
   econ.wood -= buildCost(econ, type);
   econ.buildOrder = { type, progress: 0 };
@@ -104,7 +126,7 @@ export function checkNeed(econ) {
     return;
   }
   if (needProgress(econ) >= econ.need.target) {
-    econ.trust = (econ.trust || 0) + 1;
+    econ.trust = (econ.trust || 0) + (facilities(econ).fire ? 2 : 1); // campfire warmth
     econ.stats.needsMet++;
     econ.need = null;
     econ.nextNeedAt = econ.time + NEED_PERIOD;
@@ -158,6 +180,8 @@ export function createEcon(villagerCount, island) {
     nextMilestoneAt: MILESTONE_PERIOD,
     demand: { dFood: 0, dWood: 0, gapFoodShare: 0.5 },
     roadCapacity: cap,
+    baseRoadCapacity: cap,
+    roadLevel: 0,
     publicCoverage: publicCoverageFor(island),
     developed: 0, // cumulative harvested plots (maturity numerator)
     totalPlots: island.trees.filter((t) => !t.locked).length + island.bushes.filter((b) => !b.locked).length,
@@ -283,11 +307,11 @@ export function unlockExpansion(econ, island) {
 }
 
 export function deliverWood(econ, amount) {
-  econ.wood += amount * chainMultipliers(econ).wood;
+  econ.wood += amount * chainMultipliers(econ).wood * (facilities(econ).woodshop ? 1.2 : 1);
   econ.stats.deliveries++;
 }
 
 export function deliverFood(econ, amount) {
-  econ.food = Math.min(econ.foodCap, econ.food + amount * chainMultipliers(econ).food);
+  econ.food = Math.min(econ.foodCap, econ.food + amount * chainMultipliers(econ).food * (facilities(econ).water ? 1.2 : 1));
   econ.stats.deliveries++;
 }
