@@ -38,53 +38,70 @@ export function start(seed) {
     if (e.key === '3') speed = 4;
   });
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x446644, 0.9));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  // Paper-sculpture art direction (Townplace transition layer): flat
+  // shading, soft pastels, warm light, layered paper forms. Art only —
+  // logic and acceptance untouched.
+  const paper = (color) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 1, metalness: 0 });
+  scene.background = new THREE.Color(0xfdf3e3);
+  scene.fog = new THREE.Fog(0xfdf3e3, 45, 110);
+  scene.add(new THREE.HemisphereLight(0xfff6e0, 0xd8c8a8, 1.0));
+  const sun = new THREE.DirectionalLight(0xffe8c0, 1.4);
   sun.position.set(12, 20, 8);
   scene.add(sun);
 
   const ground = new THREE.Mesh(
     new THREE.CylinderGeometry(13.5, 15, 1.2, 40),
-    new THREE.MeshStandardMaterial({ color: 0x6fae5a })
+    paper(0xa8d5a2)
   );
   ground.position.y = -0.6;
   scene.add(ground);
+  const rim = new THREE.Mesh(
+    new THREE.CylinderGeometry(14.2, 14.6, 0.35, 40),
+    paper(0xf2e3c6)
+  );
+  rim.position.y = -1.05;
+  scene.add(rim);
   const sea = new THREE.Mesh(
     new THREE.CircleGeometry(60, 40),
-    new THREE.MeshStandardMaterial({ color: 0x2e6f9e })
+    paper(0xa8d8ea)
   );
   sea.rotation.x = -Math.PI / 2;
-  sea.position.y = -1.1;
+  sea.position.y = -1.25;
   scene.add(sea);
 
   const treeMeshes = new Map();
   for (const t of island.trees) {
     const g = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.7, 6), new THREE.MeshStandardMaterial({ color: 0x7a5230 }));
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.7, 6), paper(0xc9a17a));
     trunk.position.y = 0.35;
-    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.4, 8), new THREE.MeshStandardMaterial({ color: 0x2f7d32 }));
-    crown.position.y = 1.35;
-    g.add(trunk, crown);
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.62, 7, 5), paper(0x8fce8f));
+    crown.scale.y = 0.75;
+    crown.position.y = 1.15;
+    const crownTop = new THREE.Mesh(new THREE.SphereGeometry(0.4, 7, 5), paper(0xb5e3b0));
+    crownTop.scale.y = 0.7;
+    crownTop.position.y = 1.5;
+    g.add(trunk, crown, crownTop);
     g.position.set(t.x, 0, t.z);
     scene.add(g);
     treeMeshes.set(t.id, g);
   }
   const bushMeshes = new Map();
   for (const b of island.bushes) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), new THREE.MeshStandardMaterial({ color: 0xd94f70 }));
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.32, 7, 5), paper(0xf4a9b8));
     m.position.set(b.x, 0.3, b.z);
     scene.add(m);
     bushMeshes.set(b.id, m);
   }
   const monumentMesh = new THREE.Mesh(
     new THREE.BoxGeometry(1.4, 1, 1.4),
-    new THREE.MeshStandardMaterial({ color: 0xb8b0a0 })
+    paper(0xf7ead1)
   );
   monumentMesh.position.set(island.monument.x, 0.1, island.monument.z);
   scene.add(monumentMesh);
 
-  const villagerMeshes = villagers.map(() => {
-    const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.5, 3, 8), new THREE.MeshStandardMaterial({ color: 0x3355cc }));
+  const villagerColors = [0xf6bd60, 0x84a59d, 0xf28482, 0x9db4e0, 0xc3aed6];
+  const villagerMeshes = villagers.map((v, i) => {
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.5, 3, 8), paper(villagerColors[i % villagerColors.length]));
     scene.add(m);
     return m;
   });
