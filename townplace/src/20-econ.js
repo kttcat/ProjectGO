@@ -11,6 +11,33 @@ export const FOOD_PER_VILLAGER_PER_SEC = 0.16;
 export const STAGE_THETA = [1, 3]; // cap needed for stage 0->1 and 1->2
 export const STAGE_BOUNDARY = 50; // monument progress where stage 1->2 gate applies
 
+// Ticket B (chain): seasons on the 180s boundary + one weather roll per
+// boundary. Multipliers stack multiplicatively, clamped to [0.5, 1.5].
+// Playtest placeholders; winter food tuned by the seed-run criterion.
+export const SEASONS = [
+  { name: 'spring', food: 1.0, wood: 1.0, build: 1.0 },
+  { name: 'summer', food: 1.0, wood: 1.0, build: 1.0 },
+  { name: 'autumn', food: 1.0, wood: 1.1, build: 1.0 },
+  { name: 'winter', food: 0.6, wood: 1.0, build: 1.0 },
+];
+export const WEATHERS = [
+  { name: 'clear', food: 1.0, wood: 1.0, build: 1.0 },
+  { name: 'rain', food: 1.2, wood: 1.0, build: 0.8 },
+  { name: 'wind', food: 1.0, wood: 0.8, build: 1.0 },
+];
+export function chainMultipliers(econ) {
+  const s = SEASONS[econ.season];
+  const w = WEATHERS[econ.weather];
+  const m = (k) => clamp(s[k] * w[k], 0.5, 1.5);
+  return { food: m('food'), wood: m('wood'), build: m('build') };
+}
+export function chainPass(econ) {
+  econ.season = (econ.season + 1) % 4;
+  econ.chainRng = (econ.chainRng * 1103515245 + 12345) % 2147483648;
+  econ.weather = econ.chainRng % 3;
+  econ.chainChanges.push(econ.time);
+}
+
 // Ticket 2: road capacity = adjacent road grades + 1 for the town-hall link.
 export function roadCapacityFor(island) {
   return island.monumentRoadGrades.reduce((a, b) => a + b, 0) + 1;
@@ -58,6 +85,10 @@ export function createEcon(villagerCount, island) {
     stageSince: 0,
     stageChanges: [], // sim times when growth stage advanced (ticket 4 assertion)
     builderCount: 0,
+    season: 0,
+    weather: 0,
+    chainRng: 12345 + villagerCount * 7919,
+    chainChanges: [], // sim times when season/weather switched (ticket B assertion)
     outcome: null,
   };
 }
@@ -112,7 +143,7 @@ export function buildPass(econ) {
   if (!canUpgradeStage(econ, stage + 1)) return;
   const room = stage === 0 ? STAGE_BOUNDARY - econ.monument : MONUMENT_GOAL - econ.monument;
   const builders = Math.max(1, econ.builderCount || 1);
-  const use = Math.min(econ.wood, econ.roadCapacity * 2, room, builders * 3);
+  const use = Math.min(econ.wood, econ.roadCapacity * 2, room, builders * 3) * chainMultipliers(econ).build;
   econ.wood -= use;
   econ.monument += use;
 }
@@ -123,17 +154,17 @@ export function stepEcon(econ, dt) {
   econ.food = Math.max(0, econ.food - FOOD_PER_VILLAGER_PER_SEC * econ.villagerCount * dt);
   if (econ.time >= econ.nextBuildAt) { buildPass(econ); econ.nextBuildAt += BUILD_PERIOD; }
   if (econ.time >= econ.nextDemandAt) { demandPass(econ); econ.nextDemandAt += DEMAND_PERIOD; }
-  if (econ.time >= econ.nextMilestoneAt) { milestonePass(econ); growthPass(econ); econ.nextMilestoneAt += MILESTONE_PERIOD; }
+  if (econ.time >= econ.nextMilestoneAt) { milestonePass(econ); growthPass(econ); chainPass(econ); econ.nextMilestoneAt += MILESTONE_PERIOD; }
   if (econ.monument >= MONUMENT_GOAL) econ.outcome = 'win';
   else if (econ.food <= 0) econ.outcome = 'lose';
 }
 
 export function deliverWood(econ, amount) {
-  econ.wood += amount;
+  econ.wood += amount * chainMultipliers(econ).wood;
   econ.stats.deliveries++;
 }
 
 export function deliverFood(econ, amount) {
-  econ.food = Math.min(econ.foodCap, econ.food + amount);
+  econ.food = Math.min(econ.foodCap, econ.food + amount * chainMultipliers(econ).food);
   econ.stats.deliveries++;
 }
