@@ -31,10 +31,44 @@ export function chainMultipliers(econ) {
   const m = (k) => clamp(s[k] * w[k], 0.5, 1.5);
   return { food: m('food'), wood: m('wood'), build: m('build') };
 }
+// Content buildings (batch 2): market at stage 1, well at stage 2, shed
+// with the warehouse milestone. Purely derived from existing state.
+export function contentBuildings(econ) {
+  return {
+    market: econ.growthStage >= 1,
+    well: econ.growthStage >= 2,
+    shed: !!econ.warehouse,
+  };
+}
+
+// Content events (batch 2): one roll per 180s boundary on a separate RNG
+// stream. Merchant trades surplus wood for food; workshop needs stage 1.
+export function applyContentEvent(econ, roll) {
+  const b = contentBuildings(econ);
+  econ.event = 'none';
+  if (roll === 0) {
+    econ.event = 'festival';
+    econ.food = Math.min(econ.foodCap, econ.food + (b.market ? 6 : 4));
+  } else if (roll === 1 && econ.wood >= 20) {
+    econ.event = 'merchant';
+    econ.wood -= 10;
+    econ.food = Math.min(econ.foodCap, econ.food + (b.market ? 8 : 6));
+  } else if (roll === 2 && econ.growthStage >= 1) {
+    econ.event = 'workshop';
+    econ.wood += 4;
+  }
+  if (econ.event !== 'none') econ.stats.events++;
+  return econ.event;
+}
+
 export function chainPass(econ) {
   econ.season = (econ.season + 1) % 4;
   econ.chainRng = (econ.chainRng * 1103515245 + 12345) % 2147483648;
   econ.weather = econ.chainRng % 3;
+  // Separate RNG stream so the weather sequence (and its balance tuning)
+  // is unchanged by content events.
+  econ.eventRng = (econ.eventRng * 1103515245 + 12345) % 2147483648;
+  applyContentEvent(econ, econ.eventRng % 10);
   econ.chainChanges.push(econ.time);
 }
 
@@ -78,7 +112,7 @@ export function createEcon(villagerCount, island) {
     m2Streak: 0,
     warehouse: false,
     monumentPermit: false,
-    stats: { foodHarvested: 0, woodGathered: 0, tasksCompleted: 0, deliveries: 0 },
+    stats: { foodHarvested: 0, woodGathered: 0, tasksCompleted: 0, deliveries: 0, events: 0 },
     demandRuns: [], // sim times when the demand layer ran (test assertion)
     milestoneRuns: 0,
     growthStage: 0,
@@ -90,6 +124,8 @@ export function createEcon(villagerCount, island) {
     weather: 0,
     chainRng: 12345 + villagerCount * 7919,
     chainChanges: [], // sim times when season/weather switched (ticket B assertion)
+    event: 'none',
+    eventRng: 67890 + villagerCount * 104729,
     outcome: null,
   };
 }
@@ -152,7 +188,8 @@ export function buildPass(econ) {
 export function stepEcon(econ, dt) {
   if (econ.outcome) return;
   econ.time += dt;
-  econ.food = Math.max(0, econ.food - FOOD_PER_VILLAGER_PER_SEC * econ.villagerCount * dt);
+  const foodUse = FOOD_PER_VILLAGER_PER_SEC * econ.villagerCount * (contentBuildings(econ).well ? 0.95 : 1);
+  econ.food = Math.max(0, econ.food - foodUse * dt);
   if (econ.time >= econ.nextBuildAt) { buildPass(econ); econ.nextBuildAt += BUILD_PERIOD; }
   if (econ.time >= econ.nextDemandAt) { demandPass(econ); econ.nextDemandAt += DEMAND_PERIOD; }
   if (econ.time >= econ.nextMilestoneAt) { milestonePass(econ); growthPass(econ); chainPass(econ); econ.nextMilestoneAt += MILESTONE_PERIOD; }
