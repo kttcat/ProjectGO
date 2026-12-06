@@ -94,6 +94,7 @@ for (let seed = 1; seed <= 20; seed++) {
   for (let i = 0; i < econ.stageChanges.length; i++) {
     if (Math.abs(econ.stageChanges[i] % 180) > DT) stageOk = false;
     if (i > 0 && econ.stageChanges[i] - econ.stageChanges[i - 1] < 180 - DT) stageOk = false;
+  for (const t of econ.chainChanges) if (Math.abs(t % 180) > DT) stageOk = false; // ticket B: chain switches only on 180s boundaries
   }
   const sane = Number.isFinite(econ.food) && Number.isFinite(econ.monument);
   const ok = loopClosed && sane && boundaryOk && milestoneRan && stageOk;
