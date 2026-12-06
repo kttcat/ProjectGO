@@ -34,11 +34,26 @@ export function chainMultipliers(econ) {
 // Content buildings (batch 2): market at stage 1, well at stage 2, shed
 // with the warehouse milestone. Purely derived from existing state.
 export function contentBuildings(econ) {
+  const built = econ.built || {};
   return {
-    market: econ.growthStage >= 1,
-    well: econ.growthStage >= 2,
-    shed: !!econ.warehouse,
+    market: econ.growthStage >= 1 || !!built.market,
+    well: econ.growthStage >= 2 || !!built.well,
+    shed: !!econ.warehouse || !!built.shed,
   };
+}
+
+// Player build orders: spend wood to raise a content building early.
+// One order at a time; build passes advance it. Default: no orders,
+// so headless balance (no player) is unchanged.
+export const BUILD_COSTS = { market: 15, well: 20, shed: 10 };
+export const BUILD_WORK = 30;
+export function orderBuild(econ, type) {
+  if (!BUILD_COSTS[type] || econ.buildOrder) return false;
+  if (contentBuildings(econ)[type]) return false;
+  if (econ.wood < BUILD_COSTS[type]) return false;
+  econ.wood -= BUILD_COSTS[type];
+  econ.buildOrder = { type, progress: 0 };
+  return true;
 }
 
 // Content events (batch 2): one roll per 180s boundary on a separate RNG
@@ -175,6 +190,16 @@ export function growthPass(econ) {
 // Build pass: 5s rhythm. Converts stockpiled wood into monument progress,
 // gated by road capacity per stage. No permit -> no building.
 export function buildPass(econ) {
+  if (econ.buildOrder) {
+    const builders = Math.max(1, econ.builderCount || 1);
+    econ.buildOrder.progress += builders * 3 * chainMultipliers(econ).build;
+    if (econ.buildOrder.progress >= BUILD_WORK) {
+      econ.built = econ.built || {};
+      econ.built[econ.buildOrder.type] = true;
+      econ.buildOrder = null;
+    }
+    return;
+  }
   if (!econ.monumentPermit || econ.wood <= 0) return;
   const stage = econ.monument < STAGE_BOUNDARY ? 0 : 1;
   if (!canUpgradeStage(econ, stage + 1)) return;
