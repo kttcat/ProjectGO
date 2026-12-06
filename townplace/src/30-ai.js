@@ -75,7 +75,7 @@ export function stepVillager(v, island, econ, dt) {
       const t = v.target;
       const valid = t && (v.task === 'food' ? t.food > 0 : t.alive);
       if (!valid) { v.state = 'idle'; v.target = null; break; }
-      if (moveToward(v, t.x, t.z, dt)) { v.state = 'working'; v.timer = WORK_TIME; }
+      if (moveToward(v, t.x, t.z, dt)) { v.state = 'working'; v.timer = WORK_TIME * (econ.built && econ.built.metal ? 0.8 : 1); } // metal tools
       break;
     }
     case 'working': {
@@ -113,7 +113,7 @@ export function stepVillager(v, island, econ, dt) {
 export function stepWorld(island, econ, villagers, dt) {
   econ.builderCount = villagers.filter((v) => Math.hypot(v.x - island.monument.x, v.z - island.monument.z) < 3.5).length;
   for (const b of island.bushes) {
-    if (b.food === 0 && econ.time >= b.regrowAt) b.food = 6;
+    if (!b.locked && b.food === 0 && econ.time >= b.regrowAt) b.food = 6;
   }
   for (const v of villagers) stepVillager(v, island, econ, dt);
 }

@@ -1,6 +1,6 @@
 // Headless acceptance: seeds 1-20. Run: node tools/test.js
 import { createIsland } from '../src/10-island.js';
-import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCoverageFor, milestonePass, demandPass, contentBuildings, applyContentEvent, orderBuild, BUILD_COSTS, issueNeed, checkNeed, needProgress, buildCost } from '../src/20-econ.js';
+import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCoverageFor, milestonePass, demandPass, contentBuildings, applyContentEvent, orderBuild, BUILD_COSTS, issueNeed, checkNeed, needProgress, buildCost, unlockExpansion, EXPANSION_COST, facilities, upgradeRoad, deliverWood, deliverFood } from '../src/20-econ.js';
 import { createVillagers, stepWorld } from '../src/30-ai.js';
 import { defaultSave, serializeSave, parseSave, resolveDoll, validateSave } from '../src/35-doll.js';
 
@@ -126,6 +126,34 @@ let wins = 0, losses = 0, timeouts = 0, failures = 0;
   expired.time = expired.need.deadline + 1;
   checkNeed(expired);
   if (!(expired.need === null && expired.stats.needsMet === 0)) { console.log('FAIL: need expiry'); failures++; }
+}
+{
+  const island = createIsland(1);
+  const e = createEcon(5, island);
+  const basePlots = e.totalPlots;
+  if (unlockExpansion(e, island) !== false) { console.log('FAIL: expansion needs wood'); failures++; }
+  e.wood = 100;
+  if (!(unlockExpansion(e, island) === true && e.wood === 100 - EXPANSION_COST && e.totalPlots === basePlots + 9)) { console.log('FAIL: unlockExpansion'); failures++; }
+  if (!island.trees.some((t) => t.expansion === 0 && t.alive)) { console.log('FAIL: expansion trees alive'); failures++; }
+  if (island.trees.some((t) => t.expansion === 1 && t.alive)) { console.log('FAIL: second expansion still locked'); failures++; }
+}
+{
+  const e = createEcon(5, createIsland(1));
+  e.wood = 500;
+  if (orderBuild(e, 'metal') !== false) { console.log('FAIL: metal needs woodshop'); failures++; }
+  const build = (type) => { if (!orderBuild(e, type)) return false; for (let i = 0; i < 30 && e.buildOrder; i++) buildPass(e); return facilities(e)[type]; };
+  if (!build('woodshop')) { console.log('FAIL: build woodshop'); failures++; }
+  const woodBefore = e.wood;
+  deliverWood(e, 10);
+  if (Math.abs(e.wood - woodBefore - 12) > 0.01) { console.log('FAIL: woodshop bonus'); failures++; }
+  if (!build('metal') || !build('water')) { console.log('FAIL: build metal/water'); failures++; }
+  const foodBefore = e.food;
+  deliverFood(e, 10);
+  if (Math.abs(e.food - Math.min(e.foodCap, foodBefore + 12)) > 0.01) { console.log('FAIL: water bonus'); failures++; }
+  if (upgradeRoad(e) !== false) { console.log('FAIL: road needs earth'); failures++; }
+  if (!build('earth')) { console.log('FAIL: build earth'); failures++; }
+  const capBefore = e.roadCapacity;
+  if (!(upgradeRoad(e) === true && e.roadLevel === 1 && e.roadCapacity === capBefore + 1)) { console.log('FAIL: upgradeRoad'); failures++; }
 }
 for (let seed = 1; seed <= 20; seed++) {
   const island = createIsland(seed);
