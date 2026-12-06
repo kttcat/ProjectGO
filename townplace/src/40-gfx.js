@@ -4,6 +4,7 @@ import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/exampl
 import { createWorld } from './05-state.js';
 import { stepEcon } from './20-econ.js';
 import { stepWorld } from './30-ai.js';
+import { defaultSave, resolveDoll } from './35-doll.js';
 import { applyPost } from './45-post.js';
 import { hudText } from './60-ui.js';
 
@@ -103,34 +104,67 @@ export function start(seed) {
   monumentMesh.position.set(island.monument.x, 0.1, island.monument.z);
   scene.add(monumentMesh);
 
-  // Doll base model v1 (contract: doll-runtime-contract-draft): procedural
-  // low-poly Townplace-style base with named slots and palette colors.
-  const PALETTE = [0xf6bd60, 0x84a59d, 0xf28482, 0x9db4e0, 0xc3aed6, 0xf7ead1, 0x8a5a3b, 0x3b3b4f];
-  function buildBaseModel(paletteIndex) {
+  // Doll base model v2: named attach points (head/torso/hips/armL/armR/
+  // legL/legR/foot) with separate arm/leg meshes, built from a doll save
+  // resolved through the 35-doll catalog. Palette is shared with 35-doll.
+  function buildBaseModel(save) {
+    const doll = resolveDoll(save);
     const g = new THREE.Group();
     const skin = paper(0xf2c9a4);
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.42, 7), paper(PALETTE[paletteIndex % PALETTE.length]));
+    const attach = (name, x, y, z) => {
+      const a = new THREE.Group();
+      a.name = name;
+      a.position.set(x, y, z);
+      g.add(a);
+      return a;
+    };
+    const torso = attach('torso', 0, 0.62, 0);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.42, 7), paper(doll.top.color));
     top.name = 'top';
-    top.position.y = 0.62;
-    const bottom = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.16, 0.3, 7), paper(PALETTE[(paletteIndex + 5) % PALETTE.length]));
+    torso.add(top);
+    const hips = attach('hips', 0, 0.34, 0);
+    const bottom = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.16, 0.2, 7), paper(doll.bottom.color));
     bottom.name = 'bottom';
-    bottom.position.y = 0.28;
+    hips.add(bottom);
+    for (const side of [-1, 1]) {
+      const arm = attach(side < 0 ? 'armL' : 'armR', side * 0.22, 0.78, 0);
+      const armMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.34, 6), skin);
+      armMesh.position.y = -0.17;
+      arm.add(armMesh);
+      const leg = attach(side < 0 ? 'legL' : 'legR', side * 0.09, 0.26, 0);
+      const legMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.24, 6), skin);
+      legMesh.position.y = -0.12;
+      leg.add(legMesh);
+      const foot = attach('foot', side * 0.09, 0.04, 0.03);
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.2), paper(doll.shoes.color));
+      shoe.name = 'shoes';
+      foot.add(shoe);
+    }
+    const headA = attach('head', 0, 1.02, 0);
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 7, 5), skin);
-    head.name = 'head';
-    head.position.y = 1.02;
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.185, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.55), paper(PALETTE[(paletteIndex + 6) % PALETTE.length]));
+    headA.add(head);
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.185, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.55), paper(doll.hair.color));
     hair.name = 'hair';
-    hair.position.y = 1.05;
-    const shoeL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.2), paper(PALETTE[7]));
-    shoeL.name = 'shoes';
-    shoeL.position.set(-0.09, 0.04, 0.03);
-    const shoeR = shoeL.clone();
-    shoeR.position.x = 0.09;
-    g.add(top, bottom, head, hair, shoeL, shoeR);
+    hair.position.y = 0.03;
+    headA.add(hair);
+    if (doll.hair.part.id === 'hair-bun') {
+      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 5), paper(doll.hair.color));
+      bun.position.set(0, 0.16, -0.08);
+      headA.add(bun);
+    }
+    if (doll.accessory.part.id === 'accessory-hat') {
+      const hat = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.18, 7), paper(doll.accessory.color));
+      hat.name = 'accessory';
+      hat.position.y = 0.2;
+      headA.add(hat);
+    }
     return g;
   }
   const villagerMeshes = villagers.map((v, i) => {
-    const m = buildBaseModel(i);
+    const save = defaultSave(i);
+    if (i % 3 === 2) save.selections.hair = 'hair-bun';
+    if (i % 4 === 3) save.selections.accessory = 'accessory-hat';
+    const m = buildBaseModel(save);
     scene.add(m);
     return m;
   });
@@ -143,7 +177,7 @@ export function start(seed) {
     const hits = raycaster.intersectObjects(scene.children, true);
     selected = '';
     for (const h of hits) {
-      const vi = villagerMeshes.findIndex((g) => g === h.object || g.children.includes(h.object));
+      const vi = villagerMeshes.findIndex((g) => { let o = h.object; while (o) { if (o === g) return true; o = o.parent; } return false; });
       if (vi >= 0) { selected = `村民 ${vi + 1}：${villagers[vi].state ?? '工作中'}`; break; }
       if (h.object === monumentMesh) { selected = `紀念碑：${econ.monument}/100`; break; }
       let matched = false;

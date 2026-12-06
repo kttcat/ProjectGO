@@ -2,6 +2,20 @@
 import { createIsland } from '../src/10-island.js';
 import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCoverageFor, milestonePass, demandPass } from '../src/20-econ.js';
 import { createVillagers, stepWorld } from '../src/30-ai.js';
+import { defaultSave, serializeSave, parseSave, resolveDoll, validateSave } from '../src/35-doll.js';
+
+// Doll catalog/save unit checks: roundtrip, invalid part/color rejected.
+{
+  const save = defaultSave(2);
+  const back = parseSave(serializeSave(save));
+  if (JSON.stringify(back) !== JSON.stringify(save)) { console.log('FAIL: doll save roundtrip'); failures++; }
+  const resolved = resolveDoll(save);
+  if (!resolved.hair.part || resolved.hair.part.slot !== 'hair') { console.log('FAIL: doll resolve'); failures++; }
+  const badPart = defaultSave(0); badPart.selections.top = 'hair-cap';
+  if (validateSave(badPart)) { console.log('FAIL: doll wrong-slot part accepted'); failures++; }
+  const badColor = defaultSave(0); badColor.colors.top = 99;
+  if (validateSave(badColor)) { console.log('FAIL: doll bad palette index accepted'); failures++; }
+}
 
 const MAX_TIME = 1800;
 const DT = 0.5;
