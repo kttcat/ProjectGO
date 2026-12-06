@@ -36,6 +36,10 @@ export function start(seed) {
     if (e.key === '1') speed = 1;
     if (e.key === '2') speed = 2;
     if (e.key === '3') speed = 4;
+    if (e.key === 'r' || e.key === 'R') {
+      for (const t of island.trees) { const g = treeMeshes.get(t.id); g.userData.fall = t.alive ? 0 : 1; }
+      for (const b of island.bushes) { const m = bushMeshes.get(b.id); const s = b.food > 0 ? 1 : 0.35; m.scale.set(s, s, s); }
+    }
   });
 
   // Paper-sculpture art direction (Townplace transition layer): flat
@@ -136,8 +140,23 @@ export function start(seed) {
       stepEcon(econ, dt * speed);
     }
     controls.update();
-    for (const t of island.trees) treeMeshes.get(t.id).visible = t.alive;
-    for (const b of island.bushes) bushMeshes.get(b.id).visible = b.food > 0;
+    // Ticket A visual feedback: felled trees topple and sink, harvested
+    // bushes shrink; R snaps visuals back to the current world state.
+    for (const t of island.trees) {
+      const g = treeMeshes.get(t.id);
+      const target = t.alive ? 0 : 1;
+      g.userData.fall = THREE.MathUtils.lerp(g.userData.fall ?? 0, target, Math.min(1, dt * 3));
+      g.rotation.z = g.userData.fall * 1.35;
+      g.position.y = -g.userData.fall * 0.5;
+      g.visible = g.userData.fall < 0.98;
+    }
+    for (const b of island.bushes) {
+      const m = bushMeshes.get(b.id);
+      const target = b.food > 0 ? 1 : 0.35;
+      const s = THREE.MathUtils.lerp(m.scale.x, target, Math.min(1, dt * 4));
+      m.scale.set(s, s, s);
+      m.visible = s > 0.36;
+    }
     const h = 0.2 + (econ.monument / 100) * 3.2;
     monumentMesh.scale.y = h;
     monumentMesh.position.y = h / 2;
