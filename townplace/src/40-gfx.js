@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
 import { createWorld } from './05-state.js';
-import { stepEcon } from './20-econ.js';
+import { stepEcon, contentBuildings } from './20-econ.js';
 import { stepWorld } from './30-ai.js';
 import { defaultSave, resolveDoll } from './35-doll.js';
 import { applyPost } from './45-post.js';
@@ -173,6 +173,57 @@ export function start(seed) {
     return m;
   });
 
+  // Content volume: paper houses appear as the village growth stage rises.
+  const houseMeshes = [];
+  for (let i = 0; i < 6; i++) {
+    const h = new THREE.Group();
+    const walls = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.9), paper(0xf7ead1));
+    walls.position.y = 0.35;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.5, 4), paper(0xf28482));
+    roof.rotation.y = Math.PI / 4;
+    roof.position.y = 0.95;
+    h.add(walls, roof);
+    const ang = (i / 6) * Math.PI * 2;
+    h.position.set(island.center.x + Math.cos(ang) * 3.2, 0, island.center.z + Math.sin(ang) * 3.2);
+    h.visible = false;
+    scene.add(h);
+    houseMeshes.push(h);
+  }
+
+  // Content batch 2 buildings: market (stage 1), well (stage 2), shed
+  // (warehouse milestone). Visibility mirrors contentBuildings(econ).
+  const marketMesh = new THREE.Group();
+  const stall = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 0.8), paper(0xf2c14e));
+  stall.position.y = 0.25;
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 1.0), paper(0xef476f));
+  canopy.position.y = 0.85;
+  marketMesh.add(stall, canopy);
+  marketMesh.position.set(2.0, 0, 1.4);
+  scene.add(marketMesh);
+  const wellMesh = new THREE.Group();
+  const wellRing = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.35, 8), paper(0x9db4c0));
+  wellRing.position.y = 0.18;
+  const wellRoof = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.35, 4), paper(0x6a8eae));
+  wellRoof.rotation.y = Math.PI / 4;
+  wellRoof.position.y = 0.85;
+  wellMesh.add(wellRing, wellRoof);
+  wellMesh.position.set(-2.0, 0, 1.2);
+  scene.add(wellMesh);
+  const shedMesh = new THREE.Group();
+  const shedBody = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.8, 0.9), paper(0xc9a17a));
+  shedBody.position.y = 0.4;
+  const shedRoof = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.4, 4), paper(0x8a6d4b));
+  shedRoof.rotation.y = Math.PI / 4;
+  shedRoof.position.y = 1.0;
+  shedMesh.add(shedBody, shedRoof);
+  shedMesh.position.set(-2.0, 0, -1.6);
+  scene.add(shedMesh);
+  const buildingMeshes = [
+    [marketMesh, '市集：商人交易與豐收節收益提高'],
+    [wellMesh, '水井：食物消耗 -5%'],
+    [shedMesh, '倉庫：食物上限提高'],
+  ];
+
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   renderer.domElement.addEventListener('pointerdown', (e) => {
@@ -184,6 +235,9 @@ export function start(seed) {
       const vi = villagerMeshes.findIndex((g) => { let o = h.object; while (o) { if (o === g) return true; o = o.parent; } return false; });
       if (vi >= 0) { selected = `村民 ${vi + 1}：${villagers[vi].state ?? '工作中'}`; break; }
       if (h.object === monumentMesh) { selected = `紀念碑：${econ.monument}/100`; break; }
+      let buildingHit = false;
+      for (const [g, text] of buildingMeshes) if (g.visible && g.children.includes(h.object)) { selected = text; buildingHit = true; break; }
+      if (buildingHit) break;
       let matched = false;
       for (const t of island.trees) if (treeMeshes.get(t.id) === h.object || treeMeshes.get(t.id).children.includes(h.object)) { selected = `樹：木材 ${t.alive ? t.wood : 0}`; matched = true; break; }
       if (matched) break;
@@ -232,6 +286,11 @@ export function start(seed) {
     sea.material.color.lerp(new THREE.Color(tint.sea), Math.min(1, dt * 0.5));
     scene.background.lerp(new THREE.Color(tint.sky), Math.min(1, dt * 0.5));
     sun.intensity = econ.weather === 1 ? 1.0 : econ.weather === 2 ? 1.2 : 1.4;
+    houseMeshes.forEach((hm, i) => { hm.visible = i < econ.growthStage * 3; });
+    const buildings = contentBuildings(econ);
+    marketMesh.visible = buildings.market;
+    wellMesh.visible = buildings.well;
+    shedMesh.visible = buildings.shed;
     const h = 0.2 + (econ.monument / 100) * 3.2;
     monumentMesh.scale.y = h;
     monumentMesh.position.y = h / 2;

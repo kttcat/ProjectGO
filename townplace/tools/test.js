@@ -1,6 +1,6 @@
 // Headless acceptance: seeds 1-20. Run: node tools/test.js
 import { createIsland } from '../src/10-island.js';
-import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCoverageFor, milestonePass, demandPass } from '../src/20-econ.js';
+import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCoverageFor, milestonePass, demandPass, contentBuildings, applyContentEvent } from '../src/20-econ.js';
 import { createVillagers, stepWorld } from '../src/30-ai.js';
 import { defaultSave, serializeSave, parseSave, resolveDoll, validateSave } from '../src/35-doll.js';
 
@@ -79,6 +79,26 @@ let wins = 0, losses = 0, timeouts = 0, failures = 0;
   econ.developed = Math.floor(econ.totalPlots * 0.4);
   milestonePass(econ);
   if (econ.m1Streak !== 0) { console.log('FAIL: M1 streak not reset below ratio'); failures++; }
+}
+
+// Content batch 2 unit checks: buildings derive from stage/warehouse;
+// merchant needs surplus wood; workshop needs stage 1.
+{
+  const island = createIsland(1);
+  const econ = createEcon(5, island);
+  if (contentBuildings(econ).market || contentBuildings(econ).well || contentBuildings(econ).shed) { console.log('FAIL: content buildings visible at start'); failures++; }
+  econ.growthStage = 1;
+  if (!contentBuildings(econ).market || contentBuildings(econ).well) { console.log('FAIL: stage 1 buildings'); failures++; }
+  econ.growthStage = 2; econ.warehouse = true;
+  if (!contentBuildings(econ).well || !contentBuildings(econ).shed) { console.log('FAIL: stage 2 buildings'); failures++; }
+  econ.wood = 10; econ.food = 10;
+  if (applyContentEvent(econ, 1) !== 'none' || econ.wood !== 10) { console.log('FAIL: merchant traded without surplus'); failures++; }
+  econ.wood = 25;
+  if (applyContentEvent(econ, 1) !== 'merchant' || econ.wood !== 15 || econ.food !== 18) { console.log('FAIL: merchant trade amounts'); failures++; }
+  econ.growthStage = 0; econ.wood = 0;
+  if (applyContentEvent(econ, 2) !== 'none') { console.log('FAIL: workshop before stage 1'); failures++; }
+  econ.growthStage = 1;
+  if (applyContentEvent(econ, 2) !== 'workshop' || econ.wood !== 4) { console.log('FAIL: workshop wood'); failures++; }
 }
 
 for (let seed = 1; seed <= 20; seed++) {
