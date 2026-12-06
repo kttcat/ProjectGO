@@ -36,6 +36,11 @@ export function pickTask(v, island, econ) {
   let foodScore = bush ? 40 - dist(bush) * 1.5 : -Infinity;
   let woodScore = tree ? 40 - dist(tree) * 1.5 : -Infinity;
   if (econ.food < 14) foodScore += 60;
+  // Player order (operation ticket): a modest scoring nudge, never a hard
+  // override; food emergency still wins. Default 'none' keeps balance.
+  if (econ.order === 'food') foodScore += 18;
+  else if (econ.order === 'wood') woodScore += 18;
+  else if (econ.order === 'build') woodScore += 12;
   if (!econ.monumentPermit && econ.wood >= 60) woodScore -= 25; // stockpile full enough pre-permit
   if (foodScore === -Infinity && woodScore === -Infinity) return null;
   return foodScore >= woodScore
