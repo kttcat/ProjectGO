@@ -10,8 +10,11 @@ export const CATALOG = [
   { id: 'hair-cap', slot: 'hair', name: '髮蓋', attach: 'head', scaleRange: [0.9, 1.1] },
   { id: 'hair-bun', slot: 'hair', name: '丸子頭', attach: 'head', scaleRange: [0.9, 1.1] },
   { id: 'top-tunic', slot: 'top', name: '上衣', attach: 'torso', scaleRange: [0.95, 1.05] },
+  { id: 'top-vest', slot: 'top', name: '背心', attach: 'torso', scaleRange: [0.95, 1.05] },
   { id: 'bottom-shorts', slot: 'bottom', name: '短褲', attach: 'hips', scaleRange: [0.95, 1.05] },
+  { id: 'bottom-pants', slot: 'bottom', name: '長褲', attach: 'hips', scaleRange: [0.95, 1.05] },
   { id: 'shoes-basic', slot: 'shoes', name: '鞋', attach: 'foot', scaleRange: [0.9, 1.1] },
+  { id: 'shoes-boots', slot: 'shoes', name: '靴子', attach: 'foot', scaleRange: [0.9, 1.1] },
   { id: 'accessory-hat', slot: 'accessory', name: '小帽', attach: 'head', scaleRange: [0.9, 1.1] },
   { id: 'accessory-none', slot: 'accessory', name: '無', attach: 'head', scaleRange: [1, 1] },
 ];

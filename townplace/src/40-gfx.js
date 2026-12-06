@@ -172,11 +172,13 @@ export function start(seed) {
       return a;
     };
     const torso = attach('torso', 0, 0.62, 0);
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.42, 7), paper(doll.top.color));
+    const topGeo = doll.top.part.id === 'top-vest' ? new THREE.CylinderGeometry(0.13, 0.17, 0.3, 7) : new THREE.CylinderGeometry(0.16, 0.2, 0.42, 7);
+    const top = new THREE.Mesh(topGeo, paper(doll.top.color));
     top.name = 'top';
     torso.add(top);
     const hips = attach('hips', 0, 0.34, 0);
-    const bottom = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.16, 0.2, 7), paper(doll.bottom.color));
+    const bottomGeo = doll.bottom.part.id === 'bottom-pants' ? new THREE.CylinderGeometry(0.17, 0.15, 0.34, 7) : new THREE.CylinderGeometry(0.19, 0.16, 0.2, 7);
+    const bottom = new THREE.Mesh(bottomGeo, paper(doll.bottom.color));
     bottom.name = 'bottom';
     hips.add(bottom);
     for (const side of [-1, 1]) {
@@ -189,7 +191,8 @@ export function start(seed) {
       legMesh.position.y = -0.12;
       leg.add(legMesh);
       const foot = attach('foot', side * 0.09, 0.04, 0.03);
-      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.2), paper(doll.shoes.color));
+      const shoeGeo = doll.shoes.part.id === 'shoes-boots' ? new THREE.BoxGeometry(0.12, 0.16, 0.22) : new THREE.BoxGeometry(0.11, 0.07, 0.2);
+      const shoe = new THREE.Mesh(shoeGeo, paper(doll.shoes.color));
       shoe.name = 'shoes';
       foot.add(shoe);
     }
@@ -222,6 +225,9 @@ export function start(seed) {
     const save = defaultSave(i);
     if (i % 3 === 2) save.selections.hair = 'hair-bun';
     if (i % 4 === 3) save.selections.accessory = 'accessory-hat';
+    if (i % 3 === 1) save.selections.top = 'top-vest';
+    if (i % 4 === 2) save.selections.bottom = 'bottom-pants';
+    if (i % 5 === 4) save.selections.shoes = 'shoes-boots';
     const m = buildBaseModel(save);
     scene.add(m);
     villagerMeshes.push(m);
@@ -377,9 +383,14 @@ export function start(seed) {
 
   const hud = document.getElementById('hud');
   let last = performance.now();
+  let frameFailed = false;
   function frame(now) {
-    requestAnimationFrame(frame);
-    try { frameBody(now); } catch (err) { hud.textContent = '錯誤：' + err.message; console.error(err); }
+    if (frameFailed) return;
+    try { frameBody(now); requestAnimationFrame(frame); } catch (err) {
+      frameFailed = true;
+      hud.textContent = '錯誤：' + err.message;
+      console.error(err);
+    }
   }
   function frameBody(now) {
     let dt = Math.min((now - last) / 1000, 0.1);
@@ -443,7 +454,7 @@ export function start(seed) {
       const m = villagerMeshes[i];
       m.position.set(v.x, 0, v.z);
       const limbs = m.userData.limbs;
-      if (limbs) {
+      if (limbs && limbs.armL && limbs.armR && limbs.legL && limbs.legR) {
         const moving = v.state === 'toTarget' || v.state === 'toDrop';
         v.walkPhase = (v.walkPhase || 0) + (moving ? dt * 9 : 0);
         const swing = moving ? Math.sin(v.walkPhase) * 0.55 : 0;
