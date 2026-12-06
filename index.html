@@ -431,8 +431,8 @@
 <script type="importmap">
 {
   "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
   }
 }
 </script>
@@ -483,7 +483,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: !isMobile });
 renderer.setPixelRatio(isMobile ? 1 : Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = !isMobile;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 app.appendChild(renderer.domElement);
@@ -506,7 +506,7 @@ window.__pg = { renderer, scene };
 // perf fix (an envmap lookup costs slightly MORE per pixel).
 {
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
 }
 
@@ -551,14 +551,14 @@ const lampHeadDimMat = new THREE.MeshBasicMaterial({ color: 0x6a6f75 });
 
 // ---------- loader ----------
 const draco = new DRACOLoader();
-draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/');
+draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/');
 const loader = new GLTFLoader();
 loader.setDRACOLoader(draco);
 // C-3 KTX2 pilot: KTX2/Basis textures (lite-ktx2.glb). Transcoder WASM
 // comes from the same jsDelivr CDN as three.js. No-op for JPEG/PNG
 // models (Bryce, bike, non-KTX2 maps load exactly as before).
 const ktx2 = new KTX2Loader();
-ktx2.setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/basis/');
+ktx2.setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/basis/');
 ktx2.detectSupport(renderer);
 loader.setKTX2Loader(ktx2);
 
@@ -2730,7 +2730,7 @@ function syncTouchFlyButtons() {
 }
 syncTouchFlyButtons();
 
-const clock = new THREE.Clock();
+const clock = { elapsedTime: 0, _last: performance.now() / 1000, getDelta() { const now = performance.now() / 1000; const dt = now - this._last; this._last = now; this.elapsedTime += dt; return dt; } }; // PERF-07: THREE.Clock deprecated in r183
 let frames = 0, fpsTime = 0;
 const UP = new THREE.Vector3(0, 1, 0);
 
