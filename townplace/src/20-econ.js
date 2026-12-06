@@ -306,6 +306,12 @@ export function unlockExpansion(econ, island) {
   return true;
 }
 
+// Population: housing (growth stage) caps how many villagers the
+// village can support; surplus food invites a newcomer each cycle.
+export function populationCap(econ) {
+  return 5 + econ.growthStage * 2;
+}
+
 export function deliverWood(econ, amount) {
   econ.wood += amount * chainMultipliers(econ).wood * (facilities(econ).woodshop ? 1.2 : 1);
   econ.stats.deliveries++;
