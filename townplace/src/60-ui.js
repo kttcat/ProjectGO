@@ -1,5 +1,5 @@
 // 60-ui: HUD text only.
-import { contentBuildings, needProgress, facilities, populationCap } from './20-econ.js';
+import { contentBuildings, needProgress, facilities, populationCap, canUpgradeStage } from './20-econ.js';
 const NEED_NAMES = { food: '採集食物', wood: '採集木材', tasks: '完成任務' };
 const BUILDING_NAMES = { market: '市集', well: '水井', shed: '倉庫' };
 const SEASON_NAMES = ['春', '夏', '秋', '冬'];
@@ -20,8 +20,23 @@ export function summaryText(econ) {
   return `結算：${econ.outcome === 'win' ? '勝利' : '失敗'}｜時間 ${econ.time.toFixed(0)}s｜任務 ${econ.stats.tasksCompleted}｜採糧 ${econ.stats.foodHarvested}｜採木 ${econ.stats.woodGathered}｜成就 ${ach.length ? ach.join('、') : '無'}`;
 }
 
+
+export function goalLine(econ) {
+  if (econ.outcome === 'win') return '目標：紀念碑完工，村莊勝利';
+  if (econ.outcome === 'lose') return '目標：糧食耗盡，村莊失敗';
+  if (econ.food < 25) return '目標：穩住糧食（採糧，糧歸零就輸）';
+  if (!econ.monumentPermit) {
+    const mature = Math.round((econ.developed / econ.totalPlots) * 100);
+    const cov = Math.round((econ.publicCoverage || 0) * 100);
+    return `目標：取得紀念碑許可（成熟率 ${mature}%/75%、覆蓋率 ${cov}%/25%，需連續兩個週期）`;
+  }
+  const stage = econ.monument < 50 ? 0 : 1;
+  if (!canUpgradeStage(econ, stage + 1)) return '目標：提升道路容量（土木工程→道路升級）';
+  if (econ.wood < 10) return '目標：採集木材推進紀念碑';
+  return '目標：推進紀念碑（村民建造中）';
+}
 export function hudText(seed, econ) {
-  return `seed ${seed} | t ${econ.time.toFixed(0)}s | ${SEASON_NAMES[econ.season] ?? ''}·${WEATHER_NAMES[econ.weather] ?? ''} | food ${econ.food.toFixed(0)}/${econ.foodCap} | wood ${econ.wood.toFixed(0)} | monument ${econ.monument.toFixed(0)}%` +
+  return goalLine(econ) + '\n' + `seed ${seed} | t ${econ.time.toFixed(0)}s | ${SEASON_NAMES[econ.season] ?? ''}·${WEATHER_NAMES[econ.weather] ?? ''} | food ${econ.food.toFixed(0)}/${econ.foodCap} | wood ${econ.wood.toFixed(0)} | monument ${econ.monument.toFixed(0)}%` +
     ` | 建造 ${econ.buildOrder ? econ.buildOrder.type + ' ' + Math.floor(econ.buildOrder.progress) + '/30' : '無'} (4市集/5水井/6倉庫) | 信任 ${econ.trust || 0} | 擴張 ${econ.stats.expansions || 0}/2 (7)` + ` | tasks ${econ.stats.tasksCompleted} | 指令 ${{ none: '無', food: '食物', wood: '木材', build: '建造' }[econ.order] ?? '無'} (F/W/B/N)` +
     ({ festival: ' | 🎉豐收節', merchant: ' | 🧺商人交易', workshop: ' | 🔨工坊' }[econ.event] ?? '') +
     (econ.need ? ` | 需求 ${NEED_NAMES[econ.need.kind]} ${Math.min(needProgress(econ), econ.need.target)}/${econ.need.target} (剩 ${Math.max(0, Math.ceil(econ.need.deadline - econ.time))}s)` : '') +
