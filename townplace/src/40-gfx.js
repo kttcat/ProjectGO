@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
 import { createWorld } from './05-state.js';
-import { stepEcon, contentBuildings } from './20-econ.js';
+import { stepEcon, contentBuildings, orderBuild } from './20-econ.js';
 import { stepWorld } from './30-ai.js';
 import { defaultSave, resolveDoll } from './35-doll.js';
 import { applyPost } from './45-post.js';
@@ -41,6 +41,9 @@ export function start(seed) {
     if (e.code === 'KeyW') econ.order = 'wood';
     if (e.code === 'KeyB') econ.order = 'build';
     if (e.code === 'KeyN') econ.order = 'none';
+    if (e.code === 'Digit4') orderBuild(econ, 'market');
+    if (e.code === 'Digit5') orderBuild(econ, 'well');
+    if (e.code === 'Digit6') orderBuild(econ, 'shed');
     if (e.key === 'r' || e.key === 'R') {
       for (const t of island.trees) { const g = treeMeshes.get(t.id); g.userData.fall = t.alive ? 0 : 1; }
       for (const b of island.bushes) { const m = bushMeshes.get(b.id); const s = b.food > 0 ? 1 : 0.35; m.scale.set(s, s, s); }

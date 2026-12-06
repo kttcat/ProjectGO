@@ -1,6 +1,6 @@
 // Headless acceptance: seeds 1-20. Run: node tools/test.js
 import { createIsland } from '../src/10-island.js';
-import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCoverageFor, milestonePass, demandPass, contentBuildings, applyContentEvent } from '../src/20-econ.js';
+import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCoverageFor, milestonePass, demandPass, contentBuildings, applyContentEvent, orderBuild, BUILD_COSTS } from '../src/20-econ.js';
 import { createVillagers, stepWorld } from '../src/30-ai.js';
 import { defaultSave, serializeSave, parseSave, resolveDoll, validateSave } from '../src/35-doll.js';
 
@@ -101,6 +101,16 @@ let wins = 0, losses = 0, timeouts = 0, failures = 0;
   if (applyContentEvent(econ, 2) !== 'workshop' || econ.wood !== 4) { console.log('FAIL: workshop wood'); failures++; }
 }
 
+{
+  const e = createEcon(5, createIsland(1));
+  e.wood = 100;
+  if (!(orderBuild(e, 'market') === true && e.wood === 100 - BUILD_COSTS.market)) { console.log('FAIL: orderBuild market'); failures++; }
+  if (orderBuild(e, 'well') !== false) { console.log('FAIL: one order at a time'); failures++; }
+  for (let i = 0; i < 20 && e.buildOrder; i++) buildPass(e);
+  if (!(contentBuildings(e).market === true && e.buildOrder === null)) { console.log('FAIL: build order completes'); failures++; }
+  const poor = createEcon(5, createIsland(1));
+  if (orderBuild(poor, 'well') !== false) { console.log('FAIL: orderBuild needs wood'); failures++; }
+}
 for (let seed = 1; seed <= 20; seed++) {
   const island = createIsland(seed);
   const villagers = createVillagers(5, island.center);
