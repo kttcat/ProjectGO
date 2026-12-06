@@ -75,7 +75,7 @@ export function stepVillager(v, island, econ, dt) {
       const t = v.target;
       const valid = t && (v.task === 'food' ? t.food > 0 : t.alive);
       if (!valid) { v.state = 'idle'; v.target = null; break; }
-      if (moveToward(v, t.x, t.z, dt)) { v.state = 'working'; v.timer = WORK_TIME; }
+      if (moveToward(v, t.x, t.z, dt)) { v.state = 'working'; v.timer = WORK_TIME * (econ.built && econ.built.metal ? 0.8 : 1); } // metal tools
       break;
     }
     case 'working': {
