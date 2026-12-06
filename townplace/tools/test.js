@@ -166,6 +166,20 @@ let wins = 0, losses = 0, timeouts = 0, failures = 0;
   e.growthStage = 1; e.time = 540;
   if (!(maybeJoinVillager(island, e, villagers) === true && villagers.length === 6 && e.villagerCount === 6)) { console.log('FAIL: villager joins'); failures++; }
 }
+{
+  const island = createIsland(1);
+  const e = createEcon(5, island);
+  const villagers = createVillagers(5, island.center);
+  e.wood = 100;
+  const plotsBefore = e.totalPlots;
+  if (!orderBuild(e, 'farm')) { console.log('FAIL: order farm'); failures++; }
+  for (let i = 0; i < 30 && e.buildOrder; i++) buildPass(e);
+  stepWorld(island, e, villagers, 0.5);
+  const farm = island.bushes.find((b) => b.farm && b.farmIndex === 0);
+  if (!(e.farms === 1 && !farm.locked && farm.food === 8 && e.totalPlots === plotsBefore + 1)) { console.log('FAIL: farm unlocks'); failures++; }
+  e.farms = 3;
+  if (orderBuild(e, 'farm') !== false) { console.log('FAIL: farm cap'); failures++; }
+}
 for (let seed = 1; seed <= 20; seed++) {
   const island = createIsland(seed);
   const villagers = createVillagers(5, island.center);

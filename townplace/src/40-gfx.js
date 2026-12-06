@@ -45,6 +45,7 @@ export function start(seed) {
     if (e.code === 'Digit5') orderBuild(econ, 'well');
     if (e.code === 'Digit6') orderBuild(econ, 'shed');
     if (e.code === 'Digit7') unlockExpansion(econ, island);
+    if (e.code === 'Digit8') orderBuild(econ, 'farm');
     if (e.code === 'KeyE') orderBuild(econ, 'woodshop');
     if (e.code === 'KeyQ') orderBuild(econ, 'metal');
     if (e.code === 'KeyT') orderBuild(econ, 'water');
@@ -251,6 +252,22 @@ export function start(seed) {
     scene.add(g);
     facilityMeshes[name] = g;
   });
+  const farmMeshes = new Map();
+  for (const b of island.bushes.filter((x) => x.farm)) {
+    const g = new THREE.Group();
+    const soil = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 1.6), paper(0x9a6b43));
+    soil.position.y = 0.06;
+    g.add(soil);
+    for (let i = 0; i < 4; i++) {
+      const crop = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.45, 5), paper(0x7fb069));
+      crop.position.set((i % 2 - 0.5) * 0.7, 0.3, (Math.floor(i / 2) - 0.5) * 0.7);
+      g.add(crop);
+    }
+    g.position.set(b.x, 0, b.z);
+    g.visible = false;
+    scene.add(g);
+    farmMeshes.set(b.id, g);
+  }
   const plazaMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.06, 24), paper(0xe8dcc3));
   plazaMesh.position.set(island.center.x, 0.03, island.center.z);
   plazaMesh.visible = false;
@@ -347,6 +364,12 @@ export function start(seed) {
     shedMesh.visible = buildings.shed;
     const fac = facilities(econ);
     for (const [name, g] of Object.entries(facilityMeshes)) g.visible = !!fac[name];
+    for (const b of island.bushes.filter((x) => x.farm)) {
+      const g = farmMeshes.get(b.id);
+      g.visible = !b.locked;
+      const s = b.food > 0 ? 1 : 0.6;
+      g.scale.set(s, s, s);
+    }
     plazaMesh.visible = (econ.roadLevel || 0) >= 1;
     roadMeshes.forEach((r, i) => { r.visible = (econ.roadLevel || 0) >= (i === 0 ? 1 : 2); });
     const h = 0.2 + (econ.monument / 100) * 3.2;

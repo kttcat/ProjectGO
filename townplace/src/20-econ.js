@@ -45,7 +45,8 @@ export function contentBuildings(econ) {
 // Player build orders: spend wood to raise a content building early.
 // One order at a time; build passes advance it. Default: no orders,
 // so headless balance (no player) is unchanged.
-export const BUILD_COSTS = { market: 15, well: 20, shed: 10, woodshop: 12, metal: 18, water: 16, fire: 10, earth: 20 };
+export const BUILD_COSTS = { market: 15, well: 20, shed: 10, woodshop: 12, metal: 18, water: 16, fire: 10, earth: 20, farm: 12 };
+export const MAX_FARMS = 3;
 // Five-element village facilities (skill tree): woodshop is the root;
 // metal/water/fire need it; earth (civil works) needs metal + water and
 // unlocks road upgrades. Player-built only; headless balance unchanged.
@@ -71,7 +72,9 @@ export function buildCost(econ, type) {
 }
 export function orderBuild(econ, type) {
   if (!BUILD_COSTS[type] || econ.buildOrder) return false;
-  if (FACILITY_PREREQS[type]) {
+  if (type === 'farm') {
+    if ((econ.farms || 0) >= MAX_FARMS) return false;
+  } else if (FACILITY_PREREQS[type]) {
     const f = facilities(econ);
     if (f[type]) return false;
     if (!FACILITY_PREREQS[type].every((pre) => f[pre])) return false;
@@ -260,7 +263,8 @@ export function buildPass(econ) {
     econ.buildOrder.progress += builders * 3 * chainMultipliers(econ).build;
     if (econ.buildOrder.progress >= BUILD_WORK) {
       econ.built = econ.built || {};
-      econ.built[econ.buildOrder.type] = true;
+      if (econ.buildOrder.type === 'farm') econ.farms = (econ.farms || 0) + 1;
+      else econ.built[econ.buildOrder.type] = true;
       econ.buildOrder = null;
     }
     return;
