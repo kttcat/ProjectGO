@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
 import { createWorld } from './05-state.js';
-import { stepEcon, contentBuildings, orderBuild, unlockExpansion } from './20-econ.js';
+import { stepEcon, contentBuildings, orderBuild, unlockExpansion, facilities, upgradeRoad } from './20-econ.js';
 import { stepWorld } from './30-ai.js';
 import { defaultSave, resolveDoll } from './35-doll.js';
 import { applyPost } from './45-post.js';
@@ -45,6 +45,11 @@ export function start(seed) {
     if (e.code === 'Digit5') orderBuild(econ, 'well');
     if (e.code === 'Digit6') orderBuild(econ, 'shed');
     if (e.code === 'Digit7') unlockExpansion(econ, island);
+    if (e.code === 'KeyE') orderBuild(econ, 'woodshop');
+    if (e.code === 'KeyQ') orderBuild(econ, 'metal');
+    if (e.code === 'KeyT') orderBuild(econ, 'water');
+    if (e.code === 'KeyY') orderBuild(econ, 'fire');
+    if (e.code === 'KeyU') { if (facilities(econ).earth) upgradeRoad(econ); else orderBuild(econ, 'earth'); }
     if (e.key === 'r' || e.key === 'R') {
       for (const t of island.trees) { const g = treeMeshes.get(t.id); g.userData.fall = t.alive ? 0 : 1; }
       for (const b of island.bushes) { const m = bushMeshes.get(b.id); const s = b.food > 0 ? 1 : 0.35; m.scale.set(s, s, s); }
@@ -222,10 +227,53 @@ export function start(seed) {
   shedMesh.add(shedBody, shedRoof);
   shedMesh.position.set(-2.0, 0, -1.6);
   scene.add(shedMesh);
+  // Five-element facilities + plaza/roads (road level from the earth
+  // skill). Simple paper shapes in element colours around the centre.
+  const facilityMeshes = {};
+  const facilityDefs = [
+    ['woodshop', 0xb07d4f, (g) => { const log = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.9, 6), paper(0x8a5a33)); log.rotation.z = Math.PI / 2; log.position.y = 0.2; g.add(log); }],
+    ['metal', 0x9aa5b1, (g) => { const anvil = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.3, 0.35), paper(0x5d6d7e)); anvil.position.y = 0.3; g.add(anvil); }],
+    ['water', 0x6ab0d8, (g) => { const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.7, 8), paper(0x4a90c4)); tank.position.y = 0.35; g.add(tank); }],
+    ['fire', 0xf28482, (g) => { const flame = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.7, 6), paper(0xf28482)); flame.position.y = 0.45; g.add(flame); }],
+    ['earth', 0xd9b380, (g) => { const mound = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.45, 6), paper(0xb08954)); mound.position.y = 0.22; g.add(mound); }],
+  ];
+  facilityDefs.forEach(([name, color, build], i) => {
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.25, 0.9), paper(color));
+    base.position.y = 0.12;
+    g.add(base);
+    build(g);
+    const ang = (i / 5) * Math.PI * 2 + 0.4;
+    g.position.set(island.center.x + Math.cos(ang) * 4.8, 0, island.center.z + Math.sin(ang) * 4.8);
+    g.visible = false;
+    scene.add(g);
+    facilityMeshes[name] = g;
+  });
+  const plazaMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.06, 24), paper(0xe8dcc3));
+  plazaMesh.position.set(island.center.x, 0.03, island.center.z);
+  plazaMesh.visible = false;
+  scene.add(plazaMesh);
+  const roadMeshes = [];
+  const mkRoad = (x, z, len, rot) => {
+    const r = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, len), paper(0xd8c9a3));
+    r.position.set(x, 0.025, z);
+    r.rotation.y = rot;
+    r.visible = false;
+    scene.add(r);
+    roadMeshes.push(r);
+  };
+  mkRoad(0, -1.25, 2.5, 0); // centre -> monument (level 1)
+  mkRoad(4.5, 0, 9, Math.PI / 2); // east arm (level 2)
+  mkRoad(-4.5, 0, 9, Math.PI / 2); // west arm (level 2)
   const buildingMeshes = [
     [marketMesh, '市集：商人交易與豐收節收益提高'],
     [wellMesh, '水井：食物消耗 -5%'],
     [shedMesh, '倉庫：食物上限提高'],
+    [facilityMeshes.woodshop, '木·木工坊：木材交付 +20%'],
+    [facilityMeshes.metal, '金·鐵工坊：採集工作時間 -20%'],
+    [facilityMeshes.water, '水·水工：食物交付 +20%'],
+    [facilityMeshes.fire, '火·營火：需求信任 +1'],
+    [facilityMeshes.earth, '土·土木工程：解鎖道路升級 (U)'],
   ];
 
   const raycaster = new THREE.Raycaster();
@@ -295,6 +343,10 @@ export function start(seed) {
     marketMesh.visible = buildings.market;
     wellMesh.visible = buildings.well;
     shedMesh.visible = buildings.shed;
+    const fac = facilities(econ);
+    for (const [name, g] of Object.entries(facilityMeshes)) g.visible = !!fac[name];
+    plazaMesh.visible = (econ.roadLevel || 0) >= 1;
+    roadMeshes.forEach((r, i) => { r.visible = (econ.roadLevel || 0) >= (i === 0 ? 1 : 2); });
     const h = 0.2 + (econ.monument / 100) * 3.2;
     monumentMesh.scale.y = h;
     monumentMesh.position.y = h / 2;
