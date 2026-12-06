@@ -272,6 +272,14 @@ let wins = 0, losses = 0, timeouts = 0;
   e.roadLevel = 2;
   if (!residentLine(vs[1], e).includes('橋通了')) { console.log('FAIL: courier bridge line'); failures++; }
 }
+{
+  const island = createIsland(1);
+  const e = createEcon(5, island);
+  e.houses = 2; e.roadLevel = 2; e.commission = 'harbor'; e.outcome = 'win'; e.over = true;
+  const { achievementsFor, summaryText } = await import('../src/60-ui.js');
+  const ach = achievementsFor(e);
+  if (!(ach.length >= 4 && summaryText(e).includes('勝利'))) { console.log('FAIL: achievements'); failures++; }
+}
 for (let seed = 1; seed <= 20; seed++) {
   const island = createIsland(seed);
   const villagers = createVillagers(5, island.center);

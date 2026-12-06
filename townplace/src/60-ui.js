@@ -4,6 +4,22 @@ const NEED_NAMES = { food: '採集食物', wood: '採集木材', tasks: '完成�
 const BUILDING_NAMES = { market: '市集', well: '水井', shed: '倉庫' };
 const SEASON_NAMES = ['春', '夏', '秋', '冬'];
 const WEATHER_NAMES = ['晴', '雨', '風'];
+export function achievementsFor(econ) {
+  const list = [];
+  if ((econ.houses ?? 1) >= 2) list.push('安居：蓋了第二棟住宅');
+  if ((econ.roadLevel || 0) >= 2) list.push('通橋：道路升到 Lv2');
+  if (econ.commission) list.push(econ.commission === 'harbor' ? '港邊早市' : '山腳木工坊');
+  if (econ.villagerCount >= 7) list.push('人丁興旺：人口 7');
+  if ((econ.trust || 0) >= 3) list.push('受信任：信任 3');
+  if ((econ.farms || 0) >= 1) list.push('開田：第一塊農田');
+  if (econ.outcome === 'win') list.push('紀念碑完工');
+  return list;
+}
+export function summaryText(econ) {
+  const ach = achievementsFor(econ);
+  return `結算：${econ.outcome === 'win' ? '勝利' : '失敗'}｜時間 ${econ.time.toFixed(0)}s｜任務 ${econ.stats.tasksCompleted}｜採糧 ${econ.stats.foodHarvested}｜採木 ${econ.stats.woodGathered}｜成就 ${ach.length ? ach.join('、') : '無'}`;
+}
+
 export function hudText(seed, econ) {
   return `seed ${seed} | t ${econ.time.toFixed(0)}s | ${SEASON_NAMES[econ.season] ?? ''}·${WEATHER_NAMES[econ.weather] ?? ''} | food ${econ.food.toFixed(0)}/${econ.foodCap} | wood ${econ.wood.toFixed(0)} | monument ${econ.monument.toFixed(0)}%` +
     ` | 建造 ${econ.buildOrder ? econ.buildOrder.type + ' ' + Math.floor(econ.buildOrder.progress) + '/30' : '無'} (4市集/5水井/6倉庫) | 信任 ${econ.trust || 0} | 擴張 ${econ.stats.expansions || 0}/2 (7)` + ` | tasks ${econ.stats.tasksCompleted} | 指令 ${{ none: '無', food: '食物', wood: '木材', build: '建造' }[econ.order] ?? '無'} (F/W/B/N)` +
