@@ -1,9 +1,10 @@
 // Headless acceptance: seeds 1-20. Run: node tools/test.js
 import { createIsland } from '../src/10-island.js';
-import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCoverageFor, milestonePass, demandPass, contentBuildings, applyContentEvent, orderBuild, BUILD_COSTS, issueNeed, checkNeed, needProgress, buildCost, unlockExpansion, EXPANSION_COST, facilities, upgradeRoad, deliverWood, deliverFood } from '../src/20-econ.js';
-import { createVillagers, stepWorld, maybeJoinVillager } from '../src/30-ai.js';
+import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCoverageFor, milestonePass, demandPass, contentBuildings, applyContentEvent, orderBuild, BUILD_COSTS, acceptCommission, issueNeed, checkNeed, needProgress, buildCost, unlockExpansion, EXPANSION_COST, facilities, upgradeRoad, deliverWood, deliverFood } from '../src/20-econ.js';
+import { createVillagers, stepWorld, maybeJoinVillager, skillLevel } from '../src/30-ai.js';
 import { nearRiver } from '../src/10-island.js';
 import { defaultSave, serializeSave, parseSave, resolveDoll, validateSave } from '../src/35-doll.js';
+let failures = 0;
 
 // Doll catalog/save unit checks: roundtrip, invalid part/color rejected.
 {
@@ -20,7 +21,7 @@ import { defaultSave, serializeSave, parseSave, resolveDoll, validateSave } from
 
 const MAX_TIME = 1800;
 const DT = 0.5;
-let wins = 0, losses = 0, timeouts = 0, failures = 0;
+let wins = 0, losses = 0, timeouts = 0;
 
 // Cap gate unit check: insufficient road capacity must block building.
 {
@@ -225,20 +226,56 @@ let wins = 0, losses = 0, timeouts = 0, failures = 0;
   }
   if (e.developed !== 1) { console.log('FAIL: developed dedup'); failures++; }
 }
+{
+  const vs = createVillagers(1, { x: 0, z: 0 });
+  const v = vs[0];
+  v.xp = 7; if (skillLevel(v) !== 0) { console.log('FAIL: skill lv0'); failures++; }
+  v.xp = 8; if (skillLevel(v) !== 1) { console.log('FAIL: skill lv1'); failures++; }
+  v.xp = 40; if (skillLevel(v) !== 3) { console.log('FAIL: skill lv3'); failures++; }
+}
+{
+  // Far-bank trees unlock only with the bridge (road Lv2).
+  const island = createIsland(1);
+  const e = createEcon(5, island);
+  const vs = createVillagers(5, island.center);
+  stepWorld(island, e, vs, 0.1);
+  if (!island.trees.find((t) => t.farBank).locked) { console.log('FAIL: far bank locked'); failures++; }
+  e.roadLevel = 2;
+  stepWorld(island, e, vs, 0.1);
+  if (island.trees.find((t) => t.farBank).locked) { console.log('FAIL: far bank unlock'); failures++; }
+}
+{
+  const island = createIsland(1);
+  const e = createEcon(5, island);
+  e.wood = 100; e.food = 10;
+  if (acceptCommission(e, 'harbor') !== false) { console.log('FAIL: harbor needs market'); failures++; }
+  e.growthStage = 1;
+  if (!acceptCommission(e, 'harbor')) { console.log('FAIL: harbor accept'); failures++; }
+  if (!(e.food === 28 && e.wood === 85 && e.trust === 1)) { console.log('FAIL: harbor reward'); failures++; }
+  if (acceptCommission(e, 'workshop') !== false) { console.log('FAIL: commission exclusive'); failures++; }
+  const woodAfter = e.wood;
+  acceptCommission(e, 'workshop');
+  if (e.wood !== woodAfter) { console.log('FAIL: locked commission deducted wood'); failures++; }
+  const e3 = createEcon(5, island);
+  e3.growthStage = 1; e3.wood = 5; e3.food = 10;
+  if (acceptCommission(e3, 'harbor') !== false || e3.wood !== 5 || e3.food !== 10) { console.log('FAIL: poor commission deducted'); failures++; }
+  const e2 = createEcon(5, island);
+  e2.wood = 100; e2.built = { woodshop: true };
+  if (!acceptCommission(e2, 'workshop') || e2.prefabCharges !== 2) { console.log('FAIL: workshop accept'); failures++; }
+}
 for (let seed = 1; seed <= 20; seed++) {
   const island = createIsland(seed);
   const villagers = createVillagers(5, island.center);
   const econ = createEcon(villagers.length, island);
-  let lastDemand = JSON.stringify(econ.demand);
+  let lastDemandRuns = 0;
   let lastMilestoneRuns = 0;
   let boundaryOk = true;
   while (!econ.outcome && econ.time < MAX_TIME) {
     stepWorld(island, econ, villagers, DT);
     stepEcon(econ, DT);
-    const d = JSON.stringify(econ.demand);
-    if (d !== lastDemand) {
+    if (econ.demandRuns.length !== lastDemandRuns) {
       if (Math.abs(econ.time % 30) > DT) boundaryOk = false;
-      lastDemand = d;
+      lastDemandRuns = econ.demandRuns.length;
     }
     if (econ.milestoneRuns !== lastMilestoneRuns) {
       if (Math.abs(econ.time % 180) > DT) boundaryOk = false;
@@ -252,10 +289,11 @@ for (let seed = 1; seed <= 20; seed++) {
   for (let i = 0; i < econ.stageChanges.length; i++) {
     if (Math.abs(econ.stageChanges[i] % 180) > DT) stageOk = false;
     if (i > 0 && econ.stageChanges[i] - econ.stageChanges[i - 1] < 180 - DT) stageOk = false;
-  for (const t of econ.chainChanges) if (Math.abs(t % 180) > DT) stageOk = false; // ticket B: chain switches only on 180s boundaries
   }
+  let chainOk = true;
+  for (const t of econ.chainChanges) if (Math.abs(t % 180) > DT) chainOk = false; // ticket B: chain switches only on 180s boundaries
   const sane = Number.isFinite(econ.food) && Number.isFinite(econ.monument);
-  const ok = loopClosed && sane && boundaryOk && milestoneRan && stageOk;
+  const ok = loopClosed && sane && boundaryOk && milestoneRan && stageOk && chainOk;
   if (!ok) failures++;
   if (econ.outcome === 'win') wins++;
   else if (econ.outcome === 'lose') losses++;
@@ -268,5 +306,5 @@ for (let seed = 1; seed <= 20; seed++) {
 }
 
 console.log(`\nwins=${wins} losses=${losses} timeouts=${timeouts} failures=${failures}`);
-if (failures > 0 || wins === 0) process.exit(1);
+if (failures > 0 || wins === 0 || timeouts > 0) process.exit(1);
 console.log('PASS: loop closes, milestone layer runs, demand/milestone/stage respect boundaries, cap gate holds');

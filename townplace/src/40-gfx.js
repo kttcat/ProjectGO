@@ -397,6 +397,8 @@ export function start(seed) {
     monumentMesh.position.y = h / 2;
     while (villagerMeshes.length < villagers.length) addVillagerMesh(villagerMeshes.length);
     villagers.forEach((v, i) => villagerMeshes[i].position.set(v.x, 0, v.z));
+    consoleTimer -= dt;
+    if (consoleTimer <= 0) { consoleTimer = 0.25; refreshConsole(); }
     hud.textContent = hudText(seed, econ) + (paused ? '\n已暫停（空白鍵繼續）' : '') + (selected ? '\n' + selected : '');
     renderer.render(scene, camera);
   }

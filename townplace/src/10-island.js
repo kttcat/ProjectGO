@@ -39,6 +39,10 @@ export function createIsland(seed) {
   for (let i = 0; i < 3; i++) {
     bushes.push({ id: 'f' + i, x: (i - 1) * 2.2, z: 5.5, food: 0, regrowAt: Infinity, locked: true, farm: true, farmIndex: i });
   }
+  // Far-bank forest across the river: locked until the bridge (road Lv2).
+  for (let i = 0; i < 6; i++) {
+    trees.push({ id: 'fb' + i, x: -5 + i * 2, z: 10.5 + (i % 2), wood: 5, alive: true, locked: true, farBank: true });
+  }
   const expansions = [];
   for (let e = 0; e < 2; e++) {
     const cx = e === 0 ? 9.5 : -9.5;

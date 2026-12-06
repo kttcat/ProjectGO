@@ -5,6 +5,13 @@ import { nearRiver } from './10-island.js';
 const SPEED = 3.2; // grid units per second
 const WORK_TIME = 2.5;
 
+export const SKILL_THRESHOLDS = [8, 20, 40];
+export function skillLevel(v) {
+  let lvl = 0;
+  for (const t of SKILL_THRESHOLDS) if ((v.xp || 0) >= t) lvl++;
+  return lvl;
+}
+
 export function createVillagers(n, center) {
   return Array.from({ length: n }, (_, i) => ({
     id: 'v' + i,
@@ -76,7 +83,7 @@ export function stepVillager(v, island, econ, dt) {
       const t = v.target;
       const valid = t && (v.task === 'food' ? t.food > 0 : t.alive);
       if (!valid) { v.state = 'idle'; v.target = null; break; }
-      if (moveToward(v, t.x, t.z, dt)) { v.state = 'working'; v.timer = WORK_TIME * (econ.built && econ.built.metal ? 0.8 : 1); } // metal tools
+      if (moveToward(v, t.x, t.z, dt, (econ.roadLevel || 0) >= 2)) { v.state = 'working'; v.timer = WORK_TIME * (econ.built && econ.built.metal ? 0.8 : 1) * (1 - 0.12 * skillLevel(v)); } // metal tools
       break;
     }
     case 'working': {
@@ -109,7 +116,8 @@ export function stepVillager(v, island, econ, dt) {
         v.carry = 0;
         v.target = null;
         v.state = 'idle';
-        econ.stats.tasksCompleted++;
+        v.xp = (v.xp || 0) + 1;
+      econ.stats.tasksCompleted++;
       }
       break;
     }
@@ -132,6 +140,9 @@ export function maybeJoinVillager(island, econ, villagers) {
 export function stepWorld(island, econ, villagers, dt) {
   maybeJoinVillager(island, econ, villagers);
   econ.builderCount = villagers.filter((v) => Math.hypot(v.x - island.monument.x, v.z - island.monument.z) < 3.5).length;
+  for (const t of island.trees) {
+    if (t.farBank && t.locked && (econ.roadLevel || 0) >= 2) { t.locked = false; econ.totalPlots++; }
+  }
   for (const b of island.bushes) {
     if (b.farm && b.locked && b.farmIndex < (econ.farms || 0)) {
       b.locked = false; b.food = 8; b.regrowAt = 0;
