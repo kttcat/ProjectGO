@@ -35,12 +35,13 @@ export function start(seed) {
   addEventListener('keydown', (e) => {
     if (e.code === 'Space') { paused = !paused; e.preventDefault(); }
     if (e.key === '1') speed = 1;
-    if (e.key === '2') speed = 2;
-    if (e.key === '3') speed = 4;
+    if (e.key === '2') speed = 1.5;
+    if (e.key === '3') speed = 3;
     if (e.code === 'KeyF') econ.order = 'food';
     if (e.code === 'KeyW') econ.order = 'wood';
     if (e.code === 'KeyB') econ.order = 'build';
     if (e.code === 'KeyN') econ.order = 'none';
+    if (econ.over) return;
     if (e.code === 'Digit4') orderBuild(econ, 'market');
     if (e.code === 'Digit5') orderBuild(econ, 'well');
     if (e.code === 'Digit6') orderBuild(econ, 'shed');
@@ -54,7 +55,7 @@ export function start(seed) {
     if (e.code === 'KeyU') { if (facilities(econ).earth) upgradeRoad(econ); else orderBuild(econ, 'earth'); }
     if (e.key === 'r' || e.key === 'R') {
       for (const t of island.trees) { const g = treeMeshes.get(t.id); g.userData.fall = t.alive ? 0 : 1; }
-      for (const b of island.bushes) { const m = bushMeshes.get(b.id); const s = b.food > 0 ? 1 : 0.35; m.scale.set(s, s, s); }
+      for (const b of island.bushes) { if (b.farm) continue; const m = bushMeshes.get(b.id); const s = b.food > 0 ? 1 : 0.35; m.scale.set(s, s, s); }
     }
   });
 
@@ -107,6 +108,7 @@ export function start(seed) {
   }
   const bushMeshes = new Map();
   for (const b of island.bushes) {
+    if (b.farm) continue;
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.32, 7, 5), paper(0xf4a9b8));
     m.position.set(b.x, 0.3, b.z);
     scene.add(m);
@@ -253,6 +255,8 @@ export function start(seed) {
     scene.add(g);
     facilityMeshes[name] = g;
   });
+  const farmPlots = island.bushes.filter((x) => x.farm);
+  const SEASON_TINTS = { spring: [0.96, 1.0, 0.92], summer: [1.0, 1.0, 0.9], autumn: [1.0, 0.9, 0.78], winter: [0.9, 0.95, 1.05] };
   const farmMeshes = new Map();
   for (const b of island.bushes.filter((x) => x.farm)) {
     const g = new THREE.Group();
@@ -326,7 +330,7 @@ export function start(seed) {
       let matched = false;
       for (const t of island.trees) if (treeMeshes.get(t.id) === h.object || treeMeshes.get(t.id).children.includes(h.object)) { selected = `樹：木材 ${t.alive ? t.wood : 0}`; matched = true; break; }
       if (matched) break;
-      for (const b of island.bushes) if (bushMeshes.get(b.id) === h.object) { selected = `灌木：食物 ${b.food}`; matched = true; break; }
+      for (const b of island.bushes) if (!b.farm && bushMeshes.get(b.id) === h.object) { selected = `灌木：食物 ${b.food}`; matched = true; break; }
       if (matched) break;
     }
   });
@@ -338,7 +342,7 @@ export function start(seed) {
     let dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     if (!paused) {
-      stepWorld(island, econ, villagers, dt * speed);
+      if (!econ.over) stepWorld(island, econ, villagers, dt * speed);
       stepEcon(econ, dt * speed);
     }
     controls.update();
@@ -353,6 +357,7 @@ export function start(seed) {
       g.visible = g.userData.fall < 0.98;
     }
     for (const b of island.bushes) {
+      if (b.farm) continue;
       const m = bushMeshes.get(b.id);
       const target = b.food > 0 ? 1 : 0.35;
       const s = THREE.MathUtils.lerp(m.scale.x, target, Math.min(1, dt * 4));
@@ -379,7 +384,7 @@ export function start(seed) {
     shedMesh.visible = buildings.shed;
     const fac = facilities(econ);
     for (const [name, g] of Object.entries(facilityMeshes)) g.visible = !!fac[name];
-    for (const b of island.bushes.filter((x) => x.farm)) {
+    for (const b of farmPlots) {
       const g = farmMeshes.get(b.id);
       g.visible = !b.locked;
       const s = b.food > 0 ? 1 : 0.6;
