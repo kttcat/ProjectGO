@@ -1,5 +1,5 @@
 // 60-ui: HUD text only.
-import { contentBuildings, needProgress, facilities } from './20-econ.js';
+import { contentBuildings, needProgress, facilities, populationCap } from './20-econ.js';
 const NEED_NAMES = { food: '採集食物', wood: '採集木材', tasks: '完成任務' };
 const BUILDING_NAMES = { market: '市集', well: '水井', shed: '倉庫' };
 const SEASON_NAMES = ['春', '夏', '秋', '冬'];
