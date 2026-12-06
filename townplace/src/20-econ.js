@@ -85,6 +85,7 @@ export function createEcon(villagerCount, island) {
     stageSince: 0,
     stageChanges: [], // sim times when growth stage advanced (ticket 4 assertion)
     builderCount: 0,
+    order: 'none', // player order: none | food | wood | build (operation ticket)
     season: 0,
     weather: 0,
     chainRng: 12345 + villagerCount * 7919,

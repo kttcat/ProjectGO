@@ -37,6 +37,10 @@ export function start(seed) {
     if (e.key === '1') speed = 1;
     if (e.key === '2') speed = 2;
     if (e.key === '3') speed = 4;
+    if (e.code === 'KeyF') econ.order = 'food';
+    if (e.code === 'KeyW') econ.order = 'wood';
+    if (e.code === 'KeyB') econ.order = 'build';
+    if (e.code === 'KeyN') econ.order = 'none';
     if (e.key === 'r' || e.key === 'R') {
       for (const t of island.trees) { const g = treeMeshes.get(t.id); g.userData.fall = t.alive ? 0 : 1; }
       for (const b of island.bushes) { const m = bushMeshes.get(b.id); const s = b.food > 0 ? 1 : 0.35; m.scale.set(s, s, s); }
