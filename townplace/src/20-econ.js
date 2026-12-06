@@ -7,7 +7,7 @@ export const MILESTONE_PERIOD = 180;
 export const GROWTH_PERIOD = MILESTONE_PERIOD; // ticket 4: village-scale cycle
 export const MONUMENT_GOAL = 100;
 export const D_MAX = 65;
-export const FOOD_PER_VILLAGER_PER_SEC = 0.1928;
+export const FOOD_PER_VILLAGER_PER_SEC = 0.1938;
 export const STAGE_THETA = [1, 3]; // cap needed for stage 0->1 and 1->2
 export const STAGE_BOUNDARY = 50; // monument progress where stage 1->2 gate applies
 
@@ -71,6 +71,24 @@ export function buildCost(econ, type) {
   // Village trust (from met needs) discounts player build orders.
   return Math.max(5, BUILD_COSTS[type] - Math.min(5, econ.trust || 0));
 }
+export const COMMISSION_COST = 15;
+export function commissionReady(econ, type) {
+  if (econ.commission) return '已選路線';
+  if (type === 'harbor' && !contentBuildings(econ).market) return '市集未開放';
+  if (type === 'workshop' && !(econ.built && econ.built.woodshop)) return '木工坊未完工';
+  if (econ.wood < COMMISSION_COST) return '木材不足';
+  return '';
+}
+export function acceptCommission(econ, type) {
+  if (commissionReady(econ, type)) return false;
+  econ.wood -= COMMISSION_COST;
+  econ.commission = type;
+  econ.trust = (econ.trust || 0) + 1;
+  if (type === 'harbor') econ.food = Math.min(econ.foodCap, econ.food + 18);
+  if (type === 'workshop') econ.prefabCharges = 2;
+  return true;
+}
+
 export function orderBuild(econ, type) {
   if (!BUILD_COSTS[type] || econ.buildOrder) return false;
   if (type === 'farm') {
@@ -99,7 +117,7 @@ export function applyContentEvent(econ, roll) {
   } else if (roll === 1 && econ.wood >= 20) {
     econ.event = 'merchant';
     econ.wood -= 10;
-    econ.food = Math.min(econ.foodCap, econ.food + (b.market ? 8 : 6));
+    econ.food = Math.min(econ.foodCap, econ.food + (b.market ? 8 : 6) + (econ.commission === 'harbor' ? 4 : 0));
   } else if (roll === 2 && econ.growthStage >= 1) {
     econ.event = 'workshop';
     econ.wood += 4;
@@ -275,6 +293,7 @@ export function buildPass(econ) {
         econ.built[econ.buildOrder.type] = true;
         if (econ.buildOrder.type === 'shed') econ.foodCap = Math.max(econ.foodCap, 200);
       }
+      if ((econ.prefabCharges || 0) > 0) econ.prefabCharges--;
       econ.buildOrder = null;
     }
     return;
