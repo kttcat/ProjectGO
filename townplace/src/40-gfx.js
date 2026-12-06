@@ -375,6 +375,9 @@ export function start(seed) {
   let last = performance.now();
   function frame(now) {
     requestAnimationFrame(frame);
+    try { frameBody(now); } catch (err) { hud.textContent = '錯誤：' + err.message; console.error(err); }
+  }
+  function frameBody(now) {
     let dt = Math.min((now - last) / 1000, 0.1);
     last = now;
     if (!paused) {
