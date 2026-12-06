@@ -47,11 +47,15 @@ export function contentBuildings(econ) {
 // so headless balance (no player) is unchanged.
 export const BUILD_COSTS = { market: 15, well: 20, shed: 10 };
 export const BUILD_WORK = 30;
+export function buildCost(econ, type) {
+  // Village trust (from met needs) discounts player build orders.
+  return Math.max(5, BUILD_COSTS[type] - Math.min(5, econ.trust || 0));
+}
 export function orderBuild(econ, type) {
   if (!BUILD_COSTS[type] || econ.buildOrder) return false;
   if (contentBuildings(econ)[type]) return false;
-  if (econ.wood < BUILD_COSTS[type]) return false;
-  econ.wood -= BUILD_COSTS[type];
+  if (econ.wood < buildCost(econ, type)) return false;
+  econ.wood -= buildCost(econ, type);
   econ.buildOrder = { type, progress: 0 };
   return true;
 }
@@ -74,6 +78,40 @@ export function applyContentEvent(econ, roll) {
   }
   if (econ.event !== 'none') econ.stats.events++;
   return econ.event;
+}
+
+// Village needs: the chief posts one need at a time from current state.
+// Meeting it earns village trust, which discounts player build orders
+// (see buildCost). Needs never enter task scoring; the player's F/W/B
+// orders chase them. No resource reward, so headless balance is exact.
+export const NEED_PERIOD = 90;
+export const NEED_DEADLINE = 120;
+export function issueNeed(econ) {
+  let spec;
+  if (econ.food < 25) spec = { kind: 'food', metric: 'foodHarvested', target: 24 };
+  else if (econ.monumentPermit && econ.monument < MONUMENT_GOAL) spec = { kind: 'wood', metric: 'woodGathered', target: 30 };
+  else spec = { kind: 'tasks', metric: 'tasksCompleted', target: 6 };
+  econ.need = { ...spec, baseline: econ.stats[spec.metric], deadline: econ.time + NEED_DEADLINE };
+  econ.stats.needsIssued++;
+  return econ.need;
+}
+export function needProgress(econ) {
+  return econ.need ? econ.stats[econ.need.metric] - econ.need.baseline : 0;
+}
+export function checkNeed(econ) {
+  if (!econ.need) {
+    if (econ.time >= econ.nextNeedAt) issueNeed(econ);
+    return;
+  }
+  if (needProgress(econ) >= econ.need.target) {
+    econ.trust = (econ.trust || 0) + 1;
+    econ.stats.needsMet++;
+    econ.need = null;
+    econ.nextNeedAt = econ.time + NEED_PERIOD;
+  } else if (econ.time > econ.need.deadline) {
+    econ.need = null;
+    econ.nextNeedAt = econ.time + 30;
+  }
 }
 
 export function chainPass(econ) {
@@ -127,7 +165,7 @@ export function createEcon(villagerCount, island) {
     m2Streak: 0,
     warehouse: false,
     monumentPermit: false,
-    stats: { foodHarvested: 0, woodGathered: 0, tasksCompleted: 0, deliveries: 0, events: 0 },
+    stats: { foodHarvested: 0, woodGathered: 0, tasksCompleted: 0, deliveries: 0, events: 0, needsIssued: 0, needsMet: 0 },
     demandRuns: [], // sim times when the demand layer ran (test assertion)
     milestoneRuns: 0,
     growthStage: 0,
@@ -141,6 +179,9 @@ export function createEcon(villagerCount, island) {
     chainChanges: [], // sim times when season/weather switched (ticket B assertion)
     event: 'none',
     eventRng: 67890 + villagerCount * 104729,
+    need: null, // village need: { kind, metric, target, baseline, deadline }
+    trust: 0, // village trust from met needs; discounts build orders
+    nextNeedAt: 60,
     outcome: null,
   };
 }
@@ -215,6 +256,7 @@ export function stepEcon(econ, dt) {
   econ.time += dt;
   const foodUse = FOOD_PER_VILLAGER_PER_SEC * econ.villagerCount * (contentBuildings(econ).well ? 0.95 : 1);
   econ.food = Math.max(0, econ.food - foodUse * dt);
+  checkNeed(econ);
   if (econ.time >= econ.nextBuildAt) { buildPass(econ); econ.nextBuildAt += BUILD_PERIOD; }
   if (econ.time >= econ.nextDemandAt) { demandPass(econ); econ.nextDemandAt += DEMAND_PERIOD; }
   if (econ.time >= econ.nextMilestoneAt) { milestonePass(econ); growthPass(econ); chainPass(econ); econ.nextMilestoneAt += MILESTONE_PERIOD; }
