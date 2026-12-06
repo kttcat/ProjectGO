@@ -38,6 +38,8 @@ export function pickTask(v, island, econ) {
   if (econ.food < 14) foodScore += 60;
   // Player order (operation ticket): a modest scoring nudge, never a hard
   // override; food emergency still wins. Default 'none' keeps balance.
+  // Village needs do not enter scoring (like demand D): they are goals
+  // for the player, whose F/W/B orders are the tool to chase them.
   if (econ.order === 'food') foodScore += 18;
   else if (econ.order === 'wood') woodScore += 18;
   else if (econ.order === 'build') woodScore += 12;
