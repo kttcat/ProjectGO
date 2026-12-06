@@ -487,6 +487,12 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 app.appendChild(renderer.domElement);
+// PERF-05: surface GPU context loss instead of freezing silently.
+renderer.domElement.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  setStatus('顯示卡連線中斷，請重新整理頁面。', true);
+  setUICollapsed(false);
+});
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b5d6);
@@ -1878,8 +1884,28 @@ document.getElementById('modeToggle').addEventListener('click', () => {
   setMode(mode === 'walk' ? 'fly' : 'walk');
 });
 
+// PERF-05: release GPU resources of a replaced model (quality switches
+// reload the map; scene.remove alone leaks geometries/textures).
+function disposeModel(root) {
+  const seenTex = new Set();
+  const seenMat = new Set();
+  root.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!m || seenMat.has(m)) continue;
+      seenMat.add(m);
+      for (const key of Object.keys(m)) {
+        const v = m[key];
+        if (v && v.isTexture && !seenTex.has(v)) { seenTex.add(v); v.dispose(); }
+      }
+      m.dispose();
+    }
+  });
+}
+
 function onLoaded(gltf, name) {
-  if (model) scene.remove(model);
+  if (model) { scene.remove(model); disposeModel(model); }
   model = gltf.scene;
   model.userData.name = name;
   window.__pg.loadedGlb = name;
@@ -1946,6 +1972,8 @@ function onLoaded(gltf, name) {
   // here (that's the whole point of deferring), and reading
   // .group off null throws "null is not an object" on iPhone Safari.
   if (!bryce) loadBryce();
+  // PERF-05: compile shaders now so the first frames do not hitch.
+  renderer.compile(scene, camera);
 }
 
 function onError(err) {
