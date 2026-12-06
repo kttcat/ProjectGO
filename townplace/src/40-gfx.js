@@ -173,6 +173,23 @@ export function start(seed) {
     return m;
   });
 
+  // Content volume: paper houses appear as the village growth stage rises.
+  const houseMeshes = [];
+  for (let i = 0; i < 6; i++) {
+    const h = new THREE.Group();
+    const walls = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.9), paper(0xf7ead1));
+    walls.position.y = 0.35;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.5, 4), paper(0xf28482));
+    roof.rotation.y = Math.PI / 4;
+    roof.position.y = 0.95;
+    h.add(walls, roof);
+    const ang = (i / 6) * Math.PI * 2;
+    h.position.set(island.center.x + Math.cos(ang) * 3.2, 0, island.center.z + Math.sin(ang) * 3.2);
+    h.visible = false;
+    scene.add(h);
+    houseMeshes.push(h);
+  }
+
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   renderer.domElement.addEventListener('pointerdown', (e) => {
@@ -232,6 +249,7 @@ export function start(seed) {
     sea.material.color.lerp(new THREE.Color(tint.sea), Math.min(1, dt * 0.5));
     scene.background.lerp(new THREE.Color(tint.sky), Math.min(1, dt * 0.5));
     sun.intensity = econ.weather === 1 ? 1.0 : econ.weather === 2 ? 1.2 : 1.4;
+    houseMeshes.forEach((hm, i) => { hm.visible = i < econ.growthStage * 3; });
     const h = 0.2 + (econ.monument / 100) * 3.2;
     monumentMesh.scale.y = h;
     monumentMesh.position.y = h / 2;
