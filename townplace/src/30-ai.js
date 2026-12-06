@@ -113,7 +113,7 @@ export function stepVillager(v, island, econ, dt) {
 export function stepWorld(island, econ, villagers, dt) {
   econ.builderCount = villagers.filter((v) => Math.hypot(v.x - island.monument.x, v.z - island.monument.z) < 3.5).length;
   for (const b of island.bushes) {
-    if (b.food === 0 && econ.time >= b.regrowAt) b.food = 6;
+    if (!b.locked && b.food === 0 && econ.time >= b.regrowAt) b.food = 6;
   }
   for (const v of villagers) stepVillager(v, island, econ, dt);
 }
