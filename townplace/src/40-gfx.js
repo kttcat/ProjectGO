@@ -103,9 +103,34 @@ export function start(seed) {
   monumentMesh.position.set(island.monument.x, 0.1, island.monument.z);
   scene.add(monumentMesh);
 
-  const villagerColors = [0xf6bd60, 0x84a59d, 0xf28482, 0x9db4e0, 0xc3aed6];
+  // Doll base model v1 (contract: doll-runtime-contract-draft): procedural
+  // low-poly Townplace-style base with named slots and palette colors.
+  const PALETTE = [0xf6bd60, 0x84a59d, 0xf28482, 0x9db4e0, 0xc3aed6, 0xf7ead1, 0x8a5a3b, 0x3b3b4f];
+  function buildBaseModel(paletteIndex) {
+    const g = new THREE.Group();
+    const skin = paper(0xf2c9a4);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.42, 7), paper(PALETTE[paletteIndex % PALETTE.length]));
+    top.name = 'top';
+    top.position.y = 0.62;
+    const bottom = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.16, 0.3, 7), paper(PALETTE[(paletteIndex + 5) % PALETTE.length]));
+    bottom.name = 'bottom';
+    bottom.position.y = 0.28;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 7, 5), skin);
+    head.name = 'head';
+    head.position.y = 1.02;
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.185, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.55), paper(PALETTE[(paletteIndex + 6) % PALETTE.length]));
+    hair.name = 'hair';
+    hair.position.y = 1.05;
+    const shoeL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.2), paper(PALETTE[7]));
+    shoeL.name = 'shoes';
+    shoeL.position.set(-0.09, 0.04, 0.03);
+    const shoeR = shoeL.clone();
+    shoeR.position.x = 0.09;
+    g.add(top, bottom, head, hair, shoeL, shoeR);
+    return g;
+  }
   const villagerMeshes = villagers.map((v, i) => {
-    const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.5, 3, 8), paper(villagerColors[i % villagerColors.length]));
+    const m = buildBaseModel(i);
     scene.add(m);
     return m;
   });
@@ -118,7 +143,7 @@ export function start(seed) {
     const hits = raycaster.intersectObjects(scene.children, true);
     selected = '';
     for (const h of hits) {
-      const vi = villagerMeshes.indexOf(h.object);
+      const vi = villagerMeshes.findIndex((g) => g === h.object || g.children.includes(h.object));
       if (vi >= 0) { selected = `村民 ${vi + 1}：${villagers[vi].state ?? '工作中'}`; break; }
       if (h.object === monumentMesh) { selected = `紀念碑：${econ.monument}/100`; break; }
       let matched = false;
@@ -172,7 +197,7 @@ export function start(seed) {
     const h = 0.2 + (econ.monument / 100) * 3.2;
     monumentMesh.scale.y = h;
     monumentMesh.position.y = h / 2;
-    villagers.forEach((v, i) => villagerMeshes[i].position.set(v.x, 0.5, v.z));
+    villagers.forEach((v, i) => villagerMeshes[i].position.set(v.x, 0, v.z));
     hud.textContent = hudText(seed, econ) + (paused ? '\n已暫停（空白鍵繼續）' : '') + (selected ? '\n' + selected : '');
     renderer.render(scene, camera);
   }
