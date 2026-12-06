@@ -1,7 +1,7 @@
 // Headless acceptance: seeds 1-20. Run: node tools/test.js
 import { createIsland } from '../src/10-island.js';
 import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCoverageFor, milestonePass, demandPass, contentBuildings, applyContentEvent, orderBuild, BUILD_COSTS, acceptCommission, issueNeed, checkNeed, needProgress, buildCost, unlockExpansion, EXPANSION_COST, facilities, upgradeRoad, deliverWood, deliverFood } from '../src/20-econ.js';
-import { createVillagers, stepWorld, maybeJoinVillager, skillLevel } from '../src/30-ai.js';
+import { createVillagers, stepWorld, maybeJoinVillager, skillLevel, residentLine } from '../src/30-ai.js';
 import { nearRiver } from '../src/10-island.js';
 import { defaultSave, serializeSave, parseSave, resolveDoll, validateSave } from '../src/35-doll.js';
 let failures = 0;
@@ -262,6 +262,15 @@ let wins = 0, losses = 0, timeouts = 0;
   const e2 = createEcon(5, island);
   e2.wood = 100; e2.built = { woodshop: true };
   if (!acceptCommission(e2, 'workshop') || e2.prefabCharges !== 2) { console.log('FAIL: workshop accept'); failures++; }
+}
+{
+  const island = createIsland(1);
+  const e = createEcon(5, island);
+  const vs = createVillagers(5, island.center);
+  if (!(vs[0].name === '阿棠' && vs[0].role === '村長' && vs[1].role === '信差')) { console.log('FAIL: residents'); failures++; }
+  if (!residentLine(vs[1], e).includes('還沒橋')) { console.log('FAIL: courier line'); failures++; }
+  e.roadLevel = 2;
+  if (!residentLine(vs[1], e).includes('橋通了')) { console.log('FAIL: courier bridge line'); failures++; }
 }
 for (let seed = 1; seed <= 20; seed++) {
   const island = createIsland(seed);

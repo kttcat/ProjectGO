@@ -12,9 +12,33 @@ export function skillLevel(v) {
   return lvl;
 }
 
+export const RESIDENTS = [
+  { name: '阿棠', role: '村長' },
+  { name: '小河', role: '信差' },
+  { name: '阿木', role: '木匠' },
+  { name: '阿禾', role: '農夫' },
+  { name: '阿石', role: '石匠' },
+];
+export function residentLine(v, econ) {
+  if (v.role === '村長') {
+    if (econ.need) return '村裡正缺東西，控制台看得到需求。';
+    if (econ.commission === 'harbor') return '早市開了，糧食比較穩。';
+    if (econ.commission === 'workshop') return '工坊的構件讓施工快了不少。';
+    return '先穩住食物，再想蓋什麼。';
+  }
+  if (v.role === '信差') {
+    if ((econ.roadLevel || 0) >= 2) return '橋通了！對岸的木材運得快多了。';
+    return '河對岸有片林子，可惜還沒橋。';
+  }
+  if (econ.food < 25) return '肚子有點餓，希望糧食快點來。';
+  return '今天也把村子往前推一點。';
+}
+
 export function createVillagers(n, center) {
   return Array.from({ length: n }, (_, i) => ({
     id: 'v' + i,
+    name: (RESIDENTS[i] || { name: '村民' + (i + 1) }).name,
+    role: (RESIDENTS[i] || { role: '村民' }).role,
     x: center.x + (i % 3 - 1) * 0.8,
     z: center.z + Math.floor(i / 3) * 0.8,
     state: 'idle', // idle | toTarget | working | toDrop
