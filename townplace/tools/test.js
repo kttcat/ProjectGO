@@ -1,6 +1,6 @@
 // Headless acceptance: seeds 1-20. Run: node tools/test.js
 import { createIsland } from '../src/10-island.js';
-import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCoverageFor, milestonePass, demandPass, contentBuildings, applyContentEvent, orderBuild, BUILD_COSTS } from '../src/20-econ.js';
+import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCoverageFor, milestonePass, demandPass, contentBuildings, applyContentEvent, orderBuild, BUILD_COSTS, issueNeed, checkNeed, needProgress, buildCost } from '../src/20-econ.js';
 import { createVillagers, stepWorld } from '../src/30-ai.js';
 import { defaultSave, serializeSave, parseSave, resolveDoll, validateSave } from '../src/35-doll.js';
 
@@ -110,6 +110,22 @@ let wins = 0, losses = 0, timeouts = 0, failures = 0;
   if (!(contentBuildings(e).market === true && e.buildOrder === null)) { console.log('FAIL: build order completes'); failures++; }
   const poor = createEcon(5, createIsland(1));
   if (orderBuild(poor, 'well') !== false) { console.log('FAIL: orderBuild needs wood'); failures++; }
+}
+{
+  const e = createEcon(5, createIsland(1));
+  e.food = 10;
+  const need = issueNeed(e);
+  if (!(need.kind === 'food' && e.stats.needsIssued === 1)) { console.log('FAIL: issueNeed food'); failures++; }
+  e.stats.foodHarvested += need.target;
+  if (needProgress(e) !== need.target) { console.log('FAIL: needProgress'); failures++; }
+  checkNeed(e);
+  if (!(e.need === null && e.stats.needsMet === 1 && e.trust === 1)) { console.log('FAIL: checkNeed trust'); failures++; }
+  if (buildCost(e, 'market') !== BUILD_COSTS.market - 1) { console.log('FAIL: trust discount'); failures++; }
+  const expired = createEcon(5, createIsland(1));
+  issueNeed(expired);
+  expired.time = expired.need.deadline + 1;
+  checkNeed(expired);
+  if (!(expired.need === null && expired.stats.needsMet === 0)) { console.log('FAIL: need expiry'); failures++; }
 }
 for (let seed = 1; seed <= 20; seed++) {
   const island = createIsland(seed);
