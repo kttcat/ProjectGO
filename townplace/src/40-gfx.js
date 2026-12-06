@@ -173,14 +173,16 @@ export function start(seed) {
     }
     return g;
   }
-  const villagerMeshes = villagers.map((v, i) => {
+  const villagerMeshes = [];
+  function addVillagerMesh(i) {
     const save = defaultSave(i);
     if (i % 3 === 2) save.selections.hair = 'hair-bun';
     if (i % 4 === 3) save.selections.accessory = 'accessory-hat';
     const m = buildBaseModel(save);
     scene.add(m);
-    return m;
-  });
+    villagerMeshes.push(m);
+  }
+  villagers.forEach((v, i) => addVillagerMesh(i));
 
   // Content volume: paper houses appear as the village growth stage rises.
   const houseMeshes = [];
@@ -350,6 +352,7 @@ export function start(seed) {
     const h = 0.2 + (econ.monument / 100) * 3.2;
     monumentMesh.scale.y = h;
     monumentMesh.position.y = h / 2;
+    while (villagerMeshes.length < villagers.length) addVillagerMesh(villagerMeshes.length);
     villagers.forEach((v, i) => villagerMeshes[i].position.set(v.x, 0, v.z));
     hud.textContent = hudText(seed, econ) + (paused ? '\n已暫停（空白鍵繼續）' : '') + (selected ? '\n' + selected : '');
     renderer.render(scene, camera);
