@@ -46,6 +46,7 @@ export function start(seed) {
     if (e.code === 'Digit6') orderBuild(econ, 'shed');
     if (e.code === 'Digit7') unlockExpansion(econ, island);
     if (e.code === 'Digit8') orderBuild(econ, 'farm');
+    if (e.code === 'Digit9') orderBuild(econ, 'house');
     if (e.code === 'KeyE') orderBuild(econ, 'woodshop');
     if (e.code === 'KeyQ') orderBuild(econ, 'metal');
     if (e.code === 'KeyT') orderBuild(econ, 'water');
@@ -268,6 +269,19 @@ export function start(seed) {
     scene.add(g);
     farmMeshes.set(b.id, g);
   }
+  // River: paper ribbon segments across the south; bridge at road Lv2.
+  for (let i = 0; i + 1 < island.river.length; i++) {
+    const a = island.river[i], b = island.river[i + 1];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 1.1), paper(0x7fc8e8));
+    seg.position.set((a.x + b.x) / 2, 0.03, (a.z + b.z) / 2);
+    seg.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
+    scene.add(seg);
+  }
+  const bridgeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 2.2), paper(0xb08954));
+  bridgeMesh.position.set(0, 0.1, 7.2);
+  bridgeMesh.visible = false;
+  scene.add(bridgeMesh);
   const plazaMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.06, 24), paper(0xe8dcc3));
   plazaMesh.position.set(island.center.x, 0.03, island.center.z);
   plazaMesh.visible = false;
@@ -357,7 +371,8 @@ export function start(seed) {
     sea.material.color.lerp(new THREE.Color(tint.sea), Math.min(1, dt * 0.5));
     scene.background.lerp(new THREE.Color(tint.sky), Math.min(1, dt * 0.5));
     sun.intensity = econ.weather === 1 ? 1.0 : econ.weather === 2 ? 1.2 : 1.4;
-    houseMeshes.forEach((hm, i) => { hm.visible = i < econ.growthStage * 3; });
+    houseMeshes.forEach((hm, i) => { hm.visible = i < (econ.houses ?? 1); });
+    bridgeMesh.visible = (econ.roadLevel || 0) >= 2;
     const buildings = contentBuildings(econ);
     marketMesh.visible = buildings.market;
     wellMesh.visible = buildings.well;
