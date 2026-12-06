@@ -35,6 +35,11 @@ export function chainPass(econ) {
   econ.season = (econ.season + 1) % 4;
   econ.chainRng = (econ.chainRng * 1103515245 + 12345) % 2147483648;
   econ.weather = econ.chainRng % 3;
+  // Content events (70% content volume): separate RNG stream so the
+  // weather sequence (and its balance tuning) is unchanged.
+  econ.eventRng = (econ.eventRng * 1103515245 + 12345) % 2147483648;
+  econ.event = econ.eventRng % 5 === 0 ? 'festival' : 'none';
+  if (econ.event === 'festival') econ.food = Math.min(econ.foodCap, econ.food + 4);
   econ.chainChanges.push(econ.time);
 }
 
@@ -90,6 +95,8 @@ export function createEcon(villagerCount, island) {
     weather: 0,
     chainRng: 12345 + villagerCount * 7919,
     chainChanges: [], // sim times when season/weather switched (ticket B assertion)
+    event: 'none',
+    eventRng: 67890 + villagerCount * 104729,
     outcome: null,
   };
 }
