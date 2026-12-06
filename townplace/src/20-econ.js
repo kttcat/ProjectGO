@@ -139,7 +139,7 @@ export function canUpgradeStage(econ, nextStage) {
 export const COVERAGE_THETA = 0.25;
 export function publicCoverageFor(island) {
   if (!island.townHall) return 0;
-  const plots = [...island.trees, ...island.bushes];
+  const plots = [...island.trees, ...island.bushes].filter((p) => !p.locked);
   const covered = plots.filter((p) => Math.hypot(p.x - island.townHall.x, p.z - island.townHall.z) <= island.townHall.radius).length;
   return plots.length ? covered / plots.length : 0;
 }
@@ -160,7 +160,7 @@ export function createEcon(villagerCount, island) {
     roadCapacity: cap,
     publicCoverage: publicCoverageFor(island),
     developed: 0, // cumulative harvested plots (maturity numerator)
-    totalPlots: island.trees.length + island.bushes.length,
+    totalPlots: island.trees.filter((t) => !t.locked).length + island.bushes.filter((b) => !b.locked).length,
     m1Streak: 0,
     m2Streak: 0,
     warehouse: false,
@@ -262,6 +262,24 @@ export function stepEcon(econ, dt) {
   if (econ.time >= econ.nextMilestoneAt) { milestonePass(econ); growthPass(econ); chainPass(econ); econ.nextMilestoneAt += MILESTONE_PERIOD; }
   if (econ.monument >= MONUMENT_GOAL) econ.outcome = 'win';
   else if (econ.food <= 0) econ.outcome = 'lose';
+}
+
+// Island expansion: unlock the next locked plot for wood. New plots
+// join totalPlots, so the maturity ratio (and milestone pace) trades
+// against the extra resources. No unlock by default in headless runs.
+export const EXPANSION_COST = 25;
+export function unlockExpansion(econ, island) {
+  const next = (island.expansions || []).find((e) => e.items.some((i) => i.locked));
+  if (!next || econ.wood < EXPANSION_COST) return false;
+  econ.wood -= EXPANSION_COST;
+  for (const item of next.items) {
+    item.locked = false;
+    if ('alive' in item) item.alive = true;
+    else { item.food = 6; item.regrowAt = 0; }
+  }
+  econ.totalPlots += next.items.length;
+  econ.stats.expansions = (econ.stats.expansions || 0) + 1;
+  return true;
 }
 
 export function deliverWood(econ, amount) {
