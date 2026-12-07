@@ -5,7 +5,7 @@ import { createWorld } from './05-state.js';
 import { stepEcon, contentBuildings, orderBuild, unlockExpansion, facilities, upgradeRoad, BUILD_COSTS, FACILITY_PREREQS, acceptCommission, commissionReady, buildCost, ROAD_COSTS, MAX_FARMS, MAX_HOUSES } from './20-econ.js';
 import { serializeGame, applySave } from './55-save.js';
 import { stepWorld } from './30-ai.js';
-import { defaultSave, resolveDoll } from './35-doll.js';
+import { defaultSave, resolveDoll, cyclePart, cycleColor } from './35-doll.js';
 import { applyPost } from './45-post.js';
 import { hudText } from './60-ui.js';
 
@@ -39,6 +39,7 @@ export function start(seed) {
   let paused = false;
   let speed = 1;
   let selected = '';
+  let selectedVi = -1;
   const consoleEl = document.getElementById('console');
   const CONSOLE_BUILDS = [['market', '市集'], ['well', '水井'], ['shed', '倉庫'], ['farm', '農田'], ['house', '住宅'], ['woodshop', '木工'], ['metal', '鐵工'], ['water', '水工'], ['fire', '營火'], ['earth', '土木']];
   function buildReason(type) {
@@ -94,7 +95,14 @@ export function start(seed) {
     setButton('comm-workshop', `山腳木工坊 5木→紀念碑木效×1.5`, commissionReady(econ, 'workshop'), () => acceptCommission(econ, 'workshop'));
     setButton('save', '存檔', '', () => { if (!storageSet(serializeGame(seed, island, econ, villagers))) selected = '存檔失敗'; });
     const savedRaw = storageGet();
-    setButton('load', '讀檔', savedRaw ? '' : '無存檔', () => { try { const raw = storageGet(); if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, seed)) selected = '讀檔失敗'; } catch { selected = '讀檔失敗'; } });
+    setButton('load', '讀檔', savedRaw ? '' : '無存檔', () => { try { const raw = storageGet(); if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, seed)) selected = '讀檔失敗'; else { villagers.forEach((v, i) => { dollSaves[i] = v.doll; if (villagerMeshes[i]) rebuildVillager(i); else addVillagerMesh(i); }); } } catch { selected = '讀檔失敗'; } });
+    // Doll outfit: cycle the selected villager's part or color.
+    if (selectedVi >= 0) {
+      for (const [slot, label] of [['hair', '換髮型'], ['top', '換上衣'], ['bottom', '換下裝'], ['shoes', '換鞋']]) {
+        setButton('doll-' + slot, label, '', () => { dollSaves[selectedVi] = cyclePart(dollSaves[selectedVi], slot); villagers[selectedVi].doll = dollSaves[selectedVi]; rebuildVillager(selectedVi); });
+      }
+      setButton('doll-color', '換顏色', '', () => { dollSaves[selectedVi] = cycleColor(dollSaves[selectedVi], 'top'); villagers[selectedVi].doll = dollSaves[selectedVi]; rebuildVillager(selectedVi); });
+    }
   }
   let consoleTimer = 0;
   addEventListener('keydown', (e) => {
@@ -251,16 +259,34 @@ export function start(seed) {
     return g;
   }
   const villagerMeshes = [];
+  // Doll outfit interaction: each villager owns a doll save; changing it
+  // rebuilds only that villager's model (position is re-applied by frame).
+  const dollSaves = [];
   function addVillagerMesh(i) {
-    const save = defaultSave(i);
-    if (i % 3 === 2) save.selections.hair = 'hair-bun';
-    if (i % 4 === 3) save.selections.accessory = 'accessory-hat';
-    if (i % 3 === 1) save.selections.top = 'top-vest';
-    if (i % 4 === 2) save.selections.bottom = 'bottom-pants';
-    if (i % 5 === 4) save.selections.shoes = 'shoes-boots';
+    const save = villagers[i].doll || defaultSave(i);
+    if (!villagers[i].doll) {
+      if (i % 3 === 2) save.selections.hair = 'hair-bun';
+      if (i % 4 === 3) save.selections.accessory = 'accessory-hat';
+      if (i % 3 === 1) save.selections.top = 'top-vest';
+      if (i % 4 === 2) save.selections.bottom = 'bottom-pants';
+      if (i % 5 === 4) save.selections.shoes = 'shoes-boots';
+      villagers[i].doll = save;
+    }
+    dollSaves[i] = save;
     const m = buildBaseModel(save);
     scene.add(m);
     villagerMeshes.push(m);
+  }
+  function rebuildVillager(i) {
+    const old = villagerMeshes[i];
+    if (!old) return;
+    scene.remove(old);
+    old.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    const m = buildBaseModel(dollSaves[i]);
+    m.position.copy(old.position);
+    m.rotation.copy(old.rotation);
+    scene.add(m);
+    villagerMeshes[i] = m;
   }
   villagers.forEach((v, i) => addVillagerMesh(i));
 
@@ -396,9 +422,10 @@ export function start(seed) {
     raycaster.setFromCamera(pointer, camera);
     const hits = raycaster.intersectObjects(scene.children, true);
     selected = '';
+    selectedVi = -1;
     for (const h of hits) {
       const vi = villagerMeshes.findIndex((g) => { let o = h.object; while (o) { if (o === g) return true; o = o.parent; } return false; });
-      if (vi >= 0) { selected = `村民 ${vi + 1}：${villagers[vi].state ?? '工作中'}`; break; }
+      if (vi >= 0) { selectedVi = vi; selected = `村民 ${vi + 1}：${villagers[vi].state ?? '工作中'}`; break; }
       if (h.object === monumentMesh) { selected = `紀念碑：${econ.monument}/100`; break; }
       let buildingHit = false;
       for (const [g, text] of buildingMeshes) if (g.visible && g.children.includes(h.object)) { selected = text; buildingHit = true; break; }

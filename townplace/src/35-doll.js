@@ -23,6 +23,25 @@ export function partById(id) {
   return CATALOG.find((p) => p.id === id) ?? null;
 }
 
+export function partsForSlot(slot) {
+  return CATALOG.filter((p) => p.slot === slot);
+}
+
+// Outfit interaction (pure logic): cycle a slot's part or its palette
+// color, returning a new save; invalid input returns the save unchanged.
+export function cyclePart(save, slot) {
+  const parts = partsForSlot(slot);
+  if (!parts.length || !validateSave(save)) return save;
+  const cur = parts.findIndex((p) => p.id === save.selections[slot]);
+  const next = parts[(cur + 1) % parts.length];
+  return { ...save, selections: { ...save.selections, [slot]: next.id } };
+}
+
+export function cycleColor(save, slot) {
+  if (!SLOTS.includes(slot) || !validateSave(save)) return save;
+  return { ...save, colors: { ...save.colors, [slot]: (save.colors[slot] + 1) % PALETTE.length } };
+}
+
 export function defaultSave(paletteIndex = 0) {
   return {
     version: 1,

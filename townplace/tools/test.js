@@ -3,7 +3,7 @@ import { createIsland } from '../src/10-island.js';
 import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCoverageFor, milestonePass, demandPass, contentBuildings, applyContentEvent, orderBuild, BUILD_COSTS, acceptCommission, issueNeed, checkNeed, needProgress, buildCost, unlockExpansion, EXPANSION_COST, facilities, upgradeRoad, deliverWood, deliverFood } from '../src/20-econ.js';
 import { createVillagers, stepWorld, maybeJoinVillager, skillLevel, residentLine } from '../src/30-ai.js';
 import { nearRiver } from '../src/10-island.js';
-import { defaultSave, serializeSave, parseSave, resolveDoll, validateSave } from '../src/35-doll.js';
+import { defaultSave, serializeSave, parseSave, resolveDoll, validateSave, cyclePart, cycleColor } from '../src/35-doll.js';
 let failures = 0;
 
 // Doll catalog/save unit checks: roundtrip, invalid part/color rejected.
@@ -17,6 +17,13 @@ let failures = 0;
   if (validateSave(badPart)) { console.log('FAIL: doll wrong-slot part accepted'); failures++; }
   const badColor = defaultSave(0); badColor.colors.top = 99;
   if (validateSave(badColor)) { console.log('FAIL: doll bad palette index accepted'); failures++; }
+  // Outfit interaction: cycling wraps and stays valid.
+  const cycled = cyclePart(cyclePart(defaultSave(0), 'top'), 'top');
+  if (cycled.selections.top !== 'top-tunic' || !validateSave(cycled)) { console.log('FAIL: doll cyclePart did not wrap'); failures++; }
+  let colored = defaultSave(0);
+  for (let i = 0; i < 8; i++) colored = cycleColor(colored, 'top');
+  if (colored.colors.top !== defaultSave(0).colors.top || !validateSave(colored)) { console.log('FAIL: doll cycleColor did not wrap'); failures++; }
+  if (cyclePart(defaultSave(0), 'nope').selections.top !== 'top-tunic') { console.log('FAIL: doll cyclePart accepted bad slot'); failures++; }
 }
 
 const MAX_TIME = 1800;
@@ -300,6 +307,11 @@ let wins = 0, losses = 0, timeouts = 0;
   const vs2 = createVillagers(5, island2.center);
   if (!applySave(JSON.parse(raw), island2, e2, vs2)) { console.log('FAIL: applySave'); failures++; }
   if (!(e2.food === 42 && e2.wood === 33 && vs2[0].xp === 9 && island2.trees[0].alive === false)) { console.log('FAIL: save roundtrip'); failures++; }
+  // Doll outfit survives save/load.
+  vs[1].doll = cyclePart(vs[1].doll || defaultSave(1), 'top');
+  const raw2 = serializeGame(3, island, e, vs);
+  if (!applySave(JSON.parse(raw2), island2, e2, vs2)) { console.log('FAIL: applySave doll'); failures++; }
+  if (vs2[1].doll?.selections.top !== vs[1].doll.selections.top) { console.log('FAIL: doll did not survive save'); failures++; }
   if (applySave({ version: 99 }, island2, e2, vs2) !== false) { console.log('FAIL: save version guard'); failures++; }
   const broken = JSON.parse(raw); broken.econ.wood = 999; delete broken.trees;
   if (applySave(broken, island2, e2, vs2, 3) !== false || e2.wood !== 33) { console.log('FAIL: save atomic reject'); failures++; }
