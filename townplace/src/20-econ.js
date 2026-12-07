@@ -73,17 +73,19 @@ export function buildCost(econ, type) {
   return Math.max(5, BUILD_COSTS[type] - Math.min(5, econ.trust || 0));
 }
 export const COMMISSION_COST = 15;
+// Workshop route already paid for the woodshop, so its commission is cheaper.
+export function commissionCost(type) { return type === 'workshop' ? 5 : COMMISSION_COST; }
 export function commissionReady(econ, type) {
   if (econ.commission) return '已選路線';
   if (type === 'harbor' && !contentBuildings(econ).market) return '市集未開放';
   if (type === 'workshop' && !(econ.built && econ.built.woodshop)) return '木工坊未完工';
-  if (econ.wood < COMMISSION_COST) return '木材不足';
+  if (econ.wood < commissionCost(type)) return '木材不足';
   return '';
 }
 export function acceptCommission(econ, type) {
   if (econ.outcome) return false;
   if (commissionReady(econ, type)) return false;
-  econ.wood -= COMMISSION_COST;
+  econ.wood -= commissionCost(type);
   econ.commission = type;
   econ.trust = (econ.trust || 0) + 1;
   if (type === 'harbor') econ.food = Math.min(econ.foodCap, econ.food + 18);
@@ -307,9 +309,14 @@ export function buildPass(econ) {
   if (!canUpgradeStage(econ, stage + 1)) return;
   const room = stage === 0 ? STAGE_BOUNDARY - econ.monument : MONUMENT_GOAL - econ.monument;
   const builders = Math.max(1, econ.builderCount || 1);
+  // Workshop route: prefab parts permanently raise monument builder cap
+  // by 25% (the speed route, vs harbor's food route). Prefab charges
+  // still boost player build orders above.
+  const prefabBoost = econ.commission === 'workshop' ? 1.5 : 1;
   const use = Math.min(econ.wood, econ.roadCapacity * 2, room, builders * 3) * chainMultipliers(econ).build;
   econ.wood -= use;
-  econ.monument += use;
+  // Prefab parts stretch each unit of wood into 1.25 monument progress.
+  econ.monument += Math.min(room, use * prefabBoost);
 }
 
 export function stepEcon(econ, dt) {

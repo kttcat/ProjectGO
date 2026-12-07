@@ -85,7 +85,7 @@ export function start(seed) {
     setButton('road', `道路升級 Lv${econ.roadLevel || 0}`, roadReason(), () => upgradeRoad(econ));
     const foodGain = Math.min(18, Math.max(0, econ.foodCap - econ.food));
     setButton('comm-harbor', `港邊早市 15木→糧+${foodGain.toFixed(0)}`, commissionReady(econ, 'harbor'), () => acceptCommission(econ, 'harbor'));
-    setButton('comm-workshop', `山腳木工坊 15木→加速${econ.prefabCharges || 0}`, commissionReady(econ, 'workshop'), () => acceptCommission(econ, 'workshop'));
+    setButton('comm-workshop', `山腳木工坊 5木→紀念碑木效×1.5`, commissionReady(econ, 'workshop'), () => acceptCommission(econ, 'workshop'));
     setButton('save', '存檔', '', () => { if (!storageSet(serializeGame(seed, island, econ, villagers))) selected = '存檔失敗'; });
     const savedRaw = storageGet();
     setButton('load', '讀檔', savedRaw ? '' : '無存檔', () => { try { const raw = storageGet(); if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, seed)) selected = '讀檔失敗'; } catch { selected = '讀檔失敗'; } });
