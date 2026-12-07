@@ -9,6 +9,12 @@ import { defaultSave, resolveDoll } from './35-doll.js';
 import { applyPost } from './45-post.js';
 import { hudText } from './60-ui.js';
 
+// Local save storage: wrapped so a blocked localStorage never throws
+// into the frame (this was the "storageGet is not defined" crash).
+const SAVE_KEY = 'townplace_save';
+function storageGet() { try { return localStorage.getItem(SAVE_KEY); } catch { return null; } }
+function storageSet(v) { try { localStorage.setItem(SAVE_KEY, typeof v === 'string' ? v : JSON.stringify(v)); return true; } catch { return false; } }
+
 export function start(seed) {
   const { island, villagers, econ } = createWorld(seed);
 
