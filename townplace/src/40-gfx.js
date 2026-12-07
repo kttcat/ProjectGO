@@ -40,6 +40,11 @@ export function start(seed) {
   let speed = 1;
   let selected = '';
   let selectedVi = -1;
+  // First-run hints + action feedback: one transient line in the HUD.
+  // say() stamps wall-clock expiry so the line shows even while paused.
+  let feedback = '';
+  let feedbackUntil = 0;
+  function say(text) { feedback = text; feedbackUntil = performance.now() + 4000; }
   const consoleEl = document.getElementById('console');
   const CONSOLE_BUILDS = [['market', '市集'], ['well', '水井'], ['shed', '倉庫'], ['farm', '農田'], ['house', '住宅'], ['woodshop', '木工'], ['metal', '鐵工'], ['water', '水工'], ['fire', '營火'], ['earth', '土木']];
   function buildReason(type) {
@@ -62,6 +67,32 @@ export function start(seed) {
     if (econ.wood < ROAD_COSTS[level]) return `木材不足（需${ROAD_COSTS[level]}）`;
     return '';
   }
+  const BUILD_LABELS = { market: '市集', well: '水井', shed: '倉庫', farm: '農田', house: '住宅', woodshop: '木工坊', metal: '鐵工坊', water: '水工坊', fire: '營火', earth: '土木工程' };
+  function tryBuild(type) {
+    if (orderBuild(econ, type)) { say(`已下令建造${BUILD_LABELS[type] ?? type}（施工中）`); return; }
+    const reason = buildReason(type);
+    say(reason ? `${BUILD_LABELS[type] ?? type}：${reason}` : `${BUILD_LABELS[type] ?? type}：現在無法建造`);
+  }
+  function tryExpand() {
+    if (unlockExpansion(econ, island)) { say('已擴張新地塊'); return; }
+    say(econ.outcome ? '擴張：已結算' : econ.wood < 25 ? '擴張：木材不足（需25）' : '擴張：現在無法擴張');
+  }
+  function tryRoad() {
+    if (upgradeRoad(econ)) { say(`道路已升到 Lv${econ.roadLevel}`); return; }
+    const reason = roadReason();
+    say(reason ? `道路升級：${reason}` : '道路升級：現在無法升級');
+  }
+  function tryCommission(type) {
+    const label = type === 'harbor' ? '港邊早市' : '山腳木工坊';
+    if (acceptCommission(econ, type)) { say(type === 'harbor' ? '已選港邊早市：糧食 +18、信任 +1' : '已選山腳木工坊：紀念碑木效×1.5'); return; }
+    const reason = commissionReady(econ, type);
+    say(reason ? `${label}：${reason}` : `${label}：現在無法選擇`);
+  }
+  function tryOrder(order, label) {
+    if (econ.outcome) { say('已結算'); return; }
+    econ.order = order;
+    say(`指令：${label}`);
+  }
   const consoleButtons = new Map();
   function consoleButton(key, fn) {
     let b = consoleButtons.get(key);
@@ -83,25 +114,25 @@ export function start(seed) {
     if (!consoleEl) return;
     setButton('pause', paused ? '繼續' : '暫停', '', () => { paused = !paused; });
     setButton('speed', `速度 ${speed}x`, '', () => { speed = speed === 1 ? 1.5 : speed === 1.5 ? 3 : 1; });
-    setButton('order-food', '採糧', econ.outcome ? '已結算' : '', () => { econ.order = 'food'; });
-    setButton('order-wood', '採木', econ.outcome ? '已結算' : '', () => { econ.order = 'wood'; });
-    setButton('order-build', '建造', econ.outcome ? '已結算' : '', () => { econ.order = 'build'; });
-    setButton('order-none', '無指令', econ.outcome ? '已結算' : '', () => { econ.order = 'none'; });
-    for (const [type, label] of CONSOLE_BUILDS) setButton('build-' + type, `${label} ${buildCost(econ, type)}木`, buildReason(type), () => orderBuild(econ, type));
-    setButton('expand', '擴張 25木', econ.outcome ? '已結算' : econ.wood < 25 ? '木材不足（需25）' : '', () => unlockExpansion(econ, island));
-    setButton('road', `道路升級 Lv${econ.roadLevel || 0}`, roadReason(), () => upgradeRoad(econ));
+    setButton('order-food', '採糧', econ.outcome ? '已結算' : '', () => tryOrder('food', '採糧'));
+    setButton('order-wood', '採木', econ.outcome ? '已結算' : '', () => tryOrder('wood', '採木'));
+    setButton('order-build', '建造', econ.outcome ? '已結算' : '', () => tryOrder('build', '建造'));
+    setButton('order-none', '無指令', econ.outcome ? '已結算' : '', () => tryOrder('none', '無指令'));
+    for (const [type, label] of CONSOLE_BUILDS) setButton('build-' + type, `${label} ${buildCost(econ, type)}木`, buildReason(type), () => tryBuild(type));
+    setButton('expand', '擴張 25木', econ.outcome ? '已結算' : econ.wood < 25 ? '木材不足（需25）' : '', () => tryExpand());
+    setButton('road', `道路升級 Lv${econ.roadLevel || 0}`, roadReason(), () => tryRoad());
     const foodGain = Math.min(18, Math.max(0, econ.foodCap - econ.food));
-    setButton('comm-harbor', `港邊早市 15木→糧+${foodGain.toFixed(0)}`, commissionReady(econ, 'harbor'), () => acceptCommission(econ, 'harbor'));
-    setButton('comm-workshop', `山腳木工坊 5木→紀念碑木效×1.5`, commissionReady(econ, 'workshop'), () => acceptCommission(econ, 'workshop'));
-    setButton('save', '存檔', '', () => { if (!storageSet(serializeGame(seed, island, econ, villagers))) selected = '存檔失敗'; });
+    setButton('comm-harbor', `港邊早市 15木→糧+${foodGain.toFixed(0)}`, commissionReady(econ, 'harbor'), () => tryCommission('harbor'));
+    setButton('comm-workshop', `山腳木工坊 5木→紀念碑木效×1.5`, commissionReady(econ, 'workshop'), () => tryCommission('workshop'));
+    setButton('save', '存檔', '', () => { if (storageSet(serializeGame(seed, island, econ, villagers))) say('已存檔'); else { selected = '存檔失敗'; say('存檔失敗'); } });
     const savedRaw = storageGet();
-    setButton('load', '讀檔', savedRaw ? '' : '無存檔', () => { try { const raw = storageGet(); if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, seed)) selected = '讀檔失敗'; else { villagers.forEach((v, i) => { dollSaves[i] = v.doll; if (villagerMeshes[i]) rebuildVillager(i); else addVillagerMesh(i); }); } } catch { selected = '讀檔失敗'; } });
+    setButton('load', '讀檔', savedRaw ? '' : '無存檔', () => { try { const raw = storageGet(); if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, seed)) { selected = '讀檔失敗'; say('讀檔失敗'); } else { say('已讀檔'); villagers.forEach((v, i) => { dollSaves[i] = v.doll; if (villagerMeshes[i]) rebuildVillager(i); else addVillagerMesh(i); }); } } catch { selected = '讀檔失敗'; say('讀檔失敗'); } });
     // Doll outfit: cycle the selected villager's part or color.
     if (selectedVi >= 0) {
       for (const [slot, label] of [['hair', '換髮型'], ['top', '換上衣'], ['bottom', '換下裝'], ['shoes', '換鞋']]) {
-        setButton('doll-' + slot, label, '', () => { dollSaves[selectedVi] = cyclePart(dollSaves[selectedVi], slot); villagers[selectedVi].doll = dollSaves[selectedVi]; rebuildVillager(selectedVi); });
+        setButton('doll-' + slot, label, '', () => { dollSaves[selectedVi] = cyclePart(dollSaves[selectedVi], slot); villagers[selectedVi].doll = dollSaves[selectedVi]; rebuildVillager(selectedVi); say(`村民 ${selectedVi + 1}：已${label}`); });
       }
-      setButton('doll-color', '換顏色', '', () => { dollSaves[selectedVi] = cycleColor(dollSaves[selectedVi], 'top'); villagers[selectedVi].doll = dollSaves[selectedVi]; rebuildVillager(selectedVi); });
+      setButton('doll-color', '換顏色', '', () => { dollSaves[selectedVi] = cycleColor(dollSaves[selectedVi], 'top'); villagers[selectedVi].doll = dollSaves[selectedVi]; rebuildVillager(selectedVi); say(`村民 ${selectedVi + 1}：已換顏色`); });
     }
   }
   let consoleTimer = 0;
@@ -111,22 +142,22 @@ export function start(seed) {
     if (e.key === '1') speed = 1;
     if (e.key === '2') speed = 1.5;
     if (e.key === '3') speed = 3;
-    if (e.code === 'KeyF') econ.order = 'food';
-    if (e.code === 'KeyW') econ.order = 'wood';
-    if (e.code === 'KeyB') econ.order = 'build';
-    if (e.code === 'KeyN') econ.order = 'none';
+    if (e.code === 'KeyF') tryOrder('food', '採糧');
+    if (e.code === 'KeyW') tryOrder('wood', '採木');
+    if (e.code === 'KeyB') tryOrder('build', '建造');
+    if (e.code === 'KeyN') tryOrder('none', '無指令');
     if (econ.outcome) return;
-    if (e.code === 'Digit4') orderBuild(econ, 'market');
-    if (e.code === 'Digit5') orderBuild(econ, 'well');
-    if (e.code === 'Digit6') orderBuild(econ, 'shed');
-    if (e.code === 'Digit7') unlockExpansion(econ, island);
-    if (e.code === 'Digit8') orderBuild(econ, 'farm');
-    if (e.code === 'Digit9') orderBuild(econ, 'house');
-    if (e.code === 'KeyE') orderBuild(econ, 'woodshop');
-    if (e.code === 'KeyQ') orderBuild(econ, 'metal');
-    if (e.code === 'KeyT') orderBuild(econ, 'water');
-    if (e.code === 'KeyY') orderBuild(econ, 'fire');
-    if (e.code === 'KeyU') { if (facilities(econ).earth) upgradeRoad(econ); else orderBuild(econ, 'earth'); }
+    if (e.code === 'Digit4') tryBuild('market');
+    if (e.code === 'Digit5') tryBuild('well');
+    if (e.code === 'Digit6') tryBuild('shed');
+    if (e.code === 'Digit7') tryExpand();
+    if (e.code === 'Digit8') tryBuild('farm');
+    if (e.code === 'Digit9') tryBuild('house');
+    if (e.code === 'KeyE') tryBuild('woodshop');
+    if (e.code === 'KeyQ') tryBuild('metal');
+    if (e.code === 'KeyT') tryBuild('water');
+    if (e.code === 'KeyY') tryBuild('fire');
+    if (e.code === 'KeyU') { if (facilities(econ).earth) tryRoad(); else tryBuild('earth'); }
     if (e.key === 'r' || e.key === 'R') {
       for (const t of island.trees) { const g = treeMeshes.get(t.id); g.userData.fall = t.alive ? 0 : 1; }
       for (const b of island.bushes) { if (b.farm) continue; const m = bushMeshes.get(b.id); const s = b.food > 0 ? 1 : 0.35; m.scale.set(s, s, s); }
@@ -523,7 +554,7 @@ export function start(seed) {
     });
     consoleTimer -= dt;
     if (consoleTimer <= 0) { consoleTimer = 0.25; refreshConsole(); }
-    hud.textContent = hudText(seed, econ) + (paused ? '\n已暫停（空白鍵繼續）' : '') + (selected ? '\n' + selected : '');
+    hud.textContent = hudText(seed, econ, { feedback: now >= feedbackUntil ? '' : feedback }) + (paused ? '\n已暫停（空白鍵繼續）' : '') + (selected ? '\n' + selected : '');
     renderer.render(scene, camera);
   }
   requestAnimationFrame(frame);

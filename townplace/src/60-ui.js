@@ -35,8 +35,20 @@ export function goalLine(econ) {
   if (econ.wood < 10) return '目標：採集木材推進紀念碑';
   return '目標：推進紀念碑（村民建造中）';
 }
-export function hudText(seed, econ) {
-  return goalLine(econ) + '\n' + `seed ${seed} | t ${econ.time.toFixed(0)}s | ${SEASON_NAMES[econ.season] ?? ''}·${WEATHER_NAMES[econ.weather] ?? ''} | food ${econ.food.toFixed(0)}/${econ.foodCap} | wood ${econ.wood.toFixed(0)} | monument ${econ.monument.toFixed(0)}%` +
+// First-run hints: one line at a time, driven by game state, not a tutorial
+// overlay. Shown while the game is young or the player has not yet reached
+// the next milestone; empty once the loop is underway.
+export function hintLine(econ) {
+  if (econ.outcome) return '';
+  if (econ.time < 20) return '提示：先穩住糧食，糧歸零就輸——F 採糧／W 採木，點村民可查看';
+  if (!econ.monumentPermit) return '提示：蓋市集／水井／倉庫（4／5／6）推成熟率，拿到紀念碑許可';
+  if (econ.monument < 50) return '提示：許可已拿到，派建造（B）推進紀念碑';
+  return '';
+}
+export function hudText(seed, econ, extra = {}) {
+  const hint = extra.hint ?? hintLine(econ);
+  const feedback = extra.feedback ?? '';
+  return goalLine(econ) + (hint ? '\n' + hint : '') + (feedback ? '\n' + feedback : '') + '\n' + `seed ${seed} | t ${econ.time.toFixed(0)}s | ${SEASON_NAMES[econ.season] ?? ''}·${WEATHER_NAMES[econ.weather] ?? ''} | food ${econ.food.toFixed(0)}/${econ.foodCap} | wood ${econ.wood.toFixed(0)} | monument ${econ.monument.toFixed(0)}%` +
     ` | 建造 ${econ.buildOrder ? econ.buildOrder.type + ' ' + Math.floor(econ.buildOrder.progress) + '/30' : '無'} (4市集/5水井/6倉庫) | 信任 ${econ.trust || 0} | 擴張 ${econ.stats.expansions || 0}/2 (7)` + ` | tasks ${econ.stats.tasksCompleted} | 指令 ${{ none: '無', food: '食物', wood: '木材', build: '建造' }[econ.order] ?? '無'} (F/W/B/N)` +
     ({ festival: ' | 🎉豐收節', merchant: ' | 🧺商人交易', workshop: ' | 🔨工坊' }[econ.event] ?? '') +
     (econ.need ? ` | 需求 ${NEED_NAMES[econ.need.kind]} ${Math.min(needProgress(econ), econ.need.target)}/${econ.need.target} (剩 ${Math.max(0, Math.ceil(econ.need.deadline - econ.time))}s)` : '') +
