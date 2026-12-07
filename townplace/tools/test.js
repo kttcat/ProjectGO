@@ -296,6 +296,22 @@ let wins = 0, losses = 0, timeouts = 0;
   if (!goalLine(g).includes('道路容量') && !goalLine(g).includes('推進紀念碑')) { console.log('FAIL: goal monument'); failures++; }
 }
 {
+  // First-run hints + action feedback: hint follows game state, feedback
+  // rides the extra slot in hudText (wired by 40-gfx).
+  const { hintLine, hudText } = await import('../src/60-ui.js');
+  const e = createEcon(5, createIsland(1));
+  if (!hintLine(e).includes('先穩住糧食')) { console.log('FAIL: hint early game'); failures++; }
+  e.time = 30;
+  if (!hintLine(e).includes('市集')) { console.log('FAIL: hint permit'); failures++; }
+  e.monumentPermit = true; e.monument = 60;
+  if (hintLine(e) !== '') { console.log('FAIL: hint clears once loop underway'); failures++; }
+  e.monumentPermit = false; e.monument = 0; e.time = 5;
+  if (!hudText(1, e).includes('提示：')) { console.log('FAIL: hud shows hint by default'); failures++; }
+  if (!hudText(1, e, { feedback: '已下令建造市集' }).includes('已下令建造市集')) { console.log('FAIL: hud shows feedback'); failures++; }
+  e.outcome = 'win';
+  if (hintLine(e) !== '') { console.log('FAIL: hint after outcome'); failures++; }
+}
+{
   const island = createIsland(3);
   const e = createEcon(5, island);
   const vs = createVillagers(5, island.center);
