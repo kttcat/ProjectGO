@@ -1,4 +1,5 @@
 // 55-save: local save/load (seed + state delta, versioned).
+import { defaultSave, validateSave } from './35-doll.js';
 export const SAVE_VERSION = 1;
 export function serializeGame(seed, island, econ, villagers) {
   return JSON.stringify({
@@ -7,7 +8,7 @@ export function serializeGame(seed, island, econ, villagers) {
     econ: { ...econ, developedPlots: [...(econ.developedPlots || [])] },
     trees: island.trees.map((t) => ({ id: t.id, alive: t.alive, locked: !!t.locked })),
     bushes: island.bushes.map((b) => ({ id: b.id, food: b.food, locked: !!b.locked, regrowAt: b.regrowAt === Infinity ? null : b.regrowAt })),
-    villagers: villagers.map((v) => ({ id: v.id, x: v.x, z: v.z, xp: v.xp || 0 })),
+    villagers: villagers.map((v, i) => ({ id: v.id, x: v.x, z: v.z, xp: v.xp || 0, doll: v.doll && validateSave(v.doll) ? v.doll : defaultSave(i) })),
   });
 }
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -32,6 +33,7 @@ export function applySave(save, island, econ, villagers, expectedSeed) {
     let v = villagers.find((x) => x.id === sv.id);
     if (!v) { v = { id: sv.id, state: 'idle', task: null, target: null, carry: 0, timer: 0 }; villagers.push(v); }
     v.x = sv.x; v.z = sv.z; v.xp = sv.xp || 0; v.state = 'idle'; v.target = null; v.carry = 0;
+    v.doll = validateSave(sv.doll) ? sv.doll : defaultSave(villagers.indexOf(v));
   }
   return true;
 }
