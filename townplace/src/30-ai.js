@@ -82,14 +82,42 @@ export function pickTask(v, island, econ) {
     : { task: 'wood', target: tree };
 }
 
-function moveToward(v, tx, tz, dt) {
-  const dx = tx - v.x, dz = tz - v.z;
+export function moveToward(v, tx, tz, dt, hasBridge, island) {
+  let ex = tx, ez = tz;
+  if (island && hasBridge && crossesRiver(island, v.x, v.z, tx, tz)
+    && Math.hypot(v.x - BRIDGE.x, v.z - BRIDGE.z) >= 0.15) {
+    ex = BRIDGE.x; ez = BRIDGE.z; // detour via the bridge
+  }
+  const dx = ex - v.x, dz = ez - v.z;
   const d = Math.hypot(dx, dz);
   if (d < 0.15) return true;
   const step = Math.min(d, SPEED * dt);
   v.x += (dx / d) * step;
   v.z += (dz / d) * step;
-  return d - step < 0.15;
+  return Math.hypot(tx - v.x, tz - v.z) < 0.15;
+}
+
+// River crossing (bridge logistics): the river polyline runs east-west
+// across the south (z ~6.5-8); the bridge crosses it at (0, 7.2).
+// A villager whose straight path crosses the river routes via the bridge
+// (road Lv2); without a bridge the crossing is at full speed.
+export const BRIDGE = { x: 0, z: 7.2 };
+
+// z of the river polyline at x (linear interpolation, clamped at the ends).
+export function riverZAt(island, x) {
+  const pts = island.river || [];
+  if (pts.length === 0) return Infinity;
+  if (x <= pts[0].x) return pts[0].z;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i], b = pts[i + 1];
+    if (x <= b.x) return a.z + ((b.z - a.z) * (x - a.x)) / (b.x - a.x);
+  }
+  return pts[pts.length - 1].z;
+}
+
+// True when the two points sit on opposite banks of the river.
+export function crossesRiver(island, x0, z0, x1, z1) {
+  return (z0 < riverZAt(island, x0)) !== (z1 < riverZAt(island, x1));
 }
 
 export function stepVillager(v, island, econ, dt) {
@@ -107,7 +135,7 @@ export function stepVillager(v, island, econ, dt) {
       const t = v.target;
       const valid = t && (v.task === 'food' ? t.food > 0 : t.alive);
       if (!valid) { v.state = 'idle'; v.target = null; break; }
-      if (moveToward(v, t.x, t.z, dt, (econ.roadLevel || 0) >= 2)) { v.state = 'working'; v.timer = WORK_TIME * (econ.built && econ.built.metal ? 0.8 : 1) * (1 - 0.12 * skillLevel(v)); } // metal tools
+      if (moveToward(v, t.x, t.z, dt, (econ.roadLevel || 0) >= 2, island)) { v.state = 'working'; v.timer = WORK_TIME * (econ.built && econ.built.metal ? 0.8 : 1) * (1 - 0.12 * skillLevel(v)); } // metal tools
       break;
     }
     case 'working': {
@@ -134,7 +162,7 @@ export function stepVillager(v, island, econ, dt) {
     }
     case 'toDrop': {
       const drop = v.task === 'wood' ? island.monument : island.center;
-      if (moveToward(v, drop.x, drop.z, dt)) {
+      if (moveToward(v, drop.x, drop.z, dt, (econ.roadLevel || 0) >= 2, island)) {
         if (v.task === 'wood') deliverWood(econ, v.carry);
         else deliverFood(econ, v.carry);
         v.carry = 0;

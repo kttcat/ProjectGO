@@ -252,6 +252,43 @@ let wins = 0, losses = 0, timeouts = 0;
   if (island.trees.find((t) => t.farBank).locked) { console.log('FAIL: far bank unlock'); failures++; }
 }
 {
+  // Bridge logistics: hasBridge routes via the bridge waypoint; without
+  // it, crossing is at full speed; land moves unaffected.
+  const { moveToward, crossesRiver, riverZAt, BRIDGE } = await import('../src/30-ai.js');
+  const island = createIsland(1);
+  if (Math.abs(riverZAt(island, 0) - 7.2) > 0.01) { console.log('FAIL: riverZAt bridge'); failures++; }
+  if (!crossesRiver(island, 0, 0, 0, 11)) { console.log('FAIL: crossesRiver north->south'); failures++; }
+  if (crossesRiver(island, 0, 0, 0, -5)) { console.log('FAIL: crossesRiver same side'); failures++; }
+  // With bridge: (0,0) -> far bank passes the bridge waypoint and arrives.
+  const v = { x: 0, z: 0 };
+  let via = false, arrived = false;
+  for (let i = 0; i < 100 && !arrived; i++) {
+    arrived = moveToward(v, 0, 11, 0.5, true, island);
+    if (Math.hypot(v.x - BRIDGE.x, v.z - BRIDGE.z) < 0.5) via = true;
+  }
+  if (!via) { console.log('FAIL: bridge route misses waypoint'); failures++; }
+  if (!arrived || Math.abs(v.z - 11) > 0.2) { console.log('FAIL: bridge route did not arrive'); failures++; }
+  // Return trip with bridge: far bank -> monument also routes via bridge.
+  const r = { x: 0, z: 11 };
+  let rvia = false, rarrived = false;
+  for (let i = 0; i < 100 && !rarrived; i++) {
+    rarrived = moveToward(r, 0, -2.5, 0.5, true, island);
+    if (Math.hypot(r.x - BRIDGE.x, r.z - BRIDGE.z) < 0.5) rvia = true;
+  }
+  if (!rvia || !rarrived) { console.log('FAIL: bridge return trip'); failures++; }
+  // Without bridge: crossing is at full speed; land speed is full.
+  const w = { x: 0, z: 6.5 };
+  moveToward(w, 0, 11, 0.5, false, island);
+  if (Math.abs((w.z - 6.5) - 3.2 * 0.5) > 0.01) { console.log('FAIL: no-bridge crossing speed'); failures++; }
+  const l = { x: 0, z: 0 };
+  moveToward(l, 0, -5, 0.5, false, island);
+  if (Math.abs((0 - l.z) - 3.2 * 0.5) > 0.01) { console.log('FAIL: land speed'); failures++; }
+  // With bridge, a same-side move does not detour.
+  const s = { x: 0, z: 0 };
+  moveToward(s, 0, -5, 0.5, true, island);
+  if (Math.abs(s.x) > 0.01 || Math.abs(s.z + 1.6) > 0.01) { console.log('FAIL: same-side detour'); failures++; }
+}
+{
   const island = createIsland(1);
   const e = createEcon(5, island);
   e.wood = 100; e.food = 10;
