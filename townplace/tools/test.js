@@ -312,6 +312,20 @@ let wins = 0, losses = 0, timeouts = 0;
   if (hintLine(e) !== '') { console.log('FAIL: hint after outcome'); failures++; }
 }
 {
+  // Bridge + expansion notes: the goal/hint/HUD text must name the road
+  // chain (earth -> road Lv2 -> bridge -> far-bank trees) and the
+  // expansion tradeoff (new plots lower the maturity ratio).
+  const { goalLine, hintLine, hudText } = await import('../src/60-ui.js');
+  const e = createEcon(5, createIsland(1));
+  e.time = 30; e.food = 60;
+  if (!hintLine(e).includes('擴張')) { console.log('FAIL: hint expansion tradeoff'); failures++; }
+  e.monumentPermit = true; e.roadCapacity = 0;
+  if (!goalLine(e).includes('通橋')) { console.log('FAIL: goal bridge note'); failures++; }
+  e.roadCapacity = 4;
+  if (!hudText(1, e).includes('道路 Lv0')) { console.log('FAIL: hud road level'); failures++; }
+  if (!hudText(1, e).includes('擴張 0/2 (7：25木，+6樹3灌木）')) { console.log('FAIL: hud expansion note'); failures++; }
+}
+{
   const island = createIsland(3);
   const e = createEcon(5, island);
   const vs = createVillagers(5, island.center);

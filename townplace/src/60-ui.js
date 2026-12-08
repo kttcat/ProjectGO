@@ -31,7 +31,7 @@ export function goalLine(econ) {
     return `目標：取得紀念碑許可（成熟率 ${mature}%/75%、覆蓋率 ${cov}%/25%，需連續兩個週期）`;
   }
   const stage = econ.monument < 50 ? 0 : 1;
-  if (!canUpgradeStage(econ, stage + 1)) return '目標：提升道路容量（土木工程→道路升級）';
+  if (!canUpgradeStage(econ, stage + 1)) return '目標：提升道路容量（土木工程→道路升級；升到 Lv2 通橋，可砍對岸樹林）';
   if (econ.wood < 10) return '目標：採集木材推進紀念碑';
   return '目標：推進紀念碑（村民建造中）';
 }
@@ -41,15 +41,15 @@ export function goalLine(econ) {
 export function hintLine(econ) {
   if (econ.outcome) return '';
   if (econ.time < 20) return '提示：先穩住糧食，糧歸零就輸——F 採糧／W 採木，點村民可查看';
-  if (!econ.monumentPermit) return '提示：蓋市集／水井／倉庫（4／5／6）推成熟率，拿到紀念碑許可';
-  if (econ.monument < 50) return '提示：許可已拿到，派建造（B）推進紀念碑';
+  if (!econ.monumentPermit) return '提示：蓋市集／水井／倉庫（4／5／6）推成熟率，拿到紀念碑許可；擴張開新地會拉低成熟率';
+  if (econ.monument < 50) return (econ.roadLevel || 0) < 2 ? '提示：許可已拿到，派建造（B）推進紀念碑；道路升到 Lv2 可通橋砍對岸樹林' : '提示：許可已拿到，派建造（B）推進紀念碑';
   return '';
 }
 export function hudText(seed, econ, extra = {}) {
   const hint = extra.hint ?? hintLine(econ);
   const feedback = extra.feedback ?? '';
   return goalLine(econ) + (hint ? '\n' + hint : '') + (feedback ? '\n' + feedback : '') + '\n' + `seed ${seed} | t ${econ.time.toFixed(0)}s | ${SEASON_NAMES[econ.season] ?? ''}·${WEATHER_NAMES[econ.weather] ?? ''} | food ${econ.food.toFixed(0)}/${econ.foodCap} | wood ${econ.wood.toFixed(0)} | monument ${econ.monument.toFixed(0)}%` +
-    ` | 建造 ${econ.buildOrder ? econ.buildOrder.type + ' ' + Math.floor(econ.buildOrder.progress) + '/30' : '無'} (4市集/5水井/6倉庫) | 信任 ${econ.trust || 0} | 擴張 ${econ.stats.expansions || 0}/2 (7)` + ` | tasks ${econ.stats.tasksCompleted} | 指令 ${{ none: '無', food: '食物', wood: '木材', build: '建造' }[econ.order] ?? '無'} (F/W/B/N)` +
+    ` | 建造 ${econ.buildOrder ? econ.buildOrder.type + ' ' + Math.floor(econ.buildOrder.progress) + '/30' : '無'} (4市集/5水井/6倉庫) | 信任 ${econ.trust || 0} | 道路 Lv${econ.roadLevel || 0} | 擴張 ${econ.stats.expansions || 0}/2 (7：25木，+6樹3灌木）` + ` | tasks ${econ.stats.tasksCompleted} | 指令 ${{ none: '無', food: '食物', wood: '木材', build: '建造' }[econ.order] ?? '無'} (F/W/B/N)` +
     ({ festival: ' | 🎉豐收節', merchant: ' | 🧺商人交易', workshop: ' | 🔨工坊' }[econ.event] ?? '') +
     (econ.need ? ` | 需求 ${NEED_NAMES[econ.need.kind]} ${Math.min(needProgress(econ), econ.need.target)}/${econ.need.target} (剩 ${Math.max(0, Math.ceil(econ.need.deadline - econ.time))}s)` : '') +
     (Object.entries(contentBuildings(econ)).filter(([, v]) => v).length ? ` | 建築 ${Object.entries(contentBuildings(econ)).filter(([, v]) => v).map(([k]) => BUILDING_NAMES[k]).join('·')}` : '') +
