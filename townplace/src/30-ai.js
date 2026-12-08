@@ -62,8 +62,8 @@ function nearest(list, v, ok) {
 // Scoring uses local state only (distance + food emergency). Demand D never
 // enters task assignment; it only feeds the Gap build share in 20-econ.
 export function pickTask(v, island, econ) {
-  const bush = nearest(island.bushes, v, (b) => b.food > 0);
-  const tree = nearest(island.trees, v, (t) => t.alive);
+  const bush = nearest(island.bushes, v, (b) => b.food > 0 && !b.locked);
+  const tree = nearest(island.trees, v, (t) => t.alive && !t.locked);
   const dist = (e) => (e ? Math.hypot(e.x - v.x, e.z - v.z) : 999);
   let foodScore = bush ? 40 - dist(bush) * 1.5 : -Infinity;
   let woodScore = tree ? 40 - dist(tree) * 1.5 : -Infinity;

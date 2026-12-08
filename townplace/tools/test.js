@@ -252,6 +252,29 @@ let wins = 0, losses = 0, timeouts = 0;
   if (island.trees.find((t) => t.farBank).locked) { console.log('FAIL: far bank unlock'); failures++; }
 }
 {
+  // Locked targets are never assigned: far-bank trees stay unpickable
+  // until the bridge (road Lv2) unlocks them.
+  const { pickTask } = await import('../src/30-ai.js');
+  const island = createIsland(1);
+  const e = createEcon(5, island);
+  const fb = island.trees.find((t) => t.farBank);
+  const v = { x: fb.x, z: fb.z - 0.5 };
+  // Standing next to a locked far-bank tree: never assigned to it.
+  const pick1 = pickTask(v, island, e);
+  if (pick1 && pick1.target === fb) { console.log('FAIL: locked far-bank tree assigned'); failures++; }
+  // Only locked targets left: nothing to pick.
+  for (const b of island.bushes) b.food = 0;
+  for (const t of island.trees) if (!t.farBank) t.alive = false;
+  if (pickTask(v, island, e) !== null) { console.log('FAIL: pickTask found only locked targets'); failures++; }
+  // After the bridge unlocks it, the same tree is pickable.
+  e.roadLevel = 2;
+  stepWorld(island, e, createVillagers(1, island.center), 0.1);
+  if (fb.locked) { console.log('FAIL: far bank unlock for pick'); failures++; }
+  for (const b of island.bushes) b.food = 0; // stepWorld may have regrown bushes
+  const pick2 = pickTask(v, island, e);
+  if (!pick2 || pick2.target !== fb) { console.log('FAIL: unlocked far-bank tree not picked'); failures++; }
+}
+{
   // Bridge logistics: hasBridge routes via the bridge waypoint; without
   // it, crossing is at full speed; land moves unaffected.
   const { moveToward, crossesRiver, riverZAt, BRIDGE } = await import('../src/30-ai.js');
