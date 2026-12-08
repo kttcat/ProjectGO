@@ -54,14 +54,17 @@ export function start(seed) {
     if (type === 'house' && (econ.houses ?? 1) >= MAX_HOUSES) return '已達上限';
     if (type !== 'farm' && type !== 'house' && contentBuildings(econ)[type]) return '已建';
     const pre = FACILITY_PREREQS[type];
-    if (pre && !pre.every((pp) => econ.built && econ.built[pp])) return '前置未滿足';
+    if (pre) {
+      const missing = pre.filter((pp) => !(econ.built && econ.built[pp]));
+      if (missing.length) return `前置未滿足（需${missing.map((pp) => ({ woodshop: '木工', metal: '鐵工', water: '水工', fire: '營火', earth: '土木' }[pp] ?? pp)).join('＋')}）`;
+    }
     const cost = buildCost(econ, type);
     if (econ.wood < cost) return `木材不足（需${cost}）`;
     return '';
   }
   function roadReason() {
     if (econ.outcome) return '已結算';
-    if (!facilities(econ).earth) return '需土木';
+    if (!facilities(econ).earth) return '需土木工程（U 鍵，需鐵工＋水工）';
     const level = econ.roadLevel || 0;
     if (level >= ROAD_COSTS.length) return '已滿級';
     if (econ.wood < ROAD_COSTS[level]) return `木材不足（需${ROAD_COSTS[level]}）`;
@@ -73,12 +76,13 @@ export function start(seed) {
     const reason = buildReason(type);
     say(reason ? `${BUILD_LABELS[type] ?? type}：${reason}` : `${BUILD_LABELS[type] ?? type}：現在無法建造`);
   }
+  function expansionsLeft() { return (island.expansions || []).some((e) => e.items.some((i) => i.locked)); }
   function tryExpand() {
-    if (unlockExpansion(econ, island)) { say('已擴張新地塊'); return; }
-    say(econ.outcome ? '擴張：已結算' : econ.wood < 25 ? '擴張：木材不足（需25）' : '擴張：現在無法擴張');
+    if (unlockExpansion(econ, island)) { say('已擴張新地塊：+6樹3灌木；成熟率分母 +9'); return; }
+    say(econ.outcome ? '擴張：已結算' : !expansionsLeft() ? '擴張：兩塊地都已開完' : econ.wood < 25 ? '擴張：木材不足（需25）' : '擴張：現在無法擴張');
   }
   function tryRoad() {
-    if (upgradeRoad(econ)) { say(`道路已升到 Lv${econ.roadLevel}`); return; }
+    if (upgradeRoad(econ)) { say(econ.roadLevel >= 2 ? '道路已升到 Lv2：橋通了，對岸樹林可砍' : '道路已升到 Lv1（容量 +1）'); return; }
     const reason = roadReason();
     say(reason ? `道路升級：${reason}` : '道路升級：現在無法升級');
   }
@@ -119,8 +123,10 @@ export function start(seed) {
     setButton('order-build', '建造', econ.outcome ? '已結算' : '', () => tryOrder('build', '建造'));
     setButton('order-none', '無指令', econ.outcome ? '已結算' : '', () => tryOrder('none', '無指令'));
     for (const [type, label] of CONSOLE_BUILDS) setButton('build-' + type, `${label} ${buildCost(econ, type)}木`, buildReason(type), () => tryBuild(type));
-    setButton('expand', '擴張 25木', econ.outcome ? '已結算' : econ.wood < 25 ? '木材不足（需25）' : '', () => tryExpand());
-    setButton('road', `道路升級 Lv${econ.roadLevel || 0}`, roadReason(), () => tryRoad());
+    const roadLevel = econ.roadLevel || 0;
+    const roadLabel = roadLevel >= ROAD_COSTS.length ? '道路升級 Lv2' : `道路升級 Lv${roadLevel}→${roadLevel + 1}（${ROAD_COSTS[roadLevel]}木${roadLevel === 1 ? '，通橋' : ''}）`;
+    setButton('expand', '擴張 25木', econ.outcome ? '已結算' : !expansionsLeft() ? '已開完' : econ.wood < 25 ? '木材不足（需25）' : '', () => tryExpand());
+    setButton('road', roadLabel, roadReason(), () => tryRoad());
     const foodGain = Math.min(18, Math.max(0, econ.foodCap - econ.food));
     setButton('comm-harbor', `港邊早市 15木→糧+${foodGain.toFixed(0)}`, commissionReady(econ, 'harbor'), () => tryCommission('harbor'));
     setButton('comm-workshop', `山腳木工坊 5木→紀念碑木效×1.5`, commissionReady(econ, 'workshop'), () => tryCommission('workshop'));
@@ -443,7 +449,7 @@ export function start(seed) {
     [facilityMeshes.metal, '金·鐵工坊：採集工作時間 -20%'],
     [facilityMeshes.water, '水·水工：食物交付 +20%'],
     [facilityMeshes.fire, '火·營火：需求信任 +1'],
-    [facilityMeshes.earth, '土·土木工程：解鎖道路升級 (U)'],
+    [facilityMeshes.earth, '土·土木工程：解鎖道路升級 (U)，Lv2 通橋砍對岸樹林'],
   ];
 
   const raycaster = new THREE.Raycaster();
@@ -462,7 +468,7 @@ export function start(seed) {
       for (const [g, text] of buildingMeshes) if (g.visible && g.children.includes(h.object)) { selected = text; buildingHit = true; break; }
       if (buildingHit) break;
       let matched = false;
-      for (const t of island.trees) if (treeMeshes.get(t.id) === h.object || treeMeshes.get(t.id).children.includes(h.object)) { selected = `樹：木材 ${t.alive ? t.wood : 0}`; matched = true; break; }
+      for (const t of island.trees) if (treeMeshes.get(t.id) === h.object || treeMeshes.get(t.id).children.includes(h.object)) { selected = t.farBank && t.locked ? '樹：對岸樹林，需道路 Lv2 通橋才可砍' : `樹：木材 ${t.alive ? t.wood : 0}`; matched = true; break; }
       if (matched) break;
       for (const b of island.bushes) if (!b.farm && bushMeshes.get(b.id) === h.object) { selected = `灌木：食物 ${b.food}`; matched = true; break; }
       if (matched) break;
