@@ -458,7 +458,7 @@ const dropHint = document.getElementById('drop-hint');
 
 // Build label (test 11⑩: nothing on the page showed the version).
 // Shown on the main menu + the HUD stats line; bump on every push.
-const BUILD_VERSION = '2026-11-23-17';
+const BUILD_VERSION = '2026-12-09-dual-atlas';
 const R2_BASE = 'https://pub-416445574a884243bd824c17d0b5a289.r2.dev'; // C-1: single source for the R2 host; switch domain here.
 document.getElementById('version-menu').textContent = '版本 ' + BUILD_VERSION;
 
@@ -567,6 +567,98 @@ let modelSize = new THREE.Vector3(300, 100, 300);
 let modelCenter = new THREE.Vector3();
 let recenterDone = false;
 
+// ---------- DUAL-LOAD (terrain-only.glb + atlas buildings) ----------
+// terrain-only.glb + atlas-full-perbuilding-fixed-draco-ktx2.glb, both
+// recentered by the ORIGINAL map centre (-35.882, 279.256) — the centre
+// roads.json / buildings-collision.json were baked for, and the centre
+// the atlas harness uses as MODEL_CENTER.
+// Do NOT recompute the centre from the terrain file's bbox: the
+// terrain-only bbox centre is (-33.897, 281.734), dz = +2.478 m off the
+// baked centre, which exceeds tryActivateRoadData's 2 m tolerance and
+// would switch road/footprint collision OFF. Pinning the map centre keeps
+// scene coordinates identical to the live demo (spawn, roads, collision,
+// ferry, NPCs) and the atlas file must reuse the same offset — never let
+// a second load recompute modelCenter or re-run the onLoaded side effects.
+const DUAL_MAP_CENTER = new THREE.Vector3(-35.882, 0, 279.256);
+const DUAL_TERRAIN_URL = R2_BASE + '/terrain-only.glb';
+const DUAL_ATLAS_URL = R2_BASE + '/atlas-full-perbuilding-fixed-draco-ktx2.glb';
+let pinnedCenter = null; // set by loadDual(); null = original single-file behaviour
+let atlasModel = null;
+let atlasLoaded = false;
+
+// Debug hook: dual-load state for measurement / troubleshooting.
+window.__pgDual = {
+  get modelCenter() { return { x: modelCenter.x, y: modelCenter.y, z: modelCenter.z }; },
+  get modelPosition() { return model ? { x: model.position.x, y: model.position.y, z: model.position.z } : null; },
+  get atlasPosition() { return atlasModel ? { x: atlasModel.position.x, y: atlasModel.position.y, z: atlasModel.position.z } : null; },
+  get roadCollisionState() { return roadCollisionState; },
+  get camCollisionState() { return camCollisionState; },
+  get atlasLoaded() { return atlasLoaded; },
+  get bryceLoaded() { return !!bryce; },
+  // fly-mode camera for measurement views (spawn is the default walk view).
+  setView(x, y, z, tx, ty, tz) { setMode('fly'); camera.position.set(x, y, z); controls.target.set(tx, ty, tz); controls.update(); },
+};
+
+function onAtlasLoaded(gltf) {
+  atlasModel = gltf.scene;
+  atlasModel.userData.name = 'atlas-full-perbuilding-fixed-draco-ktx2.glb';
+  // Same recenter offset as the terrain file — never recompute from the
+  // atlas bbox (its centre is (-80.3, 122.1), far from the map centre).
+  atlasModel.position.copy(model.position);
+  atlasModel.traverse((o) => {
+    if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+  });
+  // Mobile: same no-mipmap strip onLoaded applies to the terrain file.
+  if (isMobile) {
+    const seen = new Set();
+    atlasModel.traverse((o) => {
+      if (!o.isMesh) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (!m) continue;
+        for (const key of Object.keys(m)) {
+          const v = m[key];
+          if (v && v.isTexture && !seen.has(v)) {
+            seen.add(v);
+            v.minFilter = THREE.LinearFilter;
+            v.generateMipmaps = false;
+            v.needsUpdate = true;
+          }
+        }
+      }
+    });
+  }
+  scene.add(atlasModel);
+  // Podium stepping (groundHeight) raycasts buildingMeshes: the atlas
+  // buildings must join them, then rebuild the raycast targets.
+  atlasModel.updateMatrixWorld(true);
+  atlasModel.traverse((o) => { if (o.isMesh) buildingMeshes.push(o); });
+  buildRaycastTargets();
+  atlasLoaded = true;
+  console.log('atlas buildings loaded: meshes =',
+    (() => { let n = 0; atlasModel.traverse((o) => { if (o.isMesh) n++; }); return n; })());
+}
+
+function loadDual() {
+  pinnedCenter = DUAL_MAP_CENTER;
+  setStatus('載入中：terrain-only + atlas 建築');
+  showProgress(0);
+  lastLoadAttempt = loadDual;
+  document.getElementById('retry-row').style.display = 'none';
+  loader.load(DUAL_TERRAIN_URL, (g) => {
+    // onLoaded runs the full map setup once (spawn, roads, Bryce, ...).
+    onLoaded(g, 'terrain-only.glb');
+    // Atlas loads after the terrain pass; it must NOT re-run onLoaded
+    // (no second frameModel / spawn / Bryce / collision reload).
+    showProgress(0.6);
+    loader.load(DUAL_ATLAS_URL, onAtlasLoaded, (e) => {
+      if (e.total > 0) showProgress(0.6 + 0.4 * (e.loaded / e.total));
+    }, onError);
+  }, (e) => {
+    if (e.total > 0) showProgress(0.6 * (e.loaded / e.total));
+  }, onError);
+}
+
 // ---------- mode: 'walk' (third-person) or 'fly' (orbit + WASD) ----------
 // Default is fly: the page opens on the aerial view; switch to walk
 // to drop the character in.
@@ -585,17 +677,26 @@ function showProgress(pct) {
 function frameModel() {
   const box = new THREE.Box3().setFromObject(model);
   const size = box.getSize(new THREE.Vector3());
-  const center = box.getCenter(new THREE.Vector3());
+  // DUAL-LOAD: pin the recenter to the original map centre instead
+  // of this file's bbox centre (see pinnedCenter). Single-file loads
+  // keep the original behaviour (pinnedCenter === null).
+  const center = pinnedCenter || box.getCenter(new THREE.Vector3());
   modelSize = size;
   // record the raw (pre-recenter) centre once per model: later frameModel
   // calls (fly-mode reset) see the already-recentered model, whose centre
   // is ~0 and must not overwrite this
+  const wasRecentered = recenterDone;
   if (!recenterDone) { modelCenter = center; recenterDone = true; }
 
-  // recenter: ground at y=0, center at origin (XZ)
-  model.position.x -= center.x;
-  model.position.z -= center.z;
-  model.position.y -= box.min.y;
+  // recenter: ground at y=0, center at origin (XZ). Only on the first
+  // call: a pinned centre is NOT ~0 on later calls, so re-shifting would
+  // move the model a second time (the unpinned path was a no-op there
+  // because the already-recentered box centre is ~0).
+  if (!wasRecentered) {
+    model.position.x -= center.x;
+    model.position.z -= center.z;
+    model.position.y -= box.min.y;
+  }
 
   const maxDim = Math.max(size.x, size.y, size.z);
   const dist = maxDim * 1.35;
@@ -1906,6 +2007,8 @@ function disposeModel(root) {
 
 function onLoaded(gltf, name) {
   if (model) { scene.remove(model); disposeModel(model); }
+  // DUAL-LOAD: a reload must also drop the atlas half.
+  if (atlasModel) { scene.remove(atlasModel); disposeModel(atlasModel); atlasModel = null; atlasLoaded = false; }
   model = gltf.scene;
   model.userData.name = name;
   window.__pg.loadedGlb = name;
@@ -2081,6 +2184,13 @@ if (modelParam) {
   mainMenuEl.style.display = 'none';
   choiceEl.style.display = 'none';
   loadFromUrl(modelParam, modelParam.split('/').pop());
+} else if (params.get('dual') !== '0') {
+  // DUAL-LOAD (default): skip the menus and load
+  // terrain-only.glb + the atlas building file. ?dual=0 restores the
+  // original main-menu flow; ?model=<file> loads a single file instead.
+  mainMenuEl.style.display = 'none';
+  choiceEl.style.display = 'none';
+  loadDual();
 } else {
   setStatus('請選擇畫質：Lite 或 Full');
   // main menu first: start -> (recovery / auto-Lite / quality choice) -> load
