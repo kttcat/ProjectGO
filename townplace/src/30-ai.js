@@ -1,5 +1,6 @@
 // 30-ai: scoring-based villager task assignment (pure logic).
-import { deliverFood, deliverWood, populationCap } from './20-econ.js';
+import { deliverFood, deliverWood, populationCap, facilities } from './20-econ.js';
+import { healthSpeedBonus, healthWorkBonus, healthBondUnlocked } from './25-health.js';
 import { nearRiver } from './10-island.js';
 
 const SPEED = 3.2; // grid units per second
@@ -21,6 +22,8 @@ export const RESIDENTS = [
 ];
 export function residentLine(v, econ) {
   if (v.role === '村長') {
+    // Shrine bond line (draft text; 3+ consecutive active days unlock it).
+    if (facilities(econ).shrine && healthBondUnlocked(econ)) return '連著來神社三天了，神明大概也記得你。';
     if (econ.need) return '村裡正缺東西，控制台看得到需求。';
     if (econ.commission === 'harbor') return '早市開了，糧食比較穩。';
     if (econ.commission === 'workshop') return '工坊的構件讓施工快了不少。';
@@ -82,7 +85,7 @@ export function pickTask(v, island, econ) {
     : { task: 'wood', target: tree };
 }
 
-export function moveToward(v, tx, tz, dt, hasBridge, island) {
+export function moveToward(v, tx, tz, dt, hasBridge, island, speedMul = 1) {
   let ex = tx, ez = tz;
   if (island && hasBridge && crossesRiver(island, v.x, v.z, tx, tz)
     && Math.hypot(v.x - BRIDGE.x, v.z - BRIDGE.z) >= 0.15) {
@@ -91,7 +94,7 @@ export function moveToward(v, tx, tz, dt, hasBridge, island) {
   const dx = ex - v.x, dz = ez - v.z;
   const d = Math.hypot(dx, dz);
   if (d < 0.15) return true;
-  const step = Math.min(d, SPEED * dt);
+  const step = Math.min(d, SPEED * speedMul * dt);
   v.x += (dx / d) * step;
   v.z += (dz / d) * step;
   return Math.hypot(tx - v.x, tz - v.z) < 0.15;
@@ -135,7 +138,7 @@ export function stepVillager(v, island, econ, dt) {
       const t = v.target;
       const valid = t && (v.task === 'food' ? t.food > 0 : t.alive);
       if (!valid) { v.state = 'idle'; v.target = null; break; }
-      if (moveToward(v, t.x, t.z, dt, (econ.roadLevel || 0) >= 2, island)) { v.state = 'working'; v.timer = WORK_TIME * (econ.built && econ.built.metal ? 0.8 : 1) * (1 - 0.12 * skillLevel(v)); } // metal tools
+      if (moveToward(v, t.x, t.z, dt, (econ.roadLevel || 0) >= 2, island, 1 + healthSpeedBonus(econ))) { v.state = 'working'; v.timer = WORK_TIME * (econ.built && econ.built.metal ? 0.8 : 1) * (1 - 0.12 * skillLevel(v)) * (1 - healthWorkBonus(econ)); } // metal tools, health buff
       break;
     }
     case 'working': {
@@ -162,7 +165,7 @@ export function stepVillager(v, island, econ, dt) {
     }
     case 'toDrop': {
       const drop = v.task === 'wood' ? island.monument : island.center;
-      if (moveToward(v, drop.x, drop.z, dt, (econ.roadLevel || 0) >= 2, island)) {
+      if (moveToward(v, drop.x, drop.z, dt, (econ.roadLevel || 0) >= 2, island, 1 + healthSpeedBonus(econ))) {
         if (v.task === 'wood') deliverWood(econ, v.carry);
         else deliverFood(econ, v.carry);
         v.carry = 0;

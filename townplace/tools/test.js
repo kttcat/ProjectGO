@@ -1,6 +1,6 @@
 // Headless acceptance: seeds 1-20. Run: node tools/test.js
 import { createIsland } from '../src/10-island.js';
-import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCoverageFor, milestonePass, demandPass, contentBuildings, applyContentEvent, orderBuild, BUILD_COSTS, acceptCommission, issueNeed, checkNeed, needProgress, buildCost, unlockExpansion, EXPANSION_COST, facilities, upgradeRoad, deliverWood, deliverFood } from '../src/20-econ.js';
+import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCoverageFor, milestonePass, demandPass, contentBuildings, applyContentEvent, orderBuild, BUILD_COSTS, acceptCommission, issueNeed, checkNeed, needProgress, buildCost, unlockExpansion, EXPANSION_COST, facilities, upgradeRoad, deliverWood, deliverFood, chainMultipliers, rawChainMultipliers, purifyNote } from '../src/20-econ.js';
 import { createVillagers, stepWorld, maybeJoinVillager, skillLevel, residentLine } from '../src/30-ai.js';
 import { nearRiver } from '../src/10-island.js';
 import { defaultSave, serializeSave, parseSave, resolveDoll, validateSave, cyclePart, cycleColor } from '../src/35-doll.js';
@@ -418,6 +418,124 @@ let wins = 0, losses = 0, timeouts = 0;
   e.outcome = 'win';
   const woodBefore = e.wood;
   if (orderBuild(e, 'market') !== false || e.wood !== woodBefore) { console.log('FAIL: outcome locks orders'); failures++; }
+}
+{
+  // Shrine facility: needs fire, costs 16 wood (trust discount applies),
+  // completes like the other facilities, cannot be built twice.
+  const island = createIsland(1);
+  const e = createEcon(5, island);
+  e.wood = 100;
+  if (orderBuild(e, 'shrine') !== false) { console.log('FAIL: shrine needs fire'); failures++; }
+  const build = (type) => { if (!orderBuild(e, type)) return false; for (let i = 0; i < 30 && e.buildOrder; i++) buildPass(e); return facilities(e)[type]; };
+  if (!build('woodshop') || !build('fire')) { console.log('FAIL: build fire for shrine'); failures++; }
+  e.trust = 2;
+  if (buildCost(e, 'shrine') !== BUILD_COSTS.shrine - 2) { console.log('FAIL: shrine trust discount'); failures++; }
+  if (!build('shrine')) { console.log('FAIL: build shrine'); failures++; }
+  if (orderBuild(e, 'shrine') !== false) { console.log('FAIL: shrine rebuild'); failures++; }
+}
+{
+  // Shrine purification: negative season/weather multipliers are pulled
+  // halfway to 1; positive multipliers are untouched; no shrine, no change.
+  const island = createIsland(1);
+  const e = createEcon(5, island);
+  e.season = 3; e.weather = 0; // winter, clear: raw food 0.6
+  if (Math.abs(rawChainMultipliers(e).food - 0.6) > 0.01) { console.log('FAIL: raw winter food'); failures++; }
+  if (Math.abs(chainMultipliers(e).food - 0.6) > 0.01) { console.log('FAIL: no-shrine purification'); failures++; }
+  if (purifyNote(e) !== '') { console.log('FAIL: purify note without shrine'); failures++; }
+  e.built = { shrine: true };
+  if (Math.abs(chainMultipliers(e).food - 0.8) > 0.01) { console.log('FAIL: shrine purify winter'); failures++; }
+  if (!purifyNote(e).includes('食物 0.6→0.8')) { console.log('FAIL: purify note text'); failures++; }
+  e.season = 2; e.weather = 0; // autumn: wood 1.1 stays
+  if (Math.abs(chainMultipliers(e).wood - 1.1) > 0.01) { console.log('FAIL: shrine touched positive'); failures++; }
+  e.season = 0; e.weather = 1; // rain: build 0.8 -> 0.9
+  if (Math.abs(chainMultipliers(e).build - 0.9) > 0.01) { console.log('FAIL: shrine purify rain build'); failures++; }
+}
+{
+  // Shrine coverage: a plot only inside the shrine radius counts once the
+  // shrine is built; without a town hall the coverage stays 0.
+  const island = createIsland(1);
+  const e = createEcon(5, island);
+  island.bushes.push({ id: 'tb', x: island.shrine.x, z: island.shrine.z + 6, food: 6, regrowAt: 0 });
+  const before = publicCoverageFor(island, e);
+  e.built = { shrine: true };
+  if (!(publicCoverageFor(island, e) > before)) { console.log('FAIL: shrine coverage'); failures++; }
+  if (publicCoverageFor({ ...island, townHall: null }, e) !== 0) { console.log('FAIL: shrine coverage without hall'); failures++; }
+}
+{
+  // Health input: parse/validate, caps, one-time streak trust, stale
+  // dates, food-use bonus in stepEcon, moveToward speed multiplier.
+  const { parseHealthInput, applyHealth, isHealthActive, healthSpeedBonus, healthWorkBonus, healthFoodUseBonus, healthBondUnlocked, healthLine, todayString } = await import('../src/25-health.js');
+  const today = todayString();
+  const good = parseHealthInput({ date: today, steps: 8230, exerciseMinutes: 45, sleepHours: 7.2, restingHeartRate: 58, consecutiveActiveDays: 3 });
+  if (!good || good.steps !== 8230) { console.log('FAIL: health parse'); failures++; }
+  if (parseHealthInput('not json') !== null) { console.log('FAIL: health bad json'); failures++; }
+  // Out-of-range values drop that field only (the payload stays valid);
+  // a payload with no usable field at all is rejected.
+  const negSteps = parseHealthInput({ date: today, steps: -5 });
+  if (!negSteps || negSteps.steps !== null) { console.log('FAIL: health negative steps kept'); failures++; }
+  const hugeSteps = parseHealthInput({ date: today, steps: 200000 });
+  if (!hugeSteps || hugeSteps.steps !== null) { console.log('FAIL: health huge steps kept'); failures++; }
+  if (parseHealthInput({ steps: -5 }) !== null) { console.log('FAIL: health all-invalid kept'); failures++; }
+  const partial = parseHealthInput({ date: today, steps: 3000 });
+  if (!partial || partial.exerciseMinutes !== null) { console.log('FAIL: health partial'); failures++; }
+  const e = createEcon(5, createIsland(1));
+  if (healthSpeedBonus(e) !== 0 || healthWorkBonus(e) !== 0 || healthFoodUseBonus(e) !== 0) { console.log('FAIL: health default off'); failures++; }
+  if (!applyHealth(e, good)) { console.log('FAIL: health apply'); failures++; }
+  if (Math.abs(healthSpeedBonus(e) - 0.10) > 0.001) { console.log('FAIL: health speed cap'); failures++; }
+  if (Math.abs(healthWorkBonus(e) - 0.05) > 0.001) { console.log('FAIL: health work bonus'); failures++; }
+  if (healthFoodUseBonus(e) !== 0.05) { console.log('FAIL: health sleep bonus'); failures++; }
+  if (!healthBondUnlocked(e)) { console.log('FAIL: health bond unlock'); failures++; }
+  if (!healthLine(e).includes('步數 8230')) { console.log('FAIL: health line'); failures++; }
+  const old = parseHealthInput({ date: '2020-01-01', steps: 9000 });
+  const e2 = createEcon(5, createIsland(1));
+  if (applyHealth(e2, old) !== false || healthSpeedBonus(e2) !== 0) { console.log('FAIL: health stale date'); failures++; }
+  const e3 = createEcon(5, createIsland(1));
+  const streak = parseHealthInput({ date: today, steps: 1000, consecutiveActiveDays: 7 });
+  applyHealth(e3, streak);
+  if (e3.trust !== 1) { console.log('FAIL: health streak trust'); failures++; }
+  applyHealth(e3, streak);
+  if (e3.trust !== 1) { console.log('FAIL: health streak trust twice'); failures++; }
+  const e4 = createEcon(5, createIsland(1));
+  const foodBefore = e4.food;
+  stepEcon(e4, 1);
+  const usePlain = foodBefore - e4.food;
+  const e5 = createEcon(5, createIsland(1));
+  applyHealth(e5, parseHealthInput({ date: today, sleepHours: 8 }));
+  const foodBefore5 = e5.food;
+  stepEcon(e5, 1);
+  if (Math.abs((foodBefore5 - e5.food) - usePlain * 0.95) > 0.001) { console.log('FAIL: health sleep food use'); failures++; }
+  const { moveToward } = await import('../src/30-ai.js');
+  const v = { x: 0, z: 0 };
+  moveToward(v, 0, -5, 0.5, false, createIsland(1), 1.1);
+  if (Math.abs((0 - v.z) - 3.2 * 1.1 * 0.5) > 0.01) { console.log('FAIL: moveToward speedMul'); failures++; }
+  // Shrine bond line (village chief) and shrine achievement.
+  const island = createIsland(1);
+  const eb = createEcon(5, island);
+  eb.built = { shrine: true };
+  const vs = createVillagers(5, island.center);
+  if (!residentLine(vs[0], eb).includes('先穩住食物')) { console.log('FAIL: chief line default'); failures++; }
+  applyHealth(eb, parseHealthInput({ date: today, consecutiveActiveDays: 3 }));
+  if (!residentLine(vs[0], eb).includes('神社')) { console.log('FAIL: shrine bond line'); failures++; }
+  const { achievementsFor } = await import('../src/60-ui.js');
+  if (!achievementsFor(eb).includes('參拜：蓋了神社')) { console.log('FAIL: shrine achievement'); failures++; }
+}
+{
+  // Health input survives save/load; the live island reference is
+  // stripped from the save and survives the roundtrip on the live econ.
+  const island = createIsland(3);
+  const e = createEcon(5, island);
+  const vs = createVillagers(5, island.center);
+  const { parseHealthInput, applyHealth, todayString } = await import('../src/25-health.js');
+  applyHealth(e, parseHealthInput({ date: todayString(), steps: 5000 }));
+  const { serializeGame, applySave } = await import('../src/55-save.js');
+  const raw = serializeGame(3, island, e, vs);
+  if (raw.includes('townHall')) { console.log('FAIL: island leaked into save'); failures++; }
+  const island2 = createIsland(3);
+  const e2 = createEcon(5, island2);
+  const vs2 = createVillagers(5, island2.center);
+  if (!applySave(JSON.parse(raw), island2, e2, vs2)) { console.log('FAIL: applySave with health'); failures++; }
+  if (!e2.health || e2.health.steps !== 5000) { console.log('FAIL: health did not survive save'); failures++; }
+  if (!e2.island) { console.log('FAIL: econ island lost after load'); failures++; }
 }
 for (let seed = 1; seed <= 20; seed++) {
   const island = createIsland(seed);

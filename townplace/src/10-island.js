@@ -69,6 +69,7 @@ export function createIsland(seed) {
     center: { x: 0, z: 0 },
     monument: { x: 0, z: -2.5 },
     townHall: { x: 0, z: 0, radius: 8 }, // ticket 1: public-coverage anchor
+    shrine: { x: 3.5, z: 4.0, radius: 6 }, // shrine: second coverage anchor once built (south-east of centre, opposite the monument)
     monumentRoadGrades,
     river: [{ x: -12, z: 8 }, { x: -4, z: 6.8 }, { x: 4, z: 7.6 }, { x: 12, z: 6.5 }],
     trees,
