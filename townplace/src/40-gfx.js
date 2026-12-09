@@ -8,12 +8,16 @@ import { stepWorld } from './30-ai.js';
 import { defaultSave, resolveDoll, cyclePart, cycleColor } from './35-doll.js';
 import { applyPost } from './45-post.js';
 import { hudText } from './60-ui.js';
+import { parseHealthInput, applyHealth, isHealthActive, healthLine, HEALTH_STORAGE_KEY, HEALTH_PARAM } from './25-health.js';
 
 // Local save storage: wrapped so a blocked localStorage never throws
 // into the frame (this was the "storageGet is not defined" crash).
 const SAVE_KEY = 'townplace_save';
 function storageGet() { try { return localStorage.getItem(SAVE_KEY); } catch { return null; } }
 function storageSet(v) { try { localStorage.setItem(SAVE_KEY, typeof v === 'string' ? v : JSON.stringify(v)); return true; } catch { return false; } }
+// Health input storage (local only, same wrapper; see 25-health).
+function healthGet() { try { return localStorage.getItem(HEALTH_STORAGE_KEY); } catch { return null; } }
+function healthSet(v) { try { localStorage.setItem(HEALTH_STORAGE_KEY, JSON.stringify(v)); return true; } catch { return false; } }
 
 export function start(seed) {
   const { island, villagers, econ } = createWorld(seed);
@@ -45,14 +49,46 @@ export function start(seed) {
   let feedback = '';
   let feedbackUntil = 0;
   function say(text) { feedback = text; feedbackUntil = performance.now() + 4000; }
+  // Health input (optional, local only): an iOS Shortcut opens the page
+  // with ?health=<url-encoded JSON>; the page validates it, stores it in
+  // localStorage, and applies today's bonuses. No server is involved.
+  // The ?health= param is stripped from the URL afterwards (other params
+  // such as ?seed= are kept) so a refresh does not re-apply it.
+  (function loadHealth() {
+    let parsed = null;
+    try {
+      const raw = new URLSearchParams(location.search).get(HEALTH_PARAM);
+      if (raw) {
+        parsed = parseHealthInput(decodeURIComponent(raw));
+        if (!parsed) { try { parsed = parseHealthInput(JSON.parse(atob(raw))); } catch { /* not base64 */ } }
+      }
+    } catch { /* ignore malformed input */ }
+    if (!parsed) {
+      const stored = healthGet();
+      if (stored) parsed = parseHealthInput(stored);
+    }
+    if (parsed && applyHealth(econ, parsed)) {
+      healthSet(parsed);
+      say('已同步今日健康：' + (healthLine(econ) || '無加成'));
+      try {
+        const params = new URLSearchParams(location.search);
+        if (params.has(HEALTH_PARAM)) {
+          params.delete(HEALTH_PARAM);
+          const rest = params.toString();
+          history.replaceState(null, '', location.pathname + (rest ? '?' + rest : ''));
+        }
+      } catch { /* ignore */ }
+    }
+  })();
   const consoleEl = document.getElementById('console');
-  const CONSOLE_BUILDS = [['market', '市集'], ['well', '水井'], ['shed', '倉庫'], ['farm', '農田'], ['house', '住宅'], ['woodshop', '木工'], ['metal', '鐵工'], ['water', '水工'], ['fire', '營火'], ['earth', '土木']];
+  const CONSOLE_BUILDS = [['market', '市集'], ['well', '水井'], ['shed', '倉庫'], ['farm', '農田'], ['house', '住宅'], ['woodshop', '木工'], ['metal', '鐵工'], ['water', '水工'], ['fire', '營火'], ['earth', '土木'], ['shrine', '神社']];
   function buildReason(type) {
     if (econ.outcome) return '已結算';
     if (econ.buildOrder) return '施工中';
     if (type === 'farm' && (econ.farms || 0) >= MAX_FARMS) return '已達上限';
     if (type === 'house' && (econ.houses ?? 1) >= MAX_HOUSES) return '已達上限';
     if (type !== 'farm' && type !== 'house' && contentBuildings(econ)[type]) return '已建';
+    if (FACILITY_PREREQS[type] && facilities(econ)[type]) return '已建';
     const pre = FACILITY_PREREQS[type];
     if (pre) {
       const missing = pre.filter((pp) => !(econ.built && econ.built[pp]));
@@ -70,7 +106,7 @@ export function start(seed) {
     if (econ.wood < ROAD_COSTS[level]) return `木材不足（需${ROAD_COSTS[level]}）`;
     return '';
   }
-  const BUILD_LABELS = { market: '市集', well: '水井', shed: '倉庫', farm: '農田', house: '住宅', woodshop: '木工坊', metal: '鐵工坊', water: '水工坊', fire: '營火', earth: '土木工程' };
+  const BUILD_LABELS = { market: '市集', well: '水井', shed: '倉庫', farm: '農田', house: '住宅', woodshop: '木工坊', metal: '鐵工坊', water: '水工坊', fire: '營火', earth: '土木工程', shrine: '神社' };
   function tryBuild(type) {
     if (orderBuild(econ, type)) { say(`已下令建造${BUILD_LABELS[type] ?? type}（施工中）`); return; }
     const reason = buildReason(type);
@@ -130,6 +166,14 @@ export function start(seed) {
     const foodGain = Math.min(18, Math.max(0, econ.foodCap - econ.food));
     setButton('comm-harbor', `港邊早市 15木→糧+${foodGain.toFixed(0)}`, commissionReady(econ, 'harbor'), () => tryCommission('harbor'));
     setButton('comm-workshop', `山腳木工坊 5木→紀念碑木效×1.5`, commissionReady(econ, 'workshop'), () => tryCommission('workshop'));
+    // Health sync: re-applies today's stored input (synced by the iOS
+    // Shortcut via ?health=). The button itself never reads Health data.
+    setButton('health', isHealthActive(econ.health) ? '同步健康（今日已同步）' : '同步健康', '', () => {
+      const stored = healthGet();
+      const parsed = stored ? parseHealthInput(stored) : null;
+      if (parsed && applyHealth(econ, parsed)) say('已同步今日健康：' + (healthLine(econ) || '無加成'));
+      else say('尚未同步健康：用 iOS 捷徑開 ?health= 連結同步');
+    });
     setButton('save', '存檔', '', () => { if (storageSet(serializeGame(seed, island, econ, villagers))) say('已存檔'); else { selected = '存檔失敗'; say('存檔失敗'); } });
     const savedRaw = storageGet();
     setButton('load', '讀檔', savedRaw ? '' : '無存檔', () => { try { const raw = storageGet(); if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, seed)) { selected = '讀檔失敗'; say('讀檔失敗'); } else { say('已讀檔'); villagers.forEach((v, i) => { dollSaves[i] = v.doll; if (villagerMeshes[i]) rebuildVillager(i); else addVillagerMesh(i); }); } } catch { selected = '讀檔失敗'; say('讀檔失敗'); } });
@@ -164,6 +208,7 @@ export function start(seed) {
     if (e.code === 'KeyT') tryBuild('water');
     if (e.code === 'KeyY') tryBuild('fire');
     if (e.code === 'KeyU') { if (facilities(econ).earth) tryRoad(); else tryBuild('earth'); }
+    if (e.code === 'KeyG') tryBuild('shrine');
     if (e.key === 'r' || e.key === 'R') {
       for (const t of island.trees) { const g = treeMeshes.get(t.id); g.userData.fall = t.alive ? 0 : 1; }
       for (const b of island.bushes) { if (b.farm) continue; const m = bushMeshes.get(b.id); const s = b.food > 0 ? 1 : 0.35; m.scale.set(s, s, s); }
@@ -394,6 +439,44 @@ export function start(seed) {
     scene.add(g);
     facilityMeshes[name] = g;
   });
+  // Shrine (single facility): paper torii + hall + shimenawa streamers,
+  // with a pale ground ring marking the coverage radius (6). Visible
+  // once built, like the five-element facility meshes.
+  const shrineGroup = new THREE.Group();
+  const vermilion = paper(0xd94f3d);
+  const pillarGeo = new THREE.CylinderGeometry(0.09, 0.11, 1.1, 6);
+  for (const side of [-1, 1]) {
+    const pillar = new THREE.Mesh(pillarGeo, vermilion);
+    pillar.position.set(side * 0.55, 0.55, 0.75);
+    shrineGroup.add(pillar);
+  }
+  const lintelTop = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 0.14), paper(0x8a2f26));
+  lintelTop.position.set(0, 1.15, 0.75);
+  shrineGroup.add(lintelTop);
+  const lintel2 = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.1, 0.12), vermilion);
+  lintel2.position.set(0, 0.92, 0.75);
+  shrineGroup.add(lintel2);
+  const hall = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.8), paper(0xc9a17a));
+  hall.position.set(0, 0.3, -0.1);
+  shrineGroup.add(hall);
+  const hallRoof = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.45, 4), paper(0x5d6d7e));
+  hallRoof.rotation.y = Math.PI / 4;
+  hallRoof.position.set(0, 0.82, -0.1);
+  shrineGroup.add(hallRoof);
+  for (let i = 0; i < 3; i++) {
+    const shide = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.02), paper(0xffffff));
+    shide.position.set(-0.3 + i * 0.3, 0.78, 0.75);
+    shide.rotation.z = (i - 1) * 0.2;
+    shrineGroup.add(shide);
+  }
+  shrineGroup.position.set(island.shrine.x, 0, island.shrine.z);
+  shrineGroup.visible = false;
+  scene.add(shrineGroup);
+  const shrineRing = new THREE.Mesh(new THREE.RingGeometry(5.7, 6, 40), new THREE.MeshBasicMaterial({ color: 0xf2e3c6, transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
+  shrineRing.rotation.x = -Math.PI / 2;
+  shrineRing.position.set(island.shrine.x, 0.04, island.shrine.z);
+  shrineRing.visible = false;
+  scene.add(shrineRing);
   const farmPlots = island.bushes.filter((x) => x.farm);
   const SEASON_TINTS = { spring: [0.96, 1.0, 0.92], summer: [1.0, 1.0, 0.9], autumn: [1.0, 0.9, 0.78], winter: [0.9, 0.95, 1.05] };
   const farmMeshes = new Map();
@@ -450,6 +533,7 @@ export function start(seed) {
     [facilityMeshes.water, '水·水工：食物交付 +20%'],
     [facilityMeshes.fire, '火·營火：需求信任 +1'],
     [facilityMeshes.earth, '土·土木工程：解鎖道路升級 (U)，Lv2 通橋砍對岸樹林'],
+    [shrineGroup, '神社：淨化季節天氣懲罰、覆蓋周邊地塊'],
   ];
 
   const raycaster = new THREE.Raycaster();
@@ -532,6 +616,7 @@ export function start(seed) {
     shedMesh.visible = buildings.shed;
     const fac = facilities(econ);
     for (const [name, g] of Object.entries(facilityMeshes)) g.visible = !!fac[name];
+    shrineGroup.visible = shrineRing.visible = !!fac.shrine;
     for (const b of farmPlots) {
       const g = farmMeshes.get(b.id);
       g.visible = !b.locked;

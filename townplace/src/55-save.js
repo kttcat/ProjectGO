@@ -2,10 +2,13 @@
 import { defaultSave, validateSave } from './35-doll.js';
 export const SAVE_VERSION = 1;
 export function serializeGame(seed, island, econ, villagers) {
+  // econ.island is a live reference for coverage recompute; it must not
+  // enter the save (the island is rebuilt from the seed on load).
+  const { island: _dropIsland, ...econRest } = econ;
   return JSON.stringify({
     version: SAVE_VERSION,
     seed,
-    econ: { ...econ, developedPlots: [...(econ.developedPlots || [])] },
+    econ: { ...econRest, developedPlots: [...(econ.developedPlots || [])] },
     trees: island.trees.map((t) => ({ id: t.id, alive: t.alive, locked: !!t.locked })),
     bushes: island.bushes.map((b) => ({ id: b.id, food: b.food, locked: !!b.locked, regrowAt: b.regrowAt === Infinity ? null : b.regrowAt })),
     villagers: villagers.map((v, i) => ({ id: v.id, x: v.x, z: v.z, xp: v.xp || 0, doll: v.doll && validateSave(v.doll) ? v.doll : defaultSave(i) })),

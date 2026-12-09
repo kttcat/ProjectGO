@@ -1,4 +1,5 @@
 import { clamp } from './00-util.js';
+import { healthFoodUseBonus } from './25-health.js';
 // 20-econ: resources, CityRT touchpoints, win/lose (pure logic).
 // Clocks stay separate: dispatch 0.5s (30-ai), build pass 5s, demand 30s, milestone 180s.
 export const BUILD_PERIOD = 5;
@@ -26,10 +27,32 @@ export const WEATHERS = [
   { name: 'wind', food: 1.0, wood: 0.8, build: 1.0 },
 ];
 export function chainMultipliers(econ) {
+  const m = rawChainMultipliers(econ);
+  // Shrine purification: negative season/weather multipliers are pulled
+  // halfway back to 1 (winter food 0.6 -> 0.8). Positive multipliers
+  // are untouched; the RNG streams are untouched.
+  if (facilities(econ).shrine) {
+    for (const k of ['food', 'wood', 'build']) if (m[k] < 1) m[k] = 1 - (1 - m[k]) * 0.5;
+  }
+  return m;
+}
+// Raw season/weather multipliers before shrine purification (HUD note).
+export function rawChainMultipliers(econ) {
   const s = SEASONS[econ.season];
   const w = WEATHERS[econ.weather];
   const m = (k) => clamp(s[k] * w[k], 0.5, 1.5);
   return { food: m('food'), wood: m('wood'), build: m('build') };
+}
+// One HUD line naming what the shrine purified, or '' when nothing.
+export function purifyNote(econ) {
+  if (!facilities(econ).shrine) return '';
+  const raw = rawChainMultipliers(econ);
+  const cur = chainMultipliers(econ);
+  const parts = [];
+  for (const [k, label] of [['food', '食物'], ['wood', '木材'], ['build', '建造']]) {
+    if (raw[k] < 1) parts.push(`${label} ${raw[k].toFixed(1)}→${cur[k].toFixed(1)}`);
+  }
+  return parts.length ? '神社淨化：' + parts.join('、') : '';
 }
 // Content buildings (batch 2): market at stage 1, well at stage 2, shed
 // with the warehouse milestone. Purely derived from existing state.
@@ -45,16 +68,16 @@ export function contentBuildings(econ) {
 // Player build orders: spend wood to raise a content building early.
 // One order at a time; build passes advance it. Default: no orders,
 // so headless balance (no player) is unchanged.
-export const BUILD_COSTS = { market: 15, well: 20, shed: 10, woodshop: 12, metal: 18, water: 16, fire: 10, earth: 20, farm: 12, house: 10 };
+export const BUILD_COSTS = { market: 15, well: 20, shed: 10, woodshop: 12, metal: 18, water: 16, fire: 10, earth: 20, shrine: 16, farm: 12, house: 10 };
 export const MAX_HOUSES = 6;
 export const MAX_FARMS = 3;
 // Five-element village facilities (skill tree): woodshop is the root;
 // metal/water/fire need it; earth (civil works) needs metal + water and
 // unlocks road upgrades. Player-built only; headless balance unchanged.
-export const FACILITY_PREREQS = { woodshop: [], metal: ['woodshop'], water: ['woodshop'], fire: ['woodshop'], earth: ['metal', 'water'] };
+export const FACILITY_PREREQS = { woodshop: [], metal: ['woodshop'], water: ['woodshop'], fire: ['woodshop'], earth: ['metal', 'water'], shrine: ['fire'] };
 export function facilities(econ) {
   const b = econ.built || {};
-  return { metal: !!b.metal, woodshop: !!b.woodshop, water: !!b.water, fire: !!b.fire, earth: !!b.earth };
+  return { metal: !!b.metal, woodshop: !!b.woodshop, water: !!b.water, fire: !!b.fire, earth: !!b.earth, shrine: !!b.shrine };
 }
 export const ROAD_COSTS = [20, 30];
 export function upgradeRoad(econ) {
@@ -186,12 +209,17 @@ export function canUpgradeStage(econ, nextStage) {
 }
 
 // Ticket 1: public coverage = share of plots inside the town-hall radius.
-// No town hall -> coverage 0. Placeholder threshold for the M2 permit.
+// A built shrine is a second coverage anchor (its own radius); without a
+// town hall the coverage is still 0. econ is optional: without it the
+// shrine never counts (e.g. at creation, before anything is built).
 export const COVERAGE_THETA = 0.25;
-export function publicCoverageFor(island) {
+export function publicCoverageFor(island, econ) {
   if (!island.townHall) return 0;
   const plots = [...island.trees, ...island.bushes].filter((p) => !p.locked);
-  const covered = plots.filter((p) => Math.hypot(p.x - island.townHall.x, p.z - island.townHall.z) <= island.townHall.radius).length;
+  const shrineOn = !!(econ && island.shrine && econ.built && econ.built.shrine);
+  const covered = plots.filter((p) =>
+    Math.hypot(p.x - island.townHall.x, p.z - island.townHall.z) <= island.townHall.radius ||
+    (shrineOn && Math.hypot(p.x - island.shrine.x, p.z - island.shrine.z) <= island.shrine.radius)).length;
   return plots.length ? covered / plots.length : 0;
 }
 
@@ -238,6 +266,9 @@ export function createEcon(villagerCount, island) {
     trust: 0, // village trust from met needs; discounts build orders
     nextNeedAt: 60,
     outcome: null,
+    island, // kept for coverage recompute at milestone boundaries; stripped from saves (55-save)
+    health: null, // optional health input (25-health); null = off
+    healthTrustGiven: false, // 7-day streak trust +1, once per game
   };
 }
 
@@ -322,12 +353,12 @@ export function buildPass(econ) {
 export function stepEcon(econ, dt) {
   if (econ.outcome) return;
   econ.time += dt;
-  const foodUse = FOOD_PER_VILLAGER_PER_SEC * econ.villagerCount * (contentBuildings(econ).well ? 0.95 : 1);
+  const foodUse = FOOD_PER_VILLAGER_PER_SEC * econ.villagerCount * (contentBuildings(econ).well ? 0.95 : 1) * (1 - healthFoodUseBonus(econ));
   econ.food = Math.max(0, econ.food - foodUse * dt);
   checkNeed(econ);
   if (econ.time >= econ.nextBuildAt) { buildPass(econ); econ.nextBuildAt += BUILD_PERIOD; }
   if (econ.time >= econ.nextDemandAt) { demandPass(econ); econ.nextDemandAt += DEMAND_PERIOD; }
-  if (econ.time >= econ.nextMilestoneAt) { milestonePass(econ); growthPass(econ); chainPass(econ); econ.nextMilestoneAt += MILESTONE_PERIOD; }
+  if (econ.time >= econ.nextMilestoneAt) { if (econ.island) econ.publicCoverage = publicCoverageFor(econ.island, econ); milestonePass(econ); growthPass(econ); chainPass(econ); econ.nextMilestoneAt += MILESTONE_PERIOD; }
   if (econ.monument >= MONUMENT_GOAL) econ.outcome = 'win';
   else if (econ.food <= 0) econ.outcome = 'lose';
 }
@@ -347,7 +378,7 @@ export function unlockExpansion(econ, island) {
     else { item.food = 6; item.regrowAt = 0; }
   }
   econ.totalPlots += next.items.length;
-  econ.publicCoverage = publicCoverageFor(island);
+  econ.publicCoverage = publicCoverageFor(island, econ);
   econ.stats.expansions = (econ.stats.expansions || 0) + 1;
   return true;
 }
