@@ -4,8 +4,10 @@ Read this in [繁體中文](README.zh-TW.md).
 
 Tsim Sha Tsui open-world 3D demo in Three.js — a playable web prototype built from real Hong Kong 3D map data.
 
+**Two demos, one project:** **ProjectGO (Tsim Sha Tsui)** is a realistic Hong Kong open-world exploration prototype; **Townplace** is a gameplay-rules validator — a settlement-management prototype in paper-cut style for testing the rules, not a complete game.
+
 Play it here: https://kttcat.github.io/ProjectGO/
-and: https://kttcat.github.io/ProjectGO/townplace/
+and: https://kttcat.github.io/ProjectGO/townplace/ (Townplace — touch-first on mobile: drag to orbit, on-screen console buttons)
 
 ## What it is
 
