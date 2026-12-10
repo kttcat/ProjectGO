@@ -6,7 +6,7 @@ English 版本請見 [README.md](README.md)。
 
 **兩個 Demo，一個專案：** **ProjectGO（尖沙咀）**是寫實香港大世界探索原型；**Townplace** 是玩法規則驗證器——剪紙風據點經營原型，用來驗證玩法規則，不是完整遊戲。
 
-在這裡玩：https://kttcat.github.io/ProjectGO/
+在這裡玩：https://kttcat.github.io/ProjectGO/tst/
 Townplace 試玩：https://kttcat.github.io/ProjectGO/townplace/
 手機操作：手指拖曳旋轉視角，畫面下方按鈕操作（按鈕 44px，拇指好按）。
 
