@@ -24,6 +24,13 @@ export function summaryText(econ) {
 
 
 export function goalLine(econ) {
+  // Shrine island: a visit ends fulfilled at blessing 100 or ended early
+  // on food zero; it never plays the main-island monument game.
+  if (econ.regionId === 'shrine-island') {
+    if (econ.visitOutcome === 'fulfilled') return '滿願：祝福度滿百，返回主島帶回信任 +1';
+    if (econ.visitOutcome === 'ended') return '造訪結束：糧食耗盡，無獎勵';
+    return `目標：神道島 祝福度 ${econ.blessing || 0}/100（遇神／淨化祭 G／祭典累積）`;
+  }
   if (econ.outcome === 'win') return '目標：紀念碑完工，村莊勝利';
   if (econ.outcome === 'lose') return '目標：糧食耗盡，村莊失敗';
   if (econ.food < 25) return '目標：穩住糧食（採糧，糧歸零就輸）';
@@ -42,6 +49,8 @@ export function goalLine(econ) {
 // the next milestone; empty once the loop is underway.
 export function hintLine(econ) {
   if (econ.outcome) return '';
+  // Shrine island: no permit/build hints; only the early food warning.
+  if (econ.regionId === 'shrine-island') return econ.time < 20 ? '提示：神道島是短程造訪，糧歸零就提前結束——G 淨化祭、遇神與祭典累積祝福度' : '';
   if (econ.time < 20) return '提示：先穩住糧食，糧歸零就輸——F 採糧／W 採木，點村民可查看';
   if (!econ.monumentPermit) return '提示：蓋市集／水井／倉庫（4／5／6）推成熟率，拿到紀念碑許可；擴張開新地會拉低成熟率' + (facilities(econ).fire && !facilities(econ).shrine ? '；蓋神社（G）可擴大覆蓋' : '');
   if (econ.monument < 50) return (econ.roadLevel || 0) < 2 ? '提示：許可已拿到，派建造（B）推進紀念碑；道路升到 Lv2 可通橋砍對岸樹林' : '提示：許可已拿到，派建造（B）推進紀念碑';
@@ -52,9 +61,10 @@ export function hudText(seed, econ, extra = {}) {
   const feedback = extra.feedback ?? '';
   const purify = purifyNote(econ);
   const health = healthLine(econ);
-  return goalLine(econ) + (hint ? '\n' + hint : '') + (feedback ? '\n' + feedback : '') + (purify ? '\n' + purify : '') + (health ? '\n' + health : '') + '\n' + `seed ${seed} | t ${econ.time.toFixed(0)}s | ${SEASON_NAMES[econ.season] ?? ''}·${WEATHER_NAMES[econ.weather] ?? ''} | food ${econ.food.toFixed(0)}/${econ.foodCap} | wood ${econ.wood.toFixed(0)} | monument ${econ.monument.toFixed(0)}%` +
+  const region = econ.regionId === 'shrine-island' ? `\n神道島 | 祝福度 ${econ.blessing || 0}/100` : '';
+  return goalLine(econ) + region + (hint ? '\n' + hint : '') + (feedback ? '\n' + feedback : '') + (purify ? '\n' + purify : '') + (health ? '\n' + health : '') + '\n' + `seed ${seed} | t ${econ.time.toFixed(0)}s | ${SEASON_NAMES[econ.season] ?? ''}·${WEATHER_NAMES[econ.weather] ?? ''} | food ${econ.food.toFixed(0)}/${econ.foodCap} | wood ${econ.wood.toFixed(0)} | monument ${econ.monument.toFixed(0)}%` +
     ` | 建造 ${econ.buildOrder ? econ.buildOrder.type + ' ' + Math.floor(econ.buildOrder.progress) + '/30' : '無'} (4市集/5水井/6倉庫) | 信任 ${econ.trust || 0} | 道路 Lv${econ.roadLevel || 0} | 擴張 ${econ.stats.expansions || 0}/2 (7：25木，+6樹3灌木）` + ` | tasks ${econ.stats.tasksCompleted} | 指令 ${{ none: '無', food: '食物', wood: '木材', build: '建造' }[econ.order] ?? '無'} (F/W/B/N)` +
-    ({ festival: ' | 🎉豐收節', merchant: ' | 🧺商人交易', workshop: ' | 🔨工坊' }[econ.event] ?? '') +
+    ({ festival: ' | 🎉豐收節', merchant: ' | 🧺商人交易', workshop: ' | 🔨工坊', spirit: ' | 👻遇神' }[econ.event] ?? '') +
     (econ.need ? ` | 需求 ${NEED_NAMES[econ.need.kind]} ${Math.min(needProgress(econ), econ.need.target)}/${econ.need.target} (剩 ${Math.max(0, Math.ceil(econ.need.deadline - econ.time))}s)` : '') +
     (Object.entries(contentBuildings(econ)).filter(([, v]) => v).length ? ` | 建築 ${Object.entries(contentBuildings(econ)).filter(([, v]) => v).map(([k]) => BUILDING_NAMES[k]).join('·')}` : '') +
     (econ.outcome ? ` | ${econ.outcome.toUpperCase()}` : '');
