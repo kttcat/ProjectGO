@@ -56,16 +56,35 @@ export function hintLine(econ) {
   if (econ.monument < 50) return (econ.roadLevel || 0) < 2 ? '提示：許可已拿到，派建造（B）推進紀念碑；道路升到 Lv2 可通橋砍對岸樹林' : '提示：許可已拿到，派建造（B）推進紀念碑';
   return '';
 }
-export function hudText(seed, econ, extra = {}) {
-  const hint = extra.hint ?? hintLine(econ);
-  const feedback = extra.feedback ?? '';
+export function resourceLine(econ) {
+  return `糧 ${econ.food.toFixed(0)}/${econ.foodCap}｜木 ${econ.wood.toFixed(0)}｜信任 ${econ.trust || 0}｜道路 Lv${econ.roadLevel || 0}｜紀念碑 ${econ.monument.toFixed(0)}%`;
+}
+export function detailsLine(seed, econ) {
   const purify = purifyNote(econ);
   const health = healthLine(econ);
-  const region = econ.regionId === 'shrine-island' ? `\n神道島 | 祝福度 ${econ.blessing || 0}/100` : '';
-  return goalLine(econ) + region + (hint ? '\n' + hint : '') + (feedback ? '\n' + feedback : '') + (purify ? '\n' + purify : '') + (health ? '\n' + health : '') + '\n' + `seed ${seed} | t ${econ.time.toFixed(0)}s | ${SEASON_NAMES[econ.season] ?? ''}·${WEATHER_NAMES[econ.weather] ?? ''} | food ${econ.food.toFixed(0)}/${econ.foodCap} | wood ${econ.wood.toFixed(0)} | monument ${econ.monument.toFixed(0)}%` +
-    ` | 建造 ${econ.buildOrder ? econ.buildOrder.type + ' ' + Math.floor(econ.buildOrder.progress) + '/30' : '無'} (4市集/5水井/6倉庫) | 信任 ${econ.trust || 0} | 道路 Lv${econ.roadLevel || 0} | 擴張 ${econ.stats.expansions || 0}/2 (7：25木，+6樹3灌木）` + ` | tasks ${econ.stats.tasksCompleted} | 指令 ${{ none: '無', food: '食物', wood: '木材', build: '建造' }[econ.order] ?? '無'} (F/W/B/N)` +
+  const region = econ.regionId === 'shrine-island' ? `神道島 | 祝福度 ${econ.blessing || 0}/100` : '';
+  return `seed ${seed} | t ${econ.time.toFixed(0)}s | ${SEASON_NAMES[econ.season] ?? ''}·${WEATHER_NAMES[econ.weather] ?? ''}` +
+    ` | 建造 ${econ.buildOrder ? econ.buildOrder.type + ' ' + Math.floor(econ.buildOrder.progress) + '/30' : '無'} (4市集/5水井/6倉庫) | 擴張 ${econ.stats.expansions || 0}/2 (7：25木，+6樹3灌木）` + ` | tasks ${econ.stats.tasksCompleted} | 指令 ${{ none: '無', food: '食物', wood: '木材', build: '建造' }[econ.order] ?? '無'} (F/W/B/N)` +
     ({ festival: ' | 🎉豐收節', merchant: ' | 🧺商人交易', workshop: ' | 🔨工坊', spirit: ' | 👻遇神' }[econ.event] ?? '') +
     (econ.need ? ` | 需求 ${NEED_NAMES[econ.need.kind]} ${Math.min(needProgress(econ), econ.need.target)}/${econ.need.target} (剩 ${Math.max(0, Math.ceil(econ.need.deadline - econ.time))}s)` : '') +
     (Object.entries(contentBuildings(econ)).filter(([, v]) => v).length ? ` | 建築 ${Object.entries(contentBuildings(econ)).filter(([, v]) => v).map(([k]) => BUILDING_NAMES[k]).join('·')}` : '') +
-    (econ.outcome ? ` | ${econ.outcome.toUpperCase()}` : '');
+    (econ.outcome ? ` | ${econ.outcome.toUpperCase()}` : '') +
+    (purify ? ` | ${purify}` : '') + (health ? ` | ${health}` : '') + (region ? ` | ${region}` : '');
+}
+// P0-3: HUD split into goal / resources / hint+feedback / collapsible
+// details. Same content as the old single stats wall, only re-layered;
+// goalLine/hintLine/say() behaviour is unchanged (PR #63 still applies).
+export function hudParts(seed, econ, extra = {}) {
+  const hint = extra.hint ?? hintLine(econ);
+  const feedback = extra.feedback ?? '';
+  return {
+    goal: goalLine(econ),
+    res: resourceLine(econ),
+    feed: [hint, feedback].filter(Boolean).join('\n'),
+    details: detailsLine(seed, econ),
+  };
+}
+export function hudText(seed, econ, extra = {}) {
+  const p = hudParts(seed, econ, extra);
+  return [p.goal, p.res, p.feed, p.details].filter(Boolean).join('\n');
 }
