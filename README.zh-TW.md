@@ -5,6 +5,7 @@ English 版本請見 [README.md](README.md)。
 尖沙咀開放世界 3D demo，用 Three.js 寫的——拿真實香港 3D 地圖資料做的可玩網頁原型。
 
 在這裡玩：https://kttcat.github.io/ProjectGO/
+還有：https://kttcat.github.io/ProjectGO/townplace/
 
 ## 這是什麼
 
