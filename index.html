@@ -458,7 +458,7 @@ const dropHint = document.getElementById('drop-hint');
 
 // Build label (test 11⑩: nothing on the page showed the version).
 // Shown on the main menu + the HUD stats line; bump on every push.
-const BUILD_VERSION = '2026-12-09-dual-atlas';
+const BUILD_VERSION = '2026-12-10-l1-silhouette';
 const R2_BASE = 'https://pub-416445574a884243bd824c17d0b5a289.r2.dev'; // C-1: single source for the R2 host; switch domain here.
 document.getElementById('version-menu').textContent = '版本 ' + BUILD_VERSION;
 
@@ -582,9 +582,15 @@ let recenterDone = false;
 const DUAL_MAP_CENTER = new THREE.Vector3(-35.882, 0, 279.256);
 const DUAL_TERRAIN_URL = R2_BASE + '/terrain-only.glb';
 const DUAL_ATLAS_URL = R2_BASE + '/atlas-full-perbuilding-fixed-draco-ktx2.glb';
+// L1 (2026-12-10): distant flat-view silhouettes — pure-geometry white
+// models, no textures; same recenter offset as the atlas file.
+// ?silhouette=0 skips it (rollback / A-B comparison).
+const DUAL_SILHOUETTE_URL = R2_BASE + '/distant-silhouette.glb';
 let pinnedCenter = null; // set by loadDual(); null = original single-file behaviour
 let atlasModel = null;
 let atlasLoaded = false;
+let silhouetteModel = null;
+let silhouetteLoaded = false;
 
 // Debug hook: dual-load state for measurement / troubleshooting.
 window.__pgDual = {
@@ -594,6 +600,7 @@ window.__pgDual = {
   get roadCollisionState() { return roadCollisionState; },
   get camCollisionState() { return camCollisionState; },
   get atlasLoaded() { return atlasLoaded; },
+  get silhouetteLoaded() { return silhouetteLoaded; },
   get bryceLoaded() { return !!bryce; },
   // fly-mode camera for measurement views (spawn is the default walk view).
   setView(x, y, z, tx, ty, tz) { setMode('fly'); camera.position.set(x, y, z); controls.target.set(tx, ty, tz); controls.update(); },
@@ -637,6 +644,27 @@ function onAtlasLoaded(gltf) {
   atlasLoaded = true;
   console.log('atlas buildings loaded: meshes =',
     (() => { let n = 0; atlasModel.traverse((o) => { if (o.isMesh) n++; }); return n; })());
+  // L1: distant silhouettes load last; scenery only — no shadows, no
+  // collision, no raycast targets. ?silhouette=0 skips it.
+  if (params.get('silhouette') !== '0') {
+    loader.load(DUAL_SILHOUETTE_URL, onSilhouetteLoaded, undefined, (err) => {
+      console.warn('distant silhouette failed to load, continuing without it', err);
+    });
+  }
+}
+
+function onSilhouetteLoaded(gltf) {
+  silhouetteModel = gltf.scene;
+  silhouetteModel.userData.name = 'distant-silhouette.glb';
+  // Same recenter offset as terrain/atlas — the file is authored in raw
+  // map coords; never recompute from its bbox.
+  silhouetteModel.position.copy(model.position);
+  silhouetteModel.traverse((o) => {
+    if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; }
+  });
+  scene.add(silhouetteModel);
+  silhouetteLoaded = true;
+  console.log('distant silhouette loaded');
 }
 
 function loadDual() {
