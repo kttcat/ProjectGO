@@ -945,16 +945,20 @@ export function start(seed, regionId = 'main') {
       m.visible = s > 0.36;
     }
     // Ticket B display: season tints ground/sea/sky, weather dims the sun.
+    // Scheme C (season fog): fog colour follows the season too, same
+    // lerp rate as the other tints so the change is smooth, never a jump.
+    // Fog far/near untouched; background untouched.
     const seasonTints = [
-      { ground: 0xa8d5a2, sea: 0xa8d8ea, sky: 0xfdf3e3 },
-      { ground: 0x9fd08a, sea: 0x8fd0e8, sky: 0xeaf7ff },
-      { ground: 0xd9b380, sea: 0xa8c8d8, sky: 0xffeeda },
-      { ground: 0xe8eef2, sea: 0xb8d4e4, sky: 0xf2f6fa },
+      { ground: 0xa8d5a2, sea: 0xa8d8ea, sky: 0xfdf3e3, fog: 0xfdf3e3 },
+      { ground: 0x9fd08a, sea: 0x8fd0e8, sky: 0xeaf7ff, fog: 0xe4f1f6 },
+      { ground: 0xd9b380, sea: 0xa8c8d8, sky: 0xffeeda, fog: 0xf6dfd0 },
+      { ground: 0xe8eef2, sea: 0xb8d4e4, sky: 0xf2f6fa, fog: 0xdce4ec },
     ];
     const tint = seasonTints[econ.season] ?? seasonTints[0];
     ground.material.color.lerp(new THREE.Color(tint.ground), Math.min(1, dt * 0.5));
     sea.material.color.lerp(new THREE.Color(tint.sea), Math.min(1, dt * 0.5));
     scene.background.lerp(new THREE.Color(tint.sky), Math.min(1, dt * 0.5));
+    scene.fog.color.lerp(new THREE.Color(tint.fog), Math.min(1, dt * 0.5));
     sun.intensity = econ.weather === 1 ? 1.0 : econ.weather === 2 ? 1.2 : 1.4;
     houseMeshes.forEach((hm, i) => { hm.visible = !isIsland && i < (econ.houses ?? 1); });
     bridgeMesh.visible = (econ.roadLevel || 0) >= 2;
