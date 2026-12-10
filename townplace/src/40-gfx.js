@@ -318,6 +318,109 @@ export function start(seed, regionId = 'main') {
   sea.position.y = -1.25;
   scene.add(sea);
 
+  // L3 distant view (Townplace 平遠): procedural paper-cut silhouettes
+  // beyond the sea — one mountain ridge (T1), one freighter + one gantry
+  // crane (T2). No textures, no GLTFLoader (Townplace has no .glb path —
+  // 40-gfx.js imports only three + OrbitControls); flat paper() materials
+  // match the main island, colours muted to survive the fog. T3 (thin-mist
+  // sea) needs no new geometry: the existing Fog(0xfdf3e3, 45, 110) washes
+  // the sea and dissolves the silhouette bases.
+  // Rollback: ?nodistant=1 skips the group entirely (baseline render).
+  // Fog decision (plan §6 Q4): ridge/ship/crane sit inside fog far 110
+  // and camera far 200 — no far/fog change. Measured, see landscape-l3.
+  const noDistant = new URLSearchParams(location.search).has('nodistant');
+  let distantGroup = null;
+  if (!noDistant) {
+    distantGroup = new THREE.Group();
+    distantGroup.name = 'distant-view';
+    // T1: one paper ridge arc across the north horizon. Peaks are placed
+    // relative to the group origin; the group sits at z=-62 (plan 60–90m).
+    const mountains = new THREE.Group();
+    mountains.name = 'mountains';
+    mountains.position.set(0, 0, -62);
+    const peaks = [
+      // x, dz, height, radius, color
+      [-46, 4, 8, 13, 0x9db3a8],
+      [-24, -4, 13, 16, 0x87a3b5],
+      [0, -8, 16, 19, 0x7f9db0],
+      [24, -3, 12, 15, 0x8aa5a0],
+      [46, 5, 9, 13, 0xa8b8a8],
+    ];
+    for (const [px, pz, h, r, c] of peaks) {
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(r, h, 4), paper(c));
+      peak.rotation.y = Math.PI / 4;
+      peak.position.set(px, h / 2 - 1.25, pz);
+      mountains.add(peak);
+    }
+    distantGroup.add(mountains);
+    // T2: freighter on the east sea (~54m from centre, plan 40–70m).
+    // z=-45 keeps it out of the default top-down frame (anything closer
+    // clips in as stray bars at the frame's top edge).
+    const ship = new THREE.Group();
+    ship.name = 'ship';
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(8, 1.2, 2.2), paper(0x5d6d7e));
+    hull.position.y = -0.65;
+    ship.add(hull);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.5, 1.8), paper(0x7d8ea0));
+    deck.position.y = 0.2;
+    ship.add(deck);
+    for (let i = 0; i < 3; i++) {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.0, 1.7), paper([0xc98a6b, 0x8fae94, 0x7d8ea0][i]));
+      box.position.set(-2.4 + i * 2.1, 0.95, 0);
+      ship.add(box);
+    }
+    const shipBridge = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.4, 1.9), paper(0xf2e3c6));
+    shipBridge.position.set(3.4, 1.15, 0);
+    ship.add(shipBridge);
+    const funnel = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 0.7), paper(0xc98a6b));
+    funnel.position.set(2.2, 1.1, 0);
+    ship.add(funnel);
+    ship.position.set(30, 0, -45);
+    ship.rotation.y = -0.5;
+    distantGroup.add(ship);
+    // T2: gantry crane on the west sea (~53m from centre, plan 40–70m).
+    // Same z=-45 frame-edge rule as the freighter.
+    const crane = new THREE.Group();
+    crane.name = 'crane';
+    const legGeo = new THREE.BoxGeometry(0.5, 9, 0.5);
+    for (const side of [-1, 1]) {
+      const leg = new THREE.Mesh(legGeo, paper(0x6b7a89));
+      leg.position.set(side * 2.2, 3.25, 0);
+      crane.add(leg);
+    }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.6, 0.8), paper(0x6b7a89));
+    beam.position.y = 8.0;
+    crane.add(beam);
+    const jib = new THREE.Mesh(new THREE.BoxGeometry(7, 0.45, 0.5), paper(0x6b7a89));
+    jib.position.set(4.2, 9.2, 0);
+    jib.rotation.z = 0.35;
+    crane.add(jib);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 0.9), paper(0xc98a6b));
+    cab.position.set(0, 7.2, 0);
+    crane.add(cab);
+    const hoistLine = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.2, 0.08), paper(0x5d6d7e));
+    hoistLine.position.set(6.8, 6.6, 0);
+    crane.add(hoistLine);
+    const hook = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), paper(0x5d6d7e));
+    hook.position.set(6.8, 4.9, 0);
+    crane.add(hook);
+    crane.position.set(-28, -1.25, -45);
+    distantGroup.add(crane);
+    scene.add(distantGroup);
+  }
+  // Debug/measure handle (read-only, for the L3 harness): renderer info,
+  // camera/controls for fixed viewpoints, distant subgroups for the fog
+  // probe. Adds no draw calls.
+  window.__townplace = {
+    renderer, scene, camera, controls,
+    distant: distantGroup ? {
+      group: distantGroup,
+      mountains: distantGroup.getObjectByName('mountains'),
+      ship: distantGroup.getObjectByName('ship'),
+      crane: distantGroup.getObjectByName('crane'),
+    } : null,
+  };
+
   const treeMeshes = new Map();
   for (const t of island.trees) {
     const g = new THREE.Group();
