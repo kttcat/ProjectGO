@@ -292,7 +292,7 @@ export function start(seed, regionId = 'main') {
   // logic and acceptance untouched.
   const paper = (color) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 1, metalness: 0 });
   scene.background = new THREE.Color(0xfdf3e3);
-  scene.fog = new THREE.Fog(0xfdf3e3, 45, 110);
+  scene.fog = new THREE.Fog(0xfdf3e3, 45, 180);
   scene.add(new THREE.HemisphereLight(0xfff6e0, 0xd8c8a8, 1.0));
   const sun = new THREE.DirectionalLight(0xffe8c0, 1.4);
   sun.position.set(12, 20, 8);
@@ -323,11 +323,12 @@ export function start(seed, regionId = 'main') {
   // crane (T2). No textures, no GLTFLoader (Townplace has no .glb path —
   // 40-gfx.js imports only three + OrbitControls); flat paper() materials
   // match the main island, colours muted to survive the fog. T3 (thin-mist
-  // sea) needs no new geometry: the existing Fog(0xfdf3e3, 45, 110) washes
+  // sea) needs no new geometry: the existing Fog(0xfdf3e3, 45, 180) washes
   // the sea and dissolves the silhouette bases.
   // Rollback: ?nodistant=1 skips the group entirely (baseline render).
-  // Fog decision (plan §6 Q4): ridge/ship/crane sit inside fog far 110
-  // and camera far 200 — no far/fog change. Measured, see landscape-l3.
+  // Fog decision (plan §6 Q4, L3 follow-up ticket): fog far 110 -> 180 so
+  // the ridge stays visible at max zoom-out (camera (0,45,65), ridge ~132m);
+  // camera far 200 untouched. Measured, see landscape-l3-fogfar.
   const noDistant = new URLSearchParams(location.search).has('nodistant');
   let distantGroup = null;
   if (!noDistant) {
