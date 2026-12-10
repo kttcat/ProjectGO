@@ -334,7 +334,7 @@ export function start(seed, regionId = 'main') {
   const paper = (color) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 1, metalness: 0 });
   scene.background = new THREE.Color(0xfdf3e3);
   scene.fog = new THREE.Fog(0xfdf3e3, 45, 180);
-  scene.add(new THREE.HemisphereLight(0xfff6e0, 0xd8c8a8, 1.0));
+  scene.add(new THREE.HemisphereLight(0xfff4dc, 0x6f859c, 1.05));
   const sun = new THREE.DirectionalLight(0xffe8c0, 1.4);
   sun.position.set(12, 20, 8);
   scene.add(sun);
