@@ -105,6 +105,32 @@ export function createRegionIsland(card, seed) {
   };
   const trees = place(card.island.trees, 3).map((p, i) => ({ id: 't' + i, ...p, wood: 5, alive: true }));
   const bushes = place(card.island.bushes, 2.5).map((p, i) => ({ id: 'b' + i, ...p, food: 6, regrowAt: 0 }));
+  // L5 視線走廊：神道島參道軸線 (x=0, torii z=6 -> hall z=-2) 不得有樹
+  // 擋住（L5 量測 baseline：island-low 視角鳥居後只見樹牆、本殿完全
+  // 看不見）。走廊半寬 2.0；只擋樹。事後平移（nudge）不是重抽，見
+  // 10-island.js 註解：重抽會洗掉整島佈局，平移只動落進走廊的樹。
+  for (const t of trees) {
+    if (Math.abs(t.x) < 2.0 && t.z > -2 && t.z < 6) {
+      const clear = (x, z) => trees.every((o) => o === t || Math.hypot(o.x - x, o.z - z) >= 1.2);
+      const east = 2.2, west = -2.2;
+      if (clear(t.x >= 0 ? east : west, t.z)) t.x = t.x >= 0 ? east : west;
+      else if (clear(t.x >= 0 ? west : east, t.z)) t.x = t.x >= 0 ? west : east;
+      else if (clear(t.x, -2.2)) t.z = -2.2;
+      else if (clear(t.x, 6.2)) t.z = 6.2;
+    }
+  }
+  // L5: same corridor for bushes — too low to block the view, but one on
+  // the stone path reads as a defect (after3 island-low).
+  for (const b of bushes) {
+    if (Math.abs(b.x) < 2.0 && b.z > -2 && b.z < 6) {
+      const clear = (x, z) => bushes.every((o) => o === b || Math.hypot(o.x - x, o.z - z) >= 1.2);
+      const east = 2.2, west = -2.2;
+      if (clear(b.x >= 0 ? east : west, b.z)) b.x = b.x >= 0 ? east : west;
+      else if (clear(b.x >= 0 ? west : east, b.z)) b.x = b.x >= 0 ? west : east;
+      else if (clear(b.x, -2.2)) b.z = -2.2;
+      else if (clear(b.x, 6.2)) b.z = 6.2;
+    }
+  }
   return {
     seed,
     regionId: card.regionId,
