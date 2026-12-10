@@ -2946,7 +2946,10 @@ function loadBryce() {
     const clips = {};
     for (const c of g.animations) clips[c.name] = c;
     bryce = { group, mixer, clips, loco: null, oneShot: null, current: null,
-      spine: group.getObjectByName('mixamorigSpine'), rideLean: 0 };
+      spine: group.getObjectByName('mixamorigSpine'), rideLean: 0,
+      spines: [group.getObjectByName('mixamorigSpine'), group.getObjectByName('mixamorigSpine1'), group.getObjectByName('mixamorigSpine2')],
+      armL: group.getObjectByName('mixamorigLeftArm'), foreL: group.getObjectByName('mixamorigLeftForeArm'), handL: group.getObjectByName('mixamorigLeftHand'),
+      armR: group.getObjectByName('mixamorigRightArm'), foreR: group.getObjectByName('mixamorigRightForeArm'), handR: group.getObjectByName('mixamorigRightHand') };
     scene.add(group);
     charGroup.visible = false; // procedural character stands down
     playLoco('Idle');
@@ -2957,19 +2960,28 @@ function loadBryce() {
     console.warn('Bryce GLB not found, using procedural character');
   });
 }
-// Riding tuck (EH98): the Riding clip is an upright pose — with the
-// hips on the EH98 seat the hands float 0.606m above and 0.358m behind
-// the grips (Blender-measured 2026-11-23). Bending the SPINE bone
-// forward (not the whole group, so the feet stay on the pegs) closes
-// about half the gap; the rest needs elbow IK (follow-up — the arms
-// are deeply bent in the clip, so shoulder rotation alone can't reach
-// the low cafe bars). The Spine bone's local X is the lateral axis
-// (rest rotation ~identity, parent chain rotates about X only), so a
-// positive local-X rotation pitches the torso forward. Applied after
-// mixer.update every frame; the mixer overwrites the bone each frame,
-// so no reset is needed when not riding. First-pass angle — tune by
-// playtest (see the EH98 note in the bike section).
-const RIDE_LEAN = 0.65; // radians of forward spine bend while riding
+// Riding tuck + hand IK (EH98): the Riding clip is an upright pose —
+// with the hips on the EH98 seat the hands float 0.606m above and
+// 0.358m behind the grips (Blender-measured 2026-11-23; headless
+// re-measured 2026-12-10: hand->grip 0.69m, delta (+0.60 up, -0.35
+// behind)). Root cause of the ~0.35m residual after the old 0.65-rad
+// spine lean: shoulder->grip was 0.66m while the arm's max reach is
+// only 0.504m (upper 0.2735 + fore 0.2306) — elbow IK alone CANNOT
+// close it; the shoulder has to move ~0.16m closer first. Fix is two
+// parts: (1) deeper lean, 1.3 rad total, split 70/30 over Spine /
+// Spine1 so no single joint kinks (head ends at y ~1.27, chest just
+// above the tank hump at 1.02); (2) two-bone IK (shoulder + elbow)
+// onto the Grip_L/R objects, pole down/out/back, so the hands land
+// exactly on the grips (measured 0.000m, elbow flex ~37-41 deg).
+// The Spine bones' local X is the lateral axis (rest rotation
+// ~identity, parent chain rotates about X only), so a positive
+// local-X rotation pitches the torso forward. Applied after
+// mixer.update every frame; the mixer overwrites the bones each
+// frame (all Riding arm/spine tracks vary across keyframes), so no
+// reset is needed when not riding. Feet stay on the pegs (spine
+// lean doesn't move the legs; foot->peg stays 0.15m).
+const RIDE_LEAN_TOTAL = 1.3; // radians of forward spine bend while riding
+const RIDE_LEAN_SPLIT = [0.7, 0.3, 0]; // Spine / Spine1 / Spine2 share
 const _rideLeanQ = new THREE.Quaternion();
 const _rideLeanAxis = new THREE.Vector3(1, 0, 0);
 function applyRideLean(dt) {
@@ -2977,8 +2989,77 @@ function applyRideLean(dt) {
   const target = (bikeState === 'riding' && bryce.clips['Riding']) ? 1 : 0;
   bryce.rideLean += (target - bryce.rideLean) * Math.min(1, dt * 4);
   if (bryce.rideLean < 0.01) return;
-  _rideLeanQ.setFromAxisAngle(_rideLeanAxis, RIDE_LEAN * bryce.rideLean);
-  bryce.spine.quaternion.multiply(_rideLeanQ);
+  for (let i = 0; i < bryce.spines.length; i++) {
+    const w = RIDE_LEAN_SPLIT[i];
+    if (!w || !bryce.spines[i]) continue;
+    _rideLeanQ.setFromAxisAngle(_rideLeanAxis, RIDE_LEAN_TOTAL * w * bryce.rideLean);
+    bryce.spines[i].quaternion.multiply(_rideLeanQ);
+  }
+}
+// Two-bone IK for the riding hands. Runs after applyRideLean, same
+// frame, same no-reset deal as the lean (mixer rewrites the bones
+// next frame). Targets are the Grip_L/R objects, so steering moves
+// the hands with the bars. The elbow pole is down/out/back in bike
+// space, rotated by the bike yaw. Weight follows rideLean, so the
+// hands blend from the clip pose to the grips while mounting
+// instead of snapping. At full steering lock one grip can sit just
+// past max reach (~0.51m vs 0.504m) — that arm then goes straight
+// toward the grip with ~0.02m residual instead of folding the elbow
+// backwards. Skipped when the EH98 .glb (hence the grips) didn't
+// load or the Riding clip is absent (old-glb Sitting Idle fallback).
+const _ikS = new THREE.Vector3(), _ikE = new THREE.Vector3(), _ikW = new THREE.Vector3(), _ikT = new THREE.Vector3();
+const _ikDir = new THREE.Vector3(), _ikPerp = new THREE.Vector3(), _ikElbow = new THREE.Vector3();
+const _ikQ = new THREE.Quaternion(), _ikPQ = new THREE.Quaternion(), _ikWQ = new THREE.Quaternion();
+const _ikVA = new THREE.Vector3(), _ikVB = new THREE.Vector3();
+const _ikPoleL = new THREE.Vector3(), _ikPoleR = new THREE.Vector3();
+const _ikGripL = new THREE.Vector3(), _ikGripR = new THREE.Vector3();
+const _ikY = new THREE.Vector3(0, 1, 0);
+function _ikRotateBoneWorld(bone, qDelta) {
+  bone.parent.getWorldQuaternion(_ikPQ);
+  bone.getWorldQuaternion(_ikWQ);
+  _ikQ.copy(qDelta).multiply(_ikWQ);
+  bone.quaternion.copy(_ikPQ.invert().multiply(_ikQ));
+}
+function _ikSolveArm(root, shoulder, elbow, wrist, target, pole, weight) {
+  root.updateMatrixWorld(true);
+  _ikS.setFromMatrixPosition(shoulder.matrixWorld);
+  _ikE.setFromMatrixPosition(elbow.matrixWorld);
+  _ikW.setFromMatrixPosition(wrist.matrixWorld);
+  _ikT.copy(target);
+  if (weight < 1) _ikT.lerp(_ikW, 1 - weight);
+  const L1 = _ikS.distanceTo(_ikE), L2 = _ikE.distanceTo(_ikW);
+  const rawD = _ikS.distanceTo(_ikT);
+  const D = THREE.MathUtils.clamp(rawD, Math.abs(L1 - L2) + 0.001, (L1 + L2) * 0.999);
+  const outOfReach = rawD > (L1 + L2) * 0.999;
+  _ikDir.subVectors(_ikT, _ikS).normalize();
+  const cosA = THREE.MathUtils.clamp((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D), -1, 1);
+  const a = L1 * cosA, h = L1 * Math.sqrt(Math.max(0, 1 - cosA * cosA));
+  _ikPerp.copy(pole).addScaledVector(_ikDir, -pole.dot(_ikDir)).normalize();
+  _ikElbow.copy(_ikS).addScaledVector(_ikDir, a).addScaledVector(_ikPerp, h);
+  _ikQ.setFromUnitVectors(_ikVA.copy(_ikE).sub(_ikS).normalize(), _ikVB.copy(_ikElbow).sub(_ikS).normalize());
+  if (_ikVA.dot(_ikVB) < 0.9999) _ikRotateBoneWorld(shoulder, _ikQ);
+  root.updateMatrixWorld(true);
+  _ikE.setFromMatrixPosition(elbow.matrixWorld);
+  _ikW.setFromMatrixPosition(wrist.matrixWorld);
+  if (outOfReach) {
+    // target beyond reach: straighten the forearm along the upper arm
+    _ikQ.setFromUnitVectors(_ikVA.copy(_ikW).sub(_ikE).normalize(), _ikVB.copy(_ikE).sub(_ikS).normalize());
+  } else {
+    _ikQ.setFromUnitVectors(_ikVA.copy(_ikW).sub(_ikE).normalize(), _ikVB.copy(_ikT).sub(_ikE).normalize());
+  }
+  if (_ikVA.dot(_ikVB) < 0.9999) _ikRotateBoneWorld(elbow, _ikQ);
+  root.updateMatrixWorld(true);
+}
+function applyRideIK() {
+  if (!bryce || !bryce.clips['Riding'] || !bike || !bike.eh98 || !bike.gripL || !bike.gripR) return;
+  if (bryce.rideLean < 0.01) return;
+  bike.group.updateMatrixWorld(true); // grips move with steering; matrices are from last render otherwise
+  _ikGripL.setFromMatrixPosition(bike.gripL.matrixWorld);
+  _ikGripR.setFromMatrixPosition(bike.gripR.matrixWorld);
+  _ikPoleL.set(0.5, -1, -0.35).applyAxisAngle(_ikY, bike.yaw).normalize();
+  _ikPoleR.set(-0.5, -1, -0.35).applyAxisAngle(_ikY, bike.yaw).normalize();
+  _ikSolveArm(bryce.group, bryce.armL, bryce.foreL, bryce.handL, _ikGripL, _ikPoleL, bryce.rideLean);
+  _ikSolveArm(bryce.group, bryce.armR, bryce.foreR, bryce.handR, _ikGripR, _ikPoleR, bryce.rideLean);
 }
 function bryceFadeTo(action, dur) {
   if (bryce.current === action) return;
@@ -4616,9 +4697,11 @@ const BIKE_MOUNT_LOCAL = new THREE.Vector3(0.8, 0, 0); // left side, like mounti
 // 0.93 - 0.534 = 0.396m. updateRide picks per clip, so a cached old
 // .glb doesn't float the rider above the seat.
 // Hands: the upright Riding clip leaves the hands 0.606m above and
-// 0.358m behind the grips with the hips on the seat; applyRideLean
-// bends the spine forward to close about half of that (feet stay on
-// the pegs — 0.155m off, good enough). Full closure needs elbow IK.
+// 0.358m behind the grips with the hips on the seat; the 1.3-rad
+// distributed spine lean (70/30 Spine/Spine1) plus two-bone hand IK
+// (applyRideLean + applyRideIK) puts the hands on the grips
+// (headless-measured 0.000m, elbow flex ~37-41 deg; feet stay on
+// the pegs — 0.155m off, good enough).
 const BIKE_SEAT_LOCAL = new THREE.Vector3(0, 0.817, -0.22);
 const BIKE_SEAT_LOCAL_FALLBACK = new THREE.Vector3(0, 0.396, -0.22); // Sitting Idle (old 12-clip .glb)
 const BIKE_SEAT_LOCAL_PROC = new THREE.Vector3(0, 0.69, -0.1); // procedural fallback: seat box top 0.85m
@@ -4665,6 +4748,8 @@ function createBike() {
     bike.wheelF = m.getObjectByName('Wheel_F');
     bike.wheelR = m.getObjectByName('Wheel_R');
     bike.steer = m.getObjectByName('Steer');
+    bike.gripL = m.getObjectByName('Grip_L'); // ride hand-IK targets
+    bike.gripR = m.getObjectByName('Grip_R');
     bike.stand = m.getObjectByName('Stand');
     if (bike.wheelF) bike.wheelFBaseX = bike.wheelF.rotation.x;
     if (bike.steer) bike.steerBaseX = bike.steer.rotation.x;
@@ -5656,6 +5741,7 @@ function animate() {
   updateFerry(dt, clock.elapsedTime);
   if (bryce && bryce.mixer) bryce.mixer.update(dt);
   applyRideLean(dt); // riding tuck, after the mixer so it isn't overwritten
+  applyRideIK(); // riding hands onto the grips, right after the lean
   updateNpcs(dt);
   updatePet(dt);
   updateSitPrompt();
