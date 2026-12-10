@@ -1,40 +1,111 @@
-# ProjectGO
+# ProjectGO / Townplace
 
-Read this in [繁體中文](README.zh-TW.md).
+[繁體中文](#繁體中文)
 
-Tsim Sha Tsui open-world 3D demo in Three.js — a playable web prototype built from real Hong Kong 3D map data.
+**ProjectGO** is the name of this repository. It holds two playable web prototypes that share the same Three.js stack and development rhythm:
 
-**Two demos, one project:** **ProjectGO (Tsim Sha Tsui)** is a realistic Hong Kong open-world exploration prototype; **Townplace** is a gameplay-rules validator — a settlement-management prototype in paper-cut style for testing the rules, not a complete game.
+- **ProjectGO (Tsim Sha Tsui)** — a realistic Hong Kong open-world exploration prototype. Walk around Tsim Sha Tsui in your browser, built from real Hong Kong 3D map data.
+- **Townplace** — the game. A papercraft, healing, all-ages settlement-management prototype. Its role is a **gameplay-rules validator**: prove the rules are fun and playable here first, then decide the shape of the full game. It is not a miniature of the full game.
 
-Play it here: https://kttcat.github.io/ProjectGO/
-and: https://kttcat.github.io/ProjectGO/townplace/ (Townplace — touch-first on mobile: drag to orbit, on-screen console buttons)
+Play:
+- ProjectGO: https://kttcat.github.io/ProjectGO/
+- Townplace: https://kttcat.github.io/ProjectGO/townplace/ (mobile-first: drag to orbit, bottom drawer buttons to play)
 
-## What it is
+## ProjectGO (Tsim Sha Tsui)
 
-An open-world walk around Tsim Sha Tsui, Hong Kong, rendered in the browser. You spawn at the Star Ferry pier plaza and can walk, drive, ride and fly through 460 real buildings across a 750 × 1200 m map. This web demo is a prototype to validate the core interactions; the full game targets Unreal Engine 6.
+Explore Tsim Sha Tsui in your browser. You start at the Star Ferry Pier plaza, then walk, drive, ride, or fly across a 750 x 1200 m map with 460 real buildings. This web demo validates the core interactions; the full game targets Unreal Engine 6.
 
-## Features
-
-- Walk / drive / fly, with a car and a motorbike
-- Eat, sleep, and hang out — with a personal room, dress-up, NPCs and a pet dog
-- Day and night with real sun position
+- Walk / drive / fly, with cars and motorcycles
+- Eat, sleep, wander — a personal room, outfit changes, NPCs, and a pet dog
+- Day and night with real sun positions
 - Three quality tiers for desktop and mobile: Full / Lite / uLite
 
-## Controls
+Controls: WASD to move, Shift to run, Space to toggle flight, F to enter/exit vehicles, E to interact, J to punch.
 
-- WASD — move, Shift — run, Space — toggle fly
-- F — get in / out of the car
-- E — interact (sit, eat, talk)
-- J — punch
+Map data: building geometry from the Hong Kong Lands Department Open3Dhk 3D map data (CSDI / Hong Kong Map Service 2.0), free to use with attribution to the Government of the Hong Kong Special Administrative Region.
 
-## Map data
+## Townplace
 
-Building geometry comes from the Hong Kong Lands Department's Open3Dhk 3D map data, via the Common Spatial Data Infrastructure (CSDI) / Hong Kong Map Service 2.0 — free for commercial and non-commercial use with attribution to the Government of the Hong Kong Special Administrative Region.
+A papercraft town folds up from the ground. Lead your villagers to gather, build, and grow a settlement season by season. Slow pace, no punishing failure — the point is the feeling of settling down.
+
+The theme draws on Hong Kong's Northern Metropolis: a countryside becoming a city. The main island is a Yuen Long farming village — fish ponds, fields, village houses, and an ancestral hall. Looking out across the plain and water, the Shenzhen Bay skyline sits on the far shore. Village in the foreground, city in the distance; your settlement grows between the two.
+
+Rules validated so far:
+
+- **Settlement management**: gathering, building, villager roles, and seasonal cycles; winter raises food consumption, and purification facilities can claw back half the seasonal penalty.
+- **Shrine and Shinto island**: the shrine is a settlement facility (built after the campfire) with bonding lines and an achievement for worship; the Shinto island records its character on a DNA card, with a working visit flow.
+- **Health levelling**: optional Apple Health link (via iOS Shortcuts) turns steps, exercise, and sleep into multi-track bonuses — health data is an optional input, never part of the core win/lose loop, and the game is fully playable without it.
+- **Three Distances scenery**: distant layers arranged with the viewing logic of Chinese landscape painting (high, deep, and level distance) — the level-distance silhouette across Shenzhen Bay and the deep-distance low-saturation fog on the main island are done; the shrine's high distance is in progress. It borrows the viewing logic, not the antique look.
+- **Mobile UI**: bottom drawer with grouping, 44px buttons, mis-tap protection, one-handed play.
+
+Townplace progress is measured by milestones (core loop, content volume, controls, performance); promotional material waits until the build reaches the threshold.
+
+## Development
+
+- One ticket, one branch; the PR is the code review. Main is branch-protected: merges go through PRs, force pushes are blocked.
+- Performance has a budget: the distant silhouette is one draw call, and changes ship with three-view measurements.
+- Offline tools check glTF/atlas assets before they enter the repo.
 
 ## Tech
 
-- Three.js r160, Blender (map patches), GitHub Pages
+Three.js r160, Blender (map cleanup), GitHub Pages. 3D models are served to the demo from Cloudflare R2 and are not stored in this repo.
 
 ## License
 
-MIT covers the code in this repo. It does not cover the 3D assets: the character model is a Mixamo asset (royalty-free use in projects, not for redistribution), and the map geometry is Open3Dhk data (see Map data above). 3D models are served from Cloudflare R2 for the demo and are not stored in this repo.
+MIT covers the code in this repo only, not the 3D assets: character models are Mixamo assets (royalty-free use, no redistribution), and map geometry is Open3Dhk data (see Map data above).
+
+---
+
+# 繁體中文
+
+**ProjectGO** 是這個 repo 的名字，裡面有兩個可玩的網頁原型，共用同一套 Three.js 技術與開發節奏：
+
+- **ProjectGO（尖沙咀）**——寫實香港開放世界探索原型。用真實香港 3D 地圖資料，在瀏覽器裡逛尖沙咀。
+- **Townplace**——遊戲名。紙雕風、治療系、全年齡向的據點經營原型。它的定位是**玩法規則驗證器**：先用它把規則驗證到好玩、可玩，再決定完整遊戲的形狀；它不是完整遊戲的縮小版。
+
+試玩：
+- ProjectGO：https://kttcat.github.io/ProjectGO/
+- Townplace：https://kttcat.github.io/ProjectGO/townplace/（手機優先：手指拖曳旋轉視角，畫面下方抽屜按鈕操作）
+
+## ProjectGO（尖沙咀）
+
+在瀏覽器裡逛尖沙咀。你一開始站在天星碼頭前廣場，接著可以在 750 × 1200 公尺的地圖上走路、開車、騎車、飛行，穿過 460 棟真實建築。這個網頁 demo 是先拿來驗證核心互動的原型；完整遊戲的目標是 Unreal Engine 6。
+
+- 走路／開車／飛行，有汽車跟機車
+- 吃飯、睡覺、閒晃——有個人房間、換裝、NPC 跟一隻寵物狗
+- 白天和夜晚，太陽位置是真的
+- 桌面跟手機三檔畫質：Full／Lite／uLite
+
+操作：WASD 移動、Shift 跑、Space 切換飛行、F 上下車、E 互動、J 出拳。
+
+地圖資料：建築幾何取自香港地政總署 Open3Dhk 3D 地圖資料（空間數據共享平台 CSDI／香港地圖服務 2.0），註明來源為香港特別行政區政府即可免費使用（商業與非商業皆可）。
+
+## Townplace
+
+紙雕小鎮從地面摺起來。你帶著村民採集、建造、經營一座據點，看它一季一季長大。節奏慢、沒有懲罰性的失敗，重點是「住下來」的感覺。
+
+主題意象取自香港北部都會區：由農村發展成都市的過程。主島是元朗的農村村落——魚塘、田野、村屋與祠堂的尺度；站在島上往遠處望，越過平原與水面，是深圳灣對岸的城市天際線。農村在近處、都市在遠景，玩家經營的據點正處在兩者之間，看著村落一季一季長大，也看著遠方的城市一直在那裡。
+
+目前已驗證的規則包括：
+
+- **據點經營**：採集、建造、村民分工與季節循環；冬季食物消耗上升，淨化設施可拉回一半季節負倍率。
+- **神社與神道島**：神社是據點設施（營火之後建造），參拜有羈絆台詞與成就；神道島以 DNA 卡記錄島嶼性格，造訪流程已通。
+- **健康練等**：可選連結 Apple 健康資料（經 iOS 捷徑同步），步數、運動、睡眠轉成多軌練等加成——健康數據是可選輸入，不進核心勝負迴圈，不連也完全可玩。
+- **三遠風景**：借中國山水畫的觀看邏輯（高遠、深遠、平遠）安排遠景層次——城外平遠剪影（望向深圳灣的遠景層）、主島深遠低飽和與霧鎖腰已完成，神社高遠進行中。取的是觀看邏輯，不是仿古造型。
+- **手機介面**：底部抽屜加分組、按鈕 44px、防誤觸，單手可玩。
+
+Townplace 的完成度以里程碑衡量（核心迴圈、內容量、操作、效能），宣傳素材等成品到門檻才做。
+
+## 開發方式
+
+- 一個 ticket 一條 branch，PR 就是 code review；main 有分支保護，要 PR 才能合併、擋 force push。
+- 效能有預算：遠景剪影一張圖一個 draw call，改動附三視角量測。
+- 離線工具檢查 glTF／atlas，資產進版前先驗。
+
+## 技術
+
+Three.js r160、Blender（地圖修補）、GitHub Pages；3D 模型由 Cloudflare R2 提供給 demo 使用，不存放在這個 repo 裡。
+
+## 授權
+
+MIT 只覆蓋這個 repo 裡的程式碼，不包括 3D 素材：角色模型是 Mixamo 素材（免版稅使用、不可再分發），地圖幾何是 Open3Dhk 資料（見上方地圖資料）。
