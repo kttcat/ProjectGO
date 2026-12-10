@@ -331,7 +331,15 @@ export function start(seed, regionId = 'main') {
   // Paper-sculpture art direction (Townplace transition layer): flat
   // shading, soft pastels, warm light, layered paper forms. Art only —
   // logic and acceptance untouched.
-  const paper = (color) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 1, metalness: 0 });
+  // T2 Toon 3-step: 3px grayscale gradient map, nearest sampling
+  // (r160: LuminanceFormat removed, use RedFormat).
+  const toonMap = new THREE.DataTexture(new Uint8Array([95, 175, 255]), 3, 1, THREE.RedFormat);
+  toonMap.minFilter = THREE.NearestFilter;
+  toonMap.magFilter = THREE.NearestFilter;
+  toonMap.needsUpdate = true;
+  // flatShading kept: the faceted paper-cut look is existing art direction,
+  // T2 only changes the shading model to 3-step toon.
+  const paper = (color) => new THREE.MeshToonMaterial({ color, gradientMap: toonMap, flatShading: true });
   scene.background = new THREE.Color(0xfdf3e3);
   scene.fog = new THREE.Fog(0xfdf3e3, 45, 180);
   scene.add(new THREE.HemisphereLight(0xfff4dc, 0x6f859c, 1.05));
