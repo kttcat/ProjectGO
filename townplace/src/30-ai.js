@@ -161,6 +161,7 @@ export function stepVillager(v, island, econ, dt) {
         v.carry = v.target.wood;
         econ.stats.woodGathered += v.carry;
         v.target.alive = false;
+        v.target.regrowAt = econ.time + 180; // trees regrow after 180s (game cycle length), like bushes
       }
       v.state = 'toDrop';
       break;
@@ -201,6 +202,7 @@ export function stepWorld(island, econ, villagers, dt) {
   econ.builderCount = villagers.filter((v) => Math.hypot(v.x - island.monument.x, v.z - island.monument.z) < 3.5).length;
   for (const t of island.trees) {
     if (t.farBank && t.locked && (econ.roadLevel || 0) >= 2) { t.locked = false; econ.totalPlots++; }
+    if (!t.alive && !t.locked && econ.time >= t.regrowAt) { t.alive = true; t.wood = 5; }
   }
   for (const b of island.bushes) {
     if (b.farm && b.locked && b.farmIndex < (econ.farms || 0)) {
