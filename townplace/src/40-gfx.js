@@ -827,6 +827,24 @@ export function start(seed, regionId = 'main') {
   mkRoad(0, -1.25, 2.5, 0); // centre -> monument (level 1)
   mkRoad(4.5, 0, 9, Math.PI / 2); // east arm (level 2)
   mkRoad(-4.5, 0, 9, Math.PI / 2); // west arm (level 2)
+  // L5 參道 (approach path): a pale stone ribbon marking the shrine
+  // sightline on the ground, so the torii -> hall axis reads from the
+  // default top-down view as well as from low orbit angles. Visual only:
+  // no collision, no gameplay effect. Main island: x=3.5 from the south
+  // shore (z=11.5) to the torii (z=4.9); y=0.055 rides over the river
+  // ribbon (top 0.055) instead of z-fighting it. Shrine island: x=0
+  // from the south shore (z=7.5) to the hall front (z=-1.0); no river.
+  // Rollback: delete this block (the corridor in 10-island.js /
+  // 15-region.js is independent and stays useful on its own).
+  if (!isIsland) {
+    const approach = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 6.6), paper(0xe8dcc3));
+    approach.position.set(3.5, 0.055, 8.2);
+    scene.add(approach);
+  } else {
+    const approach = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 8.5), paper(0xe8dcc3));
+    approach.position.set(0, 0.025, 3.25);
+    scene.add(approach);
+  }
   const buildingMeshes = [
     [marketMesh, '市集：商人交易與豐收節收益提高'],
     [wellMesh, '水井：食物消耗 -5%'],
