@@ -359,45 +359,97 @@ export function start(seed, regionId = 'main') {
   sea.position.y = -1.25;
   scene.add(sea);
 
-  // L3 distant view (Townplace 平遠): procedural paper-cut silhouettes
-  // beyond the sea — one mountain ridge (T1), one freighter + one gantry
-  // crane (T2). No textures, no GLTFLoader (Townplace has no .glb path —
-  // 40-gfx.js imports only three + OrbitControls); flat paper() materials
-  // match the main island, colours muted to survive the fog. T3 (thin-mist
-  // sea) needs no new geometry: the existing Fog(0xfdf3e3, 45, 180) washes
-  // the sea and dissolves the silhouette bases.
+  // Shenzhen Bay distant view (Townplace 平遠, replaces L3): procedural
+  // paper-cut silhouettes beyond the sea — low Nanshan ridge (SZ1),
+  // Houhai skyline (SZ2), Shenzhen Bay Bridge (SZ3); the freighter is
+  // kept, moved behind the bridge. Concept (uyu 2026-12-10): Yuen Long /
+  // Lau Fau Shan looking across Deep Bay — main island is a Yuen Long
+  // wetland village, far shore is the Shenzhen Bay Bridge + Houhai skyline
+  // in pale blue-grey. No textures, no GLTFLoader (Townplace has no .glb
+  // path — 40-gfx.js imports only three + OrbitControls); flat paper()
+  // materials, colours muted to survive the fog. Fog(0xfdf3e3, 45, 180)
+  // washes the sea and dissolves the silhouette bases.
   // Rollback: ?nodistant=1 skips the group entirely (baseline render).
-  // Fog decision (plan §6 Q4, L3 follow-up ticket): fog far 110 -> 180 so
-  // the ridge stays visible at max zoom-out (camera (0,45,65), ridge ~132m);
-  // camera far 200 untouched. Measured, see landscape-l3-fogfar.
+  // Fog far 180 so the ridge stays visible at max zoom-out (camera
+  // (0,45,65), ridge ~132m); camera far 200 untouched. Measured, see
+  // landscape-l3-fogfar and landscape-shenzhen.
   const noDistant = new URLSearchParams(location.search).get('nodistant') === '1';
   let distantGroup = null;
   if (!noDistant) {
     distantGroup = new THREE.Group();
     distantGroup.name = 'distant-view';
-    // T1: one paper ridge arc across the north horizon. Peaks are placed
-    // relative to the group origin; the group sits at z=-62 (plan 60–90m).
+    // SZ1: Nanshan — low, wide, flattened ridge behind the skyline.
+    // Replaces the L3 five-peak cone ridge. Three broad cones, pale
+    // grey-blue, bases dissolve into the fog.
     const mountains = new THREE.Group();
     mountains.name = 'mountains';
-    mountains.position.set(0, 0, -62);
+    mountains.position.set(0, 0, -74);
     const peaks = [
-      // x, dz, height, radius, color
-      [-46, 4, 8, 13, 0x9db3a8],
-      [-24, -4, 13, 16, 0x87a3b5],
-      [0, -8, 16, 19, 0x7f9db0],
-      [24, -3, 12, 15, 0x8aa5a0],
-      [46, 5, 9, 13, 0xa8b8a8],
+      // x, dz, height, radius, scaleX, scaleZ, color
+      [-38, 4, 11, 18, 2.0, 0.7, 0xd8dfe3],
+      [6, -4, 14, 22, 1.9, 0.75, 0xcfd9e0],
+      [44, 6, 9, 16, 1.8, 0.65, 0xdce2e4],
     ];
-    for (const [px, pz, h, r, c] of peaks) {
-      const peak = new THREE.Mesh(new THREE.ConeGeometry(r, h, 4), paper(c));
-      peak.rotation.y = Math.PI / 4;
+    for (const [px, pz, h, r, sx, sz, c] of peaks) {
+      const peak = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), paper(c));
+      peak.scale.set(sx, 1, sz);
+      peak.rotation.y = 0.35;
       peak.position.set(px, h / 2 - 1.25, pz);
       mountains.add(peak);
     }
     distantGroup.add(mountains);
-    // T2: freighter on the east sea (~54m from centre, plan 40–70m).
-    // z=-45 keeps it out of the default top-down frame (anything closer
-    // clips in as stray bars at the frame's top edge).
+    // SZ2: Houhai / Shenzhen Bay far-shore skyline (z=-62) — slim pale
+    // grey-blue towers of staggered heights + one tapered "bamboo shoot"
+    // (Chun Sun) tower right of centre. Low contrast, washed into the
+    // fog; no detail, per 遠山無皴.
+    const skyline = new THREE.Group();
+    skyline.name = 'skyline';
+    skyline.position.set(6, -1.25, -62);
+    const towers = [
+      // x, width, height, depth, color
+      [-26, 2.2, 6.5, 2.0, 0xd2dbe2],
+      [-21, 1.8, 9.0, 1.8, 0xc8d4dd],
+      [-14, 2.6, 5.5, 2.2, 0xd6dfe5],
+      [-6, 2.0, 8.2, 2.0, 0xcbd6df],
+      [2, 2.4, 11.5, 2.2, 0xc2d0db],
+      [14, 2.2, 7.0, 2.0, 0xd0dae1],
+      [20, 1.8, 9.5, 1.8, 0xc7d3dc],
+      [28, 2.5, 5.8, 2.0, 0xd8e0e6],
+    ];
+    for (const [tx, w, h, d, c] of towers) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), paper(c));
+      b.position.set(tx, h / 2, 0);
+      skyline.add(b);
+    }
+    // "Bamboo shoot" tapered tower, right of centre.
+    const bamboo = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1.35, 15.5, 6), paper(0xbdccd8));
+    bamboo.position.set(8, 7.75, -1);
+    skyline.add(bamboo);
+    distantGroup.add(skyline);
+    // SZ3: Shenzhen Bay Bridge silhouette (z=-46) — one thin deck across
+    // the bay, piers, and a single slightly tilted cable-stayed pylon
+    // left of centre (balances the bamboo shoot on the right).
+    const bridge = new THREE.Group();
+    bridge.name = 'bridge';
+    bridge.position.set(0, -1.25, -46);
+    const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(96, 0.35, 0.9), paper(0xd8d5ce));
+    bridgeDeck.position.set(0, 1.6, 0);
+    bridge.add(bridgeDeck);
+    for (let x = -38; x <= 38; x += 12) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.7, 0.6), paper(0xcbc8c0));
+      pier.position.set(x, 0.85, 0);
+      bridge.add(pier);
+    }
+    const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.55, 8.5, 0.55), paper(0xe6e2da));
+    pylon.position.set(-16, 4.25, 0);
+    pylon.rotation.z = -0.06;
+    bridge.add(pylon);
+    distantGroup.add(bridge);
+    // Freighter kept (uyu 2026-12-10), moved behind the bridge so the
+    // deck does not cut through it: (30,0,-45) -> (28,0,-50). Same
+    // z=-45 frame-edge rule still holds (further north = safely out of
+    // the default top-down frame); at ~57m from centre it still sits
+    // on the sea disc (r=60).
     const ship = new THREE.Group();
     ship.name = 'ship';
     const hull = new THREE.Mesh(new THREE.BoxGeometry(8, 1.2, 2.2), paper(0x5d6d7e));
@@ -417,37 +469,9 @@ export function start(seed, regionId = 'main') {
     const funnel = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 0.7), paper(0xc98a6b));
     funnel.position.set(2.2, 1.1, 0);
     ship.add(funnel);
-    ship.position.set(30, 0, -45);
+    ship.position.set(28, 0, -50);
     ship.rotation.y = -0.5;
     distantGroup.add(ship);
-    // T2: gantry crane on the west sea (~53m from centre, plan 40–70m).
-    // Same z=-45 frame-edge rule as the freighter.
-    const crane = new THREE.Group();
-    crane.name = 'crane';
-    const legGeo = new THREE.BoxGeometry(0.5, 9, 0.5);
-    for (const side of [-1, 1]) {
-      const leg = new THREE.Mesh(legGeo, paper(0x6b7a89));
-      leg.position.set(side * 2.2, 3.25, 0);
-      crane.add(leg);
-    }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.6, 0.8), paper(0x6b7a89));
-    beam.position.y = 8.0;
-    crane.add(beam);
-    const jib = new THREE.Mesh(new THREE.BoxGeometry(7, 0.45, 0.5), paper(0x6b7a89));
-    jib.position.set(4.2, 9.2, 0);
-    jib.rotation.z = 0.35;
-    crane.add(jib);
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 0.9), paper(0xc98a6b));
-    cab.position.set(0, 7.2, 0);
-    crane.add(cab);
-    const hoistLine = new THREE.Mesh(new THREE.BoxGeometry(0.08, 5.0, 0.08), paper(0x5d6d7e));
-    hoistLine.position.set(6.8, 7.5, 0);
-    crane.add(hoistLine);
-    const hook = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), paper(0x5d6d7e));
-    hook.position.set(6.8, 4.9, 0);
-    crane.add(hook);
-    crane.position.set(-28, -1.25, -45);
-    distantGroup.add(crane);
     scene.add(distantGroup);
   }
   // Debug/measure handle (read-only, for the L3 harness): renderer info,
@@ -458,8 +482,9 @@ export function start(seed, regionId = 'main') {
     distant: distantGroup ? {
       group: distantGroup,
       mountains: distantGroup.getObjectByName('mountains'),
+      skyline: distantGroup.getObjectByName('skyline'),
+      bridge: distantGroup.getObjectByName('bridge'),
       ship: distantGroup.getObjectByName('ship'),
-      crane: distantGroup.getObjectByName('crane'),
     } : null,
   };
 
