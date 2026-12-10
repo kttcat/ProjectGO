@@ -81,6 +81,22 @@ export function start(seed, regionId = 'main') {
   // Player operation ticket: orbit camera (drag rotate, wheel/pinch zoom,
   // right-drag pan), click to inspect, Space pause, 1/2/3 speed.
   const controls = new OrbitControls(camera, renderer.domElement);
+  // Keep the island clear of the bottom console: shift the rendered view
+  // up by the resident row height + margin (CSS px, scaled by pixel
+  // ratio). Pure 2D shift — camera math, raycast and controls are
+  // unaffected. Lift is based on the resident row only, not the drawer
+  // (transient overlay, opened deliberately).
+  function applyConsoleOffset() {
+    const resident = document.getElementById('console-resident');
+    const rowH = resident ? resident.getBoundingClientRect().height : 0;
+    const liftCss = (rowH > 0 ? rowH : 44) + 20;
+    const dpr = renderer.getPixelRatio();
+    camera.setViewOffset(
+      Math.round(innerWidth * dpr), Math.round(innerHeight * dpr),
+      0, Math.round(liftCss * dpr),
+      Math.round(innerWidth * dpr), Math.round(innerHeight * dpr));
+  }
+  applyConsoleOffset();
   controls.enableDamping = true;
   controls.maxPolarAngle = Math.PI * 0.49;
   controls.minDistance = 6;
@@ -366,6 +382,16 @@ export function start(seed, regionId = 'main') {
   sea.rotation.x = -Math.PI / 2;
   sea.position.y = -1.25;
   scene.add(sea);
+  // Gentle shore ripples: two thin flat rings so the near sea reads as
+  // water, not empty background. Far water stays calm (遠水無波).
+  const ripple1 = new THREE.Mesh(new THREE.RingGeometry(16.8, 17.8, 48), paper(0x8ec6e2));
+  ripple1.rotation.x = -Math.PI / 2;
+  ripple1.position.y = -1.2;
+  scene.add(ripple1);
+  const ripple2 = new THREE.Mesh(new THREE.RingGeometry(20.5, 21.3, 48), paper(0x9fd2e8));
+  ripple2.rotation.x = -Math.PI / 2;
+  ripple2.position.y = -1.2;
+  scene.add(ripple2);
 
   // Shenzhen Bay distant view (Townplace 平遠, replaces L3): procedural
   // paper-cut silhouettes beyond the sea — low Nanshan ridge (SZ1),
@@ -1030,7 +1056,7 @@ export function start(seed, regionId = 'main') {
       }
     });
     consoleTimer -= dt;
-    if (consoleTimer <= 0) { consoleTimer = 0.25; refreshConsole(); }
+    if (consoleTimer <= 0) { consoleTimer = 0.25; refreshConsole(); applyConsoleOffset(); }
     // Shrine island: miko idle bob, and the fulfilled-visit reward.
     if (isIsland && mikoMesh) mikoMesh.position.y = Math.sin(now / 500) * 0.03;
     if (isIsland && econ.visitOutcome === 'fulfilled' && !rewardGranted) {
@@ -1060,6 +1086,7 @@ export function start(seed, regionId = 'main') {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
+    applyConsoleOffset();
   });
 
 }
