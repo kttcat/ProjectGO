@@ -1,5 +1,5 @@
 // 90-main: entry point with startup error handling.
-const hud = document.getElementById('hud');
+const hud = document.getElementById('hud-goal') || document.getElementById('hud');
 try {
   const [{ readSeed, readRegion }, { start }] = await Promise.all([import('./50-input.js'), import('./40-gfx.js')]);
   start(readSeed(), readRegion());

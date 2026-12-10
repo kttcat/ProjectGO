@@ -6,18 +6,43 @@
 <title>Townplace prototype</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
-  #console { position: fixed; left: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 4px; max-width: 94vw; }
+  #console { position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 4px; }
+  #console-resident { display: flex; gap: 4px; }
+  #console-resident button { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #console button { background: rgba(0,0,0,.55); color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 6px; padding: 10px 12px; font-size: 13px; min-height: 44px; }
-  #console button:disabled { opacity: .45; }
-  #hud { position: fixed; top: 8px; left: 8px; background: rgba(0,0,0,.55); color: #fff; padding: 6px 10px; border-radius: 8px; font-size: 14px; white-space: pre-line; max-width: 92vw; }
+  #console button.blocked { opacity: .45; }
+  #console-drawer { display: flex; flex-direction: column; gap: 6px; max-height: 36vh; overflow-y: auto; background: rgba(0,0,0,.45); border-radius: 8px; padding: 6px; }
+  #console-drawer[hidden] { display: none; }
+  .console-group-title { color: rgba(255,255,255,.8); font-size: 12px; }
+  .console-group-btns { display: flex; flex-wrap: wrap; gap: 4px; }
+  #hud { position: fixed; top: 8px; left: 8px; background: rgba(0,0,0,.55); color: #fff; padding: 6px 10px; border-radius: 8px; font-size: 14px; max-width: 92vw; }
+  #hud-goal { font-weight: 600; white-space: pre-line; }
+  #hud-res { white-space: pre-line; }
+  #hud-feed { font-size: 13px; white-space: pre-line; }
+  #hud-details-row { font-size: 12px; opacity: .85; }
+  #hud-details-toggle { background: none; border: none; color: inherit; font-size: 12px; padding: 0; cursor: pointer; }
+  #hud-details { white-space: normal; }
 </style>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
 </head>
 <body>
-<div id="hud">loading</div>
-<div id="console"></div>
+<div id="hud">
+  <div id="hud-goal">正在進入海港彼岸的據點縮影——一座用來驗證村落規則的小島。載入中…</div>
+  <div id="hud-res"></div>
+  <div id="hud-feed"></div>
+  <div id="hud-details-row"><button id="hud-details-toggle">詳情 ▸</button> <span id="hud-details" hidden></span></div>
+</div>
+<div id="console">
+  <div id="console-drawer" hidden>
+    <div class="console-group"><div class="console-group-title">指令</div><div class="console-group-btns" id="console-group-order"></div></div>
+    <div class="console-group"><div class="console-group-title">建造</div><div class="console-group-btns" id="console-group-build"></div></div>
+    <div class="console-group"><div class="console-group-title">系統</div><div class="console-group-btns" id="console-group-system"></div></div>
+    <div class="console-group" id="console-group-doll-wrap" hidden><div class="console-group-title">村民</div><div class="console-group-btns" id="console-group-doll"></div></div>
+  </div>
+  <div id="console-resident"></div>
+</div>
 <script type="module" src="./src/90-main.js"></script>
 </body>
 </html>
