@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>live2d-test</title>
+<style>
+  body { margin: 0; background: #fdf3e3; font-family: system-ui, sans-serif; }
+  #live2d-box {
+    position: fixed; right: 16px; bottom: 16px; width: 180px; height: 220px;
+    border: 2px solid #d8c9a8; border-radius: 16px; background: #fff8ea;
+    cursor: pointer; overflow: hidden; touch-action: manipulation;
+  }
+  #live2d-canvas { display: none; width: 100%; height: 100%; }
+  #live2d-placeholder {
+    display: flex; align-items: center; justify-content: center;
+    width: 100%; height: 100%; color: #8a7a5a; font-size: 14px; text-align: center;
+  }
+  #live2d-bubble {
+    display: none; position: fixed; right: 204px; bottom: 180px; max-width: 220px;
+    background: #fff; border: 1px solid #d8c9a8; border-radius: 12px;
+    padding: 8px 12px; font-size: 14px; color: #3a3226;
+  }
+  @media (max-width: 480px) {
+    #live2d-box { width: 72px; height: 88px; }
+    #live2d-bubble { right: 92px; bottom: 60px; }
+  }
+</style>
+</head>
+<body>
+  <!-- Standalone Live2D test page. hero.iki is the public Iki example
+       character (placeholder); swap it for the official layers when ready. -->
+  <div id="live2d-box">
+    <div id="live2d-placeholder">點我載入<br>Live2D 測試角色</div>
+    <canvas id="live2d-canvas" width="360" height="440"></canvas>
+  </div>
+  <div id="live2d-bubble"></div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

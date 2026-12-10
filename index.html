@@ -61,6 +61,34 @@
     .card { flex: 1; }
     header { margin-top: 48px; }
   }
+  /* Live2D test area (homepage corner). Remove this block + the
+     #live2d-box markup + the live2d-test script below to revert to
+     a pure entry page. Wide screens show the full 180x220 box in the
+     right margin; narrower screens keep the 72x88 avatar so the two
+     entry cards are never covered. */
+  #live2d-box {
+    position: fixed; right: 16px; bottom: 16px; width: 180px; height: 220px;
+    border: 2px solid #ddd2bd; border-radius: 16px; background: #fff8ea;
+    cursor: pointer; overflow: hidden; touch-action: manipulation; z-index: 10;
+  }
+  #live2d-canvas { display: none; width: 100%; height: 100%; }
+  #live2d-placeholder {
+    display: flex; align-items: center; justify-content: center;
+    width: 100%; height: 100%; color: #8a7a5a; font-size: 14px; text-align: center;
+  }
+  #live2d-placeholder .ph-mini { display: none; }
+  #live2d-bubble {
+    display: none; position: fixed; right: 16px; bottom: 248px; max-width: 180px;
+    background: #fff; border: 1px solid #ddd2bd; border-radius: 12px;
+    padding: 8px 12px; font-size: 14px; color: #3a3226; z-index: 10;
+  }
+  @media (max-width: 1031px) {
+    #live2d-box { width: 72px; height: 88px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); }
+    #live2d-placeholder { font-size: 11px; }
+    #live2d-placeholder .ph-full { display: none; }
+    #live2d-placeholder .ph-mini { display: block; }
+    #live2d-bubble { right: 8px; bottom: calc(104px + env(safe-area-inset-bottom)); max-width: 220px; }
+  }
 </style>
 </head>
 <body>
@@ -91,5 +119,14 @@
     <p>Built with Three.js &middot; <a href="https://github.com/kttcat/ProjectGO">kttcat/ProjectGO</a></p>
   </footer>
 </main>
+<!-- Live2D test area: hero.iki is the public Iki example character
+     (placeholder); swap it for the official layers when ready.
+     The gate script is 656 B; the Iki runtime loads only on click/idle. -->
+<div id="live2d-box">
+  <div id="live2d-placeholder"><span class="ph-full">點我載入<br>Live2D 測試角色</span><span class="ph-mini">Live2D</span></div>
+  <canvas id="live2d-canvas" width="360" height="440"></canvas>
+</div>
+<div id="live2d-bubble" aria-live="polite"></div>
+<script type="module" src="./live2d-test/main.js"></script>
 </body>
 </html>
