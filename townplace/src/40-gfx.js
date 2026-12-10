@@ -329,7 +329,7 @@ export function start(seed, regionId = 'main') {
   // Fog decision (plan §6 Q4, L3 follow-up ticket): fog far 110 -> 180 so
   // the ridge stays visible at max zoom-out (camera (0,45,65), ridge ~132m);
   // camera far 200 untouched. Measured, see landscape-l3-fogfar.
-  const noDistant = new URLSearchParams(location.search).has('nodistant');
+  const noDistant = new URLSearchParams(location.search).get('nodistant') === '1';
   let distantGroup = null;
   if (!noDistant) {
     distantGroup = new THREE.Group();
@@ -399,8 +399,8 @@ export function start(seed, regionId = 'main') {
     const cab = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 0.9), paper(0xc98a6b));
     cab.position.set(0, 7.2, 0);
     crane.add(cab);
-    const hoistLine = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.2, 0.08), paper(0x5d6d7e));
-    hoistLine.position.set(6.8, 6.6, 0);
+    const hoistLine = new THREE.Mesh(new THREE.BoxGeometry(0.08, 5.0, 0.08), paper(0x5d6d7e));
+    hoistLine.position.set(6.8, 7.5, 0);
     crane.add(hoistLine);
     const hook = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), paper(0x5d6d7e));
     hook.position.set(6.8, 4.9, 0);
