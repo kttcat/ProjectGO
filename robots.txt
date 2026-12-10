@@ -1,4 +1,5 @@
-# ProjectGO — 香港 3D 互動示範
+# ProjectGO — home for Townplace & the TST Tsim Sha Tsui 3D demo
+# Routes: / (home) /tst/ (Tsim Sha Tsui demo) /townplace/ (Townplace)
 # 爬蟲參觀須知：本站為公開 demo，搜尋索引允許。
 User-agent: *
 Allow: /

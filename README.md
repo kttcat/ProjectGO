@@ -8,7 +8,7 @@
 - **Townplace** — the game. A papercraft, healing, all-ages settlement-management prototype. Its role is a **gameplay-rules validator**: prove the rules are fun and playable here first, then decide the shape of the full game. It is not a miniature of the full game.
 
 Play:
-- ProjectGO: https://kttcat.github.io/ProjectGO/
+- ProjectGO: https://kttcat.github.io/ProjectGO/tst/
 - Townplace: https://kttcat.github.io/ProjectGO/townplace/ (mobile-first: drag to orbit, bottom drawer buttons to play)
 
 ## ProjectGO (Tsim Sha Tsui)
@@ -64,7 +64,7 @@ MIT covers the code in this repo only, not the 3D assets: character models are M
 - **Townplace**——遊戲名。紙雕風、治療系、全年齡向的據點經營原型。它的定位是**玩法規則驗證器**：先用它把規則驗證到好玩、可玩，再決定完整遊戲的形狀；它不是完整遊戲的縮小版。
 
 試玩：
-- ProjectGO：https://kttcat.github.io/ProjectGO/
+- ProjectGO：https://kttcat.github.io/ProjectGO/tst/
 - Townplace：https://kttcat.github.io/ProjectGO/townplace/（手機優先：手指拖曳旋轉視角，畫面下方抽屜按鈕操作）
 
 ## ProjectGO（尖沙咀）

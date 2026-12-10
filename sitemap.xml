@@ -2,6 +2,14 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://kttcat.github.io/ProjectGO/</loc>
-    <lastmod>2026-11-25</lastmod>
+    <lastmod>2026-12-10</lastmod>
+  </url>
+  <url>
+    <loc>https://kttcat.github.io/ProjectGO/tst/</loc>
+    <lastmod>2026-12-10</lastmod>
+  </url>
+  <url>
+    <loc>https://kttcat.github.io/ProjectGO/townplace/</loc>
+    <lastmod>2026-12-10</lastmod>
   </url>
 </urlset>
