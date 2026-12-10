@@ -537,6 +537,102 @@ let wins = 0, losses = 0, timeouts = 0;
   if (!e2.health || e2.health.steps !== 5000) { console.log('FAIL: health did not survive save'); failures++; }
   if (!e2.island) { console.log('FAIL: econ island lost after load'); failures++; }
 }
+{
+  // DNA card: validate/parse, bad cards rejected whole, unknown region
+  // rejected, no silent fallback to the main island.
+  const { validateDnaCard, parseDnaCard, SHRINE_ISLAND_CARD, createRegionIsland, regionSeedFor, initVisit, purificationRite, spiritEncounter, islandFestival, shrineBoundaryPass, claimShrineReward, mikoLine, BLESSING_GOAL } = await import('../src/15-region.js');
+  if (!validateDnaCard(SHRINE_ISLAND_CARD)) { console.log('FAIL: shrine card valid'); failures++; }
+  const back = parseDnaCard(JSON.stringify(SHRINE_ISLAND_CARD));
+  if (back.regionId !== 'shrine-island' || back.seedBase !== 9000) { console.log('FAIL: dna parse'); failures++; }
+  let threw = false;
+  try { parseDnaCard('not json'); } catch { threw = true; }
+  if (!threw) { console.log('FAIL: dna bad json accepted'); failures++; }
+  threw = false;
+  try { parseDnaCard(JSON.stringify({ ...SHRINE_ISLAND_CARD, version: 99 })); } catch { threw = true; }
+  if (!threw) { console.log('FAIL: dna bad version accepted'); failures++; }
+  const missing = { ...SHRINE_ISLAND_CARD };
+  delete missing.island;
+  if (validateDnaCard(missing)) { console.log('FAIL: dna missing island accepted'); failures++; }
+  const badCoord = JSON.parse(JSON.stringify(SHRINE_ISLAND_CARD));
+  badCoord.island.anchors.shrine.x = 99;
+  if (validateDnaCard(badCoord)) { console.log('FAIL: dna out-of-bounds anchor accepted'); failures++; }
+  const overlap = JSON.parse(JSON.stringify(SHRINE_ISLAND_CARD));
+  overlap.island.anchors.torii = { x: 0, z: -2 };
+  if (validateDnaCard(overlap)) { console.log('FAIL: dna overlapping anchors accepted'); failures++; }
+  if (validateDnaCard({ ...SHRINE_ISLAND_CARD, regionId: 'nope' })) { console.log('FAIL: dna unknown region accepted'); failures++; }
+  if (regionSeedFor(SHRINE_ISLAND_CARD, 1) !== 9001) { console.log('FAIL: region seed'); failures++; }
+  // Region island: size 16, 30 trees / 10 bushes, no river, no town hall,
+  // seeds separate from the main island and from each other.
+  const island = createRegionIsland(SHRINE_ISLAND_CARD, regionSeedFor(SHRINE_ISLAND_CARD, 1));
+  if (island.size !== 16 || island.trees.length !== 30 || island.bushes.length !== 10) { console.log('FAIL: region island contents'); failures++; }
+  if (island.river.length !== 0 || island.townHall !== null) { console.log('FAIL: region island has river/hall'); failures++; }
+  if (island.monument.x !== 0 || island.monument.z !== -2) { console.log('FAIL: region monument is shrine'); failures++; }
+  const island2 = createRegionIsland(SHRINE_ISLAND_CARD, regionSeedFor(SHRINE_ISLAND_CARD, 2));
+  if (island.trees[0].x === island2.trees[0].x && island.trees[0].z === island2.trees[0].z) { console.log('FAIL: region seeds identical'); failures++; }
+  // Visit flow: rite +25 and pulls winter food halfway, once per boundary.
+  const e = createEcon(5, island);
+  initVisit(e);
+  e.season = 3; e.weather = 0; // winter, clear: raw food 0.6
+  if (Math.abs(chainMultipliers(e).food - 0.6) > 0.01) { console.log('FAIL: island raw winter food'); failures++; }
+  if (!purificationRite(e) || e.blessing !== 25) { console.log('FAIL: purification rite'); failures++; }
+  if (Math.abs(chainMultipliers(e).food - 0.8) > 0.01) { console.log('FAIL: rite purify winter'); failures++; }
+  if (purificationRite(e) !== false) { console.log('FAIL: rite twice per boundary'); failures++; }
+  e.eventRng = 1; // %5 != 0: no spirit encounter on the boundary
+  shrineBoundaryPass(e);
+  if (e.riteUsed || Math.abs(chainMultipliers(e).food - 0.6) > 0.01) { console.log('FAIL: rite reset at boundary'); failures++; }
+  // Spirit encounter: +20 blessing, one-time delivery bonus, consumed once.
+  const bonus = spiritEncounter(e, 0.2);
+  if (e.blessing !== 45 || bonus.kind !== 'wood' || bonus.amount !== 1) { console.log('FAIL: spirit encounter wood'); failures++; }
+  const woodBefore = e.wood;
+  deliverWood(e, 5);
+  if (Math.abs(e.wood - woodBefore - 6) > 0.01) { console.log('FAIL: spirit wood bonus'); failures++; }
+  if (e.spiritBonus !== null) { console.log('FAIL: spirit bonus not consumed'); failures++; }
+  const bonus2 = spiritEncounter(e, 0.8);
+  if (bonus2.kind !== 'food' || bonus2.amount !== 2) { console.log('FAIL: spirit encounter food'); failures++; }
+  // Festival: shares the health consecutive-days count, once per visit.
+  const { parseHealthInput, applyHealth, todayString } = await import('../src/25-health.js');
+  applyHealth(e, parseHealthInput({ date: todayString(), consecutiveActiveDays: 3 }));
+  e.eventRng = 1;
+  shrineBoundaryPass(e);
+  if (!e.festivalDone || !e.festivalActive || e.blessing !== 45 + 20 + 30) { console.log('FAIL: island festival'); failures++; }
+  if (islandFestival(e) !== false) { console.log('FAIL: festival twice'); failures++; }
+  // Blessing 100 -> fulfilled; reward claimed once on the main island.
+  e.blessing = 90;
+  if (!purificationRite(e) || e.blessing !== BLESSING_GOAL || e.visitOutcome !== 'fulfilled' || e.outcome !== 'fulfilled') { console.log('FAIL: blessing fulfilled'); failures++; }
+  if (!mikoLine(e).includes('滿願')) { console.log('FAIL: miko fulfilled line'); failures++; }
+  const main = createEcon(5, createIsland(1));
+  if (!claimShrineReward(main, { trust: 1 }) || main.trust !== 1) { console.log('FAIL: shrine reward claim'); failures++; }
+  if (claimShrineReward(main, { trust: 1 }) !== false || main.trust !== 1) { console.log('FAIL: shrine reward twice'); failures++; }
+  // Food zero -> visit ends early, no reward; miko default line.
+  const e3 = createEcon(5, createRegionIsland(SHRINE_ISLAND_CARD, regionSeedFor(SHRINE_ISLAND_CARD, 3)));
+  initVisit(e3);
+  e3.food = 0;
+  stepEcon(e3, 0.5);
+  if (e3.visitOutcome !== 'ended' || e3.outcome !== 'ended') { console.log('FAIL: visit ended on food zero'); failures++; }
+  if (!mikoLine(e3).includes('神道島')) { console.log('FAIL: miko default line'); failures++; }
+  // Visit crew is 3: with 5 the island starves before the first 180s
+  // boundary; with 3, rites on schedule reach blessing 100.
+  {
+    const visIsland = createRegionIsland(SHRINE_ISLAND_CARD, regionSeedFor(SHRINE_ISLAND_CARD, 5));
+    const vis = createVillagers(3, visIsland.center);
+    const ve = createEcon(3, visIsland);
+    initVisit(ve);
+    for (let t = 0; t < 1800 && !ve.outcome; t += 0.5) {
+      stepWorld(visIsland, ve, vis, 0.5);
+      stepEcon(ve, 0.5);
+      if (ve.time % 180 < 0.5) purificationRite(ve);
+    }
+    if (ve.visitOutcome !== 'fulfilled' || ve.blessing !== 100) { console.log('FAIL: island visit fulfilled'); failures++; }
+  }
+  // Island HUD: region line, blessing goal, island hint.
+  const { goalLine, hintLine, hudText } = await import('../src/60-ui.js');
+  const e4 = createEcon(5, createRegionIsland(SHRINE_ISLAND_CARD, regionSeedFor(SHRINE_ISLAND_CARD, 4)));
+  initVisit(e4);
+  e4.time = 30;
+  if (!goalLine(e4).includes('祝福度 0/100')) { console.log('FAIL: island goal line'); failures++; }
+  if (!hudText(1, e4).includes('神道島 | 祝福度 0/100')) { console.log('FAIL: island hud region'); failures++; }
+  if (hintLine(e4) !== '') { console.log('FAIL: island hint after early game'); failures++; }
+}
 for (let seed = 1; seed <= 20; seed++) {
   const island = createIsland(seed);
   const villagers = createVillagers(5, island.center);

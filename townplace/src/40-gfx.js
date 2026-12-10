@@ -2,6 +2,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
 import { createWorld } from './05-state.js';
+import { createIsland } from './10-island.js';
+import { createEcon } from './20-econ.js';
+import { createVillagers } from './30-ai.js';
+import { SHRINE_ISLAND_CARD, createRegionIsland, regionSeedFor, initVisit, purificationRite, claimShrineReward, shrineReward, mikoLine, SHRINE_REWARD_KEY } from './15-region.js';
 import { stepEcon, contentBuildings, orderBuild, unlockExpansion, facilities, upgradeRoad, BUILD_COSTS, FACILITY_PREREQS, acceptCommission, commissionReady, buildCost, ROAD_COSTS, MAX_FARMS, MAX_HOUSES } from './20-econ.js';
 import { serializeGame, applySave } from './55-save.js';
 import { stepWorld } from './30-ai.js';
@@ -12,15 +16,56 @@ import { parseHealthInput, applyHealth, isHealthActive, healthLine, HEALTH_STORA
 
 // Local save storage: wrapped so a blocked localStorage never throws
 // into the frame (this was the "storageGet is not defined" crash).
+// Saves are per region: main island 'townplace_save', shrine island
+// 'townplace_save_shrine-island' (draft §4.2).
 const SAVE_KEY = 'townplace_save';
-function storageGet() { try { return localStorage.getItem(SAVE_KEY); } catch { return null; } }
-function storageSet(v) { try { localStorage.setItem(SAVE_KEY, typeof v === 'string' ? v : JSON.stringify(v)); return true; } catch { return false; } }
+const SHRINE_SAVE_KEY = 'townplace_save_shrine-island';
+function storageGet(key = SAVE_KEY) { try { return localStorage.getItem(key); } catch { return null; } }
+function storageSet(v, key = SAVE_KEY) { try { localStorage.setItem(key, typeof v === 'string' ? v : JSON.stringify(v)); return true; } catch { return false; } }
 // Health input storage (local only, same wrapper; see 25-health).
 function healthGet() { try { return localStorage.getItem(HEALTH_STORAGE_KEY); } catch { return null; } }
 function healthSet(v) { try { localStorage.setItem(HEALTH_STORAGE_KEY, JSON.stringify(v)); return true; } catch { return false; } }
 
-export function start(seed) {
-  const { island, villagers, econ } = createWorld(seed);
+export function start(seed, regionId = 'main') {
+  const isIsland = regionId === 'shrine-island';
+  // Shrine-island entry gate: the main island shrine must be built (draft
+  // §4.3). The gate reads the main save; without it, no game starts.
+  if (isIsland) {
+    let gateOk = false;
+    try {
+      const raw = storageGet(SAVE_KEY);
+      const save = raw ? JSON.parse(raw) : null;
+      gateOk = !!(save && save.econ && save.econ.built && save.econ.built.shrine);
+    } catch { /* malformed main save: gate stays closed */ }
+    if (!gateOk) {
+      const hud = document.getElementById('hud');
+      hud.textContent = '需先在主島蓋神社（G 鍵，前置營火）才能前往神道島。';
+      return;
+    }
+  }
+  const effectiveSeed = isIsland ? regionSeedFor(SHRINE_ISLAND_CARD, seed) : seed;
+  const saveKey = isIsland ? SHRINE_SAVE_KEY : SAVE_KEY;
+  let island, villagers, econ;
+  if (isIsland) {
+    island = createRegionIsland(SHRINE_ISLAND_CARD, effectiveSeed);
+    // Visit crew is 3, not 5: with 5 the island starves before the first
+    // 180s boundary (food 0 at ~170s, blessing stuck at 0); with 3, rites
+    // on schedule reach blessing 100 at ~720s with food to spare.
+    villagers = createVillagers(3, island.center);
+    econ = createEcon(villagers.length, island);
+    initVisit(econ);
+  } else {
+    ({ island, villagers, econ } = createWorld(seed));
+  }
+  // A fulfilled shrine visit brings back trust +1 (draft §5): claim it
+  // once on the main island and clear the stored reward.
+  let rewardClaimed = false;
+  if (!isIsland) {
+    try {
+      const raw = localStorage.getItem(SHRINE_REWARD_KEY);
+      if (raw && claimShrineReward(econ, JSON.parse(raw))) { localStorage.removeItem(SHRINE_REWARD_KEY); rewardClaimed = true; }
+    } catch { /* ignore malformed reward */ }
+  }
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   applyPost(renderer);
@@ -49,6 +94,7 @@ export function start(seed) {
   let feedback = '';
   let feedbackUntil = 0;
   function say(text) { feedback = text; feedbackUntil = performance.now() + 4000; }
+  if (rewardClaimed) say('滿願帶回：信任 +1');
   // Health input (optional, local only): an iOS Shortcut opens the page
   // with ?health=<url-encoded JSON>; the page validates it, stores it in
   // localStorage, and applies today's bonuses. No server is involved.
@@ -133,6 +179,19 @@ export function start(seed) {
     econ.order = order;
     say(`指令：${label}`);
   }
+  function tryRite() {
+    if (purificationRite(econ)) { say(econ.visitOutcome === 'fulfilled' ? '淨化祭：滿願！祝福度 100' : '淨化祭：負倍率已拉回，祝福度 +25'); return; }
+    say(econ.outcome ? '已結算' : econ.riteUsed ? '淨化祭：本週期已舉行過' : '淨化祭：現在無法舉行');
+  }
+  // Region travel (draft §4.2): same-page ?region= switch, seed kept.
+  // Main -> island needs the main shrine built (draft §4.3).
+  function goRegion(target) {
+    const params = new URLSearchParams(location.search);
+    if (target === 'shrine-island') params.set('region', 'shrine-island');
+    else params.delete('region');
+    params.set('seed', String(seed));
+    location.href = location.pathname + '?' + params.toString();
+  }
   const consoleButtons = new Map();
   function consoleButton(key, fn) {
     let b = consoleButtons.get(key);
@@ -154,6 +213,9 @@ export function start(seed) {
     if (!consoleEl) return;
     setButton('pause', paused ? '繼續' : '暫停', '', () => { paused = !paused; });
     setButton('speed', `速度 ${speed}x`, '', () => { speed = speed === 1 ? 1.5 : speed === 1.5 ? 3 : 1; });
+    // The shrine island has no building gameplay (draft §3.2): orders,
+    // builds, expansion, roads and commissions stay on the main island.
+    if (!isIsland) {
     setButton('order-food', '採糧', econ.outcome ? '已結算' : '', () => tryOrder('food', '採糧'));
     setButton('order-wood', '採木', econ.outcome ? '已結算' : '', () => tryOrder('wood', '採木'));
     setButton('order-build', '建造', econ.outcome ? '已結算' : '', () => tryOrder('build', '建造'));
@@ -166,6 +228,9 @@ export function start(seed) {
     const foodGain = Math.min(18, Math.max(0, econ.foodCap - econ.food));
     setButton('comm-harbor', `港邊早市 15木→糧+${foodGain.toFixed(0)}`, commissionReady(econ, 'harbor'), () => tryCommission('harbor'));
     setButton('comm-workshop', `山腳木工坊 5木→紀念碑木效×1.5`, commissionReady(econ, 'workshop'), () => tryCommission('workshop'));
+    }
+    // Region travel: main -> island needs the shrine built.
+    setButton('region', isIsland ? '返回主島' : '前往神道島', isIsland ? '' : (facilities(econ).shrine ? '' : '需先蓋神社'), () => goRegion(isIsland ? 'main' : 'shrine-island'));
     // Health sync: re-applies today's stored input (synced by the iOS
     // Shortcut via ?health=). The button itself never reads Health data.
     setButton('health', isHealthActive(econ.health) ? '同步健康（今日已同步）' : '同步健康', '', () => {
@@ -174,9 +239,11 @@ export function start(seed) {
       if (parsed && applyHealth(econ, parsed)) say('已同步今日健康：' + (healthLine(econ) || '無加成'));
       else say('尚未同步健康：用 iOS 捷徑開 ?health= 連結同步');
     });
-    setButton('save', '存檔', '', () => { if (storageSet(serializeGame(seed, island, econ, villagers))) say('已存檔'); else { selected = '存檔失敗'; say('存檔失敗'); } });
-    const savedRaw = storageGet();
-    setButton('load', '讀檔', savedRaw ? '' : '無存檔', () => { try { const raw = storageGet(); if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, seed)) { selected = '讀檔失敗'; say('讀檔失敗'); } else { say('已讀檔'); villagers.forEach((v, i) => { dollSaves[i] = v.doll; if (villagerMeshes[i]) rebuildVillager(i); else addVillagerMesh(i); }); } } catch { selected = '讀檔失敗'; say('讀檔失敗'); } });
+    setButton('save', '存檔', '', () => { if (storageSet(serializeGame(effectiveSeed, island, econ, villagers), saveKey)) say('已存檔'); else { selected = '存檔失敗'; say('存檔失敗'); } });
+    const savedRaw = storageGet(saveKey);
+    setButton('load', '讀檔', savedRaw ? '' : '無存檔', () => { try { const raw = storageGet(saveKey); if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, effectiveSeed)) { selected = '讀檔失敗'; say('讀檔失敗'); } else { say('已讀檔'); villagers.forEach((v, i) => { dollSaves[i] = v.doll; if (villagerMeshes[i]) rebuildVillager(i); else addVillagerMesh(i); }); } } catch { selected = '讀檔失敗'; say('讀檔失敗'); } });
+    // Shrine island: G is the purification rite, not a build order.
+    if (isIsland) setButton('rite', '淨化祭 (G)', econ.outcome ? '已結算' : (econ.riteUsed ? '本週期已舉行' : ''), () => tryRite());
     // Doll outfit: cycle the selected villager's part or color.
     if (selectedVi >= 0) {
       for (const [slot, label] of [['hair', '換髮型'], ['top', '換上衣'], ['bottom', '換下裝'], ['shoes', '換鞋']]) {
@@ -197,6 +264,11 @@ export function start(seed) {
     if (e.code === 'KeyB') tryOrder('build', '建造');
     if (e.code === 'KeyN') tryOrder('none', '無指令');
     if (econ.outcome) return;
+    // Shrine island: no build keys; G is the purification rite.
+    if (isIsland) {
+      if (e.code === 'KeyG') tryRite();
+      return;
+    }
     if (e.code === 'Digit4') tryBuild('market');
     if (e.code === 'Digit5') tryBuild('well');
     if (e.code === 'Digit6') tryBuild('shed');
@@ -228,7 +300,7 @@ export function start(seed) {
 
   const ground = new THREE.Mesh(
     new THREE.CylinderGeometry(13.5, 15, 1.2, 40),
-    paper(0xa8d5a2)
+    paper(isIsland ? 0xb5d9a0 : 0xa8d5a2) // shrine island: paler green ground
   );
   ground.position.y = -0.6;
   scene.add(ground);
@@ -251,10 +323,10 @@ export function start(seed) {
     const g = new THREE.Group();
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.7, 6), paper(0xc9a17a));
     trunk.position.y = 0.35;
-    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.62, 7, 5), paper(0x8fce8f));
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.62, 7, 5), paper(isIsland ? 0x6fae6f : 0x8fce8f));
     crown.scale.y = 0.75;
     crown.position.y = 1.15;
-    const crownTop = new THREE.Mesh(new THREE.SphereGeometry(0.4, 7, 5), paper(0xb5e3b0));
+    const crownTop = new THREE.Mesh(new THREE.SphereGeometry(0.4, 7, 5), paper(isIsland ? 0x9fd89f : 0xb5e3b0));
     crownTop.scale.y = 0.7;
     crownTop.position.y = 1.5;
     g.add(trunk, crown, crownTop);
@@ -477,6 +549,92 @@ export function start(seed) {
   shrineRing.position.set(island.shrine.x, 0.04, island.shrine.z);
   shrineRing.visible = false;
   scene.add(shrineRing);
+  // Shrine island (draft §3.2/§6): prebuilt torii, hall, lanterns and
+  // office, plus the resident miko. Only on the shrine island.
+  let islandHall = null;
+  let islandTorii = null;
+  let mikoMesh = null;
+  if (isIsland) {
+    // Torii at the approach south end.
+    const torii = new THREE.Group();
+    for (const side of [-1, 1]) {
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 1.3, 6), vermilion);
+      pillar.position.set(side * 0.6, 0.65, 0);
+      torii.add(pillar);
+    }
+    const tTop = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.14, 0.16), paper(0x8a2f26));
+    tTop.position.y = 1.35;
+    torii.add(tTop);
+    const t2 = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.11, 0.14), vermilion);
+    t2.position.y = 1.08;
+    torii.add(t2);
+    torii.position.set(island.torii.x, 0, island.torii.z);
+    scene.add(torii);
+    islandTorii = torii;
+    // Main hall at the shrine anchor (also the wood drop point).
+    const hall = new THREE.Group();
+    const hallBody = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 0.9), paper(0xc9a17a));
+    hallBody.position.y = 0.35;
+    hall.add(hallBody);
+    const hallRoof = new THREE.Mesh(new THREE.ConeGeometry(1.0, 0.5, 4), paper(0x5d6d7e));
+    hallRoof.rotation.y = Math.PI / 4;
+    hallRoof.position.y = 0.95;
+    hall.add(hallRoof);
+    for (let i = 0; i < 3; i++) {
+      const shide = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.02), paper(0xffffff));
+      shide.position.set(-0.3 + i * 0.3, 0.85, 0.48);
+      shide.rotation.z = (i - 1) * 0.2;
+      hall.add(shide);
+    }
+    hall.position.set(island.shrine.x, 0, island.shrine.z);
+    scene.add(hall);
+    islandHall = hall;
+    // Stone lanterns along the approach.
+    for (const [lx, lz] of [[-1, 4], [1, 1], [-1, -0.5]]) {
+      const lan = new THREE.Group();
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.7, 0.18), paper(0x9aa5b1));
+      post.position.y = 0.35;
+      lan.add(post);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.25, 4), paper(0x6b7a89));
+      cap.rotation.y = Math.PI / 4;
+      cap.position.y = 0.82;
+      lan.add(cap);
+      lan.position.set(lx, 0, lz);
+      scene.add(lan);
+    }
+    // Office hut (miko's house) east side.
+    const office = new THREE.Group();
+    const oBody = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.8), paper(0xf7ead1));
+    oBody.position.y = 0.3;
+    office.add(oBody);
+    const oRoof = new THREE.Mesh(new THREE.ConeGeometry(0.8, 0.4, 4), paper(0x8a6d4b));
+    oRoof.rotation.y = Math.PI / 4;
+    oRoof.position.y = 0.8;
+    office.add(oRoof);
+    office.position.set(island.office.x, 0, island.office.z);
+    scene.add(office);
+    // Sacred grove: three oversized dark-green trees west side.
+    for (let i = 0; i < 3; i++) {
+      const gt = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 1.0, 6), paper(0x8a5a33));
+      trunk.position.y = 0.5;
+      gt.add(trunk);
+      const gcrown = new THREE.Mesh(new THREE.SphereGeometry(0.9, 7, 5), paper(0x4f7d4f));
+      gcrown.scale.y = 0.8;
+      gcrown.position.y = 1.6;
+      gt.add(gcrown);
+      gt.position.set(island.grove.x + (i % 2) * 1.4 - 0.7, 0, island.grove.z + Math.floor(i / 2) * 1.4 - 0.7);
+      scene.add(gt);
+    }
+    // Miko: a villager model in vermilion, standing by the office.
+    const mikoSave = defaultSave(0);
+    mikoSave.selections.hair = 'hair-bun';
+    mikoSave.colors.top = 2; // vermilion
+    mikoSave.colors.hair = 7;
+    mikoMesh = buildBaseModel(mikoSave);
+    mikoMesh.position.set(island.office.x, 0, island.office.z + 1.2);
+    scene.add(mikoMesh);
+  }
   const farmPlots = island.bushes.filter((x) => x.farm);
   const SEASON_TINTS = { spring: [0.96, 1.0, 0.92], summer: [1.0, 1.0, 0.9], autumn: [1.0, 0.9, 0.78], winter: [0.9, 0.95, 1.05] };
   const farmMeshes = new Map();
@@ -535,6 +693,7 @@ export function start(seed) {
     [facilityMeshes.earth, '土·土木工程：解鎖道路升級 (U)，Lv2 通橋砍對岸樹林'],
     [shrineGroup, '神社：淨化季節天氣懲罰、覆蓋周邊地塊'],
   ];
+  if (isIsland && islandHall) buildingMeshes.push([islandHall, '本殿：淨化中心，G 舉行淨化祭'], [islandTorii, '鳥居：神道島入口']);
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -544,10 +703,19 @@ export function start(seed) {
     const hits = raycaster.intersectObjects(scene.children, true);
     selected = '';
     selectedVi = -1;
+    // Miko click (shrine island only): her line, not a villager inspect.
+    if (isIsland && mikoMesh) {
+      for (const h of hits) {
+        let o = h.object;
+        while (o) { if (o === mikoMesh) { selected = '巫女：' + mikoLine(econ); break; } o = o.parent; }
+        if (selected) break;
+      }
+      if (selected) return;
+    }
     for (const h of hits) {
       const vi = villagerMeshes.findIndex((g) => { let o = h.object; while (o) { if (o === g) return true; o = o.parent; } return false; });
       if (vi >= 0) { selectedVi = vi; selected = `村民 ${vi + 1}：${villagers[vi].state ?? '工作中'}`; break; }
-      if (h.object === monumentMesh) { selected = `紀念碑：${econ.monument}/100`; break; }
+      if (!isIsland && h.object === monumentMesh) { selected = `紀念碑：${econ.monument}/100`; break; }
       let buildingHit = false;
       for (const [g, text] of buildingMeshes) if (g.visible && g.children.includes(h.object)) { selected = text; buildingHit = true; break; }
       if (buildingHit) break;
@@ -562,6 +730,9 @@ export function start(seed) {
   const hud = document.getElementById('hud');
   let last = performance.now();
   let frameFailed = false;
+  // Shrine-island visit end: grant the bring-back reward once.
+  let rewardGranted = false;
+  let visitSaid = false;
   function frame(now) {
     if (frameFailed) return;
     try { frameBody(now); requestAnimationFrame(frame); } catch (err) {
@@ -608,15 +779,15 @@ export function start(seed) {
     sea.material.color.lerp(new THREE.Color(tint.sea), Math.min(1, dt * 0.5));
     scene.background.lerp(new THREE.Color(tint.sky), Math.min(1, dt * 0.5));
     sun.intensity = econ.weather === 1 ? 1.0 : econ.weather === 2 ? 1.2 : 1.4;
-    houseMeshes.forEach((hm, i) => { hm.visible = i < (econ.houses ?? 1); });
+    houseMeshes.forEach((hm, i) => { hm.visible = !isIsland && i < (econ.houses ?? 1); });
     bridgeMesh.visible = (econ.roadLevel || 0) >= 2;
     const buildings = contentBuildings(econ);
-    marketMesh.visible = buildings.market;
-    wellMesh.visible = buildings.well;
-    shedMesh.visible = buildings.shed;
+    marketMesh.visible = !isIsland && buildings.market;
+    wellMesh.visible = !isIsland && buildings.well;
+    shedMesh.visible = !isIsland && buildings.shed;
     const fac = facilities(econ);
-    for (const [name, g] of Object.entries(facilityMeshes)) g.visible = !!fac[name];
-    shrineGroup.visible = shrineRing.visible = !!fac.shrine;
+    for (const [name, g] of Object.entries(facilityMeshes)) g.visible = !isIsland && !!fac[name];
+    shrineGroup.visible = shrineRing.visible = !isIsland && !!fac.shrine;
     for (const b of farmPlots) {
       const g = farmMeshes.get(b.id);
       g.visible = !b.locked;
@@ -626,6 +797,7 @@ export function start(seed) {
     plazaMesh.visible = (econ.roadLevel || 0) >= 1;
     roadMeshes.forEach((r, i) => { r.visible = (econ.roadLevel || 0) >= (i === 0 ? 1 : 2); });
     const h = 0.2 + (econ.monument / 100) * 3.2;
+    monumentMesh.visible = !isIsland; // the island hall is the drop point
     monumentMesh.scale.y = h;
     monumentMesh.position.y = h / 2;
     while (villagerMeshes.length < villagers.length) addVillagerMesh(villagerMeshes.length);
@@ -645,6 +817,17 @@ export function start(seed) {
     });
     consoleTimer -= dt;
     if (consoleTimer <= 0) { consoleTimer = 0.25; refreshConsole(); }
+    // Shrine island: miko idle bob, and the fulfilled-visit reward.
+    if (isIsland && mikoMesh) mikoMesh.position.y = Math.sin(now / 500) * 0.03;
+    if (isIsland && econ.visitOutcome === 'fulfilled' && !rewardGranted) {
+      rewardGranted = true;
+      try { localStorage.setItem(SHRINE_REWARD_KEY, JSON.stringify(shrineReward())); } catch { /* ignore */ }
+      say('滿願！帶回信任 +1（返回主島生效）');
+    }
+    if (isIsland && econ.visitOutcome === 'ended' && !visitSaid) {
+      visitSaid = true;
+      say('造訪結束：糧食耗盡，無獎勵');
+    }
     hud.textContent = hudText(seed, econ, { feedback: now >= feedbackUntil ? '' : feedback }) + (paused ? '\n已暫停（空白鍵繼續）' : '') + (selected ? '\n' + selected : '');
     renderer.render(scene, camera);
   }

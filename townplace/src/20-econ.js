@@ -1,5 +1,6 @@
 import { clamp } from './00-util.js';
 import { healthFoodUseBonus } from './25-health.js';
+import { shrineBoundaryPass } from './15-region.js';
 // 20-econ: resources, CityRT touchpoints, win/lose (pure logic).
 // Clocks stay separate: dispatch 0.5s (30-ai), build pass 5s, demand 30s, milestone 180s.
 export const BUILD_PERIOD = 5;
@@ -30,8 +31,9 @@ export function chainMultipliers(econ) {
   const m = rawChainMultipliers(econ);
   // Shrine purification: negative season/weather multipliers are pulled
   // halfway back to 1 (winter food 0.6 -> 0.8). Positive multipliers
-  // are untouched; the RNG streams are untouched.
-  if (facilities(econ).shrine) {
+  // are untouched; the RNG streams are untouched. On the shrine island
+  // the purification rite (riteActive) does the same for its own region.
+  if (facilities(econ).shrine || econ.riteActive) {
     for (const k of ['food', 'wood', 'build']) if (m[k] < 1) m[k] = 1 - (1 - m[k]) * 0.5;
   }
   return m;
@@ -193,9 +195,11 @@ export function chainPass(econ) {
   econ.chainRng = (econ.chainRng * 1103515245 + 12345) % 2147483648;
   econ.weather = econ.chainRng % 3;
   // Separate RNG stream so the weather sequence (and its balance tuning)
-  // is unchanged by content events.
+  // is unchanged by content events. On the shrine island the boundary
+  // runs the island event pass instead (spirit/festival, no market).
   econ.eventRng = (econ.eventRng * 1103515245 + 12345) % 2147483648;
-  applyContentEvent(econ, econ.eventRng % 10);
+  if (econ.regionId === 'shrine-island') shrineBoundaryPass(econ);
+  else applyContentEvent(econ, econ.eventRng % 10);
   econ.chainChanges.push(econ.time);
 }
 
@@ -359,7 +363,12 @@ export function stepEcon(econ, dt) {
   if (econ.time >= econ.nextBuildAt) { buildPass(econ); econ.nextBuildAt += BUILD_PERIOD; }
   if (econ.time >= econ.nextDemandAt) { demandPass(econ); econ.nextDemandAt += DEMAND_PERIOD; }
   if (econ.time >= econ.nextMilestoneAt) { if (econ.island) econ.publicCoverage = publicCoverageFor(econ.island, econ); milestonePass(econ); growthPass(econ); chainPass(econ); econ.nextMilestoneAt += MILESTONE_PERIOD; }
-  if (econ.monument >= MONUMENT_GOAL) econ.outcome = 'win';
+  // Shrine island: a visit ends fulfilled at blessing 100 or ended early
+  // on food zero; it never wins/loses the main-island monument game.
+  if (econ.regionId === 'shrine-island') {
+    if (econ.blessing >= 100 && !econ.visitOutcome) { econ.visitOutcome = 'fulfilled'; econ.outcome = 'fulfilled'; }
+    else if (econ.food <= 0) { econ.visitOutcome = 'ended'; econ.outcome = 'ended'; }
+  } else if (econ.monument >= MONUMENT_GOAL) econ.outcome = 'win';
   else if (econ.food <= 0) econ.outcome = 'lose';
 }
 
@@ -390,11 +399,15 @@ export function populationCap(econ) {
 }
 
 export function deliverWood(econ, amount) {
+  // Shrine-island spirit bonus: one-time +1 wood on the next delivery.
+  if (econ.spiritBonus && econ.spiritBonus.kind === 'wood') { amount += econ.spiritBonus.amount; econ.spiritBonus = null; }
   econ.wood += amount * chainMultipliers(econ).wood * (facilities(econ).woodshop ? 1.2 : 1);
   econ.stats.deliveries++;
 }
 
 export function deliverFood(econ, amount) {
+  // Shrine-island spirit bonus: one-time +2 food on the next delivery.
+  if (econ.spiritBonus && econ.spiritBonus.kind === 'food') { amount += econ.spiritBonus.amount; econ.spiritBonus = null; }
   econ.food = Math.min(econ.foodCap, econ.food + amount * chainMultipliers(econ).food * (facilities(econ).water ? 1.2 : 1));
   econ.stats.deliveries++;
 }

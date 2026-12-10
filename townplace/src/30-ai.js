@@ -125,6 +125,8 @@ export function crossesRiver(island, x0, z0, x1, z1) {
 
 export function stepVillager(v, island, econ, dt) {
   if (econ.outcome) return;
+  // Shrine-island festival: the visiting crew moves +5% for the visit.
+  const speedMul = 1 + healthSpeedBonus(econ) + (econ.festivalActive ? 0.05 : 0);
   switch (v.state) {
     case 'idle': {
       v.timer -= dt; // dispatch rhythm: re-pick at most every 0.5s
@@ -138,7 +140,7 @@ export function stepVillager(v, island, econ, dt) {
       const t = v.target;
       const valid = t && (v.task === 'food' ? t.food > 0 : t.alive);
       if (!valid) { v.state = 'idle'; v.target = null; break; }
-      if (moveToward(v, t.x, t.z, dt, (econ.roadLevel || 0) >= 2, island, 1 + healthSpeedBonus(econ))) { v.state = 'working'; v.timer = WORK_TIME * (econ.built && econ.built.metal ? 0.8 : 1) * (1 - 0.12 * skillLevel(v)) * (1 - healthWorkBonus(econ)); } // metal tools, health buff
+      if (moveToward(v, t.x, t.z, dt, (econ.roadLevel || 0) >= 2, island, speedMul)) { v.state = 'working'; v.timer = WORK_TIME * (econ.built && econ.built.metal ? 0.8 : 1) * (1 - 0.12 * skillLevel(v)) * (1 - healthWorkBonus(econ)); } // metal tools, health buff
       break;
     }
     case 'working': {
@@ -165,7 +167,7 @@ export function stepVillager(v, island, econ, dt) {
     }
     case 'toDrop': {
       const drop = v.task === 'wood' ? island.monument : island.center;
-      if (moveToward(v, drop.x, drop.z, dt, (econ.roadLevel || 0) >= 2, island, 1 + healthSpeedBonus(econ))) {
+      if (moveToward(v, drop.x, drop.z, dt, (econ.roadLevel || 0) >= 2, island, speedMul)) {
         if (v.task === 'wood') deliverWood(econ, v.carry);
         else deliverFood(econ, v.carry);
         v.carry = 0;
@@ -182,6 +184,8 @@ export function stepVillager(v, island, econ, dt) {
 // Newcomers: once per 180s cycle, a villager joins if food is plentiful
 // and housing (population cap) allows. Food use scales with headcount.
 export function maybeJoinVillager(island, econ, villagers) {
+  // No town hall, no newcomers: the shrine island has no housing system.
+  if (!island.townHall) return false;
   if (econ.time < (econ.nextJoinAt ?? 180)) return false;
   econ.nextJoinAt = (econ.nextJoinAt ?? 180) + 180;
   if (econ.food < 45 || villagers.length >= populationCap(econ)) return false;
