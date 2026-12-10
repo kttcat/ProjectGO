@@ -458,7 +458,7 @@ const dropHint = document.getElementById('drop-hint');
 
 // Build label (test 11⑩: nothing on the page showed the version).
 // Shown on the main menu + the HUD stats line; bump on every push.
-const BUILD_VERSION = '2026-12-10-l1-silhouette';
+const BUILD_VERSION = '2026-12-10-l2-low-sat-fog';
 const R2_BASE = 'https://pub-416445574a884243bd824c17d0b5a289.r2.dev'; // C-1: single source for the R2 host; switch domain here.
 document.getElementById('version-menu').textContent = '版本 ' + BUILD_VERSION;
 
@@ -495,7 +495,7 @@ renderer.domElement.addEventListener('webglcontextlost', (e) => {
 });
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x87b5d6);
+scene.background = new THREE.Color(0x9fb4c6);
 // Debug hook for the C-2 measurement baseline (draw calls + FPS) and
 // diagnostics: expose renderer/scene to the console. Read-only, no gameplay effect.
 window.__pg = { renderer, scene };
@@ -741,7 +741,10 @@ function frameModel() {
   updateShadowFocus();
 
   // fog + water (harbour, west of the model)
-  scene.fog = new THREE.Fog(0x87b5d6, maxDim * 1.6, maxDim * 4.5);
+  // L2 (2026-12-10): fog locks the ridge waist — near 1.6->1.25, far
+  // 4.5->3.6 x maxDim; DAY fog/bg greyed 0x87b5d6->0x9fb4c6 (low-sat,
+  // morning-after-rain haze). Skyline rows (<~1500m) stay before fog near.
+  scene.fog = new THREE.Fog(0x9fb4c6, maxDim * 1.25, maxDim * 3.6);
   // addWater removed 2026-12-01: user wants native terrain only,
   // no added ground/water planes over the modeling.
 
@@ -1645,13 +1648,15 @@ function buildFogWalls() {
     minX: g.minX + margin, maxX: g.minX + g.sizeX - margin,
     minZ: g.minZ + margin, maxZ: g.minZ + g.sizeZ - margin
   };
-  // mist texture: opaque fog at the bottom, fading to clear at the top
+  // mist texture: L2 (2026-12-10) waist band — densest at mid-height
+  // (the ridge waist), lighter at the base so the near sea shows through
+  // and the far sea breaks off, fading to clear at the top.
   const c = document.createElement('canvas');
   c.width = 256; c.height = 256;
   const ctx = c.getContext('2d');
   const grad = ctx.createLinearGradient(0, 256, 0, 0);
-  grad.addColorStop(0, 'rgba(200, 215, 230, 0.95)');
-  grad.addColorStop(0.5, 'rgba(200, 215, 230, 0.55)');
+  grad.addColorStop(0, 'rgba(200, 215, 230, 0.45)');
+  grad.addColorStop(0.5, 'rgba(200, 215, 230, 0.85)');
   grad.addColorStop(1, 'rgba(200, 215, 230, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
@@ -1769,7 +1774,7 @@ function setNavMode(on) {
 // photos, so night is a dimmed mood, not true night photography).
 // dayness 1 = full day, 0 = full night; dusk/dawn sit in between.
 const DAY_PRESET = {
-  bg: new THREE.Color(0x87b5d6), fog: new THREE.Color(0x87b5d6),
+  bg: new THREE.Color(0x9fb4c6), fog: new THREE.Color(0x9fb4c6),
   hemiSky: new THREE.Color(0xbfd9ff), hemiGround: new THREE.Color(0x8a7a5a),
   hemi: 0.9, sunColor: new THREE.Color(0xfff2dd), sun: 2.0,
   fogWall: new THREE.Color(0xffffff), winGlow: 0.15, exposure: 1.0,
