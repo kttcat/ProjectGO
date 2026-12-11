@@ -313,7 +313,7 @@
     <p class="sub">尖沙咀 3D · 自由探索</p>
     <p class="pitch">在尖沙咀自由探索——步行、開車、騎車、坐下休息、打拳</p>
     <p id="oom-note" class="note" style="display:none"></p>
-    <button id="menu-start" class="qc-btn menu-start">開始遊戲</button>
+    <button id="menu-start" class="qc-btn menu-start">開始探索</button>
     <p class="menu-section">可以做的事</p>
     <ul class="menu-list">
       <li>🚶 <span class="label">步行探索</span>——尖沙咀碼頭、海濱、廣東道</li>
@@ -2334,7 +2334,7 @@ document.getElementById('retryLoad').addEventListener('click', () => {
     tag.textContent = ' 🔒 完成新手引導後解鎖';
     li.appendChild(tag);
     li.addEventListener('click', () => {
-      noteEl.textContent = '🔒 這項要完成新手引導才解鎖——開始遊戲後跟著引導走完 4 站就解鎖。';
+      noteEl.textContent = '🔒 這項要完成新手引導才解鎖——開始探索後跟著引導走完 4 站就解鎖。';
       noteEl.style.display = '';
     });
   });
@@ -5399,7 +5399,7 @@ function createRoom() {
 // principle 1: a blocked entry says WHY, in plain words — the old
 // "現在不能進入房間" never said what to do about it
 function roomEnterBlockReason() {
-  if (!model || !roomGroup) return '先開始遊戲，載入地圖後才能進入房間';
+  if (!model || !roomGroup) return '先開始探索，載入地圖後才能進入房間';
   if (inRoom) return null;
   if (mode !== 'walk' || flying) return '飛行時不能進房間，先切回步行';
   if (sitState !== 'stand') return '坐著時不能進房間，先站起來';
@@ -5454,7 +5454,7 @@ function exitRoom() {
 function toggleRoom() {
   // settings-button trigger: returns true if it acted.
   if (!model || !roomGroup) {
-    showToast('先開始遊戲，載入地圖後才能進入房間', 2500);
+    showToast('先開始探索，載入地圖後才能進入房間', 2500);
     return false;
   }
   if (inRoom) return exitRoom();
