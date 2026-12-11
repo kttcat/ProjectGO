@@ -451,7 +451,15 @@ document.getElementById('version-menu').textContent = '版本 ' + BUILD_VERSION;
 // The full map's textures need ~1.9GB of GPU memory, which kills phone
 // browsers; the lite map (256²) needs ~360MB. Map quality itself is the
 // player's choice up front (see the entry block below).
-const isMobile = matchMedia('(pointer: coarse)').matches || window.innerWidth < 768;
+// Re-evaluated on resize/rotate (see the resize handler at the end):
+// the layout class, pixel ratio and shadow default follow the current
+// value. Antialias is a WebGL context attribute fixed at renderer
+// creation and the no-mipmap strip happens at load time, so those two
+// keep the load-time value until a reload.
+function computeIsMobile() {
+  return matchMedia('(pointer: coarse)').matches || window.innerWidth < 768;
+}
+let isMobile = computeIsMobile();
 // B3: expose the same mobile definition to CSS (the pointer media
 // query alone misses narrow desktop windows)
 document.body.classList.add(isMobile ? 'is-mobile' : 'is-desktop');
@@ -2385,6 +2393,9 @@ function resetView() {
 // shadow on/off (helps diagnose fill-rate / GPU bottlenecks). Toggled
 // from the settings screen (the HUD shortcut was removed 2026-11-23).
 let shadowsOn = !isMobile;
+// shadowsUserSet: once the player toggles it by hand, the resize
+// re-evaluation stops overriding their choice with the mobile default.
+let shadowsUserSet = false;
 function setShadows(on) {
   shadowsOn = on;
   renderer.shadowMap.enabled = shadowsOn;
@@ -2765,7 +2776,7 @@ function closeSettings() {
 }
 document.getElementById('pause-settings').addEventListener('click', () => openSettings());
 document.getElementById('settings-back').addEventListener('click', closeSettings);
-document.getElementById('set-shadow').addEventListener('click', () => { setShadows(!shadowsOn); syncSettingsUI(); });
+document.getElementById('set-shadow').addEventListener('click', () => { shadowsUserSet = true; setShadows(!shadowsOn); syncSettingsUI(); });
 document.getElementById('set-night').addEventListener('click', () => { setNightMode(!nightMode); syncSettingsUI(); });
 document.getElementById('set-autolight').addEventListener('click', () => { lightingAuto = !lightingAuto; if (lightingAuto) applySolarLighting(); syncSettingsUI(); });
 document.getElementById('set-nav').addEventListener('click', () => { setNavMode(!navMode); syncSettingsUI(); });
@@ -5855,6 +5866,26 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  // Re-evaluate the mobile definition (rotate / window resized across
+  // the 768px line): layout class, pixel ratio and the shadow default
+  // follow the new value. The one-way FPS throttle keeps ownership of
+  // anything it has already degraded — raising pixel ratio or shadows
+  // back here would oscillate against it. A hand-toggled shadow
+  // setting is likewise left alone.
+  const nowMobile = computeIsMobile();
+  if (nowMobile !== isMobile) {
+    isMobile = nowMobile;
+    document.body.classList.toggle('is-mobile', isMobile);
+    document.body.classList.toggle('is-desktop', !isMobile);
+    if (throttleLevel === 0) {
+      renderer.setPixelRatio(isMobile ? 1 : Math.min(window.devicePixelRatio, 1.5));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+    if (throttleLevel < 2 && !shadowsUserSet) {
+      setShadows(!isMobile);
+      syncSettingsUI();
+    }
+  }
 });
 </script>
 </body>
