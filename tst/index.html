@@ -289,6 +289,7 @@
   <div class="row">
     <button id="modeToggle" class="secondary">模式：步行</button>
     <button id="routeBtn" class="secondary">深遠動線 (G)</button>
+    <button id="homeBtn" class="secondary" title="回 ProjectGO 首頁">⌂ 首頁</button>
   </div>
   <div id="combat-group">
     <button id="combatToggle" class="secondary">🥊 戰鬥 ▸</button>
@@ -368,6 +369,7 @@
       <p><span class="touch-help">左搖桿移動 · 拖曳轉鏡頭 · 開車／騎車：搖桿上推加速、左右轉向</span><span class="kb-help">WASD 移動 · E 坐下 · F 上車／騎車 · T 喝水 · H 收起介面 · G 深遠動線 · Esc 選單</span></p>
     </div>
     <button id="pause-restart" class="qc-btn secondary menu-start">重新開始</button>
+    <button id="pause-home" class="qc-btn secondary menu-start">⌂ 回首頁</button>
     <p class="note">地圖資料：香港特區政府地政總署 · 3D-BIT00 · CSDI</p>
   </div>
 </div>
@@ -2745,6 +2747,15 @@ function setPauseMenu(open) {
 }
 document.getElementById('pause-resume').addEventListener('click', () => setPauseMenu(false));
 document.getElementById('pause-restart').addEventListener('click', () => location.reload());
+// ---------- back to homepage ----------
+// Plain '../' with no query: the homepage forwards any demo param
+// (?silhouette / ?route / ?dual / ?model) straight back to /tst/,
+// so carrying the query would bounce right back here. Two buttons
+// share this handler: #homeBtn in the HUD (visible on load) and
+// #pause-home in the pause menu (reachable when the HUD is collapsed).
+function goHome() { window.location.assign('../'); }
+document.getElementById('homeBtn').addEventListener('click', goHome);
+document.getElementById('pause-home').addEventListener('click', goHome);
 document.getElementById('menuBtn').addEventListener('click', () => setPauseMenu(!pauseOpen));
 
 // ---------- settings screen ----------
