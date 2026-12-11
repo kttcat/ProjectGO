@@ -145,32 +145,16 @@
     transition: opacity 0.3s, transform 0.3s; white-space: nowrap;
   }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-  #sit-prompt {
+  /* Single prompt bar (merged 2026-12-10): the five fixed prompt lines
+     (#sit/#car/#eat/#sleep/#bike-prompt) are merged into one bar that
+     shows only the nearest available interaction — or the first-play
+     objective when nothing is in range. Same pill style and same slot
+     the first prompt used to occupy on desktop (110px). On mobile the
+     bar sits at 360px, not the old 260px slot: #help is 126px tall on
+     phones (top edge 336px from the bottom), so 260px overlapped its
+     text — visible in the first mobile screenshot. */
+  #prompt-bar {
     position: fixed; bottom: 110px; left: 50%; transform: translateX(-50%); z-index: 11;
-    color: #fff; background: rgba(10, 16, 28, 0.85); border: 1px solid rgba(255,255,255,0.2);
-    border-radius: 999px; padding: 10px 20px; font-size: 14px; white-space: nowrap;
-    display: none; pointer-events: none;
-  }
-  #car-prompt {
-    position: fixed; bottom: 156px; left: 50%; transform: translateX(-50%); z-index: 11;
-    color: #fff; background: rgba(10, 16, 28, 0.85); border: 1px solid rgba(255,255,255,0.2);
-    border-radius: 999px; padding: 10px 20px; font-size: 14px; white-space: nowrap;
-    display: none; pointer-events: none;
-  }
-  #eat-prompt {
-    position: fixed; bottom: 202px; left: 50%; transform: translateX(-50%); z-index: 11;
-    color: #fff; background: rgba(10, 16, 28, 0.85); border: 1px solid rgba(255,255,255,0.2);
-    border-radius: 999px; padding: 10px 20px; font-size: 14px; white-space: nowrap;
-    display: none; pointer-events: none;
-  }
-  #sleep-prompt {
-    position: fixed; bottom: 248px; left: 50%; transform: translateX(-50%); z-index: 11;
-    color: #fff; background: rgba(10, 16, 28, 0.85); border: 1px solid rgba(255,255,255,0.2);
-    border-radius: 999px; padding: 10px 20px; font-size: 14px; white-space: nowrap;
-    display: none; pointer-events: none;
-  }
-  #bike-prompt {
-    position: fixed; bottom: 294px; left: 50%; transform: translateX(-50%); z-index: 11;
     color: #fff; background: rgba(10, 16, 28, 0.85); border: 1px solid rgba(255,255,255,0.2);
     border-radius: 999px; padding: 10px 20px; font-size: 14px; white-space: nowrap;
     display: none; pointer-events: none;
@@ -262,11 +246,7 @@
     #onboard-bar { bottom: calc(210px + env(safe-area-inset-bottom)); white-space: normal; max-width: 92vw; text-align: center; flex-wrap: wrap; justify-content: center; }
     #onboard-text { white-space: normal; }
     #toast { bottom: calc(160px + env(safe-area-inset-bottom)); white-space: normal; max-width: 92vw; text-align: center; }
-    #sit-prompt { bottom: calc(260px + env(safe-area-inset-bottom)); }
-    #car-prompt { bottom: calc(310px + env(safe-area-inset-bottom)); }
-    #eat-prompt { bottom: calc(360px + env(safe-area-inset-bottom)); }
-    #sleep-prompt { bottom: calc(410px + env(safe-area-inset-bottom)); }
-    #bike-prompt { bottom: calc(460px + env(safe-area-inset-bottom)); }
+    #prompt-bar { bottom: calc(360px + env(safe-area-inset-bottom)); }
     #uiToggle { bottom: calc(100px + env(safe-area-inset-bottom)); right: max(20px, env(safe-area-inset-right)); } /* above the 56px touch buttons on mobile (top edge 76px) */
     #menuBtn { bottom: calc(158px + env(safe-area-inset-bottom)); right: max(20px, env(safe-area-inset-right)); } /* above #uiToggle (100 + 48 + 10) */
   }
@@ -308,11 +288,7 @@
 <div id="help"><span class="kb-help">飛行：WASD 飛 · Q / E 上下 · 拖曳轉視角 — 步行：WASD 移動 · Shift 跑 · 按住空白鍵上升 · Ctrl 降 · E 坐下／吃飯／睡覺 · F 上車／騎車 · T 喝水 · H 收起介面 · G 深遠動線</span><span class="touch-help">飛行：單指拖曳轉視角 · 雙指縮放 — 步行：左搖桿移動 · 拖曳轉鏡頭 · 按住跑／升／降 — 開車／騎車：搖桿上推加速、左右轉向 · 右下角按鈕收起介面</span></div>
 <div id="onboard-bar"><span id="onboard-text"></span><button id="onboardSkipStep" class="secondary">跳過這步</button><button id="onboardSkipAll" class="secondary">跳過引導</button></div>
 <div id="toast"></div>
-<div id="sit-prompt"></div>
-<div id="car-prompt"></div>
-<div id="eat-prompt"></div>
-<div id="sleep-prompt"></div>
-<div id="bike-prompt"></div>
+<div id="prompt-bar"></div>
 <div id="sleep-fade"></div>
 <div id="nav-hud">
   <div id="nav-speed">0</div>
@@ -4028,24 +4004,6 @@ function cancelSit() {
   sitState = 'stand';
 }
 
-const sitPromptEl = document.getElementById('sit-prompt');
-let lastSitPrompt = null;
-function updateSitPrompt() {
-  let text = '';
-  if (bench && bryce && mode === 'walk') {
-    if (sitState === 'seated') text = '按 E 站起來'; // 'sitting' is a transition: E is ignored then, so no prompt (test 10)
-    else if (sitState === 'stand' && !flying) {
-      const d = Math.hypot(charPos.x - bench.pos.x, charPos.z - bench.pos.z);
-      if (d <= SIT_RANGE) text = '按 E 坐下';
-    }
-  }
-  if (text !== lastSitPrompt) {
-    lastSitPrompt = text;
-    sitPromptEl.textContent = text;
-    sitPromptEl.style.display = text ? 'block' : 'none';
-  }
-}
-
 // ---------- car + driving (Mixamo Entering Car / Driving / Exiting Car) ----------
 // One procedural car on the pier plaza, 9m north of the spawn, facing the
 // harbour (+Z, same as the spawn). Driving is Bryce-only. State machine:
@@ -4196,24 +4154,6 @@ function cancelCar() {
   if (carState === 'none') return;
   if (car) exitCarToGround(); // also resets carState + plays Idle
   else carState = 'none';
-}
-
-const carPromptEl = document.getElementById('car-prompt');
-let lastCarPrompt = null;
-function updateCarPrompt() {
-  let text = '';
-  if (car && bryce && mode === 'walk') {
-    if (carState === 'driving') text = '按 F 下車'; // 'entering' is a transition: F is ignored then, so no prompt (test 10)
-    else if (carState === 'none' && !flying) {
-      const d = Math.hypot(charPos.x - car.pos.x, charPos.z - car.pos.z);
-      if (d <= CAR_RANGE) text = '按 F 上車';
-    }
-  }
-  if (text !== lastCarPrompt) {
-    lastCarPrompt = text;
-    carPromptEl.textContent = text;
-    carPromptEl.style.display = text ? 'block' : 'none';
-  }
 }
 
 // ---------- food stall + eating (Sleeping Dogs style) ----------
@@ -4384,21 +4324,6 @@ function eatFood() {
     console.warn('Eating clip not loaded yet — applying effects without animation');
   }
   applyEatEffects();
-}
-
-const eatPromptEl = document.getElementById('eat-prompt');
-let lastEatPrompt = null;
-function updateEatPrompt() {
-  let text = '';
-  if (stall && mode === 'walk' && sitState === 'stand' && carState === 'none' && !flying) {
-    const d = Math.hypot(charPos.x - stall.pos.x, charPos.z - stall.pos.z);
-    if (d <= EAT_RANGE) text = '按 E 吃飯';
-  }
-  if (text !== lastEatPrompt) {
-    lastEatPrompt = text;
-    eatPromptEl.textContent = text;
-    eatPromptEl.style.display = text ? 'block' : 'none';
-  }
 }
 
 // Fall damage: called from updateWalk when a walk-mode fall lands.
@@ -4644,27 +4569,6 @@ function cancelSleep() {
   sleepClipPath = false;
   clearSleepFadeTimers();
   sleepFadeEl.style.opacity = '0';
-}
-
-const sleepPromptEl = document.getElementById('sleep-prompt');
-let lastSleepPrompt = null;
-function updateSleepPrompt() {
-  let text = '';
-  const activeBed = inRoom ? roomBed : bed;
-  if (activeBed && mode === 'walk') {
-    // only the steady clip-path sleep offers waking: the 'lying' /
-    // 'waking' fades ignore E, and the no-clip fallback wakes itself
-    if (sleepState === 'asleep' && sleepClipPath) text = '按 E 起床';
-    else if (sleepState === 'awake' && !flying && sitState === 'stand' && carState === 'none') {
-      const d = Math.hypot(charPos.x - activeBed.pos.x, charPos.z - activeBed.pos.z);
-      if (d <= SLEEP_RANGE) text = '按 E 睡覺';
-    }
-  }
-  if (text !== lastSleepPrompt) {
-    lastSleepPrompt = text;
-    sleepPromptEl.textContent = text;
-    sleepPromptEl.style.display = text ? 'block' : 'none';
-  }
 }
 
 // E-key dispatcher: one key, three interactions (bench / stall / bed,
@@ -5010,24 +4914,6 @@ function cancelBike() {
   else bikeState = 'none';
 }
 
-const bikePromptEl = document.getElementById('bike-prompt');
-let lastBikePrompt = null;
-function updateBikePrompt() {
-  let text = '';
-  if (bike && bryce && mode === 'walk') {
-    if (bikeState === 'riding') text = '按 F 下車'; // 'mounting' is a transition: F is ignored then, so no prompt (test 10)
-    else if (bikeState === 'none' && !flying) {
-      const d = Math.hypot(charPos.x - bike.pos.x, charPos.z - bike.pos.z);
-      if (d <= BIKE_RANGE) text = '按 F 騎車';
-    }
-  }
-  if (text !== lastBikePrompt) {
-    lastBikePrompt = text;
-    bikePromptEl.textContent = text;
-    bikePromptEl.style.display = text ? 'block' : 'none';
-  }
-}
-
 // Bike collision: one circle at the bike centre (v1: the nose/tail can
 // clip a wall slightly at an angle — the bike is 2.2m long, the circle
 // is 1.2m across). A push stops the bike dead (same as the car).
@@ -5268,6 +5154,58 @@ function doContextAction() {
   }
 }
 interactBtnEl.addEventListener('click', doContextAction);
+
+// ---------- single prompt bar (merged 2026-12-10) ----------
+// The five fixed prompt lines are merged into one bar showing only the
+// nearest available interaction. The bar reads ctxAction — the same
+// decision updateContextButton() already computes for the touch button —
+// so the bar and the button can never disagree. No queue, no priority
+// framework: nearest wins (exits first, same order as tryInteract /
+// toggleVehicle). When nothing is in range, the bar shows the first-play
+// objective ("往海邊走") until the player reaches the pier deck; the
+// hint stays hidden while the onboarding route runs (its bar owns that
+// slot) and never shows in fly mode or inside the room.
+const promptBarEl = document.getElementById('prompt-bar');
+const PROMPT_TEXT = {
+  wake: '按 E 起床', stand: '按 E 站起來',
+  'exit-car': '按 F 下車', 'exit-bike': '按 F 下車',
+  sit: '按 E 坐下', eat: '按 E 吃飯', sleep: '按 E 睡覺',
+  car: '按 F 上車', bike: '按 F 騎車',
+  dressup: '按 E 換裝', talk: '按 E 交談'
+};
+const FIRST_GOAL_KEY = 'projectgo_first_goal_done';
+let firstGoalDone = lsGet(FIRST_GOAL_KEY) === '1';
+let lastPromptBar = undefined;
+function updatePromptBar() {
+  // first-play goal: step onto the pier deck (its walkable box, +2m
+  // margin). The deck is the waterfront the spawn faces (+Z); the plaza
+  // interactables are all 55m+ away, so reaching it means the player
+  // actually walked to the sea, not just wandered the plaza.
+  if (!firstGoalDone && pierDeck) {
+    const e = pierDeck.entry;
+    if (charPos.x >= e.minX - 2 && charPos.x <= e.maxX + 2 &&
+        charPos.z >= e.minZ - 2 && charPos.z <= e.maxZ + 2) {
+      firstGoalDone = true;
+      lsSet(FIRST_GOAL_KEY, '1');
+    }
+  }
+  let text = '';
+  if (ctxAction) text = PROMPT_TEXT[ctxAction] || '';
+  // during a 1s transition ('sitting' / 'standing' / 'entering' /
+  // 'exiting' / 'mounting' / 'dismounting' / 'lying' / 'waking') no
+  // action is offered (test 10): keep the bar blank instead of flashing
+  // the objective hint for a second on every enter/exit.
+  else if (!firstGoalDone && mode === 'walk' && !inRoom && !flying && !onboardActive &&
+    !(sitState !== 'stand' && sitState !== 'seated') &&
+    !(carState !== 'none' && carState !== 'driving') &&
+    !(bikeState !== 'none' && bikeState !== 'riding') &&
+    !(sleepState !== 'awake' && sleepState !== 'asleep')) text = '往海邊走';
+  if (text !== lastPromptBar) {
+    lastPromptBar = text;
+    promptBarEl.textContent = text;
+    promptBarEl.style.display = text ? 'block' : 'none';
+  }
+}
 
 // ---------- pier mid-section deck (fills the data gap in I35846) ----------
 // The government pier model covers the shore end and the tip only; the
@@ -5874,12 +5812,8 @@ function animate() {
   applyRideIK(); // riding hands onto the grips, right after the lean
   updateNpcs(dt);
   updatePet(dt);
-  updateSitPrompt();
-  updateCarPrompt();
-  updateBikePrompt();
-  updateEatPrompt();
-  updateSleepPrompt();
   updateContextButton();
+  updatePromptBar(); // after updateContextButton: reads ctxAction
   updateBuffUI();
   updateOnboarding();
   updateShadowFocus();
