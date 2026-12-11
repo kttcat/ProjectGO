@@ -51,7 +51,12 @@
   #help {
     position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 10;
     color: #dbe4f0; background: rgba(10, 16, 28, 0.72); border: 1px solid rgba(255,255,255,0.14);
-    border-radius: 999px; padding: 8px 16px; font-size: 12px; white-space: nowrap; backdrop-filter: blur(6px);
+    border-radius: 999px; padding: 8px 16px; font-size: 12px; backdrop-filter: blur(6px);
+    /* desktop could overflow under the bottom-right ✕ toggle: the pill
+       is nowrap with no width cap, and wider CJK fonts (Windows
+       JhengHei) make it ~150px wider than the headless fallback font.
+       Cap the width and let it wrap to two lines instead. */
+    max-width: calc(100vw - 150px); white-space: normal; text-align: center;
   }
   /* onboarding step bar: takes #help's slot while the route runs
      (desktop bottom 12px, mobile bottom 210px — see the coarse block);
@@ -177,7 +182,7 @@
     opacity: 0; pointer-events: none; transition: opacity 1s;
   }
   #nav-hud {
-    position: fixed; top: 12px; right: 12px; z-index: 10; text-align: right;
+    position: fixed; top: 16px; right: 20px; z-index: 10; text-align: right;
     color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,0.8); pointer-events: none;
     display: none;
   }
@@ -509,6 +514,9 @@ window.__pg = { renderer, scene };
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
+  // Day value; applyLighting() re-sets it per preset (day 1.4, night
+  // 1.0) every time the lighting state is applied.
+  scene.environmentIntensity = 1.4;
 }
 
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 8000);
@@ -1130,11 +1138,18 @@ function buildGround() {
   // Terrain reads near-black in game (dark aerial texture + shadow
   // darkening). Brighten the terrain material and stop it receiving
   // shadows so the ground reads as light pavement, not black.
+  // 2026-12-10 visual fix: 1.9 -> 1.3. The 1.9x was calibrated when
+  // environmentIntensity was 1.0; with the day env at 1.4 the ground
+  // overshoots to near-white (mean 229). At 1.3 the ground holds at
+  // the baseline level (mean 220) while the shaded facades keep their
+  // env lift. Night is unaffected in balance: envI returns to 1.0
+  // at night, so the terrain sits ~30% dimmer than before at night —
+  // checked in acceptance (night shot, same viewpoint).
   for (const t of terrains) {
     t.receiveShadow = false;
     const mats = Array.isArray(t.material) ? t.material : [t.material];
     for (const m of mats) {
-      if (m && m.color) m.color.setRGB(1.9, 1.9, 1.9);
+      if (m && m.color) m.color.setRGB(1.3, 1.3, 1.3);
     }
   }
 
@@ -1779,12 +1794,23 @@ const DAY_PRESET = {
   hemiSky: new THREE.Color(0xbfd9ff), hemiGround: new THREE.Color(0x8a7a5a),
   hemi: 0.9, sunColor: new THREE.Color(0xfff2dd), sun: 2.0,
   fogWall: new THREE.Color(0xffffff), winGlow: 0.15, exposure: 1.0,
+  // environmentIntensity 1.0 -> 1.4 (2026-12-10 visual fix): the spawn
+  // view looks into the shade, so most facades get ~0 direct sun and
+  // are lit almost entirely by the RoomEnvironment IBL; at 1.0 they
+  // read near-black (mean 69, 53% dark). 1.4 lifts them to mean 80
+  // with the ground held flat by the terrain 1.9 -> 1.3 rebalance
+  // below. Per-material envMapIntensity does NOT move these pixels
+  // (verified: 0 / 1.6 / 2.0 all identical), so the scene-level
+  // intensity is the working lever. 2.0 blows the ground out (66%
+  // near-white), so 1.4 is the measured sweet spot, not a guess.
+  envI: 1.4,
 };
 const NIGHT_PRESET = {
   bg: new THREE.Color(0x0a0e1a), fog: new THREE.Color(0x0a0e1a),
   hemiSky: new THREE.Color(0x334466), hemiGround: new THREE.Color(0x2a2620),
   hemi: 0.45, sunColor: new THREE.Color(0x9db8ff), sun: 0.5,
   fogWall: new THREE.Color(0x5a6b80), winGlow: 1.4, exposure: 1.15,
+  envI: 1.0,
 };
 // night is no longer near-black (test 11② / uyu 2026-11-23): hemi
 // 0.15 -> 0.45, moonlight 0.25 -> 0.5, exposure 1.0 -> 1.15, plus the
@@ -1802,6 +1828,7 @@ function applyLighting(dayness) {
   sun.color.lerpColors(DAY_PRESET.sunColor, NIGHT_PRESET.sunColor, n);
   if (fogWallMat) fogWallMat.color.lerpColors(DAY_PRESET.fogWall, NIGHT_PRESET.fogWall, n);
   renderer.toneMappingExposure = DAY_PRESET.exposure + (NIGHT_PRESET.exposure - DAY_PRESET.exposure) * n;
+  scene.environmentIntensity = DAY_PRESET.envI + (NIGHT_PRESET.envI - DAY_PRESET.envI) * n;
   // procedural outer city: lit windows glow at night
   for (const m of outerCityWinMats) m.emissiveIntensity = DAY_PRESET.winGlow + (NIGHT_PRESET.winGlow - DAY_PRESET.winGlow) * n;
   // plaza street lamps: on at night, off by day
@@ -3434,6 +3461,43 @@ function updateNpcs(dt) {
       nz = sz + oz / od * NPC_WANDER_RADIUS;
     }
     p.set(nx, groundHeight(nx, nz, p.y), nz);
+  }
+  // Tag de-overlap: the two name tags are camera-facing sprites; when
+  // the NPCs stand in line, their screen rects overlap and the text
+  // doubles up. While the rects intersect, hide the farther tag (and
+  // restore it once they separate). Knocked-down tags stay under
+  // npc-combat's control — never revive those here.
+  if (npcs.length === 2) {
+    const tagRect = (npc) => {
+      if (!npc.tag || npc.state === 'down' || npc.state === 'gettingup') return null;
+      const p = npc.group.position;
+      const v = new THREE.Vector3(p.x, p.y + NPC_TAG_HEIGHT, p.z).project(camera);
+      if (v.z > 1) return null;
+      const dist = camera.position.distanceTo(npc.group.position);
+      const k = (window.innerHeight / 2) / (dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+      return {
+        cx: (v.x * 0.5 + 0.5) * window.innerWidth,
+        cy: (-v.y * 0.5 + 0.5) * window.innerHeight,
+        w: NPC_TAG_SCALE_X * k, h: NPC_TAG_SCALE_Y * k, dist,
+      };
+    };
+    const ra = tagRect(npcs[0]), rb = tagRect(npcs[1]);
+    const overlap = ra && rb
+      && Math.abs(ra.cx - rb.cx) < (ra.w + rb.w) / 2 - 4
+      && Math.abs(ra.cy - rb.cy) < (ra.h + rb.h) / 2 - 4;
+    for (const npc of npcs) {
+      if (npc.state === 'down' || npc.state === 'gettingup') { npc._tagOverlapHidden = false; continue; }
+      const rSelf = npc === npcs[0] ? ra : rb;
+      const rOther = npc === npcs[0] ? rb : ra;
+      const isFar = rSelf && rOther && rSelf.dist > rOther.dist;
+      if (overlap && isFar) {
+        if (npc.tag) npc.tag.visible = false;
+        npc._tagOverlapHidden = true;
+      } else if (npc._tagOverlapHidden) {
+        if (npc.tag) npc.tag.visible = true;
+        npc._tagOverlapHidden = false;
+      }
+    }
   }
 }
 
