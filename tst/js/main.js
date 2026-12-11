@@ -66,6 +66,10 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 app.appendChild(renderer.domElement);
+// Boot watchdog handshake (inline script in index.html): reaching here
+// means three.js loaded AND WebGL works, so cancel the dead-menu timer.
+window.__pgBooted = true;
+if (window.__pgBootTimer) clearTimeout(window.__pgBootTimer);
 // PERF-05: surface GPU context loss instead of freezing silently.
 renderer.domElement.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
@@ -139,6 +143,55 @@ const ktx2 = new KTX2Loader();
 ktx2.setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/basis/');
 ktx2.detectSupport(renderer);
 loader.setKTX2Loader(ktx2);
+
+// ---------- load watchdog: hang = no progress, not slow ----------
+// A request that never answers (network switch mid-load, R2/CDN stall,
+// draco decoder fetch failing without ever reaching onError) produces
+// no error and no progress — the page sat on 「載入中」 forever with no
+// way out (cold-start audit 2026-12-11, cases c/e/i). The watchdog
+// watches PROGRESS, not total time: every progress event carrying new
+// bytes resets the clock, so a slow-but-moving ~23MB download never
+// trips it. 30s with zero new bytes and no phase change is a hang;
+// the player then gets the same error + 「重試載入」 exit a 404 gives.
+// The 30s also has to cover the parse/decode stretch after a download
+// completes (no progress events fire while GLTFLoader parses), hence
+// the generous end of the audit's 20-30s suggestion.
+const LOAD_STALL_MS = 30000;
+let loadWatchdogTimer = null;
+let loadLastProgressAt = 0;
+let loadLastBytes = -1;
+// Retry-after-hang guard: the hung request is still alive when the
+// player retries, and its late callbacks must not re-run map setup
+// over the retry's. Each map load bumps the generation; callbacks
+// from an older generation are ignored.
+let loadGeneration = 0;
+
+function armLoadWatchdog() {
+  loadLastProgressAt = performance.now();
+  loadLastBytes = -1;
+  if (loadWatchdogTimer) clearInterval(loadWatchdogTimer);
+  loadWatchdogTimer = setInterval(() => {
+    if (performance.now() - loadLastProgressAt < LOAD_STALL_MS) return;
+    disarmLoadWatchdog();
+    onError(new Error('網路可能中斷或太慢，載入已停滯'));
+  }, 1000);
+}
+// bytes: loaded-so-far of the current file; only growth counts as
+// progress (a trickle of repeat events is still a hang). Called with
+// no argument on a phase change (terrain done -> atlas starts), which
+// resets the byte baseline for the next file.
+function noteLoadProgress(bytes) {
+  if (typeof bytes === 'number') {
+    if (bytes <= loadLastBytes) return;
+    loadLastBytes = bytes;
+  } else {
+    loadLastBytes = -1;
+  }
+  loadLastProgressAt = performance.now();
+}
+function disarmLoadWatchdog() {
+  if (loadWatchdogTimer) { clearInterval(loadWatchdogTimer); loadWatchdogTimer = null; }
+}
 
 let recenterDone = false;
 
@@ -248,18 +301,28 @@ function loadDual() {
   showProgress(0);
   lastLoadAttempt = loadDual;
   document.getElementById('retry-row').style.display = 'none';
+  const gen = ++loadGeneration;
+  armLoadWatchdog();
   loader.load(DUAL_TERRAIN_URL, (g) => {
+    if (gen !== loadGeneration) return; // superseded by a retry
+    noteLoadProgress(); // phase change: terrain done, atlas starts
     // onLoaded runs the full map setup once (spawn, roads, Bryce, ...).
     onLoaded(g, 'terrain-only.glb');
     // Atlas loads after the terrain pass; it must NOT re-run onLoaded
     // (no second frameModel / spawn / Bryce / collision reload).
     showProgress(0.6);
-    loader.load(DUAL_ATLAS_URL, onAtlasLoaded, (e) => {
+    loader.load(DUAL_ATLAS_URL, (g2) => {
+      if (gen !== loadGeneration) return;
+      disarmLoadWatchdog();
+      onAtlasLoaded(g2);
+    }, (e) => {
+      noteLoadProgress(e.loaded);
       if (e.total > 0) showProgress(0.6 + 0.4 * (e.loaded / e.total));
-    }, onError);
+    }, (err) => { if (gen === loadGeneration) onError(err); });
   }, (e) => {
+    noteLoadProgress(e.loaded);
     if (e.total > 0) showProgress(0.6 * (e.loaded / e.total));
-  }, onError);
+  }, (err) => { if (gen === loadGeneration) onError(err); });
 }
 
 // ---------- mode: 'walk' (third-person) or 'fly' (orbit + WASD) ----------
@@ -1701,6 +1764,7 @@ function onLoaded(gltf, name) {
 }
 
 function onError(err) {
+  disarmLoadWatchdog();
   console.error(err);
   setStatus('載入失敗：' + (err && err.message ? err.message : err) + '。可以按「重試載入」再試一次。', true);
   barWrap.style.display = 'none';
@@ -1723,9 +1787,16 @@ function loadFromUrl(url, name) {
   if (q) lsSet('projectgo_oom_pending', q);
   lastLoadAttempt = () => loadFromUrl(url, name);
   document.getElementById('retry-row').style.display = 'none';
-  loader.load(url, (g) => onLoaded(g, name), (e) => {
+  const gen = ++loadGeneration;
+  armLoadWatchdog();
+  loader.load(url, (g) => {
+    if (gen !== loadGeneration) return; // superseded by a retry
+    disarmLoadWatchdog();
+    onLoaded(g, name);
+  }, (e) => {
+    noteLoadProgress(e.loaded);
     if (e.total > 0) showProgress(e.loaded / e.total);
-  }, onError);
+  }, (err) => { if (gen === loadGeneration) onError(err); });
 }
 
 function loadFromFile(file) {
