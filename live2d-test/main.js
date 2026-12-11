@@ -1,1 +1,43 @@
-var s=document.getElementById("live2d-box"),l=document.getElementById("live2d-canvas"),o=document.getElementById("live2d-placeholder"),n=document.getElementById("live2d-bubble"),e=!1,a=0;async function d(){if(e)return;e=!0;let c=performance.now();o.textContent="\u8F09\u5165\u4E2D\u2026";try{let{startCharacter:t}=await import("./loader.js");await t(l,n),a=Math.round(performance.now()-c),o.remove(),l.style.display="block",n.style.display="block",console.log("[live2d-test] loaded in "+a+"ms")}catch(t){console.error("[live2d-test] load failed",t),o.textContent="\u8F09\u5165\u5931\u6557",e=!1}}s.addEventListener("click",d);setTimeout(()=>{e||d()},5e3);
+// Lazy-load gate: the Cubism runtime and Haru model load only on click/idle.
+const box = document.getElementById('live2d-box');
+const canvas = document.getElementById('live2d-canvas');
+const placeholder = document.getElementById('live2d-placeholder');
+const bubble = document.getElementById('live2d-bubble');
+
+let loaded = false;
+
+function loadCubismCore() {
+  if (window.Live2DCubismCore) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = new URL('./live2dcubismcore.min.js', import.meta.url).href;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error('Cubism Core load failed'));
+    document.head.appendChild(script);
+  });
+}
+
+async function loadCharacter() {
+  if (loaded) return;
+  loaded = true;
+  const startedAt = performance.now();
+  placeholder.textContent = '載入中…';
+  try {
+    await loadCubismCore();
+    const { startCharacter } = await import('./loader.js');
+    await startCharacter(canvas, bubble);
+    placeholder.remove();
+    canvas.style.display = 'block';
+    bubble.style.display = 'block';
+    console.log('[live2d-test] loaded in ' + Math.round(performance.now() - startedAt) + 'ms');
+  } catch (error) {
+    console.error('[live2d-test] load failed', error);
+    placeholder.textContent = '載入失敗';
+    loaded = false;
+  }
+}
+
+box.addEventListener('click', loadCharacter);
+setTimeout(() => {
+  if (!loaded) loadCharacter();
+}, 5000);
