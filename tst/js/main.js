@@ -54,7 +54,8 @@ document.body.classList.add(isMobile ? 'is-mobile' : 'is-desktop');
 
 // ---------- localStorage (safe: private mode throws on access) ----------
 // Keys: projectgo_oom_pending (B: quality whose load never finished),
-// projectgo_onboarding_done (onboarding: '1' once finished/skipped).
+// projectgo_onboarding_done (onboarding: '1' once finished/skipped),
+// projectgo_quality (settings quality switch: 'lite' | 'full').
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
 function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } }
@@ -1783,7 +1784,7 @@ function loadFromUrl(url, name) {
   // still set on the NEXT page load means this load crashed (OOM) and
   // the entry block downgrades the quality instead of retrying blind.
   const q = url.includes('_ulite') ? 'ulite' : url.includes('_lite') ? 'lite'
-    : url.includes('full_tst_tile') ? 'full' : null;
+    : (url.includes('full_tst_tile') || url.includes('full-ktx2')) ? 'full' : null;
   if (q) lsSet('projectgo_oom_pending', q);
   lastLoadAttempt = () => loadFromUrl(url, name);
   document.getElementById('retry-row').style.display = 'none';
@@ -1942,9 +1943,23 @@ if (modelParam) {
   // DUAL-LOAD (default): skip the menus and load
   // terrain-only.glb + the atlas building file. ?dual=0 restores the
   // original main-menu flow; ?model=<file> loads a single file instead.
+  // Settings quality switch: a stored 'full' loads the Full candidates
+  // instead (still straight into the game, no menu). ?model= above and
+  // ?dual=0 below outrank the stored choice. A leftover OOM flag means
+  // the last load died mid-way: never retry Full blind (crash loop) —
+  // clear the flag, fall back to dual-load, and say so. The stored
+  // choice itself is kept; the next visit tries Full again.
   mainMenuEl.style.display = 'none';
   choiceEl.style.display = 'none';
-  loadDual();
+  if (lsGet('projectgo_quality') === 'full' && !oomPending) {
+    tryCandidates([R2_BASE + '/full-ktx2-fixed.glb', R2_BASE + '/full_tst_tile.glb']);
+  } else {
+    if (oomPending && lsGet('projectgo_quality') === 'full') {
+      lsDel('projectgo_oom_pending');
+      showToast('上次載入未完成，這次先用 Lite 畫質', 4000);
+    }
+    loadDual();
+  }
 } else {
   setStatus('請選擇畫質：Lite 或 Full');
   // main menu first: start -> (recovery / auto-Lite / quality choice) -> load
@@ -2291,6 +2306,8 @@ document.getElementById('menuBtn').addEventListener('click', () => setPauseMenu(
 const settingsMenuEl = document.getElementById('settings-menu');
 let settingsOpen = false;
 function syncSettingsUI() {
+  document.querySelector('#set-quality .set-val').textContent =
+    lsGet('projectgo_quality') === 'full' ? 'Full' : 'Lite';
   document.querySelector('#set-shadow .set-val').textContent = shadowsOn ? '開' : '關';
   document.querySelector('#set-night .set-val').textContent = nightMode ? '開' : '關';
   document.querySelector('#set-autolight .set-val').textContent = lightingAuto ? '開' : '關';
@@ -2314,6 +2331,12 @@ function closeSettings() {
 }
 document.getElementById('pause-settings').addEventListener('click', () => openSettings());
 document.getElementById('settings-back').addEventListener('click', closeSettings);
+// Quality switch: stored choice, applied by reloading (the entry block
+// reads projectgo_quality; ?model= / ?dual=0 still outrank it).
+document.getElementById('set-quality').addEventListener('click', () => {
+  lsSet('projectgo_quality', lsGet('projectgo_quality') === 'full' ? 'lite' : 'full');
+  location.reload();
+});
 document.getElementById('set-shadow').addEventListener('click', () => { shadowsUserSet = true; setShadows(!shadowsOn); syncSettingsUI(); });
 document.getElementById('set-night').addEventListener('click', () => { setNightMode(!nightMode); syncSettingsUI(); });
 document.getElementById('set-autolight').addEventListener('click', () => { setLightingAuto(!lightingAuto); if (lightingAuto) applySolarLighting(); syncSettingsUI(); });
@@ -2405,6 +2428,7 @@ document.querySelectorAll('.swatch').forEach((b) => {
 const dressupMenuEl = document.getElementById('dressup-menu');
 let dressupOpen = false;
 function openDressUp() {
+  if (sleepState !== 'awake') return; // not while asleep
   if (!bryce) { showToast('角色尚未載入', 2000); return; }
   syncDressUpUI();
   dressupOpen = true;
@@ -2932,6 +2956,7 @@ function nearestTalkNpc() {
   return best;
 }
 function talkToNpc() {
+  if (sleepState !== 'awake') return; // not while asleep
   const tn = nearestTalkNpc();
   if (!tn) return;
   const npc = tn.npc;
@@ -3345,6 +3370,7 @@ function toggleSit() {
   if (carState !== 'none') return; // can't sit down while in the car
   if (bikeState !== 'none') return; // can't sit down while riding
   if (sitState === 'stand') {
+    if (sleepState !== 'awake') return; // can't sit down asleep
     const d = Math.hypot(charPos.x - bench.pos.x, charPos.z - bench.pos.z);
     if (d > SIT_RANGE) return;
     if (bryce.oneShot) return; // wait for a move (e.g. punch) to finish
@@ -3475,6 +3501,7 @@ function toggleCar() {
   if (mode !== 'walk' || flying) return;
   if (sitState !== 'stand') return; // can't get in while sitting down
   if (carState === 'none') {
+    if (sleepState !== 'awake') return; // can't get in asleep
     // range from the car centre (see CAR_RANGE): the door is only
     // used for the enter snap point, not the trigger
     const d = Math.hypot(charPos.x - car.pos.x, charPos.z - car.pos.z);
@@ -3689,6 +3716,7 @@ function eatFood() {
   if (!stall) return;
   if (mode !== 'walk' || flying) return;
   if (sitState !== 'stand') return;
+  if (sleepState !== 'awake') return; // not while asleep
   if (carState !== 'none') return;
   if (bikeState !== 'none') return;
   const d = Math.hypot(charPos.x - stall.pos.x, charPos.z - stall.pos.z);
@@ -4235,6 +4263,7 @@ function tryBike() {
   if (sitState !== 'stand') return; // can't ride while sitting down
   if (carState !== 'none') return; // can't ride while in the car
   if (bikeState === 'none') {
+    if (sleepState !== 'awake') return; // can't mount asleep
     const d = Math.hypot(charPos.x - bike.pos.x, charPos.z - bike.pos.z);
     if (d > BIKE_RANGE) return;
     if (bryce.oneShot) return; // wait for a move (e.g. punch) to finish
@@ -4404,6 +4433,7 @@ function updateRide(dt) {
 // this instead of toggleCar; the contextual HUD button dispatches
 // through doContextAction instead (same exit-first, nearest-wins rule).
 function toggleVehicle() {
+  if (sleepState !== 'awake') return; // no entering a vehicle asleep (F key)
   if (carState === 'driving' || carState === 'entering' || carState === 'exiting') { toggleCar(); return; }
   if (bikeState === 'riding' || bikeState === 'mounting' || bikeState === 'dismounting') { tryBike(); return; }
   // neither vehicle occupied: nearest in-range vehicle wins
