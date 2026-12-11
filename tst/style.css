@@ -1,0 +1,253 @@
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0e1420; font-family: system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif; }
+  #app { position: fixed; inset: 0; }
+  canvas { display: block; touch-action: none; }
+  #hud {
+    position: fixed; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); z-index: 10; color: #e8eef7;
+    background: rgba(10, 16, 28, 0.72); border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 12px; padding: 12px 14px; max-width: 340px; backdrop-filter: blur(6px);
+  }
+  #hud h1 { font-size: 16px; margin: 0 0 4px; font-weight: 700; }
+  #hud p { font-size: 12px; line-height: 1.6; margin: 4px 0; color: #b9c6da; white-space: pre-line; }
+  #hud .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  #hud .row.hud-group { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.12); }
+  /* C: combat buttons live in one collapsible group (2x2 when open);
+     the stats line is its own collapsible row, hidden by default */
+  #combat-group { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.12); }
+  #combatToggle { min-height: 44px; }
+  #combatGrid { display: none; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  #combatGrid.open { display: grid; }
+  #combatGrid button { min-height: 44px; }
+  #statsToggle { font-size: 12px; padding: 6px 10px; min-height: 44px; }
+  button {
+    font: inherit; font-size: 13px; color: #fff; background: #2563eb; border: 0;
+    border-radius: 8px; padding: 8px 12px; cursor: pointer;
+  }
+  button.secondary { background: #334155; }
+  button:hover { filter: brightness(1.15); }
+  button:active { filter: brightness(1.3); transform: scale(0.97); }
+  #bar-wrap { height: 6px; background: rgba(255,255,255,0.15); border-radius: 3px; overflow: hidden; margin-top: 8px; display: none; }
+  #bar { height: 100%; width: 0%; background: #38bdf8; }
+  #status { font-size: 12px; color: #7dd3fc; min-height: 16px; }
+  #health-wrap { height: 8px; background: rgba(255,255,255,0.15); border-radius: 4px; overflow: hidden; margin-top: 8px; }
+  #health-fill { height: 100%; width: 100%; background: #22c55e; transition: width 0.3s; }
+  #hud #health-text { color: #e8eef7; }
+  #hud #buff-text { color: #fbbf24; min-height: 16px; }
+  #help {
+    position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 10;
+    color: #dbe4f0; background: rgba(10, 16, 28, 0.72); border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 999px; padding: 8px 16px; font-size: 12px; backdrop-filter: blur(6px);
+    /* desktop could overflow under the bottom-right ✕ toggle: the pill
+       is nowrap with no width cap, and wider CJK fonts (Windows
+       JhengHei) make it ~150px wider than the headless fallback font.
+       Cap the width and let it wrap to two lines instead. */
+    max-width: calc(100vw - 150px); white-space: normal; text-align: center;
+  }
+  /* onboarding step bar: takes #help's slot while the route runs
+     (desktop bottom 12px, mobile bottom 210px — see the coarse block);
+     #help itself hides until the route ends */
+  #onboard-bar {
+    position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); z-index: 10;
+    color: #dbe4f0; background: rgba(10, 16, 28, 0.85); border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 999px; padding: 8px 10px 8px 16px; font-size: 13px; backdrop-filter: blur(6px);
+    display: none; align-items: center; gap: 8px; max-width: 94vw;
+  }
+  #onboard-bar.show { display: flex; }
+  #onboard-text { white-space: nowrap; }
+  #onboard-bar button { font-size: 12px; padding: 6px 10px; min-height: 44px; flex: none; }
+  body.onboarding #help { display: none; }
+  #drop-hint {
+    position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center;
+    background: rgba(37, 99, 235, 0.25); border: 3px dashed #60a5fa; border-radius: 16px;
+    color: #fff; font-size: 22px; font-weight: 700; pointer-events: none;
+  }
+  #quality-choice {
+    position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center;
+    background: rgba(8, 12, 22, 0.94); backdrop-filter: blur(4px);
+  }
+  #quality-choice .panel { width: min(420px, 92vw); text-align: center; }
+  #quality-choice h1 { color: #e8eef7; font-size: 30px; margin: 0 0 6px; font-weight: 700; }
+  #quality-choice .sub { color: #b9c6da; font-size: 13px; margin: 0 0 24px; }
+  .qc-btn {
+    display: block; width: 100%; margin: 0 0 12px; padding: 16px 18px; text-align: left;
+    font-size: 17px; font-weight: 700; border-radius: 12px; min-height: 48px;
+  }
+  .qc-btn .qc-tag {
+    display: inline-block; margin-left: 8px; padding: 2px 9px; border-radius: 999px;
+    background: #22c55e; color: #fff; font-size: 12px; font-weight: 700; vertical-align: middle;
+  }
+  .qc-btn .qc-desc { display: block; margin-top: 5px; font-size: 13px; font-weight: 400; color: #cbd5e1; }
+  .qc-btn .qc-warn { display: block; margin-top: 5px; font-size: 12px; font-weight: 400; color: #fca5a5; }
+  #quality-choice .note { color: #94a3b8; font-size: 12px; margin: 16px 0 0; }
+  /* main menu + in-game menu: same fullscreen-overlay look as the
+     quality chooser. Main menu (z 30) is the first screen; the pause
+     menu (z 31) sits on top of everything while playing; the settings
+     screen (z 32) sits one layer above the menus. */
+  #main-menu {
+    position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+    background: rgba(8, 12, 22, 0.94); backdrop-filter: blur(4px);
+  }
+  #pause-menu {
+    position: fixed; inset: 0; z-index: 31; display: none; align-items: center; justify-content: center;
+    background: rgba(8, 12, 22, 0.88); backdrop-filter: blur(4px);
+  }
+  #settings-menu {
+    position: fixed; inset: 0; z-index: 32; display: none; align-items: center; justify-content: center;
+    background: rgba(8, 12, 22, 0.94); backdrop-filter: blur(4px);
+  }
+  #dressup-menu {
+    position: fixed; inset: 0; z-index: 33; display: none; align-items: center; justify-content: center;
+    background: rgba(8, 12, 22, 0.94); backdrop-filter: blur(4px);
+  }
+  #main-menu .panel, #pause-menu .panel, #settings-menu .panel, #dressup-menu .panel { width: min(420px, 92vw); max-height: 86vh; overflow-y: auto; text-align: center; }
+  #main-menu h1, #pause-menu h1, #settings-menu h1, #dressup-menu h1 { color: #e8eef7; font-size: 30px; margin: 0 0 6px; font-weight: 700; }
+  #main-menu .sub, #pause-menu .sub, #settings-menu .sub, #dressup-menu .sub { color: #b9c6da; font-size: 13px; margin: 0 0 16px; }
+  #main-menu .pitch { color: #e8eef7; font-size: 14px; line-height: 1.6; margin: 0 0 20px; }
+  .menu-start { min-height: 52px; text-align: center; }
+  .menu-section { color: #e8eef7; font-size: 13px; font-weight: 700; text-align: left; margin: 0 0 8px; }
+  .menu-list { text-align: left; margin: 0 0 16px; padding: 0; list-style: none; }
+  .menu-list li { color: #cbd5e1; font-size: 13px; line-height: 1.7; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+  .menu-list li:last-child { border-bottom: 0; }
+  .menu-list li.locked { opacity: 0.45; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+  .menu-list li.locked .lock-tag { color: #94a3b8; font-size: 12px; }
+  .menu-list .label { color: #e8eef7; font-weight: 700; }
+  .menu-controls { text-align: left; background: rgba(255,255,255,0.05); border-radius: 10px; padding: 12px 14px; margin: 0 0 8px; }
+  .menu-controls h2 { color: #e8eef7; font-size: 13px; margin: 0 0 6px; font-weight: 700; }
+  .menu-controls p { color: #b9c6da; font-size: 13px; line-height: 1.8; margin: 0; }
+  #main-menu .note, #pause-menu .note, #settings-menu .note, #dressup-menu .note { color: #94a3b8; font-size: 12px; margin: 16px 0 0; }
+  /* settings rows: label left, on/off value right (min-height 48px comes from .qc-btn) */
+  .set-row { display: flex; justify-content: space-between; align-items: center; }
+  .set-row .set-val { color: #e8eef7; font-weight: 700; }
+  .set-soon { color: #94a3b8; font-size: 12px; text-align: left; margin: -8px 0 16px; }
+  .set-swatch-row { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
+  .set-swatch-label { color: #e8eef7; font-size: 14px; width: 36px; text-align: left; flex: none; }
+  .swatch { width: 32px; height: 32px; border-radius: 50%; padding: 0; border: 2px solid rgba(255,255,255,0.35); cursor: pointer; flex: none; }
+  .swatch.active { border-color: #fff; box-shadow: 0 0 0 2px #2563eb; }
+  #toast {
+    position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%) translateY(8px); z-index: 11;
+    color: #fff; background: rgba(10, 16, 28, 0.85); border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 999px; padding: 10px 20px; font-size: 14px; opacity: 0; pointer-events: none;
+    transition: opacity 0.3s, transform 0.3s; white-space: nowrap;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  /* Single prompt bar (merged 2026-12-10): the five fixed prompt lines
+     (#sit/#car/#eat/#sleep/#bike-prompt) are merged into one bar that
+     shows only the nearest available interaction — or the first-play
+     objective when nothing is in range. Same pill style and same slot
+     the first prompt used to occupy on desktop (110px). On mobile the
+     bar sits at 360px, not the old 260px slot: #help is 126px tall on
+     phones (top edge 336px from the bottom), so 260px overlapped its
+     text — visible in the first mobile screenshot. */
+  #prompt-bar {
+    position: fixed; bottom: 110px; left: 50%; transform: translateX(-50%); z-index: 11;
+    color: #fff; background: rgba(10, 16, 28, 0.85); border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 999px; padding: 10px 20px; font-size: 14px; white-space: nowrap;
+    display: none; pointer-events: none;
+  }
+  /* Waterfront event card (first-play P2): a phone-style message that
+     lands when the player reaches the pier-deck viewpoint. Same dark
+     pill family as #prompt-bar/#toast, one slot above the prompt bar
+     on desktop; on touch screens it moves to the top so it never
+     covers the joystick, touch buttons, help line or prompt bar. */
+  #event-card {
+    position: fixed; bottom: 170px; left: 50%; transform: translateX(-50%); z-index: 12;
+    width: min(92vw, 400px); box-sizing: border-box;
+    color: #fff; background: rgba(10, 16, 28, 0.92); border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 16px; padding: 14px 16px; display: none;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.45);
+  }
+  .event-head { font-size: 13px; color: #7dd3fc; margin-bottom: 6px; }
+  .event-body { font-size: 15px; line-height: 1.55; }
+  .event-btns { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .event-btn { flex: 1; min-height: 44px; }
+  /* sleep fade: black overlay for the no-clip fallback (1s fade each way).
+     z-index 20 covers the HUD/prompts/toast, stays under the menus (30+). */
+  #sleep-fade {
+    position: fixed; inset: 0; z-index: 20; background: #000;
+    opacity: 0; pointer-events: none; transition: opacity 1s;
+  }
+  #nav-hud {
+    position: fixed; top: 16px; right: 20px; z-index: 10; text-align: right;
+    color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,0.8); pointer-events: none;
+    display: none;
+  }
+  /* map data attribution — always visible, outside #hud so UI collapse never hides it */
+  #credit {
+    position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 9;
+    color: rgba(255,255,255,0.65); text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+    font-size: 11px; white-space: nowrap; pointer-events: none;
+  }
+  #nav-speed { font-size: 56px; font-weight: 200; line-height: 1; letter-spacing: -1px; }
+  #nav-unit { font-size: 13px; color: #cbd5e1; margin-top: 2px; }
+  #nav-nav { font-size: 14px; color: #e2e8f0; margin-top: 8px; }
+  .touch-help { display: none; }
+  /* B3: the is-mobile body class (JS) widens the touch/desktop switch
+     beyond the pointer media query (e.g. narrow desktop windows) */
+  body.is-mobile .kb-help { display: none; }
+  body.is-mobile .touch-help { display: inline; }
+  body.is-mobile #touch-ui { display: block; }
+  #touch-ui { display: none; position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+  #joy {
+    position: absolute; left: max(20px, env(safe-area-inset-left)); bottom: max(20px, env(safe-area-inset-bottom)); width: 120px; height: 120px;
+    border-radius: 50%; background: rgba(10, 16, 28, 0.45);
+    border: 1px solid rgba(255,255,255,0.25); pointer-events: auto; touch-action: none;
+  }
+  #joy-knob {
+    position: absolute; left: 50%; top: 50%; width: 48px; height: 48px;
+    border-radius: 50%; background: rgba(255,255,255,0.55);
+    transform: translate(-50%, -50%);
+  }
+  #touch-btns {
+    position: absolute; right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); display: flex; gap: 10px;
+    pointer-events: auto;
+  }
+  .touch-btn {
+    width: 64px; height: 64px; border-radius: 50%; padding: 0; font-size: 16px;
+    background: rgba(51, 65, 85, 0.8); border: 1px solid rgba(255,255,255,0.25);
+    touch-action: none; user-select: none; -webkit-user-select: none;
+  }
+  .touch-btn.on { background: #2563eb; }
+  #err { color: #fca5a5; }
+  /* UI collapse toggle: always visible, bottom-right (above the touch
+     buttons on mobile). Collapsing hides the HUD panel + help line only;
+     nav HUD, touch controls, prompts and toast stay visible. */
+  #uiToggle {
+    position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); z-index: 15;
+    width: 48px; height: 48px; border-radius: 50%; padding: 0; font-size: 20px;
+    background: rgba(51, 65, 85, 0.85); border: 1px solid rgba(255,255,255,0.25);
+  }
+  /* in-game menu button: pill, bottom-right above #uiToggle, outside
+     #hud so it stays visible when the UI is collapsed */
+  #menuBtn {
+    position: fixed; right: max(12px, env(safe-area-inset-right)); bottom: calc(70px + env(safe-area-inset-bottom)); z-index: 15;
+    min-height: 48px; padding: 10px 18px; border-radius: 999px; font-size: 14px;
+    background: rgba(51, 65, 85, 0.85); border: 1px solid rgba(255,255,255,0.25);
+  }
+  body.ui-collapsed #hud, body.ui-collapsed #help { display: none; }
+  /* A5/E: this block MUST stay last in <style> — the base #uiToggle /
+     #menuBtn rules above used to override the coarse bottom offsets
+     (same specificity, later rule wins), stacking ✕ on top of 降 */
+  @media (pointer: coarse) {
+    #touch-ui { display: block; }
+    .kb-help { display: none; }
+    .touch-help { display: inline; }
+    /* portrait phones: hide the top-centre credit (attribution stays on
+       the menu / quality screens) and shrink the speed readout so the
+       top row stops colliding at 360-390px wide */
+    #credit { display: none; }
+    #nav-speed { font-size: 36px; }
+    #nav-nav { font-size: 12px; margin-top: 4px; }
+    /* touch buttons 64px -> 56px: three 64px buttons + joystick nearly
+       fill a 360px screen; 56px leaves breathing room */
+    .touch-btn { width: 56px; height: 56px; font-size: 15px; }
+    /* B2: every touch target at least 44px */
+    button { min-height: 44px; min-width: 44px; }
+    .swatch { width: 44px; height: 44px; }
+    #help { bottom: calc(210px + env(safe-area-inset-bottom)); white-space: normal; max-width: 92vw; text-align: center; }
+    #onboard-bar { bottom: calc(210px + env(safe-area-inset-bottom)); white-space: normal; max-width: 92vw; text-align: center; flex-wrap: wrap; justify-content: center; }
+    #onboard-text { white-space: normal; }
+    #toast { bottom: calc(160px + env(safe-area-inset-bottom)); white-space: normal; max-width: 92vw; text-align: center; }
+    #prompt-bar { bottom: calc(360px + env(safe-area-inset-bottom)); }
+    #event-card { bottom: auto; top: calc(64px + env(safe-area-inset-top)); }
+    #uiToggle { bottom: calc(100px + env(safe-area-inset-bottom)); right: max(20px, env(safe-area-inset-right)); } /* above the 56px touch buttons on mobile (top edge 76px) */
+    #menuBtn { bottom: calc(158px + env(safe-area-inset-bottom)); right: max(20px, env(safe-area-inset-right)); } /* above #uiToggle (100 + 48 + 10) */
+  }
