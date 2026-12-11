@@ -1,0 +1,45 @@
+// Shared mutable state (split ticket 2/7): the cross-system `let`s the
+// leaf systems in ./world.js need to read. Convention: state is an
+// exported `let` (importers read the live value) plus a setter
+// (import bindings are read-only, so assignment goes via the setter).
+// Only the state the leaf systems touch moved here this ticket; the
+// rest stays in main.js until its own system is peeled out.
+import * as THREE from 'three';
+
+// Loaded map model + its frame (set by the loader in main.js).
+export let model = null;
+export function setModel(v) { model = v; }
+export let modelSize = new THREE.Vector3(300, 100, 300);
+export function setModelSize(v) { modelSize = v; }
+export let modelCenter = new THREE.Vector3();
+export function setModelCenter(v) { modelCenter = v; }
+
+// 'walk' (third-person) or 'fly' (orbit + WASD).
+export let mode = 'walk';
+export function setModeState(v) { mode = v; }
+
+// Character position/yaw/moving. charPos is mutated in place, never
+// reassigned, so it needs no setter.
+export let charPos = new THREE.Vector3(0, 0, 0);
+export let charYaw = 0;
+export function setCharYaw(v) { charYaw = v; }
+export let moving = false;
+export function setMoving(v) { moving = v; }
+
+// Ground raycast targets (pier deck entry is pushed in by world.js).
+export let raycastTargets = [];
+export function setRaycastTargets(v) { raycastTargets = v; }
+
+// Lighting state read by createLamps() in world.js.
+export let lightingAuto = false; // default day; auto real-time sun is opt-in (uyu 2026-11-23: 預設不要進黑夜). A manual night toggle still works; the auto toggle in settings turns this back on
+export function setLightingAuto(v) { lightingAuto = v; }
+export let sunTimes = null; // { sunrise: Date, sunset: Date, maxElevDeg }
+export function setSunTimes(v) { sunTimes = v; }
+export let nightMode = false;
+export function setNightModeState(v) { nightMode = v; }
+
+// Vehicle states read by the pet dog (it waits while you drive/ride).
+export let carState = 'none';
+export function setCarState(v) { carState = v; }
+export let bikeState = 'none';
+export function setBikeState(v) { bikeState = v; }
