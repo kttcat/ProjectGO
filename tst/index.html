@@ -159,6 +159,22 @@
     border-radius: 999px; padding: 10px 20px; font-size: 14px; white-space: nowrap;
     display: none; pointer-events: none;
   }
+  /* Waterfront event card (first-play P2): a phone-style message that
+     lands when the player reaches the pier-deck viewpoint. Same dark
+     pill family as #prompt-bar/#toast, one slot above the prompt bar
+     on desktop; on touch screens it moves to the top so it never
+     covers the joystick, touch buttons, help line or prompt bar. */
+  #event-card {
+    position: fixed; bottom: 170px; left: 50%; transform: translateX(-50%); z-index: 12;
+    width: min(92vw, 400px); box-sizing: border-box;
+    color: #fff; background: rgba(10, 16, 28, 0.92); border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 16px; padding: 14px 16px; display: none;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.45);
+  }
+  .event-head { font-size: 13px; color: #7dd3fc; margin-bottom: 6px; }
+  .event-body { font-size: 15px; line-height: 1.55; }
+  .event-btns { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .event-btn { flex: 1; min-height: 44px; }
   /* sleep fade: black overlay for the no-clip fallback (1s fade each way).
      z-index 20 covers the HUD/prompts/toast, stays under the menus (30+). */
   #sleep-fade {
@@ -247,6 +263,7 @@
     #onboard-text { white-space: normal; }
     #toast { bottom: calc(160px + env(safe-area-inset-bottom)); white-space: normal; max-width: 92vw; text-align: center; }
     #prompt-bar { bottom: calc(360px + env(safe-area-inset-bottom)); }
+    #event-card { bottom: auto; top: calc(64px + env(safe-area-inset-top)); }
     #uiToggle { bottom: calc(100px + env(safe-area-inset-bottom)); right: max(20px, env(safe-area-inset-right)); } /* above the 56px touch buttons on mobile (top edge 76px) */
     #menuBtn { bottom: calc(158px + env(safe-area-inset-bottom)); right: max(20px, env(safe-area-inset-right)); } /* above #uiToggle (100 + 48 + 10) */
   }
@@ -289,6 +306,7 @@
 <div id="onboard-bar"><span id="onboard-text"></span><button id="onboardSkipStep" class="secondary">跳過這步</button><button id="onboardSkipAll" class="secondary">跳過引導</button></div>
 <div id="toast"></div>
 <div id="prompt-bar"></div>
+<div id="event-card"></div>
 <div id="sleep-fade"></div>
 <div id="nav-hud">
   <div id="nav-speed">0</div>
@@ -445,6 +463,17 @@ const BUILD_VERSION = '2026-12-10-l4-route';
 const R2_BASE = 'https://pub-416445574a884243bd824c17d0b5a289.r2.dev'; // C-1: single source for the R2 host; switch domain here.
 document.getElementById('version-menu').textContent = '版本 ' + BUILD_VERSION;
 
+// ---------- city config (fork me) ----------
+// The knobs a fork needs to point this demo at another city live here.
+// DUAL_MAP_CENTER is the recenter pin for the dual-load map: the
+// raw-coordinate centre roads.json / buildings-collision.json were
+// baked for. It is NOT the terrain file's bbox centre — that sits
+// ~2.48m away, enough to switch road/footprint collision off (see the
+// DUAL-LOAD section below). Forking to another city: rebake the data
+// files for your map, then set this to the centre they were baked
+// with. Never "fix" it to a bbox centre.
+const DUAL_MAP_CENTER = new THREE.Vector3(-35.882, 0, 279.256);
+
 // ---------- renderer / scene ----------
 // Mobile (touch / narrow screen) gets the lite treatment: no antialias,
 // pixel ratio 1, shadows off by default, and no mipmaps (see onLoaded).
@@ -563,7 +592,8 @@ let recenterDone = false;
 
 // ---------- DUAL-LOAD (terrain-only.glb + atlas buildings) ----------
 // terrain-only.glb + atlas-full-perbuilding-fixed-draco-ktx2.glb, both
-// recentered by the ORIGINAL map centre (-35.882, 279.256) — the centre
+// recentered by DUAL_MAP_CENTER (city config at the top of this
+// script) — the ORIGINAL map centre, the centre
 // roads.json / buildings-collision.json were baked for, and the centre
 // the atlas harness uses as MODEL_CENTER.
 // Do NOT recompute the centre from the terrain file's bbox: the
@@ -573,7 +603,6 @@ let recenterDone = false;
 // scene coordinates identical to the live demo (spawn, roads, collision,
 // ferry, NPCs) and the atlas file must reuse the same offset — never let
 // a second load recompute modelCenter or re-run the onLoaded side effects.
-const DUAL_MAP_CENTER = new THREE.Vector3(-35.882, 0, 279.256);
 const DUAL_TERRAIN_URL = R2_BASE + '/terrain-only.glb';
 const DUAL_ATLAS_URL = R2_BASE + '/atlas-full-perbuilding-fixed-draco-ktx2.glb';
 // L1 (2026-12-10): distant flat-view silhouettes — pure-geometry white
@@ -2696,7 +2725,7 @@ window.addEventListener('keydown', (e) => {
     else if (e.code === 'KeyT') drinkWater();
     else if (e.code === 'KeyH') setUICollapsed(!uiCollapsed);
     else if (e.code === 'KeyG') routeNext();
-    else if (e.code === 'Escape') { if (routeActive) exitRoute(); else if (dressupOpen) closeDressUp(); else if (settingsOpen) closeSettings(); else setPauseMenu(!pauseOpen); }
+    else if (e.code === 'Escape') { if (routeActive) exitRoute(); else if (dressupOpen) closeDressUp(); else if (settingsOpen) closeSettings(); else if (eventCardOpen) dismissEventCard(); else setPauseMenu(!pauseOpen); }
   }
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -5238,11 +5267,17 @@ function updatePromptBar() {
   // 'exiting' / 'mounting' / 'dismounting' / 'lying' / 'waking') no
   // action is offered (test 10): keep the bar blank instead of flashing
   // the objective hint for a second on every enter/exit.
-  else if (!firstGoalDone && mode === 'walk' && !inRoom && !flying && !onboardActive &&
+  else if (mode === 'walk' && !inRoom && !flying && !onboardActive &&
     !(sitState !== 'stand' && sitState !== 'seated') &&
     !(carState !== 'none' && carState !== 'driving') &&
     !(bikeState !== 'none' && bikeState !== 'riding') &&
-    !(sleepState !== 'awake' && sleepState !== 'asleep')) text = '往海邊走';
+    !(sleepState !== 'awake' && sleepState !== 'asleep')) {
+    // objectives ride the same bar, in play order: the waterfront
+    // event's seek marker (only reachable after the first goal), then
+    // the first-play goal itself.
+    if (eventStage === 'seek') text = '往碼頭盡頭的光點走';
+    else if (!firstGoalDone) text = '往海邊走';
+  }
   if (text !== lastPromptBar) {
     lastPromptBar = text;
     promptBarEl.textContent = text;
@@ -5291,6 +5326,208 @@ function createPierDeck() {
   raycastTargets.push(entry);
   pierDeck = { mesh: deck, entry };
 }
+
+// ---------- waterfront event (first-play P2, 2026-12-11) ----------
+// One place-bound event, deliberately minimal: existing map + one
+// message + two choices, no quest system. It continues the first-play
+// line the prompt bar starts — "往海邊走" completes on the pier deck,
+// then walking on toward the sea end of the deck (the same 碼頭廣場
+// viewpoint as L4 route stop 1, pushed seaward so the harbour view
+// opens before anything happens) delivers an anomaly message tied to
+// standing exactly there, facing Victoria Harbour. The player picks
+// 回報異常 (report it from the viewpoint) or 去看看 (walk to the light
+// at the pier end) and sees a different response on the spot. 先不管
+// is the free-explore exit: nothing is stored, and the message
+// re-offers next time the player walks back into the zone. Only a
+// completed choice is stored (localStorage, 'reported' |
+// 'investigated'); the event then never triggers again. The seek
+// stage itself is not stored — reloading mid-seek returns to the
+// message. ?event=0 disables it (rollback, same pattern as ?route=0).
+const EVENT_ENABLED = params.get('event') !== '0';
+const EVENT_KEY = 'projectgo_waterfront_event';
+const EVENT_TRIGGER_RADIUS = 16; // generous: walking the deck triggers it naturally
+const EVENT_MARKER_RADIUS = 4.5;
+let eventDone = lsGet(EVENT_KEY) === 'reported' || lsGet(EVENT_KEY) === 'investigated';
+let eventStage = eventDone ? 'done' : 'idle'; // idle | card | seek | done
+let eventCardOpen = false;
+let eventCardKind = null; // 'message' | 'response' | 'arrival'
+let eventCardActions = [];
+let eventSuppressed = false; // dismissed: stay quiet until the player leaves the zone
+let eventMarker = null; // { group, ring, orb, until } — until=0 while seeking
+const eventCardEl = document.getElementById('event-card');
+
+// Trigger centre: on the pier deck, 10m short of its seaward end.
+// Derived from the deck entry (not hardcoded) so it follows the deck
+// if the patch ever moves. The deck entry completes the first goal at
+// its landward edge, so this is ~20m of walking further toward the sea.
+function eventTriggerCentre() {
+  if (!pierDeck) return null;
+  const e = pierDeck.entry;
+  return { x: (e.minX + e.maxX) / 2, z: e.maxZ - 10 };
+}
+function eventMarkerPos() {
+  const e = pierDeck.entry;
+  return { x: (e.minX + e.maxX) / 2, z: e.maxZ - 2.5 };
+}
+
+function showEventCard(kind, body, buttons) {
+  eventCardKind = kind;
+  eventCardActions = buttons.map((b) => b[1]);
+  eventCardOpen = true;
+  eventCardEl.innerHTML = '';
+  const head = document.createElement('div');
+  head.className = 'event-head';
+  head.textContent = '📱 PROJECT:GO · 尖沙咀海濱監測';
+  const text = document.createElement('div');
+  text.className = 'event-body';
+  text.textContent = body;
+  const row = document.createElement('div');
+  row.className = 'event-btns';
+  for (const [label, fn] of buttons) {
+    const b = document.createElement('button');
+    b.className = 'secondary event-btn';
+    b.textContent = label;
+    b.addEventListener('click', fn);
+    row.appendChild(b);
+  }
+  eventCardEl.append(head, text, row);
+  eventCardEl.style.display = 'block';
+}
+function hideEventCard() {
+  eventCardOpen = false;
+  eventCardKind = null;
+  eventCardActions = [];
+  eventCardEl.style.display = 'none';
+}
+
+function openEventMessage() {
+  eventStage = 'card';
+  showEventCard('message',
+    '異常訊號 — 碼頭廣場海濱一帶，維港水面有規律的干擾脈衝。你正站在訊號最清楚的位置：天星小輪航道旁的觀景點。',
+    [['回報異常', chooseReportEvent], ['去看看', chooseSeekEvent], ['先不管', dismissEventCard]]);
+}
+function chooseReportEvent() {
+  completeEvent('reported');
+  spawnEventMarker(15000); // show where the report pinned the source
+  showEventCard('response',
+    '回報已送出。監測站確認：干擾源是航道旁一隻偏移的訊號浮標，已派船處理。你剛才站的位置——尖沙咀海濱、正對維港——是全港訊號最清楚的一點。',
+    [['知道了', hideEventCard]]);
+}
+function chooseSeekEvent() {
+  eventStage = 'seek';
+  hideEventCard();
+  spawnEventMarker(0);
+  showToast('光點在碼頭盡頭，往海邊走。', 3500);
+}
+function arriveEventMarker() {
+  completeEvent('investigated');
+  removeEventMarker();
+  showEventCard('arrival',
+    '光點來自碼頭盡頭下方——一隻訊號浮標卡在樁柱旁，燈號一閃一閃，正對著對岸中環的燈火。位置已標記，監測站會來處理。',
+    [['知道了', hideEventCard]]);
+}
+function completeEvent(how) {
+  eventDone = true;
+  eventStage = 'done';
+  lsSet(EVENT_KEY, how);
+}
+// Free-explore exit (先不管 button / Esc on the message). On a
+// response/arrival card Esc just closes it — completion is stored.
+function dismissEventCard() {
+  if (!eventCardOpen) return;
+  const kind = eventCardKind;
+  hideEventCard();
+  if (kind === 'message') {
+    eventStage = 'idle';
+    eventSuppressed = true;
+    showToast('先不管，自由探索。訊號還在海濱那邊。', 3500);
+  }
+}
+// Number keys pick a choice while the card is open (1 = first button).
+window.addEventListener('keydown', (e) => {
+  if (!eventCardOpen || e.repeat) return;
+  if (e.code === 'Digit1' && eventCardActions[0]) eventCardActions[0]();
+  else if (e.code === 'Digit2' && eventCardActions[1]) eventCardActions[1]();
+});
+
+function spawnEventMarker(ttlMs) {
+  removeEventMarker();
+  if (!pierDeck) return;
+  const p = eventMarkerPos();
+  const deckTopY = pierDeck.mesh.position.y + 0.25; // box top (0.5 tall)
+  const group = new THREE.Group();
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(1.15, 1.45, 40),
+    new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.06;
+  const orb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.32, 20, 16),
+    new THREE.MeshBasicMaterial({ color: 0x67e8f9 }));
+  orb.position.y = 1.25;
+  group.add(ring, orb);
+  group.position.set(p.x, deckTopY, p.z);
+  scene.add(group);
+  eventMarker = { group, ring, orb, until: ttlMs ? performance.now() + ttlMs : 0 };
+}
+function removeEventMarker() {
+  if (!eventMarker) return;
+  scene.remove(eventMarker.group);
+  eventMarker.ring.geometry.dispose();
+  eventMarker.ring.material.dispose();
+  eventMarker.orb.geometry.dispose();
+  eventMarker.orb.material.dispose();
+  eventMarker = null;
+}
+
+function updateEvent() {
+  if (!EVENT_ENABLED || !pierDeck) return;
+  if (eventMarker) {
+    const t = performance.now() / 1000;
+    eventMarker.orb.position.y = 1.25 + Math.sin(t * 2.2) * 0.18;
+    const s = 1 + Math.sin(t * 2.2) * 0.12;
+    eventMarker.ring.scale.set(s, s, 1);
+    if (eventMarker.until && performance.now() > eventMarker.until) removeEventMarker();
+  }
+  if (eventDone) return;
+  const c = eventTriggerCentre();
+  const dist = Math.hypot(charPos.x - c.x, charPos.z - c.z);
+  if (dist > EVENT_TRIGGER_RADIUS) { eventSuppressed = false; return; }
+  if (eventStage === 'seek') {
+    const p = eventMarkerPos();
+    if (mode === 'walk' && !inRoom && !flying &&
+        Math.hypot(charPos.x - p.x, charPos.z - p.z) <= EVENT_MARKER_RADIUS) {
+      arriveEventMarker();
+    }
+    return;
+  }
+  if (eventStage !== 'idle' || eventSuppressed || eventCardOpen) return;
+  // Sequence guard: the event follows the first goal, never pre-empts
+  // it. Onboarding owns the screen; vehicles/sleep/sit are not the
+  // "standing at the viewpoint" moment the message is written for.
+  if (!firstGoalDone || onboardActive) return;
+  if (mode !== 'walk' || inRoom || flying) return;
+  if (sleepState !== 'awake' || carState !== 'none' || bikeState !== 'none' || sitState !== 'stand') return;
+  openEventMessage();
+}
+
+// Measurement / debug hook (same pattern as __pgRoute).
+window.__pgEvent = {
+  get stage() { return eventStage; },
+  get done() { return eventDone; },
+  get cardOpen() { return eventCardOpen; },
+  get stored() { return lsGet(EVENT_KEY); },
+  get centre() { return eventTriggerCentre(); },
+  get marker() { return pierDeck ? eventMarkerPos() : null; },
+  reset() {
+    lsDel(EVENT_KEY);
+    eventDone = false;
+    eventStage = 'idle';
+    eventSuppressed = false;
+    hideEventCard();
+    removeEventMarker();
+  },
+};
 
 // ---------- personal room v1 (PATCH FRAGMENT — not a module) ----------
 // Paste into harbour-city-demo.html's module script, BEFORE
@@ -5857,6 +6094,7 @@ function animate() {
   updatePet(dt);
   updateContextButton();
   updatePromptBar(); // after updateContextButton: reads ctxAction
+  updateEvent(); // waterfront event trigger / marker (after the goal check in updatePromptBar)
   updateBuffUI();
   updateOnboarding();
   updateShadowFocus();
