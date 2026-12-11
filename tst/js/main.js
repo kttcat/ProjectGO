@@ -1568,14 +1568,7 @@ function updateWalkCamera() {
 // to walk mode (see setMode); once per page load, no localStorage
 let walkHintShown = false;
 let uiHintShown = false; // one-time "tap ✕ to collapse the HUD" toast (mobile, in onLoaded)
-// L4 (2026-12-10): 深遠動線 state — declared before setMode so its
-// walk-exit line below never hits TDZ.
-let routeActive = false;
-let routeIndex = -1;
-
 function setMode(m) {
-  // L4: leaving fly mode by any path ends the route tour.
-  if (m === 'walk' && routeActive) { routeActive = false; routeIndex = -1; }
   // no flying inside the personal room
   if (m === 'fly' && inRoom) { showToast('房間裡不能飛行', 2000); return; }
   // switching modes while seated: stand back up first (the bench is a
@@ -1762,57 +1755,67 @@ function loadFromFile(file) {
 // it exists in the repo, then lite (256²), then full.
 const params = new URLSearchParams(location.search);
 
-// L4 (2026-12-10): 深遠動線 — guided viewing route, camera only.
-// No new geometry, no fog/exposure changes. Stops surveyed from
-// roads.json centerline (Canton Road) + pier plaza, eye level
-// (road surface + 2.5m). ?route=0 disables it (rollback).
-// G advances, Esc exits, mode switch to walk exits.
-const ROUTE_STOPS = [
-  // [camX, camY, camZ, tgtX, tgtY, tgtZ, caption]
-  [256, 9.9, 120, 256, 9.4, 800, '深遠動線 1/4 · 碼頭廣場 — 平遠開場：維港與天際線'],
-  [-221.1, 10.3, -524.3, -209.1, 9.7, -459.3, '深遠動線 2/4 · 廣東道中段 — 夾景：天橋橫框，兩側樓宇夾出街景'],
-  [-247.1, 10.2, -624.3, -231.1, 9.7, -569.3, '深遠動線 3/4 · 廣東道北段 — 轉角漏景：彎道一轉，天際線從樓隙露出'],
-  [-221.1, 10.3, -524.3, -247.1, 9.7, -624.3, '深遠動線 4/4 · 回望 — 層疊深遠：樓群與天橋逐層退後'],
-];
-const ROUTE_ENABLED = params.get('route') !== '0';
-function routeGo(i) {
-  const s = ROUTE_STOPS[i];
-  camera.position.set(s[0], s[1], s[2]);
-  controls.target.set(s[3], s[4], s[5]);
-  controls.update();
-  routeIndex = i;
-  showToast(s[6], 5000);
-}
-function routeNext() {
-  if (!ROUTE_ENABLED || onboardActive) return;
-  if (!routeActive) {
-    setMode('fly');
-    if (mode !== 'fly') return; // e.g. inRoom: fly refused
-    routeActive = true;
-    routeGo(0);
-    return;
+// G: return to the ground (replaces the removed L4 深遠動線 tour,
+// 2026-12-11). Flying or standing on a roof/podium: drop straight to
+// street level. The street surface is groundHeight with the terrain
+// as reference, so building hits above street level (roofs) do not
+// count; the pier deck is the one walkable surface above terrain
+// that is still "the ground", so it wins inside its bounds. A roof
+// XZ sits inside the building footprint, so landing there would put
+// the player inside the building — search outward over the footprint
+// grid for the nearest free cell and land on the street beside it.
+// In the room, G leaves the room (exitRoom returns to the plaza).
+// Driving / riding / sleeping / sitting: ignored, never yank the
+// player out of a vehicle or pose. Already on the ground: no-op.
+// Keyboard only — no HUD button (mobile has no G equivalent yet).
+function returnToGround() {
+  if (!model) return;
+  if (carState !== 'none' || bikeState !== 'none' ||
+      sleepState !== 'awake' || sitState !== 'stand') return;
+  if (inRoom) { exitRoom(); return; }
+  if (mode !== 'walk') setMode('walk'); // orbit view: back to the character
+  let tx = charPos.x, tz = charPos.z;
+  let gy = groundHeight(tx, tz, terrainHeight(tx, tz));
+  if (pierDeck) {
+    const e = pierDeck.entry;
+    if (tx >= e.minX && tx <= e.maxX && tz >= e.minZ && tz <= e.maxZ) {
+      gy = Math.max(gy, groundHeight(tx, tz, 50)); // deck top
+    }
   }
-  if (routeIndex + 1 < ROUTE_STOPS.length) { routeGo(routeIndex + 1); return; }
-  exitRoute();
+  if (!flying && charPos.y - gy < 0.6) return; // already on the ground
+  if (footGrid) {
+    const g = footGrid, c = g.cell;
+    const blocked = (ix, iz) => ix < 0 || iz < 0 || ix >= g.nx || iz >= g.nz ||
+      !!(g.bits[(iz * g.nx + ix) >> 3] & (1 << ((iz * g.nx + ix) & 7)));
+    const cx = Math.floor((tx - g.originX) / c);
+    const cz = Math.floor((tz - g.originZ) / c);
+    if (blocked(cx, cz)) {
+      let found = null;
+      for (let r = 1; r <= 80 && !found; r++) {
+        for (let dz = -r; dz <= r && !found; dz++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+            if (!blocked(cx + dx, cz + dz)) { found = [cx + dx, cz + dz]; break; }
+          }
+        }
+      }
+      if (found) {
+        tx = g.originX + (found[0] + 0.5) * c;
+        tz = g.originZ + (found[1] + 0.5) * c;
+        gy = groundHeight(tx, tz, terrainHeight(tx, tz));
+      }
+    }
+  }
+  flying = false;
+  fallStartY = null; // a teleport is not a fall
+  charPos.set(tx, gy, tz);
+  charGroup.position.copy(charPos);
+  charGroup.rotation.y = charYaw;
+  if (bryce) { bryce.group.position.copy(charPos); bryce.group.rotation.y = charYaw; }
+  _prevPos.copy(charPos);
+  _prevCharPos.copy(charPos);
+  updateWalkCamera();
 }
-function exitRoute() {
-  if (!routeActive) return;
-  routeActive = false;
-  routeIndex = -1;
-  setMode('walk');
-  showToast('深遠動線結束', 2500);
-}
-if (ROUTE_ENABLED) document.getElementById('routeBtn').addEventListener('click', () => routeNext());
-else document.getElementById('routeBtn').style.display = 'none';
-// Measurement / debug hook.
-window.__pgRoute = {
-  get stops() { return ROUTE_STOPS.length; },
-  get index() { return routeIndex; },
-  get active() { return routeActive; },
-  get enabled() { return ROUTE_ENABLED; },
-  next: () => routeNext(),
-  exit: () => exitRoute(),
-};
 const modelParam = params.get('model');
 function tryCandidates(candidates) {
   (function tryNext(i) {
@@ -2159,8 +2162,8 @@ window.addEventListener('keydown', (e) => {
     else if (e.code === 'KeyF') toggleVehicle();
     else if (e.code === 'KeyT') drinkWater();
     else if (e.code === 'KeyH') setUICollapsed(!uiCollapsed);
-    else if (e.code === 'KeyG') routeNext();
-    else if (e.code === 'Escape') { if (routeActive) exitRoute(); else if (dressupOpen) closeDressUp(); else if (settingsOpen) closeSettings(); else if (eventCardOpen) dismissEventCard(); else setPauseMenu(!pauseOpen); }
+    else if (e.code === 'KeyG') returnToGround();
+    else if (e.code === 'Escape') { if (dressupOpen) closeDressUp(); else if (settingsOpen) closeSettings(); else if (eventCardOpen) dismissEventCard(); else setPauseMenu(!pauseOpen); }
   }
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -4523,7 +4526,7 @@ function updatePromptBar() {
 // message + two choices, no quest system. It continues the first-play
 // line the prompt bar starts — "往海邊走" completes on the pier deck,
 // then walking on toward the sea end of the deck (the same 碼頭廣場
-// viewpoint as L4 route stop 1, pushed seaward so the harbour view
+// viewpoint as the pier plaza, pushed seaward so the harbour view
 // opens before anything happens) delivers an anomaly message tied to
 // standing exactly there, facing Victoria Harbour. The player picks
 // 回報異常 (report it from the viewpoint) or 去看看 (walk to the light
@@ -4533,7 +4536,7 @@ function updatePromptBar() {
 // completed choice is stored (localStorage, 'reported' |
 // 'investigated'); the event then never triggers again. The seek
 // stage itself is not stored — reloading mid-seek returns to the
-// message. ?event=0 disables it (rollback, same pattern as ?route=0).
+// message. ?event=0 disables it (rollback).
 const EVENT_ENABLED = params.get('event') !== '0';
 const EVENT_KEY = 'projectgo_waterfront_event';
 const EVENT_TRIGGER_RADIUS = 16; // generous: walking the deck triggers it naturally
@@ -4702,7 +4705,7 @@ function updateEvent() {
   openEventMessage();
 }
 
-// Measurement / debug hook (same pattern as __pgRoute).
+// Measurement / debug hook.
 window.__pgEvent = {
   get stage() { return eventStage; },
   get done() { return eventDone; },
@@ -5005,8 +5008,8 @@ function updateWalk(dt) {
   // vertical: hold Space to fly up, Ctrl to descend; otherwise hover.
   // No flying while seated or in the car.
   let vy = 0;
-  if (wantFly && !inRoom && sitState === 'stand' && carState === 'none' && bikeState === 'none' && sleepState === 'awake') { flying = true; vy = 12; }
-  if (wantDown) { vy = -12; }
+  if (wantFly && !inRoom && sitState === 'stand' && carState === 'none' && bikeState === 'none' && sleepState === 'awake') { flying = true; vy = 24; }
+  if (wantDown) { vy = -24; }
   if (moving) {
     // analog stick: slight push = slow walk (keyboard input is always
     // magnitude >= 1, so it stays full speed)
