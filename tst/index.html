@@ -3465,12 +3465,13 @@ function updateNpcs(dt) {
     }
     p.set(nx, groundHeight(nx, nz, p.y), nz);
   }
-  // Tag de-overlap: the two name tags are camera-facing sprites; when
-  // the NPCs stand in line, their screen rects overlap and the text
-  // doubles up. While the rects intersect, hide the farther tag (and
-  // restore it once they separate). Knocked-down tags stay under
+  // Tag de-overlap: the name tags are camera-facing sprites; when NPCs
+  // stand in line, their screen rects overlap and the text doubles up.
+  // Greedy by distance: the nearest tag wins, and any tag overlapping a
+  // nearer visible one hides until they separate (with two NPCs this is
+  // exactly "hide the farther"). Knocked-down tags stay under
   // npc-combat's control — never revive those here.
-  if (npcs.length === 2) {
+  if (npcs.length > 1) {
     const tagRect = (npc) => {
       if (!npc.tag || npc.state === 'down' || npc.state === 'gettingup') return null;
       const p = npc.group.position;
@@ -3484,19 +3485,34 @@ function updateNpcs(dt) {
         w: NPC_TAG_SCALE_X * k, h: NPC_TAG_SCALE_Y * k, dist,
       };
     };
-    const ra = tagRect(npcs[0]), rb = tagRect(npcs[1]);
-    const overlap = ra && rb
-      && Math.abs(ra.cx - rb.cx) < (ra.w + rb.w) / 2 - 4
-      && Math.abs(ra.cy - rb.cy) < (ra.h + rb.h) / 2 - 4;
+    const entries = npcs
+      .map((npc) => ({ npc, rect: tagRect(npc) }))
+      .filter((e) => e.rect)
+      .sort((a, b) => a.rect.dist - b.rect.dist);
+    const kept = [];
+    for (const e of entries) {
+      // strictly nearer: equal-distance tags keep the old behaviour
+      // (neither hides) instead of one arbitrarily winning
+      const hidden = kept.some((k) => k.rect.dist < e.rect.dist
+        && Math.abs(k.rect.cx - e.rect.cx) < (k.rect.w + e.rect.w) / 2 - 4
+        && Math.abs(k.rect.cy - e.rect.cy) < (k.rect.h + e.rect.h) / 2 - 4);
+      if (hidden) {
+        if (e.npc.tag) e.npc.tag.visible = false;
+        e.npc._tagOverlapHidden = true;
+      } else {
+        kept.push(e);
+        if (e.npc._tagOverlapHidden) {
+          if (e.npc.tag) e.npc.tag.visible = true;
+          e.npc._tagOverlapHidden = false;
+        }
+      }
+    }
+    const processed = new Set(entries.map((e) => e.npc));
     for (const npc of npcs) {
       if (npc.state === 'down' || npc.state === 'gettingup') { npc._tagOverlapHidden = false; continue; }
-      const rSelf = npc === npcs[0] ? ra : rb;
-      const rOther = npc === npcs[0] ? rb : ra;
-      const isFar = rSelf && rOther && rSelf.dist > rOther.dist;
-      if (overlap && isFar) {
-        if (npc.tag) npc.tag.visible = false;
-        npc._tagOverlapHidden = true;
-      } else if (npc._tagOverlapHidden) {
+      if (!processed.has(npc) && npc._tagOverlapHidden) {
+        // off-screen / no tag this frame — restore like the old pair
+        // logic did when the rects stopped intersecting
         if (npc.tag) npc.tag.visible = true;
         npc._tagOverlapHidden = false;
       }
