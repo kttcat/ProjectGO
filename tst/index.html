@@ -390,7 +390,7 @@
       <button class="swatch" data-part="shorts" data-color="0x2e6fd8" style="background:#2e6fd8" title="藍"></button>
       <button class="swatch" data-part="shorts" data-color="0xc9b18a" style="background:#c9b18a" title="卡其"></button>
     </div>
-    <p class="set-soon">換裝只在本次遊戲生效（重新載入後恢復原樣）</p>
+    <p class="set-soon">換裝會記住，重新載入後仍保留</p>
     <button id="dressup-close" class="qc-btn secondary menu-start">完成</button>
   </div>
 </div>
@@ -2780,17 +2780,26 @@ document.getElementById('set-pick').addEventListener('click', () => fileInput.cl
 // Mesh node names: Ch42_Shirt, Ch42_Shorts (getObjectByName on
 // bryce.group). Tinting drops the texture map (map = null) and sets a
 // flat colour: the shirt texture is red, so a multiply tint could never
-// produce the chosen colour. Reload restores the original textured look.
-// In-memory only: no persistence — a page reload restores the original
-// look (noted in the settings screen itself).
+// produce the chosen colour. Without a saved tint, a reload restores
+// the original textured look.
+// Persisted in localStorage (projectgo_shirt_tint /
+// projectgo_shorts_tint): a reload keeps the picked colours.
 
-// null = no tint picked yet: Bryce keeps his original textured look
-// (red shirt, blue jeans). A tint only applies after the user picks a
-// swatch — previously these defaulted to 0xffffff and loadBryce's
-// re-apply call tinted Bryce flat white on every load (VM check
-// 2026-11-23: Bryce spawned white/grey instead of red/blue).
-let shirtTint = null;
-let shortsTint = null;
+// null = no tint picked yet / nothing saved: Bryce keeps his original
+// textured look (red shirt, blue jeans). A tint only applies after the
+// user picks a swatch — previously these defaulted to 0xffffff and
+// loadBryce's re-apply call tinted Bryce flat white on every load (VM
+// check 2026-11-23: Bryce spawned white/grey instead of red/blue).
+const SHIRT_TINT_KEY = 'projectgo_shirt_tint';
+const SHORTS_TINT_KEY = 'projectgo_shorts_tint';
+function loadTint(key) {
+  const v = lsGet(key);
+  if (v === null || v === '') return null;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 0 && n <= 0xffffff ? n : null;
+}
+let shirtTint = loadTint(SHIRT_TINT_KEY);
+let shortsTint = loadTint(SHORTS_TINT_KEY);
 
 function tintBryceMesh(nodeName, hex) {
   if (!bryce) return false;
@@ -2829,6 +2838,7 @@ document.querySelectorAll('.swatch').forEach((b) => {
     const hex = Number(b.dataset.color);
     if (b.dataset.part === 'shirt') shirtTint = hex;
     else shortsTint = hex;
+    lsSet(b.dataset.part === 'shirt' ? SHIRT_TINT_KEY : SHORTS_TINT_KEY, String(hex));
     applyDressUp();
     syncDressUpUI();
   });
