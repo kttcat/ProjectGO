@@ -36,6 +36,10 @@ export function initRoom(deps) {
      setCamYaw, setCamPitch, setCamDist } = deps);
   shirtTint = loadTint(SHIRT_TINT_KEY);
   shortsTint = loadTint(SHORTS_TINT_KEY);
+  // mark the saved colours' swatches active at load, so a reload shows
+  // the current pick lit without depending on the settings/open paths
+  // calling syncDressUpUI() first (#97 leftover)
+  syncDressUpUI();
 document.querySelectorAll('.swatch').forEach((b) => {
   b.addEventListener('click', () => {
     if (!getBryce()) { showToast('角色尚未載入', 2000); return; }

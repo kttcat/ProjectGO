@@ -550,6 +550,7 @@ export let eventCardOpen = false;
 let eventCardKind = null; // 'message' | 'response' | 'arrival'
 let eventCardActions = [];
 let eventSuppressed = false; // dismissed: stay quiet until the player leaves the zone
+let eventHudRestore = false; // card collapsed the mobile HUD: expand it back on hide
 let eventMarker = null; // { group, ring, orb, until } — until=0 while seeking
 const eventCardEl = document.getElementById('event-card');
 
@@ -589,12 +590,24 @@ function showEventCard(kind, body, buttons) {
   }
   eventCardEl.append(head, text, row);
   eventCardEl.style.display = 'block';
+  // mobile: the card sits at the top, exactly where the expanded HUD
+  // panel lives (measured 218x125px overlap at 390x844) — collapse the
+  // information layer while the card is up and restore it on hide.
+  // Operation buttons/prompt are outside #hud and stay visible.
+  if (getIsMobile() && !uiCollapsed) {
+    setUICollapsed(true);
+    eventHudRestore = true;
+  }
 }
 function hideEventCard() {
   eventCardOpen = false;
   eventCardKind = null;
   eventCardActions = [];
   eventCardEl.style.display = 'none';
+  if (eventHudRestore) {
+    eventHudRestore = false;
+    if (uiCollapsed) setUICollapsed(false); // user re-expanded meanwhile: leave it
+  }
 }
 
 function openEventMessage() {
