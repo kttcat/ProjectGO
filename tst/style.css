@@ -43,32 +43,12 @@
     background: rgba(37, 99, 235, 0.25); border: 3px dashed #60a5fa; border-radius: 16px;
     color: #fff; font-size: 22px; font-weight: 700; pointer-events: none;
   }
-  #quality-choice {
-    position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center;
-    background: rgba(8, 12, 22, 0.94); backdrop-filter: blur(4px);
-  }
-  #quality-choice .panel { width: min(420px, 92vw); text-align: center; }
-  #quality-choice h1 { color: #e8eef7; font-size: 30px; margin: 0 0 6px; font-weight: 700; }
-  #quality-choice .sub { color: #b9c6da; font-size: 13px; margin: 0 0 24px; }
   .qc-btn {
     display: block; width: 100%; margin: 0 0 12px; padding: 16px 18px; text-align: left;
     font-size: 17px; font-weight: 700; border-radius: 12px; min-height: 48px;
   }
-  .qc-btn .qc-tag {
-    display: inline-block; margin-left: 8px; padding: 2px 9px; border-radius: 999px;
-    background: #22c55e; color: #fff; font-size: 12px; font-weight: 700; vertical-align: middle;
-  }
-  .qc-btn .qc-desc { display: block; margin-top: 5px; font-size: 13px; font-weight: 400; color: #cbd5e1; }
-  .qc-btn .qc-warn { display: block; margin-top: 5px; font-size: 12px; font-weight: 400; color: #fca5a5; }
-  #quality-choice .note { color: #94a3b8; font-size: 12px; margin: 16px 0 0; }
-  /* main menu + in-game menu: same fullscreen-overlay look as the
-     quality chooser. Main menu (z 30) is the first screen; the pause
-     menu (z 31) sits on top of everything while playing; the settings
-     screen (z 32) sits one layer above the menus. */
-  #main-menu {
-    position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
-    background: rgba(8, 12, 22, 0.94); backdrop-filter: blur(4px);
-  }
+  /* in-game menus: fullscreen overlays. Pause menu (z 31) sits on
+     top of everything while playing; settings (z 32) one layer up. */
   #pause-menu {
     position: fixed; inset: 0; z-index: 31; display: none; align-items: center; justify-content: center;
     background: rgba(8, 12, 22, 0.88); backdrop-filter: blur(4px);
@@ -81,10 +61,9 @@
     position: fixed; inset: 0; z-index: 33; display: none; align-items: center; justify-content: center;
     background: rgba(8, 12, 22, 0.94); backdrop-filter: blur(4px);
   }
-  #main-menu .panel, #pause-menu .panel, #settings-menu .panel, #dressup-menu .panel { width: min(420px, 92vw); max-height: 86vh; overflow-y: auto; text-align: center; }
-  #main-menu h1, #pause-menu h1, #settings-menu h1, #dressup-menu h1 { color: #e8eef7; font-size: 30px; margin: 0 0 6px; font-weight: 700; }
-  #main-menu .sub, #pause-menu .sub, #settings-menu .sub, #dressup-menu .sub { color: #b9c6da; font-size: 13px; margin: 0 0 16px; }
-  #main-menu .pitch { color: #e8eef7; font-size: 14px; line-height: 1.6; margin: 0 0 20px; }
+  #pause-menu .panel, #settings-menu .panel, #dressup-menu .panel { width: min(420px, 92vw); max-height: 86vh; overflow-y: auto; text-align: center; }
+  #pause-menu h1, #settings-menu h1, #dressup-menu h1 { color: #e8eef7; font-size: 30px; margin: 0 0 6px; font-weight: 700; }
+  #pause-menu .sub, #settings-menu .sub, #dressup-menu .sub { color: #b9c6da; font-size: 13px; margin: 0 0 16px; }
   .menu-start { min-height: 52px; text-align: center; }
   .menu-section { color: #e8eef7; font-size: 13px; font-weight: 700; text-align: left; margin: 0 0 8px; }
   .menu-list { text-align: left; margin: 0 0 16px; padding: 0; list-style: none; }
@@ -94,7 +73,7 @@
   .menu-controls { text-align: left; background: rgba(255,255,255,0.05); border-radius: 10px; padding: 12px 14px; margin: 0 0 8px; }
   .menu-controls h2 { color: #e8eef7; font-size: 13px; margin: 0 0 6px; font-weight: 700; }
   .menu-controls p { color: #b9c6da; font-size: 13px; line-height: 1.8; margin: 0; }
-  #main-menu .note, #pause-menu .note, #settings-menu .note, #dressup-menu .note { color: #94a3b8; font-size: 12px; margin: 16px 0 0; }
+  #pause-menu .note, #settings-menu .note, #dressup-menu .note { color: #94a3b8; font-size: 12px; margin: 16px 0 0; }
   /* settings rows: label left, on/off value right (min-height 48px comes from .qc-btn) */
   .set-row { display: flex; justify-content: space-between; align-items: center; }
   .set-row .set-val { color: #e8eef7; font-weight: 700; }
