@@ -63,31 +63,6 @@
 <button id="uiToggle" title="收起／展開介面 (H)">☰</button>
 <button id="menuBtn" title="選單 (Esc)">選單</button>
 <div id="drop-hint">放開以載入 .glb</div>
-<div id="main-menu">
-  <div class="panel">
-    <h1>Project GO</h1>
-    <p class="sub">尖沙咀 3D · 自由探索</p>
-    <p class="pitch">在尖沙咀自由探索——步行、開車、騎車、坐下休息、打拳</p>
-    <p id="oom-note" class="note" style="display:none"></p>
-    <button id="menu-start" class="qc-btn menu-start">開始探索</button>
-    <p class="menu-section">可以做的事</p>
-    <ul class="menu-list">
-      <li>🚶 <span class="label">步行探索</span>——尖沙咀碼頭、海濱、廣東道</li>
-      <li>🚗 <span class="label">開車</span>——走到車旁按 F（手機點「上車」）</li>
-      <li>🏍️ <span class="label">騎車</span>——走到機車旁按 F（手機點「騎車」）</li>
-      <li>🪑 <span class="label">坐下休息</span>——走到長椅按 E（手機點「坐下」）</li>
-      <li>🍜 <span class="label">吃飯</span>——大排檔按 E</li>
-      <li>🛏️ <span class="label">睡覺</span>——走到床邊按 E</li>
-      <li>🥊 <span class="label">打拳</span>——J 出拳、K 出腿、L 連招</li>
-    </ul>
-    <div class="menu-controls">
-      <h2>操作說明</h2>
-      <p><span class="touch-help">左搖桿移動 · 拖曳轉鏡頭 · 按住升起飛 · 按住降或點落地 · 開車／騎車：搖桿上推加速、左右轉向</span><span class="kb-help">WASD 移動 · Shift 跑 · 按住空白鍵上升 · Ctrl 降 · 滑鼠轉鏡頭 · 滾輪縮放 · E 坐下 · F 上車／騎車 · H 收起介面 · G 回到地面 · Esc 選單</span></p>
-    </div>
-    <p class="note">地圖資料：香港特區政府地政總署 · 3D-BIT00 · CSDI</p>
-    <p class="note" id="version-menu"></p>
-  </div>
-</div>
 <div id="pause-menu">
   <div class="panel">
     <h1>選單</h1>
@@ -142,26 +117,10 @@
     <button id="dressup-close" class="qc-btn secondary menu-start">完成</button>
   </div>
 </div>
-<div id="quality-choice">
-  <div class="panel">
-    <h1>Project GO</h1>
-    <p class="sub">尖沙咀 3D · 選擇畫質</p>
-    <button id="qc-lite" class="qc-btn">輕量 Lite<span class="qc-tag">建議</span>
-      <span class="qc-desc">37MB · 載入快、省記憶體</span>
-    </button>
-    <button id="qc-full" class="qc-btn secondary">高畫質 Full
-      <span class="qc-desc">66MB · 畫質最好</span>
-      <span class="qc-warn">需要高效能電腦，手機／低階裝置不要選</span>
-    </button>
-    <p class="note">選擇後開始載入地圖</p>
-    <p class="note">地圖資料：香港特區政府地政總署 · 三維空間數據 3D-BIT00 · 經空間數據共享平台（CSDI）</p>
-  </div>
-</div>
-
 <script>
 // Boot watchdog: if three.js (CDN) fails to load, or WebGL is
-// unavailable, the module below never gets going and the menu is
-// dead — it looks normal, 「開始探索」 does nothing, no message
+// unavailable, the module below never gets going and the page is
+// dead — HUD looks normal, nothing loads, no message
 // (cold-start audit 2026-12-11, cases h/l). main.js clears this
 // timer once the renderer exists; if it fires, say so and offer a
 // reload instead of a silent dead menu. 20s is generous for the
@@ -170,10 +129,6 @@
 // the error must render even if style.css also failed.
 window.__pgBootTimer = setTimeout(function () {
   if (window.__pgBooted) return;
-  var menu = document.getElementById('main-menu');
-  if (menu) menu.style.display = 'none';
-  var qc = document.getElementById('quality-choice');
-  if (qc) qc.style.display = 'none';
   var box = document.createElement('div');
   box.id = 'boot-error';
   box.setAttribute('style', 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,14,26,0.92);z-index:60;padding:24px;box-sizing:border-box;');

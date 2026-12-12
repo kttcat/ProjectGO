@@ -35,8 +35,6 @@ if (!DEBUG) {
   document.getElementById('set-pick').style.display = 'none';
 }
 
-document.getElementById('version-menu').textContent = '版本 ' + BUILD_VERSION;
-
 // City config (BUILD_VERSION / R2_BASE / DUAL_MAP_CENTER) lives
 // in ./config.js — forkers edit that file, not this one.
 
@@ -223,6 +221,9 @@ let atlasModel = null;
 let atlasLoaded = false;
 let silhouetteModel = null;
 let silhouetteLoaded = false;
+let silhouetteMats = []; // tinted by applyLighting (day/night)
+let terrainMats = []; // terrain brightening, lerped day/night
+let lastDayness = 1;
 
 // Debug hook: dual-load state for measurement / troubleshooting.
 window.__pgDual = {
@@ -296,9 +297,40 @@ function onSilhouetteLoaded(gltf) {
   // Same recenter offset as terrain/atlas — the file is authored in raw
   // map coords; never recompute from its bbox.
   silhouetteModel.position.copy(model.position);
+  silhouetteMats = [];
   silhouetteModel.traverse((o) => {
-    if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; }
+    if (!o.isMesh) return;
+    o.castShadow = false; o.receiveShadow = false;
+    // L1 optimisation (subtraction ticket 2, 2026-12-12): the GLB is
+    // one mesh / one material holding two ridges (raw z ~2629 near,
+    // ~3079 far) plus five grass pyramids (raw z ~920-1000, apex
+    // below sea level — never visible). Drop the grass triangles and
+    // bake a two-step vertex-colour grade (near ridge deeper, far
+    // ridge paler — 平遠 depth) so the ridges separate instead of
+    // reading as one flat cut-out. Day/night tint lives on the
+    // material colour, driven by applyLighting.
+    const g = o.geometry, pos = g.attributes.position, nor = g.attributes.normal;
+    const P = [], N = [], C = [];
+    const near = [0.48, 0.55, 0.63], far = [0.78, 0.84, 0.90];
+    for (let i = 0; i < pos.count; i += 3) {
+      const cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+      if (cz < 1800) continue; // grass pyramids (submerged)
+      const c = cz < 2850 ? near : far;
+      for (let k = 0; k < 3; k++) {
+        P.push(pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k));
+        if (nor) N.push(nor.getX(i + k), nor.getY(i + k), nor.getZ(i + k));
+        C.push(c[0], c[1], c[2]);
+      }
+    }
+    const ng = new THREE.BufferGeometry();
+    ng.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    if (nor) ng.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    ng.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    o.geometry = ng;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const mt of mats) { mt.vertexColors = true; silhouetteMats.push(mt); }
   });
+  applyLighting(lastDayness); // tint for the current time of day
   scene.add(silhouetteModel);
   silhouetteLoaded = true;
   console.log('distant silhouette loaded');
@@ -391,13 +423,15 @@ function frameModel() {
   sc.updateProjectionMatrix();
   updateShadowFocus();
 
-  // fog + water (harbour, west of the model)
+  // fog (harbour, west of the model)
   // L2 (2026-12-10): fog locks the ridge waist — near 1.6->1.25, far
   // 4.5->3.6 x maxDim; DAY fog/bg greyed 0x87b5d6->0x9fb4c6 (low-sat,
   // morning-after-rain haze). Skyline rows (<~1500m) stay before fog near.
-  scene.fog = new THREE.Fog(0x9fb4c6, maxDim * 1.25, maxDim * 3.6);
-  // addWater removed 2026-12-01: user wants native terrain only,
-  // no added ground/water planes over the modeling.
+  scene.fog = new THREE.Fog(0x9fb4c6, maxDim * 0.95, maxDim * 3.2);
+  // No added ground/water planes: user wants native terrain only
+  // (2026-12-01); the procedural outer city went the same way in
+  // subtraction ticket 2 (2026-12-12) — L1 silhouette ridges are
+  // the only distant layer now.
 
   metaEl.textContent = '尖沙咀 3D';
   setStatus(isMobile ? '載入完成，左搖桿移動、拖曳轉鏡頭' : '載入完成，拖曳旋轉、WASD 移動');
@@ -424,227 +458,6 @@ function updateShadowFocus() {
     sc.top = half; sc.bottom = -half;
     sc.updateProjectionMatrix();
   }
-}
-
-let waterMeshes = [];
-function addWater(size) {
-  for (const w of waterMeshes) scene.remove(w);
-  waterMeshes = [];
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0x1a5f7a, transparent: true, opacity: 0.85,
-    roughness: 0.15, metalness: 0.1
-  });
-  const mkPlane = (w, d, x, z) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(x, 1.5, z);
-    m.receiveShadow = true;
-    scene.add(m);
-    waterMeshes.push(m);
-  };
-  // harbour west (-X) of the model, clamped to the map's own z range —
-  // a deeper version flooded the north band's west end. Wide (6x) so
-  // the harbour reads as open sea to the horizon, not a pond.
-  const w = size.x * 6, d = size.z;
-  // no overlap into the modeled land: water starts at the map edge
-  mkPlane(w, d, -size.x / 2 - w / 2, 0);
-  // stacked tiles (map taller than one 600m tile): the southern tile
-  // is half harbour, so add a south plane too — land pokes through it
-  // where the peninsula tip exists, since the ground there sits above y=1.5
-  if (size.z > 900) {
-    // south harbour: from the 4D south sea strip (z=+300) far past the
-    // procedural Hong Kong Island skyline, wide past its ends — open
-    // sea to the horizon. Its north edge (z=+300) stays clear of the
-    // east band (which ends at z=0), so it cannot flood the city.
-    mkPlane(size.x + 4000, 5000, 0, size.z / 2 + 2200);
-  }
-}
-
-// ---------- procedural outer city ----------
-// Outside the real map there is no data, so the surroundings are faked:
-// seeded-random box towers with canvas-drawn window textures — north +
-// east bands (Kowloon continues there) and a distant skyline across the
-// harbour to the south (Hong Kong Island towers). Window size is kept
-// ~3m with texture.repeat per height bucket (bands vs towers) — no
-// shader hacks: an earlier onBeforeCompile UV-scaling version rendered
-// the facades black. One InstancedMesh per facade variant x bucket, so
-// a few hundred buildings cost a handful of draw calls. These meshes
-// are never added to the raycast targets or the heightfield: pure
-// scenery. A giant sea-blue base plane fills the void past the map.
-let outerCityGroup = null;
-let outerCityWinMats = [];
-
-function mulberry32(seed) {
-  return function () {
-    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function makeWindowTextures(facade, litRatio, rng, repeatX, repeatY) {
-  // one 12x12m tile holding a 4x4 window grid; the same lit windows are
-  // drawn into both canvases so the emissive map lines up with the facade.
-  // repeatX/repeatY tile it across a face so windows stay ~3m whatever
-  // the building size (no shader UV scaling — that rendered black).
-  const S = 128, N = 4, cell = S / N;
-  const cMap = document.createElement('canvas'); cMap.width = cMap.height = S;
-  const cEmi = document.createElement('canvas'); cEmi.width = cEmi.height = S;
-  const m = cMap.getContext('2d'), e = cEmi.getContext('2d');
-  m.fillStyle = facade; m.fillRect(0, 0, S, S);
-  e.fillStyle = '#000'; e.fillRect(0, 0, S, S);
-  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-    const x = i * cell + cell * 0.22, y = j * cell + cell * 0.22;
-    const w = cell * 0.56, h = cell * 0.56;
-    const lit = rng() < litRatio;
-    m.fillStyle = lit ? '#ffd489' : '#2e3d4d';
-    m.fillRect(x, y, w, h);
-    if (lit) { e.fillStyle = '#ffc37a'; e.fillRect(x, y, w, h); }
-  }
-  const map = new THREE.CanvasTexture(cMap);
-  const emissiveMap = new THREE.CanvasTexture(cEmi);
-  for (const t of [map, emissiveMap]) {
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(repeatX, repeatY);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  }
-  return { map, emissiveMap };
-}
-
-function buildOuterCity() {
-  if (outerCityGroup) {
-    scene.remove(outerCityGroup);
-    outerCityGroup.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
-      const mats = Array.isArray(o.material) ? o.material : [o.material];
-      for (const mt of mats) {
-        if (!mt) continue;
-        if (mt.map) mt.map.dispose();
-        if (mt.emissiveMap) mt.emissiveMap.dispose();
-        mt.dispose();
-      }
-    });
-    outerCityGroup = null;
-    outerCityWinMats = [];
-  }
-  if (!modelSize) return;
-  const sx = modelSize.x, sz = modelSize.z;
-  const rng = mulberry32(20261122);
-  outerCityGroup = new THREE.Group();
-
-  // window materials: 2 facade variants x 2 height buckets (bands /
-  // towers), each with its own texture repeat so windows stay ~3m.
-  // Facades are light greys — the earlier dark palette read as a black
-  // mass next to the sunlit photo-textured real map.
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0x5a5e63, roughness: 0.95 });
-  const FACADES = [['#8b939e', 0.3], ['#9c948a', 0.22]];
-  const winMats = {}; // key: `${variant}_${bucket}`
-  for (let v = 0; v < 2; v++) {
-    for (const [bucket, rx, ry] of [['band', 3, 5], ['tower', 4, 16]]) {
-      const { map, emissiveMap } = makeWindowTextures(FACADES[v][0], FACADES[v][1], rng, rx, ry);
-      winMats[v + '_' + bucket] = new THREE.MeshStandardMaterial({
-        map, emissiveMap, emissive: 0xffc37a,
-        emissiveIntensity: nightMode ? 1.4 : 0.15, roughness: 0.85
-      });
-    }
-  }
-  outerCityWinMats = Object.values(winMats);
-
-  // collect placements: [x, z, w, h, d, variant, bucket]
-  const spots = [];
-  // clamp: 'S' = north band, south faces flush to the map edge (no gap,
-  // no overlap into the map); 'W' = east band, west faces flush.
-  // The user wants the procedural city tight against the real one.
-  const band = (x0, x1, z0, z1, hMin, hMax, clamp) => {
-    for (let x = x0; x < x1; x += 70) for (let z = z0; z < z1; z += 70) {
-      if (rng() < 0.15) continue; // gap: street / park
-      const w = 22 + rng() * 26, d = 22 + rng() * 26;
-      let h = hMin + rng() * (hMax - hMin);
-      if (rng() < 0.1) h = hMax + rng() * 50; // occasional tower
-      let px = x + (rng() - 0.5) * 12, pz = z + (rng() - 0.5) * 12;
-      if (clamp === 'S') pz = Math.min(pz, -sz / 2 - d / 2);
-      if (clamp === 'W') px = Math.max(px, sx / 2 + w / 2);
-      spots.push([px, pz, w, h, d, rng() < 0.5 ? 0 : 1, 'band']);
-    }
-  };
-  // north band (Kowloon, land): starts at the map's west edge — west of
-  // that is harbour. Grid phased so the last row lands on the edge.
-  // East band (Hung Hom, land): only as far south as the 4B half —
-  // east of 4D's south half is open harbour.
-  band(-sx / 2, sx / 2 + 150, -sz / 2 - 420, -sz / 2 + 35, 25, 90, 'S');
-  band(sx / 2 + 35, sx / 2 + 450, -sz / 2, 0, 25, 90, 'W');
-  // Continuous edge rows: the 70m grid leaves 22-48m gaps between
-  // buildings, which reads as a strip of empty ground between the
-  // procedural city and the real map. These two rows are placed
-  // edge-to-edge with no gaps, faces flush to the map edge — like
-  // Hong Kong's street walls. (The grid's own edge row stays; it is
-  // hidden behind / inside this wall.)
-  let cx = -sx / 2;
-  while (cx < sx / 2 + 150) {
-    const w = 24 + rng() * 20, d = 24 + rng() * 20;
-    let h = 25 + rng() * 65;
-    if (rng() < 0.1) h = 90 + rng() * 50;
-    spots.push([cx + w / 2, -sz / 2 - d / 2, w, h, d, rng() < 0.5 ? 0 : 1, 'band']);
-    cx += w;
-  }
-  let cz = -sz / 2;
-  while (cz < 0) {
-    const w = 24 + rng() * 20, d = 24 + rng() * 20;
-    let h = 25 + rng() * 65;
-    if (rng() < 0.1) h = 90 + rng() * 50;
-    spots.push([sx / 2 + d / 2, cz + w / 2, d, h, w, rng() < 0.5 ? 0 : 1, 'band']);
-    cz += w;
-  }
-  // south skyline: Hong Kong Island towers across the harbour. Row
-  // distances are real: the Star Ferry crossing (TST pier to Central
-  // waterfront) is ~1300m, and the inland towers sit ~600m behind it.
-  // The pier is 435m north of the map's south edge, so the rows sit
-  // 865m / 1465m past the edge (1300m / 1900m from the pier).
-  for (let row = 0; row < 2; row++) {
-    const zRow = sz / 2 + (row === 0 ? 865 : 1465);
-    for (let x = -sx / 2 - 800; x < sx / 2 + 800; x += 90 + rng() * 50) {
-      const h = row === 0 ? 100 + rng() * 100 : 180 + rng() * 140;
-      const w = 40 + rng() * 30, d = 40 + rng() * 30;
-      spots.push([x, zRow + (rng() - 0.5) * 120, w, h, d, rng() < 0.5 ? 0 : 1, 'tower']);
-    }
-  }
-
-  const boxGeo = new THREE.BoxGeometry(1, 1, 1);
-  boxGeo.translate(0, 0.5, 0); // instance origin at the base
-  const dummy = new THREE.Object3D();
-  const tint = new THREE.Color();
-  // one InstancedMesh per facade variant x height bucket (4 total)
-  for (let v = 0; v < 2; v++) for (const bucket of ['band', 'tower']) {
-    const list = spots.filter((s) => s[5] === v && s[6] === bucket);
-    if (!list.length) continue;
-    const wm = winMats[v + '_' + bucket];
-    const mesh = new THREE.InstancedMesh(
-      boxGeo, [wm, wm, roofMat, roofMat, wm, wm], list.length);
-    list.forEach((s, i) => {
-      // band buildings stand on the ground planes (y=0.5); skyline
-      // towers stand on the landmass strip (top y=8, bases sunk in)
-      dummy.position.set(s[0], bucket === 'band' ? 0.5 : 0, s[1]);
-      dummy.scale.set(s[2], s[3], s[4]);
-      dummy.rotation.set(0, 0, 0);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-      const t = 0.85 + rng() * 0.3;
-      mesh.setColorAt(i, tint.setRGB(t, t, t));
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
-    outerCityGroup.add(mesh);
-  }
-
-  // No added ground at all: user decision 2026-12-01 — only the
-  // native modeled terrain. The mkGround slabs (2872f3c) and the
-  // sea-blue base plane are both removed.
-
-  scene.add(outerCityGroup);
 }
 
 // ---------- character (built from primitives, ~2m tall) ----------
@@ -784,13 +597,18 @@ function buildGround() {
   // env lift. Night is unaffected in balance: envI returns to 1.0
   // at night, so the terrain sits ~30% dimmer than before at night —
   // checked in acceptance (night shot, same viewpoint).
+  terrainMats = [];
   for (const t of terrains) {
     t.receiveShadow = false;
     const mats = Array.isArray(t.material) ? t.material : [t.material];
     for (const m of mats) {
-      if (m && m.color) m.color.setRGB(1.3, 1.3, 1.3);
+      if (m && m.color && !terrainMats.includes(m)) terrainMats.push(m);
     }
   }
+  // day 1.3 / night 0.5 (see presets): the multiplier follows the
+  // sun now — a fixed 1.3 left the ground daylight-bright at night
+  // (visual audit 2026-12-12, night ground).
+  applyLighting(lastDayness);
 
   // one heightfield over the union of all terrain meshes (~3m cells)
   const box = new THREE.Box3();
@@ -1346,13 +1164,25 @@ function buildFogWalls() {
   c.width = 256; c.height = 256;
   const ctx = c.getContext('2d');
   const grad = ctx.createLinearGradient(0, 256, 0, 0);
-  grad.addColorStop(0, 'rgba(200, 215, 230, 0.45)');
-  grad.addColorStop(0.5, 'rgba(200, 215, 230, 0.85)');
+  grad.addColorStop(0, 'rgba(200, 215, 230, 0.08)');
+  grad.addColorStop(0.35, 'rgba(200, 215, 230, 0.18)');
+  grad.addColorStop(0.7, 'rgba(200, 215, 230, 0.05)');
   grad.addColorStop(1, 'rgba(200, 215, 230, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
+  // Feather the left/right edges: hard plane edges read as vertical
+  // colour bands cutting the sky (visual audit 2026-12-12, V2).
+  ctx.globalCompositeOperation = 'destination-in';
+  const hgrad = ctx.createLinearGradient(0, 0, 256, 0);
+  hgrad.addColorStop(0, 'rgba(0,0,0,0)');
+  hgrad.addColorStop(0.18, 'rgba(0,0,0,1)');
+  hgrad.addColorStop(0.82, 'rgba(0,0,0,1)');
+  hgrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = hgrad;
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.globalCompositeOperation = 'source-over';
   for (let i = 0; i < 400; i++) {
-    ctx.fillStyle = 'rgba(255,255,255,' + (0.05 + Math.random() * 0.08) + ')';
+    ctx.fillStyle = 'rgba(255,255,255,' + (0.02 + Math.random() * 0.04) + ')';
     ctx.fillRect(Math.random() * 256, Math.random() * 256,
       20 + Math.random() * 60, 4 + Math.random() * 10);
   }
@@ -1467,7 +1297,9 @@ const DAY_PRESET = {
   bg: new THREE.Color(0x9fb4c6), fog: new THREE.Color(0x9fb4c6),
   hemiSky: new THREE.Color(0xbfd9ff), hemiGround: new THREE.Color(0x8a7a5a),
   hemi: 0.9, sunColor: new THREE.Color(0xfff2dd), sun: 2.0,
-  fogWall: new THREE.Color(0xffffff), winGlow: 0.15, exposure: 1.0,
+  fogWall: new THREE.Color(0xffffff), exposure: 1.0,
+  terrain: 1.3, silhouette: new THREE.Color(0x93a9bd),
+  deck: new THREE.Color(0x9a9a9a),
   // environmentIntensity 1.0 -> 1.4 (2026-12-10 visual fix): the spawn
   // view looks into the shade, so most facades get ~0 direct sun and
   // are lit almost entirely by the RoomEnvironment IBL; at 1.0 they
@@ -1483,14 +1315,21 @@ const NIGHT_PRESET = {
   bg: new THREE.Color(0x0a0e1a), fog: new THREE.Color(0x0a0e1a),
   hemiSky: new THREE.Color(0x334466), hemiGround: new THREE.Color(0x2a2620),
   hemi: 0.45, sunColor: new THREE.Color(0x9db8ff), sun: 0.5,
-  fogWall: new THREE.Color(0x5a6b80), winGlow: 1.4, exposure: 1.15,
-  envI: 1.0,
+  fogWall: new THREE.Color(0x1c2836), exposure: 1.15,
+  // night ground (audit 2026-12-12): env 1.0 + fixed terrain 1.3x
+  // left ground/deck/sea daylight-bright under a night sky. Env
+  // drops to 0.45 and the terrain multiplier to 0.5; hemi/moon/
+  // lamps/exposure keep the street readable, not black.
+  terrain: 0.5, silhouette: new THREE.Color(0x46587a),
+  deck: new THREE.Color(0x3d434c),
+  envI: 0.45,
 };
 // night is no longer near-black (test 11② / uyu 2026-11-23): hemi
 // 0.15 -> 0.45, moonlight 0.25 -> 0.5, exposure 1.0 -> 1.15, plus the
 // plaza street lamps below. There is still no separate ambient light
 // object: hemi is the ambient.
 function applyLighting(dayness) {
+  lastDayness = dayness;
   const n = 1 - dayness; // night factor
   setNightModeState(dayness < 0.5);
   scene.background.lerpColors(DAY_PRESET.bg, NIGHT_PRESET.bg, n);
@@ -1503,8 +1342,12 @@ function applyLighting(dayness) {
   if (fogWallMat) fogWallMat.color.lerpColors(DAY_PRESET.fogWall, NIGHT_PRESET.fogWall, n);
   renderer.toneMappingExposure = DAY_PRESET.exposure + (NIGHT_PRESET.exposure - DAY_PRESET.exposure) * n;
   scene.environmentIntensity = DAY_PRESET.envI + (NIGHT_PRESET.envI - DAY_PRESET.envI) * n;
-  // procedural outer city: lit windows glow at night
-  for (const m of outerCityWinMats) m.emissiveIntensity = DAY_PRESET.winGlow + (NIGHT_PRESET.winGlow - DAY_PRESET.winGlow) * n;
+  // terrain / pier deck / L1 silhouette follow the sun (night ground)
+  const tb = DAY_PRESET.terrain + (NIGHT_PRESET.terrain - DAY_PRESET.terrain) * n;
+  // slight cold shift at night (Muse direction: 冷色溫, floor not black)
+  for (const mt of terrainMats) mt.color.setRGB(tb * (1 - 0.08 * n), tb * (1 - 0.03 * n), tb * (1 + 0.08 * n));
+  if (pierDeck) pierDeck.mesh.material.color.lerpColors(DAY_PRESET.deck, NIGHT_PRESET.deck, n);
+  for (const mt of silhouetteMats) mt.color.lerpColors(DAY_PRESET.silhouette, NIGHT_PRESET.silhouette, n);
   // plaza street lamps: on at night, off by day
   for (const l of lampLights) l.intensity = n > 0.5 ? 30 : 0;
   for (const h of lampHeads) h.material = n > 0.5 ? lampHeadLitMat : lampHeadDimMat;
@@ -1747,7 +1590,6 @@ function onLoaded(gltf, name) {
   buildGround();
   buildRaycastTargets();
   buildFogWalls();
-  buildOuterCity();
   createFerry();
   spawnCharacter(isMobile); // phones enter flying (see spawnCharacter)
   createBench();
@@ -1826,13 +1668,6 @@ function loadFromUrl(url, name) {
 }
 
 function loadFromFile(file) {
-  // a file dropped before picking a quality: don't leave the map
-  // loading behind the choice overlay
-  const qc = document.getElementById('quality-choice');
-  if (qc) qc.style.display = 'none';
-  const mm = document.getElementById('main-menu');
-  if (mm) mm.style.display = 'none';
-  syncZoomLock();
   setStatus('讀取檔案：' + file.name);
   showProgress(0.5);
   const reader = new FileReader();
@@ -1845,11 +1680,14 @@ function loadFromFile(file) {
   reader.readAsArrayBuffer(file);
 }
 
-// ---------- entry: ?model= URL, else main menu -> quality choice, else picker ----------
-// Full (512² textures, ~1.9GB GPU memory) is too heavy for most devices,
-// not just phones, so the player picks Lite or Full up front; Lite is the
-// recommended default. Lite tries the ultra-lite map (128²) first when
-// it exists in the repo, then lite (256²), then full.
+// ---------- entry: straight into the game ----------
+// Default dual-load (Lite-equivalent); Full is opt-in via the
+// settings quality switch (stored choice, reload to apply).
+// ?model=<file> loads a single file instead (escape hatch). The
+// old ?dual=0 main menu + quality-choice screen were deleted in
+// subtraction ticket 2 (2026-12-12): unreachable by default and
+// duplicated by the settings switch; OOM recovery lives in the
+// dual-load path below (toast + downgrade), not in the menu.
 const params = new URLSearchParams(location.search);
 
 // G: return to the ground (replaces the removed L4 深遠動線 tour,
@@ -1928,62 +1766,26 @@ function tryCandidates(candidates) {
     }).catch(() => tryNext(i + 1));
   })(0);
 }
-const choiceEl = document.getElementById('quality-choice');
-const mainMenuEl = document.getElementById('main-menu');
-// B: did the last visit die mid-load? Downgrade one step (Full->Lite->
-// ulite) and say so; ulite has nowhere to go, so it just warns.
-// Copy is provisional (instruction doc: 提示文案再定).
 const oomPending = lsGet('projectgo_oom_pending');
-const oomTarget = oomPending === 'full' ? 'lite'
-  : (oomPending === 'lite' || oomPending === 'dual') ? 'ulite' : null;
-const oomNoteEl = document.getElementById('oom-note');
-if (oomTarget) {
-  oomNoteEl.textContent = oomPending === 'full'
-    ? '上次載入 Full 時瀏覽器崩潰了，這次自動改用 Lite。'
-    : oomPending === 'dual'
-      ? '上次載入未完成（瀏覽器可能被系統關閉），這次自動改用超輕量版。'
-      : '上次載入 Lite 時瀏覽器崩潰了，這次自動改用超輕量版。';
-  oomNoteEl.style.display = '';
-} else if (oomPending === 'ulite') {
-  oomNoteEl.textContent = '上次連最輕的畫質也載入失敗，請重試，或換一部裝置再試。';
-  oomNoteEl.style.display = '';
-}
-// principle 2 (auto-Lite): weak devices skip the quality choice and
-// go straight to Lite — asking a phone user to pick Full is how the
-// tab gets killed. deviceMemory is Chrome-only; elsewhere the game's
-// own mobile definition decides.
-function shouldAutoLite() {
-  try {
-    if (typeof navigator.deviceMemory === 'number') return navigator.deviceMemory <= 4;
-  } catch (e) { /* ignore */ }
-  return isMobile;
-}
 function loadRecovery(target) {
   const file = target === 'lite' ? R2_BASE + '/lite-ktx2-fixed.glb' : R2_BASE + '/full_tst_tile_ulite.glb';
   loadFromUrl(file, file.split('/').pop());
 }
 if (modelParam) {
-  // direct load: skip the main menu AND the quality choice
-  mainMenuEl.style.display = 'none';
-  choiceEl.style.display = 'none';
+  // direct load: single file, skip dual-load
   loadFromUrl(modelParam, modelParam.split('/').pop());
-} else if (params.get('dual') !== '0') {
-  // DUAL-LOAD (default): skip the menus and load
-  // terrain-only.glb + the atlas building file. ?dual=0 restores the
-  // original main-menu flow; ?model=<file> loads a single file instead.
-  // Settings quality switch: a stored 'full' loads the Full candidates
-  // instead (still straight into the game, no menu). ?model= above and
-  // ?dual=0 below outrank the stored choice. A leftover OOM flag means
-  // the last load died mid-way (tab killed / browser crash): never
-  // retry the same package blind (crash loop). Downgrade one step and
-  // say so with a toast — the oom-note lives in the hidden main menu
-  // on this path, so it cannot be the messenger. The stored quality
-  // choice itself is kept; a later visit tries it again.
+} else {
+  // DUAL-LOAD (default): terrain-only.glb + the atlas building
+  // file. Settings quality switch: a stored 'full' loads the Full
+  // candidates instead (still straight into the game, no menu).
+  // ?model= above outranks the stored choice. A leftover OOM flag
+  // means the last load died mid-way (tab killed / browser crash):
+  // never retry the same package blind (crash loop). Downgrade one
+  // step and say so with a toast. The stored quality choice itself
+  // is kept; a later visit tries it again.
   //   'full'        -> dual-load (the Lite-equivalent default)
   //   'dual'/'lite' -> ulite single file (loadRecovery)
   //   'ulite'       -> nothing lighter exists: retry dual-load, warn
-  mainMenuEl.style.display = 'none';
-  choiceEl.style.display = 'none';
   if (!oomPending && lsGet('projectgo_quality') === 'full') {
     tryCandidates([R2_BASE + '/full-ktx2-fixed.glb', R2_BASE + '/full_tst_tile.glb']);
   } else if (oomPending === 'dual' || oomPending === 'lite') {
@@ -1997,32 +1799,6 @@ if (modelParam) {
     }
     loadDual();
   }
-} else {
-  setStatus('請選擇畫質：Lite 或 Full');
-  // main menu first: start -> (recovery / auto-Lite / quality choice) -> load
-  document.getElementById('menu-start').addEventListener('click', () => {
-    mainMenuEl.style.display = 'none';
-    if (oomTarget) { choiceEl.style.display = 'none'; loadRecovery(oomTarget); syncZoomLock(); return; }
-    if (shouldAutoLite()) {
-      choiceEl.style.display = 'none';
-      showToast('已自動選擇輕量畫質', 3000);
-      tryCandidates([R2_BASE + '/ulite-ktx2-fixed.glb', R2_BASE + '/full_tst_tile_ulite.glb', R2_BASE + '/lite-ktx2-fixed.glb', R2_BASE + '/full_tst_tile.glb']);
-      syncZoomLock();
-      return;
-    }
-    choiceEl.style.display = 'flex';
-    syncZoomLock();
-  });
-  document.getElementById('qc-lite').addEventListener('click', () => {
-    choiceEl.style.display = 'none';
-    tryCandidates([R2_BASE + '/ulite-ktx2-fixed.glb', R2_BASE + '/full_tst_tile_ulite.glb', R2_BASE + '/lite-ktx2-fixed.glb', R2_BASE + '/full_tst_tile.glb']);
-    syncZoomLock();
-  });
-  document.getElementById('qc-full').addEventListener('click', () => {
-    choiceEl.style.display = 'none';
-    tryCandidates([R2_BASE + '/full-ktx2-fixed.glb', R2_BASE + '/full_tst_tile.glb']);
-    syncZoomLock();
-  });
 }
 // retry button (principle 1): re-runs the last map load
 document.getElementById('retryLoad').addEventListener('click', () => {
@@ -2098,7 +1874,7 @@ let lastFrameMs = null;
 let lastFpsWindowMs = null;
 function throttleActive() {
   if (!model || inRoom || pauseOpen || settingsOpen) return false;
-  return [mainMenuEl, choiceEl, pauseMenuEl, settingsMenuEl, dressupMenuEl]
+  return [pauseMenuEl, settingsMenuEl, dressupMenuEl]
     .every((el) => !el || getComputedStyle(el).display === 'none');
 }
 function degradeForFps() {
@@ -2291,9 +2067,6 @@ const pauseMenuEl = document.getElementById('pause-menu');
 let pauseOpen = false;
 function setPauseMenu(open) {
   if (open) {
-    // never open over the start screens (main menu / quality choice)
-    if (getComputedStyle(mainMenuEl).display !== 'none' ||
-        getComputedStyle(choiceEl).display !== 'none') return;
     for (const k in keys) keys[k] = false; // stop any held movement
   }
   pauseOpen = open;
@@ -2348,7 +2121,7 @@ function closeSettings() {
 document.getElementById('pause-settings').addEventListener('click', () => openSettings());
 document.getElementById('settings-back').addEventListener('click', closeSettings);
 // Quality switch: stored choice, applied by reloading (the entry block
-// reads projectgo_quality; ?model= / ?dual=0 still outrank it).
+// reads projectgo_quality; ?model= still outranks it).
 document.getElementById('set-quality').addEventListener('click', () => {
   lsSet('projectgo_quality', lsGet('projectgo_quality') === 'full' ? 'lite' : 'full');
   location.reload();
@@ -2467,11 +2240,11 @@ const viewportMeta = document.getElementById('viewport-meta');
 const VIEWPORT_LOCKED = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no';
 const VIEWPORT_FREE = 'width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes';
 function syncZoomLock() {
-  const anyMenuOpen = [mainMenuEl, choiceEl, pauseMenuEl, settingsMenuEl, dressupMenuEl]
+  const anyMenuOpen = [pauseMenuEl, settingsMenuEl, dressupMenuEl]
     .some((el) => el && getComputedStyle(el).display !== 'none');
   viewportMeta.setAttribute('content', anyMenuOpen ? VIEWPORT_FREE : VIEWPORT_LOCKED);
 }
-syncZoomLock(); // main menu is up at load: start unlocked
+syncZoomLock(); // no menu at load: start locked
 
 // ---------- touch controls (mobile) ----------
 // Virtual joystick (bottom-left) moves the character; drag anywhere else
