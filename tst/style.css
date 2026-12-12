@@ -187,6 +187,13 @@
     touch-action: none; user-select: none; -webkit-user-select: none;
   }
   .touch-btn.on { background: #2563eb; }
+  /* land button: only while flying (JS toggles display), stacked in
+     the right column above 選單 — zero permanent screen cost */
+  #btn-land {
+    position: fixed; right: max(20px, env(safe-area-inset-right));
+    bottom: calc(216px + env(safe-area-inset-bottom)); z-index: 15;
+    pointer-events: auto; background: rgba(37, 99, 235, 0.9);
+  }
   #err { color: #fca5a5; }
   /* UI collapse toggle: always visible, bottom-right (above the touch
      buttons on mobile). Collapsing hides the HUD panel + help line only;
