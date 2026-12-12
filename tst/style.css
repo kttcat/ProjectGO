@@ -190,6 +190,10 @@
     background: rgba(51, 65, 85, 0.85); border: 1px solid rgba(255,255,255,0.25);
   }
   body.ui-collapsed #hud, body.ui-collapsed #help { display: none; }
+  /* contextual interact button: fixed above the prompt bar, outside
+     #hud so HUD collapse never hides it */
+  #interact-row { position: fixed; bottom: 160px; left: 50%; transform: translateX(-50%); z-index: 11; }
+  #interactBtn { min-height: 48px; padding: 12px 28px; border-radius: 999px; font-size: 15px; background: rgba(37, 99, 235, 0.9); }
   /* A5/E: this block MUST stay last in <style> — the base #uiToggle /
      #menuBtn rules above used to override the coarse bottom offsets
      (same specificity, later rule wins), stacking ✕ on top of 降 */
@@ -212,6 +216,7 @@
     #help { bottom: calc(210px + env(safe-area-inset-bottom)); white-space: normal; max-width: 92vw; text-align: center; }
     #toast { bottom: calc(160px + env(safe-area-inset-bottom)); white-space: normal; max-width: 92vw; text-align: center; }
     #prompt-bar { bottom: calc(360px + env(safe-area-inset-bottom)); }
+    #interact-row { bottom: calc(300px + env(safe-area-inset-bottom)); }
     #event-card { bottom: auto; top: calc(64px + env(safe-area-inset-top)); }
     #uiToggle { bottom: calc(100px + env(safe-area-inset-bottom)); right: max(20px, env(safe-area-inset-right)); } /* above the 56px touch buttons on mobile (top edge 76px) */
     #menuBtn { bottom: calc(158px + env(safe-area-inset-bottom)); right: max(20px, env(safe-area-inset-right)); } /* above #uiToggle (100 + 48 + 10) */
