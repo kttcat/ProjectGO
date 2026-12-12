@@ -1,0 +1,74 @@
+name: check
+
+"on":
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: JSON parse check
+        run: |
+          fail=0
+          while IFS= read -r -d '' f; do
+            if ! python3 -m json.tool "$f" > /dev/null; then
+              echo "JSON FAIL: $f"
+              fail=1
+            fi
+          done < <(find . -path ./.git -prune -o -name '*.json' -print0)
+          exit $fail
+
+      - name: node --check all JS
+        run: |
+          fail=0
+          while IFS= read -r -d '' f; do
+            if ! node --check "$f"; then
+              echo "JS FAIL: $f"
+              fail=1
+            fi
+          done < <(find . -path ./.git -prune -o -path ./node_modules -prune -o -name '*.js' -print0)
+          exit $fail
+
+      - name: Relative link check (HTML href/src)
+        run: |
+          python3 - <<'PYEOF'
+          import os, re, sys, urllib.parse
+          root = '.'
+          bad = []
+          for dirpath, dirs, files in os.walk(root):
+              dirs[:] = [d for d in dirs if d not in ('.git', 'node_modules')]
+              for fn in files:
+                  if not fn.endswith('.html'):
+                      continue
+                  path = os.path.join(dirpath, fn)
+                  text = open(path, encoding='utf-8', errors='replace').read()
+                  for m in re.finditer(r'''(?:href|src)\s*=\s*["']([^"']+)["']''', text):
+                      url = m.group(1).strip()
+                      if not url or url.startswith(('#', 'http://', 'https://', '//', 'data:', 'mailto:', 'javascript:', 'blob:')):
+                          continue
+                      target = urllib.parse.unquote(url.split('#')[0].split('?')[0])
+                      if not target:
+                          continue
+                      if target.startswith('/'):
+                          resolved = os.path.join(root, target.lstrip('/'))
+                      else:
+                          resolved = os.path.normpath(os.path.join(dirpath, target))
+                      if os.path.isdir(resolved):
+                          if not os.path.isfile(os.path.join(resolved, 'index.html')):
+                              bad.append(f'{path}: {url} (dir without index.html)')
+                      elif not os.path.isfile(resolved):
+                          bad.append(f'{path}: {url} -> {resolved} missing')
+          for b in bad:
+              print('BROKEN', b)
+          print(f'link check: {len(bad)} broken')
+          sys.exit(1 if bad else 0)
+          PYEOF
