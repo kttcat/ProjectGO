@@ -1,0 +1,74 @@
+name: UI Review
+description: 回報 UI/UX 問題（遮擋、提示、層級、可讀性）
+title: "[UI] "
+labels: ["ui"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        回報前先想三件事：第一眼知道要做什麼嗎？手機上會不會遮擋堆疊？提示是不是只有一個最近的？
+  - type: input
+    id: surface
+    attributes:
+      label: 表面
+      description: 哪個畫面（例：TST 出生點、碼頭甲板、設定面板、首頁）
+      placeholder: 例：TST 手機出生點
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 裝置
+      description: 型號與螢幕尺寸（例：iPhone 15 / 390×844、桌面 1920×1080）
+      placeholder: 例：iPhone 15，390×844
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: 瀏覽器
+      description: 瀏覽器與版本（例：Safari 18、Chrome 131）
+      placeholder: 例：Safari 18
+    validations:
+      required: true
+  - type: textarea
+    id: overlap
+    attributes:
+      label: 遮擋
+      description: 什麼遮住什麼、佔畫面多少；沒有就寫「無」
+    validations:
+      required: true
+  - type: textarea
+    id: prompt
+    attributes:
+      label: 提示
+      description: 提示文字是否清楚、是否只有一個最近的、手機上是否寫了鍵盤鍵
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: 截圖
+      description: 貼上截圖（拖放上傳）；沒有截圖請說明原因
+  - type: dropdown
+    id: severity
+    attributes:
+      label: 嚴重度
+      description: P0 首玩就看到／P1 明顯影響操作／P2 小瑕疵
+      options:
+        - P0
+        - P1
+        - P2
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 重現步驟
+      description: 從冷啟動開始，一步一步寫到問題出現
+      placeholder: |
+        1. 開啟 …
+        2. 按 …
+        3. 看到 …
+    validations:
+      required: true
