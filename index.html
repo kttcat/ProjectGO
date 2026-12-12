@@ -16,7 +16,7 @@
    (e.g. ?silhouette=0) is a bookmarked demo link, not a homepage
    visit — forward it to /tst/ with the original query intact. */
 (function () {
-  var demoParams = ['dual', 'model', 'route', 'silhouette'];
+  var demoParams = ['dual', 'model', 'silhouette'];
   var q = new URLSearchParams(location.search);
   for (var i = 0; i < demoParams.length; i++) {
     if (q.has(demoParams[i])) {

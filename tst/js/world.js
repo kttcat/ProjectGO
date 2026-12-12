@@ -11,7 +11,7 @@
 //   (lampLights/lampHeads/pierDeck below) for main.js to read.
 import * as THREE from 'three';
 import {
-  model, modelSize, modelCenter, mode, charPos, charYaw, moving,
+  model, modelSize, modelCenter, charPos, charYaw, moving,
   carState, bikeState, nightMode, lightingAuto, sunTimes, raycastTargets,
 } from './state.js';
 
@@ -147,7 +147,7 @@ export function updateFerry(dt, t) {
 // touches pet.group / pet.legs / pet.ears / pet.tail.
 // Follow: target = 1.5m behind the player + 0.5m to the player's right.
 // The dog runs slightly faster than the player when far behind, stops
-// within 1m, and snaps back if separated by >30m (teleport / respawn /
+// within 1m, and snaps back if separated by >30m (teleport / reset /
 // dismount far away). It stays put while the player drives, rides, or is
 // in fly mode, and catches up afterwards. No collision in v1.
 const PET_FOLLOW_BACK = 1.5;   // metres behind the player
@@ -237,7 +237,7 @@ export function updatePet(dt) {
   const tx = charPos.x - fx * PET_FOLLOW_BACK + rx * PET_FOLLOW_SIDE;
   const tz = charPos.z - fz * PET_FOLLOW_BACK + rz * PET_FOLLOW_SIDE;
 
-  // snap back if separated (respawn / teleport / dismount far away);
+  // snap back if separated (reset / teleport / dismount far away);
   // horizontal distance only — the room sits at y=300 above the spawn
   // and the dog should wait underneath, not chase the altitude
   const dxp = charPos.x - p.x, dzp = charPos.z - p.z;
@@ -247,11 +247,11 @@ export function updatePet(dt) {
     pet.group.rotation.y = charYaw;
   }
 
-  // stay put while the player drives, rides, or flies the camera — the
-  // dog catches up once the player is back on foot. (Flying on foot
-  // with Space held is fine: charPos stays on the ground plane and the
-  // dog just follows the XZ position below.)
-  const parked = mode !== 'walk' || carState !== 'none' || bikeState !== 'none';
+  // stay put while the player drives or rides — the dog catches up
+  // once the player is back on foot. (Flying on foot with Space held
+  // is fine: charPos stays on the ground plane and the dog just
+  // follows the XZ position below.)
+  const parked = carState !== 'none' || bikeState !== 'none';
   const dx = tx - p.x, dz = tz - p.z;
   const dist = Math.hypot(dx, dz);
   pet.moving = !parked && dist > PET_STOP_DIST;

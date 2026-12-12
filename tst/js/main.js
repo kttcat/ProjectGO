@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
@@ -9,7 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BUILD_VERSION, R2_BASE, DUAL_MAP_CENTER } from './config.js';
 import {
   model, setModel, modelSize, setModelSize, modelCenter, setModelCenter,
-  mode, setModeState, charPos, charYaw, setCharYaw, moving, setMoving,
+  charPos, charYaw, setCharYaw, moving, setMoving,
   raycastTargets, setRaycastTargets, lightingAuto, setLightingAuto,
   sunTimes, setSunTimes, nightMode, setNightModeState,
   carState, setCarState, bikeState, setBikeState,
@@ -27,6 +26,14 @@ const barWrap = document.getElementById('bar-wrap');
 const barEl = document.getElementById('bar');
 const fileInput = document.getElementById('file');
 const dropHint = document.getElementById('drop-hint');
+// Debug tools (.glb picker + drag-drop, HUD stats/QA line) are for
+// development, not players: hidden unless ?debug=1 (subtraction
+// ticket 1, 2026-12-12). The settings .glb button hides with them.
+const DEBUG = new URLSearchParams(location.search).get('debug') === '1';
+if (!DEBUG) {
+  document.getElementById('statsToggle').style.display = 'none';
+  document.getElementById('set-pick').style.display = 'none';
+}
 
 document.getElementById('version-menu').textContent = '版本 ' + BUILD_VERSION;
 
@@ -56,7 +63,6 @@ document.body.classList.add(isMobile ? 'is-mobile' : 'is-desktop');
 // Keys: projectgo_oom_pending (B: load that never finished —
 // 'full' | 'lite' | 'ulite' single-file quality, or 'dual' for the
 // default dual-load; a leftover flag means the tab died mid-load),
-// projectgo_onboarding_done (onboarding: '1' once finished/skipped),
 // projectgo_quality (settings quality switch: 'lite' | 'full').
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
@@ -101,12 +107,6 @@ window.__pg = { renderer, scene };
 
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 8000);
 camera.position.set(400, 260, 400);
-
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.dampingFactor = 0.08;
-controls.maxPolarAngle = Math.PI * 0.495;
-controls.target.set(0, 20, 0);
 
 // ---------- lights ----------
 const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x8a7a5a, 0.9);
@@ -234,8 +234,9 @@ window.__pgDual = {
   get atlasLoaded() { return atlasLoaded; },
   get silhouetteLoaded() { return silhouetteLoaded; },
   get bryceLoaded() { return !!bryce; },
-  // fly-mode camera for measurement views (spawn is the default walk view).
-  setView(x, y, z, tx, ty, tz) { setMode('fly'); camera.position.set(x, y, z); controls.target.set(tx, ty, tz); controls.update(); },
+  // fixed camera for measurement views (spawn is the default walk view).
+  // camOverride freezes the walk camera until spawn/G/reset clears it.
+  setView(x, y, z, tx, ty, tz) { camOverride = true; camera.position.set(x, y, z); camera.lookAt(tx, ty, tz); },
 };
 
 function onAtlasLoaded(gltf) {
@@ -342,9 +343,9 @@ function loadDual() {
   }, (err) => { if (gen === loadGeneration) onError(err); });
 }
 
-// ---------- mode: 'walk' (third-person) or 'fly' (orbit + WASD) ----------
-// Default is fly: the page opens on the aerial view; switch to walk
-// to drop the character in.
+// ---------- map framing ----------
+// Third-person walk is the only mode (orbit fly mode removed
+// 2026-12-12, subtraction ticket 1); Space/Ctrl fly the character.
 
 function setStatus(text, isError) {
   statusEl.textContent = text;
@@ -365,7 +366,7 @@ function frameModel() {
   const center = pinnedCenter || box.getCenter(new THREE.Vector3());
   setModelSize(size);
   // record the raw (pre-recenter) centre once per model: later frameModel
-  // calls (fly-mode reset) see the already-recentered model, whose centre
+  // calls (model reload) see the already-recentered model, whose centre
   // is ~0 and must not overwrite this
   const wasRecentered = recenterDone;
   if (!recenterDone) { setModelCenter(center); recenterDone = true; }
@@ -381,13 +382,9 @@ function frameModel() {
   }
 
   const maxDim = Math.max(size.x, size.y, size.z);
-  const dist = maxDim * 1.35;
-  camera.position.set(dist * 0.75, dist * 0.55, dist * 0.75);
-  controls.target.set(0, size.y * 0.3, 0);
-  controls.update();
 
-  // sun + shadows: a tight box that follows the character (or the orbit
-  // target in fly mode) — covering the whole 1200m map in one shadow map
+  // sun + shadows: a tight box that follows the character — covering
+  // the whole 1200m map in one shadow map
   // is both blurry and slow. updateShadowFocus() re-aims it every frame.
   const sc = sun.shadow.camera;
   sc.near = 1; sc.far = 1200;
@@ -416,8 +413,8 @@ function frameModel() {
 
 function updateShadowFocus() {
   if (!model) return;
-  const focus = mode === 'walk' ? charPos : controls.target;
-  const half = mode === 'walk' ? 120 : 400;
+  const focus = charPos;
+  const half = 120;
   sun.position.copy(focus).addScaledVector(sunDir, 500);
   sun.target.position.copy(focus);
   sun.target.updateMatrixWorld();
@@ -1112,7 +1109,7 @@ function collideCar() {
 // never skip, and stale-state bugs aren't worth saving microseconds.
 //
 // Scope: walk camera, driving chase cam, bike chase cam. NOT the room
-// camera (indoor, already clamped) or fly-mode OrbitControls.
+// camera (indoor, already clamped).
 let camBoxes = null;      // Float32Array, scene coords, 6 numbers per box
 let camBoxesRaw = null;   // parsed JSON (raw coords) until activated
 let camBoxesTried = false;
@@ -1435,7 +1432,7 @@ const _prevPos = new THREE.Vector3();
 let smoothKmh = 0;
 const COMPASS = ['北', '東北', '東', '東南', '南', '西南', '西', '西北'];
 function updateNavHud(dt) {
-  if (!navMode || mode !== 'walk' || !model) { navHud.style.display = 'none'; return; }
+  if (!navMode || !model) { navHud.style.display = 'none'; return; }
   navHud.style.display = 'block';
   // speed: horizontal distance moved per second -> km/h, smoothed
   // (horizontal only: the old 3D distance counted every ground-height
@@ -1583,7 +1580,6 @@ setInterval(() => { if (lightingAuto) applySolarLighting(); }, 5 * 60 * 1000);
 document.getElementById('punchBtn').addEventListener('click', () => startAction('punch'));
 document.getElementById('kickBtn').addEventListener('click', () => startAction('kick'));
 document.getElementById('comboBtn').addEventListener('click', () => startAction('combo'));
-document.getElementById('drinkBtn').addEventListener('click', () => drinkWater());
 
 // C: HUD grouping — combat buttons fold into one group (2x2 when open),
 // the stats line folds into its own row. Both start collapsed: normally
@@ -1613,9 +1609,7 @@ function spawnCharacter() {
   // same while asleep: wake up first (no wake-up animation — just
   // reset so the teleport can't leave the character lying mid-air)
   if (sleepState !== 'awake') cancelSleep();
-  // a teleport is not a fall: drop any in-progress fall tracking
-  // (fallStartY lives in the food-stall section below)
-  fallStartY = null;
+  camOverride = false; // back to the walk camera
   const sx = SPAWN_RAW.x - modelCenter.x;
   const sz = SPAWN_RAW.z - modelCenter.z;
   charPos.set(sx, 0, sz);
@@ -1630,18 +1624,19 @@ function spawnCharacter() {
   camDist = 14;
 }
 
-// ---------- walk-mode camera ----------
+// ---------- walk camera ----------
 // Camera drag tracks its own pointerId: a second finger (e.g. the
 // joystick thumb) must neither hijack the drag nor kill it on release.
 let camYaw = Math.PI, camPitch = 0.35, camDist = 14;
+let camOverride = false; // __pgDual.setView measurement camera (see there)
 let dragging = false, dragId = null, lastX = 0, lastY = 0;
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (mode !== 'walk' || dragging) return;
+  if (dragging) return;
   dragging = true; dragId = e.pointerId; lastX = e.clientX; lastY = e.clientY;
 });
 window.addEventListener('pointermove', (e) => {
-  if (!dragging || e.pointerId !== dragId || mode !== 'walk') return;
+  if (!dragging || e.pointerId !== dragId) return;
   camYaw -= (e.clientX - lastX) * 0.005;
   camPitch = THREE.MathUtils.clamp(camPitch + (e.clientY - lastY) * 0.004, 0.08, inRoom ? 0.25 : 1.2);
   lastX = e.clientX; lastY = e.clientY;
@@ -1653,11 +1648,11 @@ function endCamDrag(e) {
 window.addEventListener('pointerup', endCamDrag);
 window.addEventListener('pointercancel', endCamDrag);
 renderer.domElement.addEventListener('wheel', (e) => {
-  if (mode !== 'walk') return;
   camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.01, 2, inRoom ? 3.5 : 40);
 }, { passive: true });
 
 function updateWalkCamera() {
+  if (camOverride) return; // measurement camera owns the view
   const target = new THREE.Vector3(charPos.x, charPos.y + 2.2, charPos.z);
   const off = new THREE.Vector3(
     Math.sin(camYaw) * Math.cos(camPitch),
@@ -1680,48 +1675,7 @@ function updateWalkCamera() {
   camera.lookAt(target);
 }
 
-// ---------- mode switching ----------
-// first-time walk hint: shown once, the first time the player switches
-// to walk mode (see setMode); once per page load, no localStorage
-let walkHintShown = false;
-let uiHintShown = false; // one-time "tap ✕ to collapse the HUD" toast (mobile, in onLoaded)
-function setMode(m) {
-  // no flying inside the personal room
-  if (m === 'fly' && inRoom) { showToast('房間裡不能飛行', 2000); return; }
-  // switching modes while seated: stand back up first (the bench is a
-  // walk-mode thing; flying off while seated would freeze the pose)
-  if (sitState !== 'stand') cancelSit();
-  // same while driving: get out of the car first (no exit animation —
-  // just snap back to the ground so the mode switch can't get stuck)
-  if (carState !== 'none') cancelCar();
-  // same while riding: get off the bike first
-  if (bikeState !== 'none') cancelBike();
-  // same while asleep: wake up first (flying off while asleep would
-  // freeze the lying pose)
-  if (sleepState !== 'awake') cancelSleep();
-  setModeState(m);
-  syncTouchFlyButtons();
-  // first-time hint: name the two nearest interactions (car + bench).
-  // Suppressed while the onboarding route runs — its first two steps
-  // teach the same thing, and the toast would just be noise.
-  if (m === 'walk' && !walkHintShown && !onboardActive) {
-    walkHintShown = true;
-    showToast(isMobile
-      ? '走到車旁點「上車」開車，走到長椅點「坐下」休息'
-      : '走到車旁按 F 上車，走到長椅按 E 坐下', 5000);
-  }
-  document.getElementById('modeToggle').textContent = '模式：' + (mode === 'walk' ? '步行' : '飛行');
-  controls.enabled = (mode === 'fly');
-  if (mode === 'walk' && model) updateWalkCamera();
-  if (mode === 'fly' && model) {
-    // put the orbit target on the character so fly starts from where you are
-    controls.target.set(charPos.x, charPos.y + 2, charPos.z);
-    controls.update();
-  }
-}
-document.getElementById('modeToggle').addEventListener('click', () => {
-  setMode(mode === 'walk' ? 'fly' : 'walk');
-});
+let uiHintShown = false; // one-time "tap ✕ to collapse the HUD" toast (mobile, in frameModel)
 
 // PERF-05: release GPU resources of a replaced model (quality switches
 // reload the map; scene.remove alone leaks geometries/textures).
@@ -1800,14 +1754,12 @@ function onLoaded(gltf, name) {
   camBoxes = null;
   loadRoadData();
   loadCamAABBs();
-  setMode(mode); // apply the current mode to the fresh model
   // B: the map loaded — whatever quality was pending is no longer a
   // crash. Dual-load is the exception: onLoaded is only the terrain
   // half, the atlas parse is still ahead (and is the memory spike),
   // so its flag stays until onAtlasLoaded.
   if (!dualLoadInFlight) lsDel('projectgo_oom_pending');
   document.getElementById('retry-row').style.display = 'none';
-  startOnboarding(); // first visit only (flagged visits skip inside)
   // Bryce loads only after the map is done, on all devices: on mobile
   // the two big .glb parses must not spike memory at the same time
   // (iOS kills the tab), and on desktop the 59MB download should not
@@ -1906,7 +1858,6 @@ function returnToGround() {
   if (carState !== 'none' || bikeState !== 'none' ||
       sleepState !== 'awake' || sitState !== 'stand') return;
   if (inRoom) { exitRoom(); return; }
-  if (mode !== 'walk') setMode('walk'); // orbit view: back to the character
   let tx = charPos.x, tz = charPos.z;
   let gy = groundHeight(tx, tz, terrainHeight(tx, tz));
   if (pierDeck) {
@@ -1940,7 +1891,7 @@ function returnToGround() {
     }
   }
   flying = false;
-  fallStartY = null; // a teleport is not a fall
+  camOverride = false;
   charPos.set(tx, gy, tz);
   charGroup.position.copy(charPos);
   charGroup.rotation.y = charYaw;
@@ -2064,45 +2015,26 @@ if (modelParam) {
 document.getElementById('retryLoad').addEventListener('click', () => {
   if (lastLoadAttempt) lastLoadAttempt();
 });
-// onboarding mechanism B: before the route is done, five of the seven
-// menu items are greyed + locked (still visible — the player sees the
-// whole game); tapping one explains instead of doing nothing. The
-// toast sits under the menu overlay (z 11 vs 30), so the explanation
-// goes into an inline note.
-(function lockMenuItems() {
-  if (lsGet('projectgo_onboarding_done') === '1') return;
-  const noteEl = document.getElementById('menu-lock-note');
-  document.querySelectorAll('[data-onboard-lock]').forEach((li) => {
-    li.classList.add('locked');
-    const tag = document.createElement('span');
-    tag.className = 'lock-tag';
-    tag.textContent = ' 🔒 完成新手引導後解鎖';
-    li.appendChild(tag);
-    li.addEventListener('click', () => {
-      noteEl.textContent = '🔒 這項要完成新手引導才解鎖——開始探索後跟著引導走完 4 站就解鎖。';
-      noteEl.style.display = '';
-    });
-  });
-})();
-
 // rigged character: loaded in onLoaded, after the map is done
 // (see there) — never before the user picks a quality.
 
-// ---------- file picker + drag & drop ----------
+// ---------- file picker + drag & drop (debug only, ?debug=1) ----------
 // (the file picker button lives in the settings screen now — the HUD
 // shortcut was removed 2026-11-23 to declutter the HUD)
-fileInput.addEventListener('change', () => {
-  if (fileInput.files[0]) loadFromFile(fileInput.files[0]);
-  fileInput.value = '';
-});
-window.addEventListener('dragover', (e) => { e.preventDefault(); dropHint.style.display = 'flex'; });
-window.addEventListener('dragleave', (e) => { if (e.target === document.body) dropHint.style.display = 'none'; });
-window.addEventListener('drop', (e) => {
-  e.preventDefault();
-  dropHint.style.display = 'none';
-  const f = e.dataTransfer.files && e.dataTransfer.files[0];
-  if (f) loadFromFile(f);
-});
+if (DEBUG) {
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) loadFromFile(fileInput.files[0]);
+    fileInput.value = '';
+  });
+  window.addEventListener('dragover', (e) => { e.preventDefault(); dropHint.style.display = 'flex'; });
+  window.addEventListener('dragleave', (e) => { if (e.target === document.body) dropHint.style.display = 'none'; });
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropHint.style.display = 'none';
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) loadFromFile(f);
+  });
+}
 
 // reset view: settings screen button (the HUD shortcut was removed
 // 2026-11-23 to declutter the HUD). Inside the room it resets to the
@@ -2123,8 +2055,7 @@ function resetView() {
     updateWalkCamera();
     return;
   }
-  if (mode === 'walk') spawnCharacter();
-  else frameModel();
+  spawnCharacter();
 }
 
 // shadow on/off (helps diagnose fill-rate / GPU bottlenecks). Toggled
@@ -2319,7 +2250,6 @@ window.addEventListener('keydown', (e) => {
     else if (e.code === 'KeyL') startAction('combo');
     else if (e.code === 'KeyE') tryInteract(); // E is contextual: nearest in-range interaction wins (bench / stall / bed); already asleep or seated exits first
     else if (e.code === 'KeyF') toggleVehicle();
-    else if (e.code === 'KeyT') drinkWater();
     else if (e.code === 'KeyH') setUICollapsed(!uiCollapsed);
     else if (e.code === 'KeyG') returnToGround();
     else if (e.code === 'Escape') { if (dressupOpen) closeDressUp(); else if (settingsOpen) closeSettings(); else if (eventCardOpen) dismissEventCard(); else setPauseMenu(!pauseOpen); }
@@ -2578,26 +2508,8 @@ holdButton('btn-run', (v) => { touchRun = v; });
 holdButton('btn-up', (v) => { touchFlyUp = v; });
 holdButton('btn-down', (v) => { touchFlyDown = v; });
 
-// 升／降 are the mobile Space/Ctrl and only do anything in walk mode
-// (updateWalk reads touchFlyUp/touchFlyDown; fly mode is OrbitControls
-// and never reads them). Show them in walk mode, hide them in fly mode
-// so they never sit on screen as dead buttons; hiding also clears any
-// held state so a stuck flag can't re-trigger flying on mode switch.
-function syncTouchFlyButtons() {
-  const show = mode === 'walk';
-  for (const id of ['btn-up', 'btn-down']) {
-    const el = document.getElementById(id);
-    if (el) el.style.display = show ? '' : 'none';
-  }
-  if (!show) {
-    touchFlyUp = false; touchFlyDown = false;
-    for (const id of ['btn-up', 'btn-down']) {
-      const el = document.getElementById(id);
-      if (el) el.classList.remove('on');
-    }
-  }
-}
-syncTouchFlyButtons();
+// 升／降 are the mobile Space/Ctrl (updateWalk reads
+// touchFlyUp/touchFlyDown).
 
 const clock = { elapsedTime: 0, _last: performance.now() / 1000, getDelta() { const now = performance.now() / 1000; const dt = now - this._last; this._last = now; this.elapsedTime += dt; return dt; } }; // PERF-07: THREE.Clock deprecated in r183
 let frames = 0, fpsTime = 0;
@@ -2616,7 +2528,7 @@ const MOVES = {
 };
 let action = null; // { name, t0 }
 function startAction(name) {
-  if (mode !== 'walk' || flying) return;
+  if (flying) return;
   if (sitState !== 'stand') return; // no martial arts while sitting down
   if (carState !== 'none') return; // no martial arts while in the car
   if (bikeState !== 'none') return; // no martial arts while riding
@@ -2666,7 +2578,7 @@ function actionPose(now) {
 // stays as a fallback if the file is missing (e.g. before it is pushed
 // to the repo). Clips: Idle/Walking/Running (locomotion), Punching/
 // Kicking (martial arts, J/K/L), Entering Car/Exiting Car/Driving
-// (car, F), Sitting/Sitting Idle/Stand Up (bench, E), Drinking (T),
+// (car, F), Sitting/Sitting Idle/Stand Up (bench, E),
 // Eating (stall, E), Sleeping (bed, E), Riding (bike, F).
 let bryce = null; // { group, mixer, clips, loco, oneShot, current }
 let bryceLoadInFlight = false;
@@ -2874,19 +2786,6 @@ function playOneShot(name, onDone) {
   // completion a little past the expected end instead of hanging
   const watchdog = setTimeout(finish, (target + 1.5) * 1000);
   return true;
-}
-
-function drinkWater() {
-  // T key / button: play the Drinking clip once (Bryce only). Movement
-  // locks while it plays — updateWalk zeroes move while bryce.oneShot
-  // is set, same as the martial-arts one-shots.
-  if (!bryce || !bryce.clips['Drinking']) return;
-  if (mode !== 'walk' || flying) return;
-  if (sitState !== 'stand') return; // not while sitting down
-  if (carState !== 'none') return; // not while in the car
-  if (bikeState !== 'none') return; // not while riding
-  if (sleepState !== 'awake') return; // not while asleep (persistent sleep made this reachable)
-  playOneShot('Drinking');
 }
 
 // ---------- NPCs (v1 prototype: 2 waypoint wanderers, Bryce clones) ----------
@@ -3180,9 +3079,8 @@ function updateNpcs(dt) {
 // ---------- NPC combat (v1: passersby can be hit) ----------
 // The player can hit NPCs with the martial-arts attacks (J punch / K
 // kick / L combo — clips Punching/Kicking). There is NO hit-reaction
-// clip in the 12 Mixamo clips (Idle/Walking/Running, Punching/Kicking,
-// Entering Car/Exiting Car/Driving, Sitting/Sitting Idle/Stand Up,
-// Drinking — see the loadBryce header), so all reactions are procedural:
+// clip in the Mixamo clips (see the loadBryce header), so all
+// reactions are procedural:
 // knockback velocity + a rotation-based fall. No counterattack, no
 // death, no HP bar in v1.
 //
@@ -3205,7 +3103,7 @@ function updateNpcs(dt) {
 //   face the player at knockdown, so "backwards" is away from the player.
 // - Walk-and-attack (走A): attack one-shots do NOT lock movement (see
 //   isAttackOneShot + the updateWalk lock in patch.md step 5). Other
-//   one-shots (car enter/exit, sit/stand, drinking, sleep) still lock
+//   one-shots (car enter/exit, sit/stand, sleep) still lock
 //   it. v1 limitation: the attack clip replaces the walk clip, so
 //   Bryce glides (moves without leg animation) for the 1-1.5s of the
 //   sped-up attack — layered upper/lower-body animation is future work.
@@ -3460,7 +3358,7 @@ function collideBench() {
 
 function toggleSit() {
   if (!bryce || !bench) return; // Bryce only
-  if (mode !== 'walk' || flying) return;
+  if (flying) return;
   if (carState !== 'none') return; // can't sit down while in the car
   if (bikeState !== 'none') return; // can't sit down while riding
   if (sitState === 'stand') {
@@ -3478,7 +3376,7 @@ function toggleSit() {
     bryce.group.position.copy(charPos);
     bryce.group.rotation.y = charYaw;
     if (!playOneShot('Sitting', () => {
-      if (sitState !== 'sitting') return; // cancelled (mode switch / reset)
+      if (sitState !== 'sitting') return; // cancelled (reset)
       sitState = 'seated';
       playLoco('Sitting Idle');
     })) sitState = 'stand';
@@ -3496,7 +3394,7 @@ function toggleSit() {
 }
 
 function cancelSit() {
-  // force back to standing (mode switch / respawn). The in-flight
+  // force back to standing (reset). The in-flight
   // one-shot (if any) still finishes on its own, but its onDone is
   // guarded by sitState and returns early; updateWalk's playLoco('Idle')
   // then takes over on the next frame.
@@ -3592,7 +3490,7 @@ function createCar() {
 
 function toggleCar() {
   if (!bryce || !car) return; // Bryce only
-  if (mode !== 'walk' || flying) return;
+  if (flying) return;
   if (sitState !== 'stand') return; // can't get in while sitting down
   if (carState === 'none') {
     if (sleepState !== 'awake') return; // can't get in asleep
@@ -3615,7 +3513,7 @@ function toggleCar() {
     bryce.group.position.copy(charPos);
     bryce.group.rotation.y = charYaw;
     if (!playOneShot('Entering Car', () => {
-      if (carState !== 'entering') return; // cancelled (mode switch / reset)
+      if (carState !== 'entering') return; // cancelled (reset)
       setCarState('driving');
       playLoco('Driving');
     })) setCarState('none');
@@ -3633,7 +3531,7 @@ function toggleCar() {
 }
 
 function exitCarToGround() {
-  // Bryce back on the ground by the driver door, walk mode resumes
+  // Bryce back on the ground by the driver door, walking resumes
   const door = carLocalToWorld(CAR_DOOR_LOCAL);
   charPos.set(door.x, groundHeight(door.x, door.z, car.pos.y), door.z);
   _prevPos.copy(charPos); // so the speedometer doesn't spike on the exit snap
@@ -3647,7 +3545,7 @@ function exitCarToGround() {
 }
 
 function cancelCar() {
-  // force out of the car without the animation (mode switch / respawn).
+  // force out of the car without the animation (reset).
   // The in-flight one-shot (if any) still finishes on its own, but its
   // onDone is guarded by carState and returns early; updateWalk's
   // playLoco('Idle') then takes over on the next frame.
@@ -3656,28 +3554,16 @@ function cancelCar() {
   else setCarState('none');
 }
 
-// ---------- food stall + eating (Sleeping Dogs style) ----------
+// ---------- food stall + eating ----------
 // One procedural dai pai dong on the pier plaza, 8m east of the spawn
 // (bench is 6m south, car 9m north — the three never crowd each other),
-// front facing the spawn (-X). Eating restores health and gives a 60s
-// run-speed buff, like food stalls in Sleeping Dogs. The Eating clip
-// (CMU 79_15 retarget) lands later from the Blender batch; until then
-// the effects still apply with no animation (console.warn only).
+// front facing the spawn (-X). Eating plays the Eating clip and says
+// so; the stamina/buff system that used to hang off it was removed
+// 2026-12-12 (subtraction ticket 1).
 let stall = null; // { group, pos, yaw }
 const EAT_RANGE = 2.5;
-const EAT_HEAL = 25;
 const EAT_COOLDOWN = 3; // seconds between meals (anti-spam; matches the Eating clip length)
-const SPEED_BUFF_MULT = 1.2;
-const SPEED_BUFF_SECS = 60;
-const HEALTH_MAX = 100;
-const FALL_DAMAGE_MIN = 8;   // drops of 8m or less are free
-const FALL_DAMAGE_PER_M = 3; // health lost per metre past the free drop
-const FALL_DAMAGE_CAP = 50;  // max health lost in a single fall
-let health = HEALTH_MAX;
-let speedBuffUntil = 0; // clock.elapsedTime when the run-speed buff ends
 let lastEatAt = -EAT_COOLDOWN;
-let eatCount = 0; // meals eaten this page load (onboarding step 4 watches it)
-let fallStartY = null; // takeoff height while airborne (null = grounded)
 
 function createStall() {
   if (stall) { scene.remove(stall.group); stall = null; }
@@ -3772,43 +3658,17 @@ function collideStall() {
   charPos.z = stall.pos.z - nx * s + nz * c;
 }
 
-const healthFillEl = document.getElementById('health-fill');
-const healthTextEl = document.getElementById('health-text');
-const buffTextEl = document.getElementById('buff-text');
-function updateHealthUI() {
-  healthFillEl.style.width = (health / HEALTH_MAX * 100) + '%';
-  healthFillEl.style.background = health < 30 ? '#ef4444' : (health < 60 ? '#f59e0b' : '#22c55e');
-  healthTextEl.textContent = '體力 ' + Math.round(health) + '/' + HEALTH_MAX;
-}
-
-let lastBuffText = null;
-function updateBuffUI() {
-  // per-frame (called from animate): the countdown ticks every second
-  const left = speedBuffUntil - clock.elapsedTime;
-  const text = left > 0 ? '跑速提升：' + Math.ceil(left) + ' 秒' : '';
-  if (text !== lastBuffText) {
-    lastBuffText = text;
-    buffTextEl.textContent = text;
-  }
-}
-
 function applyEatEffects() {
-  eatCount++;
-  health = Math.min(HEALTH_MAX, health + EAT_HEAL);
-  speedBuffUntil = clock.elapsedTime + SPEED_BUFF_SECS;
   lastEatAt = clock.elapsedTime;
-  updateHealthUI();
-  updateBuffUI();
-  showToast('吃飽了！跑速提升 60 秒', 3000);
+  showToast('吃飽了！', 3000);
 }
 
 function eatFood() {
-  // E key / button near the food stall. Guards mirror drinkWater
-  // (walk mode, on foot, not sitting/driving, no one-shot playing).
-  // Unlike drinking, eating works without Bryce: the effects apply
-  // even before the Eating clip lands (console.warn only).
+  // E key / button near the food stall (on foot, not
+  // sitting/driving, no one-shot playing). Eating works without
+  // Bryce: the toast still applies (console.warn only).
   if (!stall) return;
-  if (mode !== 'walk' || flying) return;
+  if (flying) return;
   if (sitState !== 'stand') return;
   if (sleepState !== 'awake') return; // not while asleep
   if (carState !== 'none') return;
@@ -3819,7 +3679,7 @@ function eatFood() {
   if (clock.elapsedTime - lastEatAt < EAT_COOLDOWN) return;
   if (bryce && bryce.clips['Eating']) {
     // movement locks while the clip plays (updateWalk zeroes move
-    // while bryce.oneShot is set, same as Drinking)
+    // while bryce.oneShot is set)
     playOneShot('Eating');
   } else {
     console.warn('Eating clip not loaded yet — applying effects without animation');
@@ -3827,37 +3687,16 @@ function eatFood() {
   applyEatEffects();
 }
 
-// Fall damage: called from updateWalk when a walk-mode fall lands.
-// Drops of 8m or less are free; past that, 3 health per metre, capped
-// at 50 per fall. At 0 health the character respawns at the spawn
-// with full health (the buff, if any, is kept).
-function applyFallDamage(drop) {
-  const dmg = Math.min(FALL_DAMAGE_CAP, Math.round((drop - FALL_DAMAGE_MIN) * FALL_DAMAGE_PER_M));
-  health -= dmg;
-  if (health <= 0) {
-    health = 0;
-    updateHealthUI();
-    spawnCharacter(); // teleports home and resets the fall tracker
-    health = HEALTH_MAX;
-    updateHealthUI();
-    showToast('你摔倒了，已回到出生點', 4000);
-  } else {
-    updateHealthUI();
-    showToast('摔了一跤！體力 -' + dmg, 3000);
-  }
-}
-
 // ---------- bed + sleeping (KayKit 'Sleeping' loop + fades) ----------
 // One procedural bed on the pier plaza, 8m west of the spawn (bench is
 // 6m south, car 9m north, food stall 8m east — the four never crowd
-// each other). Sleeping restores health to full. The 19:00 Blender
+// each other). The 19:00 Blender
 // batch delivered only the 'Sleeping' loop (KayKit Lie_Idle, 2.67s) —
 // there are NO Lie_Down / Lie_StandUp clips, so both transitions are
 // short black fades that mask the pose snap (fade in, switch pose
 // behind the black, fade out). State machine: 'awake' -> E near bed ->
 // 'lying' (fade, ~1.1s) -> 'asleep' ('Sleeping' loop, persistent until
-// E) -> 'waking' (fade, ~1.1s) -> 'awake'. The health restore applies
-// on waking up, so a cancelled sleep restores nothing. Movement + J/K/L
+// E) -> 'waking' (fade, ~1.1s) -> 'awake'. Movement + J/K/L
 // lock in every state except 'awake'; the transitions ignore E so a
 // double-tap can't desync the state. Without Bryce (or with the old
 // 12-clip .glb), the fade fallback still runs: one ~3.7s black sleep
@@ -3952,23 +3791,6 @@ function collideBed() {
   else charPos.z = bed.pos.z + Math.sign(lz || 1) * hd;
 }
 
-// Health lives in the eating section (`health` + updateHealthUI()).
-// Defensive: if this block is ever merged before eating lands, fall
-// back to painting the bar full directly (the next eat/damage event
-// resyncs it from the real variable).
-function restoreHealthFull() {
-  if (typeof health !== 'undefined' && typeof updateHealthUI === 'function') {
-    health = (typeof HEALTH_MAX !== 'undefined') ? HEALTH_MAX : 100;
-    updateHealthUI();
-  } else {
-    const f = document.getElementById('health-fill');
-    const t = document.getElementById('health-text');
-    if (f) { f.style.width = '100%'; f.style.background = '#22c55e'; }
-    if (t) t.textContent = '體力 100/100';
-  }
-  showToast('睡了一覺，體力回滿了', 3000);
-}
-
 const sleepFadeEl = document.getElementById('sleep-fade');
 let sleepFadeTimers = []; // setTimeout ids for the no-clip fallback sequence
 function clearSleepFadeTimers() {
@@ -3978,7 +3800,7 @@ function clearSleepFadeTimers() {
 function sleepFadeFallback() {
   // No clips yet: fade to black, hold, fade back — the sleep happens
   // behind the fade. Every step re-checks sleepState so a cancel
-  // (mode switch / respawn) stops the sequence cold.
+  // (reset) stops the sequence cold.
   sleepFadeEl.style.opacity = '1';
   sleepFadeTimers.push(setTimeout(() => {
     if (sleepState !== 'lying') return;
@@ -3989,7 +3811,7 @@ function sleepFadeFallback() {
       sleepFadeTimers.push(setTimeout(() => {
         if (sleepState !== 'asleep') return;
         sleepState = 'awake';
-        restoreHealthFull();
+        showToast('睡了一覺', 3000);
       }, SLEEP_FADE_MS + 100));
     }, SLEEP_BLACK_MS));
   }, SLEEP_FADE_MS + 100));
@@ -4000,7 +3822,7 @@ function trySleep() {
   // active depends on where the player is standing
   const activeBed = inRoom ? roomBed : bed;
   if (!activeBed) return;
-  if (mode !== 'walk' || flying) return;
+  if (flying) return;
   if (sitState !== 'stand') return; // not while sitting down
   if (carState !== 'none') return; // not while in the car
   if (bikeState !== 'none') return; // not while riding
@@ -4027,7 +3849,7 @@ function trySleep() {
       sleepClipPath = true;
       sleepFadeEl.style.opacity = '1';
       sleepFadeTimers.push(setTimeout(() => {
-        if (sleepState !== 'lying') return; // cancelled (mode switch / reset)
+        if (sleepState !== 'lying') return; // cancelled (reset)
         sleepState = 'asleep';
         playLoco('Sleeping');
         sleepFadeEl.style.opacity = '0';
@@ -4041,7 +3863,7 @@ function trySleep() {
   } else if (sleepState === 'asleep') {
     if (bryce && bryce.oneShot) return;
     if (sleepClipPath) {
-      // fade masks the snap back to standing, then restore health
+      // fade masks the snap back to standing
       sleepState = 'waking';
       sleepFadeEl.style.opacity = '1';
       sleepFadeTimers.push(setTimeout(() => {
@@ -4050,7 +3872,7 @@ function trySleep() {
         sleepClipPath = false;
         playLoco('Idle');
         sleepFadeEl.style.opacity = '0';
-        restoreHealthFull();
+        showToast('睡了一覺', 3000);
       }, SLEEP_FADE_MS + 100));
     }
     // fade path: the sequence finishes on its own in ~3.7s; E during
@@ -4060,7 +3882,7 @@ function trySleep() {
 }
 
 function cancelSleep() {
-  // force back to awake (mode switch / respawn). The in-flight
+  // force back to awake (reset). The in-flight
   // one-shot (if any) still finishes on its own, but its onDone is
   // guarded by sleepState and returns early; updateWalk's playLoco('Idle')
   // then takes over on the next frame. Any pending fade timers are
@@ -4353,7 +4175,7 @@ function buildProceduralBike(g) {
 
 function tryBike() {
   if (!bryce || !bike) return; // Bryce only
-  if (mode !== 'walk' || flying) return;
+  if (flying) return;
   if (sitState !== 'stand') return; // can't ride while sitting down
   if (carState !== 'none') return; // can't ride while in the car
   if (bikeState === 'none') {
@@ -4387,7 +4209,7 @@ function tryBike() {
 }
 
 function exitBikeToGround() {
-  // Bryce back on the ground beside the bike, walk mode resumes.
+  // Bryce back on the ground beside the bike, walking resumes.
   // Reset the lean on BOTH groups: updateWalk only ever sets
   // rotation.y, so a leftover rotation.z would tilt the rider forever.
   const mount = bikeLocalToWorld(BIKE_MOUNT_LOCAL);
@@ -4407,7 +4229,7 @@ function exitBikeToGround() {
 }
 
 function cancelBike() {
-  // force off the bike without the animation (mode switch / respawn).
+  // force off the bike without the animation (reset).
   // Same shape as cancelCar: the in-flight state is reset here and
   // updateWalk's playLoco('Idle') takes over on the next frame.
   if (bikeState === 'none') return;
@@ -4513,7 +4335,7 @@ function updateRide(dt) {
     bryce.group.rotation.set(0, bike.yaw, bike.lean);
     playLoco(bryce.clips['Riding'] ? 'Riding' : 'Sitting Idle');
   }
-  // chase camera: behind the bike at the walk-mode distance (wheel works)
+  // chase camera: behind the bike at the walk-camera distance (wheel works)
   const target = new THREE.Vector3(bike.pos.x, bike.pos.y + 2.2, bike.pos.z);
   const desired = target.clone().addScaledVector(fwd, -camDist).add(new THREE.Vector3(0, 2.5, 0));
   clampCameraToBuildings(target, desired);
@@ -4553,7 +4375,6 @@ const interactRowEl = document.getElementById('interact-row');
 const interactBtnEl = document.getElementById('interactBtn');
 let ctxAction = null; // action the button currently offers (null = hidden)
 let lastCtxAction = undefined; // last action written to the DOM
-let lastModeLabel = null; // last mode-toggle label written to the DOM
 const CTX_LABELS = {
   wake: '☀️ 起床 (E)',
   stand: '🧍 站起來 (E)',
@@ -4569,7 +4390,7 @@ const CTX_LABELS = {
 };
 function updateContextButton() {
   let action = null;
-  if (mode === 'walk' && inRoom) {
+  if (inRoom) {
     // A: the room offers its own interactions (bed + wardrobe)
     if (sleepState === 'asleep' && sleepClipPath) action = 'wake';
     else if (!flying) {
@@ -4583,7 +4404,7 @@ function updateContextButton() {
         if (d <= WARDROBE_RANGE && d < bestD) { action = 'dressup'; bestD = d; }
       }
     }
-  } else if (mode === 'walk' && !inRoom) {
+  } else {
     // exits first (same order as tryInteract / toggleVehicle) — only
     // steady states offer an exit: during a 1s transition ('sitting' /
     // 'standing' / 'entering' / 'exiting' / 'mounting' / 'lying' /
@@ -4622,15 +4443,6 @@ function updateContextButton() {
     }
   }
   ctxAction = action;
-  // mode label: driving / riding are states, not modes — the toggle
-  // button only knows walk/fly, so it lies while driving (test 10)
-  const modeLabel = carState === 'driving' ? '模式：開車'
-    : bikeState === 'riding' ? '模式：騎車'
-    : '模式：' + (mode === 'walk' ? '步行' : '飛行');
-  if (modeLabel !== lastModeLabel) {
-    lastModeLabel = modeLabel;
-    document.getElementById('modeToggle').textContent = modeLabel;
-  }
   if (action === lastCtxAction) return;
   lastCtxAction = action;
   if (!action) { interactRowEl.style.display = 'none'; return; }
@@ -4665,8 +4477,7 @@ interactBtnEl.addEventListener('click', doContextAction);
 // framework: nearest wins (exits first, same order as tryInteract /
 // toggleVehicle). When nothing is in range, the bar shows the first-play
 // objective ("往海邊走") until the player reaches the pier deck; the
-// hint stays hidden while the onboarding route runs (its bar owns that
-// slot) and never shows in fly mode or inside the room.
+// hint never shows while flying or inside the room.
 const promptBarEl = document.getElementById('prompt-bar');
 const PROMPT_TEXT = {
   wake: '按 E 起床', stand: '按 E 站起來',
@@ -4697,7 +4508,7 @@ function updatePromptBar() {
   // 'exiting' / 'mounting' / 'dismounting' / 'lying' / 'waking') no
   // action is offered (test 10): keep the bar blank instead of flashing
   // the objective hint for a second on every enter/exit.
-  else if (mode === 'walk' && !inRoom && !flying && !onboardActive &&
+  else if (!inRoom && !flying &&
     !(sitState !== 'stand' && sitState !== 'seated') &&
     !(carState !== 'none' && carState !== 'driving') &&
     !(bikeState !== 'none' && bikeState !== 'riding') &&
@@ -4884,7 +4695,7 @@ function updateEvent() {
   if (dist > EVENT_TRIGGER_RADIUS) { eventSuppressed = false; return; }
   if (eventStage === 'seek') {
     const p = eventMarkerPos();
-    if (mode === 'walk' && !inRoom && !flying &&
+    if (!inRoom && !flying &&
         Math.hypot(charPos.x - p.x, charPos.z - p.z) <= EVENT_MARKER_RADIUS) {
       arriveEventMarker();
     }
@@ -4892,10 +4703,10 @@ function updateEvent() {
   }
   if (eventStage !== 'idle' || eventSuppressed || eventCardOpen) return;
   // Sequence guard: the event follows the first goal, never pre-empts
-  // it. Onboarding owns the screen; vehicles/sleep/sit are not the
-  // "standing at the viewpoint" moment the message is written for.
-  if (!firstGoalDone || onboardActive) return;
-  if (mode !== 'walk' || inRoom || flying) return;
+  // it. Vehicles/sleep/sit are not the "standing at the viewpoint"
+  // moment the message is written for.
+  if (!firstGoalDone) return;
+  if (inRoom || flying) return;
   if (sleepState !== 'awake' || carState !== 'none' || bikeState !== 'none' || sitState !== 'stand') return;
   openEventMessage();
 }
@@ -4924,7 +4735,7 @@ window.__pgEvent = {
 // main file's globals (THREE, scene, charPos, charYaw, camYaw, camPitch,
 // camDist, mode, flying, sitState, carState, model, SPAWN_RAW,
 // modelCenter, groundHeight, showToast, spawnCharacter, updateWalkCamera,
-// closeSettings, setPauseMenu, fallStartY) and adds the names listed in
+// closeSettings, setPauseMenu) and adds the names listed in
 // patch.md. Entry/exit is ONLY via the settings button (#set-room, see
 // patch.md step R2) — there is no portal on the map and no E-key trigger
 // (user decision 2026-11-23).
@@ -5054,7 +4865,7 @@ function createRoom() {
 function roomEnterBlockReason() {
   if (!model || !roomGroup) return '先開始探索，載入地圖後才能進入房間';
   if (inRoom) return null;
-  if (mode !== 'walk' || flying) return '飛行時不能進房間，先切回步行';
+  if (flying) return '飛行時不能進房間，先降落';
   if (sitState !== 'stand') return '坐著時不能進房間，先站起來';
   if (carState !== 'none') return '開車時不能進房間，先下車';
   if (bikeState !== 'none') return '騎車時不能進房間，先下車';
@@ -5065,7 +4876,6 @@ function roomEnterBlockReason() {
 function enterRoom() {
   if (inRoom) return false;
   if (roomEnterBlockReason()) return false;
-  fallStartY = null; // a teleport is not a fall
   savedCam = { yaw: camYaw, pitch: camPitch, dist: camDist }; // D3
   inRoom = true;
   roomGroup.visible = true;
@@ -5188,7 +4998,7 @@ function updateWalk(dt) {
   }
   setMoving(move.lengthSq() > 0);
   // movement lock: the procedural fallback plants its feet while a move
-  // plays, and non-attack one-shots (car enter/exit, sit/stand, drinking,
+  // plays, and non-attack one-shots (car enter/exit, sit/stand,
   // sleep transitions) lock movement too — the one-shot's root motion
   // does the moving, not the keys. ATTACK one-shots (Punching/Kicking)
   // do NOT lock movement: Bryce can walk while attacking (走A). v1
@@ -5210,10 +5020,7 @@ function updateWalk(dt) {
     // magnitude >= 1, so it stays full speed)
     const mag = Math.min(1, move.length());
     move.normalize();
-    // food-stall speed buff: run speed x1.2 while it lasts (walk speed
-    // and flight are unaffected)
-    const runSpeed = (clock.elapsedTime < speedBuffUntil) ? 10 * SPEED_BUFF_MULT : 10;
-    const speed = (flying ? (running ? 60 : 30) : (running ? runSpeed : 6)) * mag;
+    const speed = (flying ? (running ? 60 : 30) : (running ? 10 : 6)) * mag;
     charPos.addScaledVector(move, speed * dt);
     // face the movement direction (smooth turn)
     const targetYaw = Math.atan2(move.x, move.z);
@@ -5239,7 +5046,7 @@ function updateWalk(dt) {
     collideBed();
   }
   // don't walk through buildings (footprint grid; skipped while flying
-  // — fly mode is for aerial inspection — and while sitting, asleep, or getting
+  // and while sitting, asleep, or getting
   // in/out of the car, so the push-out never fights an animation).
   // Also skipped on a building surface (roof/podium): the footprint
   // grid is ground-level walls, so it would push a roof-walker off;
@@ -5251,8 +5058,8 @@ function updateWalk(dt) {
     onBuildingSurface = gyPre > terrainHeight(charPos.x, charPos.z) + 0.5 && charPos.y >= gyPre - 0.6;
   }
   if (!onBuildingSurface && !inRoom && !flying && sitState === 'stand' && carState === 'none' && bikeState === 'none' && sleepState === 'awake') collideFootprint(charPos, 0.4);
-  // vertical + ground (gy is reused by the fall check below, so it is
-  // hoisted — the groundHeight calls keep their original order and refY)
+  // vertical + ground (gy hoisted — the groundHeight calls keep their
+  // original order and refY)
   let gy;
   if (inRoom) {
     // personal room: flat floor at ROOM_Y, no map ground, no flying.
@@ -5282,26 +5089,6 @@ function updateWalk(dt) {
   // Ground-level walking keeps the footprint grid only (unchanged).
   if (!inRoom && (flying || onBuildingSurface) && sitState === 'stand' && carState === 'none' && bikeState === 'none' && sleepState === 'awake') {
     resolvePlayerAABB(_prevCharPos, charPos, camBoxes);
-  }
-  // fall damage: on foot in walk mode only (not flying, sitting or
-  // driving). The walker is ground-lerped, not ballistic, so
-  // "airborne" means the ground fell away underfoot — a podium edge —
-  // faster than the lerp can follow. Takeoff height is the highest
-  // point while airborne; landing more than 8m below it hurts.
-  // Mode-switch teleports and respawns reset the tracker (see
-  // spawnCharacter), so they never count as falls.
-  if (!inRoom && !flying && sitState === 'stand' && carState === 'none') {
-    const gap = charPos.y - gy;
-    if (gap > 0.5) {
-      if (fallStartY === null) fallStartY = charPos.y;
-      else fallStartY = Math.max(fallStartY, charPos.y);
-    } else if (fallStartY !== null) {
-      const drop = fallStartY - gy;
-      fallStartY = null;
-      if (drop > FALL_DAMAGE_MIN) applyFallDamage(drop);
-    }
-  } else {
-    fallStartY = null;
   }
   charGroup.position.copy(charPos);
   charGroup.rotation.y = charYaw;
@@ -5337,134 +5124,6 @@ function updateWalk(dt) {
   updateWalkCamera();
 }
 
-function updateFly(dt) {
-  // move target + camera together (WASD on ground plane, Q/E vertical)
-  const speed = Math.max(modelSize.x, modelSize.z) * 0.25 * (keys['ShiftLeft'] || keys['ShiftRight'] ? 3 : 1) * dt;
-  const forward = new THREE.Vector3();
-  camera.getWorldDirection(forward);
-  forward.y = 0; forward.normalize();
-  const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0));
-  const move = new THREE.Vector3();
-  if (keys['KeyW']) move.add(forward);
-  if (keys['KeyS']) move.sub(forward);
-  if (keys['KeyD']) move.add(right);
-  if (keys['KeyA']) move.sub(right);
-  if (keys['KeyE'] || keys['Space']) move.y += 1;
-  if (keys['KeyQ']) move.y -= 1;
-  if (move.lengthSq() > 0) {
-    move.normalize().multiplyScalar(speed);
-    camera.position.add(move);
-    controls.target.add(move);
-  }
-  controls.update();
-}
-
-// ---------- onboarding: first-run guided route (mechanism A) ----------
-// Four stops near the spawn (car -> bench -> room -> food stall); one
-// floating marker at a time, a step bar in #help's slot, per-step skip
-// and skip-all. Finishing or skipping sets projectgo_onboarding_done.
-// Full design: ~/workspace/onboarding/onboarding-spec.md.
-const ONBOARD_KEY = 'projectgo_onboarding_done';
-const ONBOARD_STEPS = [
-  { station: 'car', text: '走到車旁，按 F 上車', textTouch: '走到車旁，點「上車」' },
-  { station: 'bench', text: '走到長椅，按 E 坐下', textTouch: '走到長椅，點「坐下」' },
-  { station: 'room', text: '打開選單 → 設定 → 進入個人房間', textTouch: '打開選單 → 設定 → 進入個人房間' },
-  { station: 'stall', text: '走到大排檔，按 E 吃飯', textTouch: '走到大排檔，點「吃飯」' },
-];
-let onboardActive = false;
-let onboardStep = 0;
-let onboardStepEatCount = 0;
-let onboardMarker = null;
-let lastOnboardText = null;
-const onboardBarEl = document.getElementById('onboard-bar');
-const onboardTextEl = document.getElementById('onboard-text');
-
-function onboardStationPos() {
-  // world position of the current step's station (null for the room step)
-  const s = ONBOARD_STEPS[onboardStep].station;
-  if (s === 'car') return car ? car.pos : null;
-  if (s === 'bench') return bench ? bench.pos : null;
-  if (s === 'stall') return stall ? stall.pos : null;
-  return null;
-}
-
-function updateOnboardUI() {
-  if (!onboardActive) return;
-  const step = ONBOARD_STEPS[onboardStep];
-  let text = '第 ' + (onboardStep + 1) + ' 步：';
-  // steps 2-4 need walking: if the player is driving/riding/seated,
-  // say so first (uyu 21:19: 動態前綴，推廣到所有需步行的站)
-  const onFoot = carState === 'none' && bikeState === 'none' && sitState === 'stand';
-  if (onboardStep > 0 && !onFoot) text += '先下車／站起，' + (onboardStep === 2 ? '再' : '');
-  text += isMobile ? step.textTouch : step.text;
-  if (text !== lastOnboardText) {
-    lastOnboardText = text;
-    onboardTextEl.textContent = text;
-  }
-}
-
-function onboardNext() {
-  onboardStep++;
-  if (onboardStep >= ONBOARD_STEPS.length) { finishOnboarding(); return; }
-  if (ONBOARD_STEPS[onboardStep].station === 'stall') onboardStepEatCount = eatCount;
-  lastOnboardText = null;
-  updateOnboardUI();
-}
-
-function finishOnboarding() {
-  onboardActive = false;
-  lsSet(ONBOARD_KEY, '1');
-  document.body.classList.remove('onboarding');
-  onboardBarEl.classList.remove('show');
-  if (onboardMarker) { scene.remove(onboardMarker); onboardMarker = null; }
-  lastOnboardText = null;
-}
-
-function startOnboarding() {
-  if (onboardActive || lsGet(ONBOARD_KEY) === '1') return;
-  if (!model) return;
-  onboardActive = true;
-  onboardStep = 0;
-  document.body.classList.add('onboarding');
-  onboardBarEl.classList.add('show');
-  if (!onboardMarker) {
-    onboardMarker = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.55),
-      new THREE.MeshBasicMaterial({ color: 0xffd166 })
-    );
-    scene.add(onboardMarker);
-  }
-  lastOnboardText = null;
-  updateOnboardUI();
-}
-
-document.getElementById('onboardSkipStep').addEventListener('click', () => { if (onboardActive) onboardNext(); });
-document.getElementById('onboardSkipAll').addEventListener('click', () => { if (onboardActive) finishOnboarding(); });
-
-function updateOnboarding() {
-  if (!onboardActive) return;
-  // marker: float + spin above the current station (no marker for the
-  // room step — it is a UI step, the bar spells out the path)
-  if (onboardMarker) {
-    const pos = onboardStationPos();
-    if (pos) {
-      onboardMarker.visible = true;
-      onboardMarker.position.set(pos.x, pos.y + 2.5 + Math.sin(clock.elapsedTime * 2) * 0.3, pos.z);
-      onboardMarker.rotation.y = clock.elapsedTime * 1.5;
-    } else {
-      onboardMarker.visible = false;
-    }
-  }
-  // completion: the step's action happened (state checks, no hooks)
-  let done = false;
-  if (onboardStep === 0 && carState === 'driving') done = true;
-  else if (onboardStep === 1 && sitState === 'seated') done = true;
-  else if (onboardStep === 2 && inRoom) done = true;
-  else if (onboardStep === 3 && eatCount > onboardStepEatCount) done = true;
-  if (done) onboardNext();
-  else updateOnboardUI();
-}
-
 function animate() {
   requestAnimationFrame(animate);
   const rawDt = clock.getDelta();
@@ -5472,9 +5131,7 @@ function animate() {
   const frameSeconds = Math.min(rawDt, 5); // PERF-04: FPS/throttle use raw frame time, not the sim-clamped dt
   lastFrameMs = rawDt * 1000;
 
-  if (mode === 'walk' && model) updateWalk(dt);
-  else if (model) updateFly(dt);
-  else controls.update();
+  if (model) updateWalk(dt);
   updateFerry(dt, clock.elapsedTime);
   if (bryce && bryce.mixer) bryce.mixer.update(dt);
   applyRideLean(dt); // riding tuck, after the mixer so it isn't overwritten
@@ -5484,8 +5141,6 @@ function animate() {
   updateContextButton();
   updatePromptBar(); // after updateContextButton: reads ctxAction
   updateEvent(); // waterfront event trigger / marker (after the goal check in updatePromptBar)
-  updateBuffUI();
-  updateOnboarding();
   updateShadowFocus();
   updateNavHud(dt);
   renderer.render(scene, camera);

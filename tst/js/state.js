@@ -14,10 +14,6 @@ export function setModelSize(v) { modelSize = v; }
 export let modelCenter = new THREE.Vector3();
 export function setModelCenter(v) { modelCenter = v; }
 
-// 'walk' (third-person) or 'fly' (orbit + WASD).
-export let mode = 'walk';
-export function setModeState(v) { mode = v; }
-
 // Character position/yaw/moving. charPos is mutated in place, never
 // reassigned, so it needs no setter.
 export let charPos = new THREE.Vector3(0, 0, 0);
