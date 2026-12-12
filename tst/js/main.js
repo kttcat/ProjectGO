@@ -1716,21 +1716,28 @@ const params = new URLSearchParams(location.search);
 // In the room, G leaves the room (exitRoom returns to the plaza).
 // Driving / riding / sleeping / sitting: ignored, never yank the
 // player out of a vehicle or pose. Already on the ground: no-op.
-// Desktop G key; mobile gets the same action from the 落地 button
-// that appears while flying (see updateFlightUI).
+// Desktop G key; mobile gets the same action from the 回地面
+// contextual button, shown whenever the player is not on the
+// ground (flying, roof, podium — see updateFlightUI).
+// Street-level ground Y at (x, z): the surface returnToGround
+// lands on, and the reference for "already on the ground".
+function streetGroundY(x, z) {
+  let gy = groundHeight(x, z, terrainHeight(x, z));
+  if (pierDeck) {
+    const e = pierDeck.entry;
+    if (x >= e.minX && x <= e.maxX && z >= e.minZ && z <= e.maxZ) {
+      gy = Math.max(gy, groundHeight(x, z, 50)); // deck top
+    }
+  }
+  return gy;
+}
 function returnToGround() {
   if (!model) return;
   if (carState !== 'none' || bikeState !== 'none' ||
       sleepState !== 'awake' || sitState !== 'stand') return;
   if (inRoom) { exitRoom(); return; }
   let tx = charPos.x, tz = charPos.z;
-  let gy = groundHeight(tx, tz, terrainHeight(tx, tz));
-  if (pierDeck) {
-    const e = pierDeck.entry;
-    if (tx >= e.minX && tx <= e.maxX && tz >= e.minZ && tz <= e.maxZ) {
-      gy = Math.max(gy, groundHeight(tx, tz, 50)); // deck top
-    }
-  }
+  let gy = streetGroundY(tx, tz);
   if (!flying && charPos.y - gy < 0.6) return; // already on the ground
   if (footGrid) {
     const g = footGrid, c = g.cell;
@@ -2309,24 +2316,43 @@ holdButton('btn-up', (v) => { touchFlyUp = v; });
 holdButton('btn-down', (v) => { touchFlyDown = v; });
 
 // 升／降 are the mobile Space/Ctrl (updateWalk reads
-// touchFlyUp/touchFlyDown). 落地 is the mobile G: returnToGround,
-// shown only while flying so it costs no permanent screen space.
-// 降 likewise only exists while flying (it does nothing on the
-// ground), and 跑 relabels to 加速 in the air (it is the 30->60
-// flight boost there) — the bottom-right cluster stays at most
-// three buttons plus 落地 (audit U12).
+// touchFlyUp/touchFlyDown). 回地面 is the mobile G: returnToGround.
+// Contextual (uyu 2026-12-12): shown whenever the player is not on
+// the ground — flying, roof or podium — and hidden on the ground,
+// so it costs no permanent screen space. The show condition mirrors
+// returnToGround's own no-op guards exactly (same streetGroundY
+// reference, same 0.6m threshold): vehicle / sleep / sit hide it
+// because G ignores those states, and the room hides it because
+// leaving the room already has its own exit path. 降 likewise only
+// exists while flying (it does nothing on the ground), and 跑
+// relabels to 加速 in the air (it is the 30->60 flight boost
+// there) — the bottom-right cluster stays at most three buttons
+// plus 回地面 (audit U12).
 const btnLandEl = document.getElementById('btn-land');
 const btnDownEl = document.getElementById('btn-down');
 const btnRunEl = document.getElementById('btn-run');
 btnLandEl.addEventListener('click', () => returnToGround());
 let lastFlightUI = null;
+let lastLandUI = null;
 function updateFlightUI() {
   const state = isMobile && flying && !inRoom;
-  if (state === lastFlightUI) return;
-  lastFlightUI = state;
-  btnLandEl.style.display = state ? '' : 'none';
-  btnDownEl.style.display = state ? '' : 'none';
-  btnRunEl.textContent = state ? '加速' : '跑';
+  if (state !== lastFlightUI) {
+    lastFlightUI = state;
+    btnDownEl.style.display = state ? '' : 'none';
+    btnRunEl.textContent = state ? '加速' : '跑';
+  }
+  // Cheap rejects first: on the street charPos.y tracks the terrain,
+  // so the streetGroundY raycast only runs when actually elevated
+  // (roof/podium/deck) and not flying.
+  const land = isMobile && !!model && !inRoom &&
+    carState === 'none' && bikeState === 'none' &&
+    sleepState === 'awake' && sitState === 'stand' &&
+    (flying || (charPos.y - terrainHeight(charPos.x, charPos.z) >= 0.6 &&
+      charPos.y - streetGroundY(charPos.x, charPos.z) >= 0.6));
+  if (land !== lastLandUI) {
+    lastLandUI = land;
+    btnLandEl.style.display = land ? '' : 'none';
+  }
 }
 
 const clock = { elapsedTime: 0, _last: performance.now() / 1000, getDelta() { const now = performance.now() / 1000; const dt = now - this._last; this._last = now; this.elapsedTime += dt; return dt; } }; // PERF-07: THREE.Clock deprecated in r183
@@ -2777,7 +2803,7 @@ function updatePromptBar() {
   else if (flying && !inRoom) {
     if (!firstGoalDone) text = '飛行中 · 往海邊飛到碼頭';
     else if (eventStage === 'seek') text = '飛行中 · 往碼頭盡頭的光點飛';
-    else text = isMobile ? '飛行中 · 按住「降」或點「落地」' : '飛行中 · 按 G 回到地面';
+    else text = isMobile ? '飛行中 · 按住「降」或點「回地面」' : '飛行中 · 按 G 回到地面';
   }
   // during a 1s transition ('sitting' / 'standing' / 'entering' /
   // 'exiting' / 'mounting' / 'dismounting' / 'lying' / 'waking') no

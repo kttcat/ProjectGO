@@ -166,7 +166,8 @@
     touch-action: none; user-select: none; -webkit-user-select: none;
   }
   .touch-btn.on { background: #2563eb; }
-  /* land button: only while flying (JS toggles display), stacked in
+  /* 回地面 button: contextual, only off the ground (JS toggles
+     display), stacked in
      the right column above 選單 — zero permanent screen cost */
   #btn-land {
     position: fixed; right: max(20px, env(safe-area-inset-right));
