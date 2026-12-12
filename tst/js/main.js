@@ -53,7 +53,9 @@ let isMobile = computeIsMobile();
 document.body.classList.add(isMobile ? 'is-mobile' : 'is-desktop');
 
 // ---------- localStorage (safe: private mode throws on access) ----------
-// Keys: projectgo_oom_pending (B: quality whose load never finished),
+// Keys: projectgo_oom_pending (B: load that never finished —
+// 'full' | 'lite' | 'ulite' single-file quality, or 'dual' for the
+// default dual-load; a leftover flag means the tab died mid-load),
 // projectgo_onboarding_done (onboarding: '1' once finished/skipped),
 // projectgo_quality (settings quality switch: 'lite' | 'full').
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -216,6 +218,7 @@ const DUAL_ATLAS_URL = R2_BASE + '/atlas-full-perbuilding-fixed-draco-ktx2.glb';
 // ?silhouette=0 skips it (rollback / A-B comparison).
 const DUAL_SILHOUETTE_URL = R2_BASE + '/distant-silhouette.glb';
 let pinnedCenter = null; // set by loadDual(); null = original single-file behaviour
+let dualLoadInFlight = false; // terrain done != dual load done: atlas still coming
 let atlasModel = null;
 let atlasLoaded = false;
 let silhouetteModel = null;
@@ -271,6 +274,10 @@ function onAtlasLoaded(gltf) {
   atlasModel.traverse((o) => { if (o.isMesh) buildingMeshes.push(o); });
   buildRaycastTargets();
   atlasLoaded = true;
+  // B: both dual halves are in — the load the 'dual' OOM flag was
+  // guarding finished, so it is no longer a crash suspect.
+  dualLoadInFlight = false;
+  lsDel('projectgo_oom_pending');
   console.log('atlas buildings loaded: meshes =',
     (() => { let n = 0; atlasModel.traverse((o) => { if (o.isMesh) n++; }); return n; })());
   // L1: distant silhouettes load last; scenery only — no shadows, no
@@ -298,6 +305,15 @@ function onSilhouetteLoaded(gltf) {
 
 function loadDual() {
   pinnedCenter = DUAL_MAP_CENTER;
+  // B: same crash flag loadFromUrl writes, for the default path —
+  // dual-load used to write nothing, so an iOS tab kill mid-load left
+  // no record and the next visit retried the identical package blind
+  // (cold-start audit 2026-12-11, case m). Cleared in onAtlasLoaded
+  // (both halves in) or onError (a definite failure is not a crash);
+  // a flag still set at entry means the last dual load died, and the
+  // entry block downgrades to the ulite single file instead.
+  lsSet('projectgo_oom_pending', 'dual');
+  dualLoadInFlight = true;
   setStatus('載入中：terrain-only + atlas 建築');
   showProgress(0);
   lastLoadAttempt = loadDual;
@@ -940,18 +956,37 @@ function tryActivateRoadData() {
   roadCollisionState = { status: 'on', reason: 'active', mismatch, error: null };
 }
 
+// JSON failure must not be silent: without roads/collision data the
+// whole session walks through walls and the player never knows why
+// (cold-start audit 2026-12-11, case f). Say so, retry a few times
+// on our own (the dual-load path has no visible retry button to
+// point at), and if it still fails reset roadDataTried so a later
+// map reload refetches instead of remembering the failure forever.
+let roadDataAttempts = 0;
 function loadRoadData() {
   if (roadDataTried) { tryActivateRoadData(); return; }
   roadDataTried = true;
+  roadDataAttempts++;
   Promise.all([
     fetch('./roads.json').then((r) => { if (!r.ok) throw new Error('roads.json ' + r.status); return r.json(); }),
     fetch('./buildings-collision.json').then((r) => { if (!r.ok) throw new Error('buildings-collision.json ' + r.status); return r.json(); }),
   ]).then(([rj, fj]) => {
+    const recovered = roadDataAttempts > 1;
+    roadDataAttempts = 0;
     roadDataRaw = rj; footDataRaw = fj;
     tryActivateRoadData();
+    if (recovered && roadCollisionState.status === 'on') showToast('碰撞資料已恢復', 3000);
   }).catch((e) => {
     roadCollisionState = { status: 'off', reason: 'load-failed', mismatch: null, error: e && e.message ? e.message : String(e) };
     console.warn('road data not loaded, driving on terrain without collision:', e);
+    if (roadDataAttempts < 3) {
+      showToast('碰撞資料載入失敗，暫時可以穿牆，正在重試…', 4000);
+      setTimeout(() => { roadDataTried = false; loadRoadData(); }, 3000);
+    } else {
+      roadDataAttempts = 0;
+      roadDataTried = false; // a later map reload may refetch
+      showToast('碰撞資料載入失敗，暫時無碰撞；重整頁面可再試', 6000);
+    }
   });
 }
 
@@ -1122,15 +1157,33 @@ function tryActivateCamBoxes() {
   camCollisionState = { status: 'on', reason: 'active', mismatch, error: null };
 }
 
+// Same audible-failure treatment as loadRoadData (audit case g):
+// a silent AABB failure leaves the camera clipping through walls
+// with no hint anything is wrong.
+let camBoxesAttempts = 0;
 function loadCamAABBs() {
   if (camBoxesTried) { tryActivateCamBoxes(); return; }
   camBoxesTried = true;
+  camBoxesAttempts++;
   fetch('./buildings-aabb.json')
     .then((r) => { if (!r.ok) throw new Error('buildings-aabb.json ' + r.status); return r.json(); })
-    .then((j) => { camBoxesRaw = j; tryActivateCamBoxes(); })
+    .then((j) => {
+      const recovered = camBoxesAttempts > 1;
+      camBoxesAttempts = 0;
+      camBoxesRaw = j; tryActivateCamBoxes();
+      if (recovered && camCollisionState.status === 'on') showToast('鏡頭碰撞資料已恢復', 3000);
+    })
     .catch((e) => {
       camCollisionState = { status: 'off', reason: 'load-failed', mismatch: null, error: e && e.message ? e.message : String(e) };
       console.warn('camera collision data not loaded, cameras unclamped:', e);
+      if (camBoxesAttempts < 3) {
+        showToast('鏡頭碰撞資料載入失敗，正在重試…', 4000);
+        setTimeout(() => { camBoxesTried = false; loadCamAABBs(); }, 3000);
+      } else {
+        camBoxesAttempts = 0;
+        camBoxesTried = false; // a later map reload may refetch
+        showToast('鏡頭碰撞資料載入失敗，鏡頭暫時可能穿牆；重整頁面可再試', 6000);
+      }
     });
 }
 
@@ -1748,8 +1801,11 @@ function onLoaded(gltf, name) {
   loadRoadData();
   loadCamAABBs();
   setMode(mode); // apply the current mode to the fresh model
-  // B: the map loaded — whatever quality was pending is no longer a crash
-  lsDel('projectgo_oom_pending');
+  // B: the map loaded — whatever quality was pending is no longer a
+  // crash. Dual-load is the exception: onLoaded is only the terrain
+  // half, the atlas parse is still ahead (and is the memory spike),
+  // so its flag stays until onAtlasLoaded.
+  if (!dualLoadInFlight) lsDel('projectgo_oom_pending');
   document.getElementById('retry-row').style.display = 'none';
   startOnboarding(); // first visit only (flagged visits skip inside)
   // Bryce loads only after the map is done, on all devices: on mobile
@@ -1759,13 +1815,18 @@ function onLoaded(gltf, name) {
   // NOTE: check `bryce` itself, not `bryce.group` — bryce is still null
   // here (that's the whole point of deferring), and reading
   // .group off null throws "null is not an object" on iPhone Safari.
-  if (!bryce) loadBryce();
+  if (!bryce) { bryceAttempts = 0; loadBryce(); }
   // PERF-05: compile shaders now so the first frames do not hitch.
   renderer.compile(scene, camera);
 }
 
 function onError(err) {
   disarmLoadWatchdog();
+  // B: an error callback means the load failed openly and the player
+  // has the retry exit — that is not a crash, so do not leave the OOM
+  // flag behind to downgrade the next visit for a network 404.
+  dualLoadInFlight = false;
+  lsDel('projectgo_oom_pending');
   console.error(err);
   setStatus('載入失敗：' + (err && err.message ? err.message : err) + '。可以按「重試載入」再試一次。', true);
   barWrap.style.display = 'none';
@@ -1909,12 +1970,15 @@ const mainMenuEl = document.getElementById('main-menu');
 // ulite) and say so; ulite has nowhere to go, so it just warns.
 // Copy is provisional (instruction doc: 提示文案再定).
 const oomPending = lsGet('projectgo_oom_pending');
-const oomTarget = oomPending === 'full' ? 'lite' : oomPending === 'lite' ? 'ulite' : null;
+const oomTarget = oomPending === 'full' ? 'lite'
+  : (oomPending === 'lite' || oomPending === 'dual') ? 'ulite' : null;
 const oomNoteEl = document.getElementById('oom-note');
 if (oomTarget) {
   oomNoteEl.textContent = oomPending === 'full'
     ? '上次載入 Full 時瀏覽器崩潰了，這次自動改用 Lite。'
-    : '上次載入 Lite 時瀏覽器崩潰了，這次自動改用超輕量版。';
+    : oomPending === 'dual'
+      ? '上次載入未完成（瀏覽器可能被系統關閉），這次自動改用超輕量版。'
+      : '上次載入 Lite 時瀏覽器崩潰了，這次自動改用超輕量版。';
   oomNoteEl.style.display = '';
 } else if (oomPending === 'ulite') {
   oomNoteEl.textContent = '上次連最輕的畫質也載入失敗，請重試，或換一部裝置再試。';
@@ -1946,17 +2010,26 @@ if (modelParam) {
   // Settings quality switch: a stored 'full' loads the Full candidates
   // instead (still straight into the game, no menu). ?model= above and
   // ?dual=0 below outrank the stored choice. A leftover OOM flag means
-  // the last load died mid-way: never retry Full blind (crash loop) —
-  // clear the flag, fall back to dual-load, and say so. The stored
-  // choice itself is kept; the next visit tries Full again.
+  // the last load died mid-way (tab killed / browser crash): never
+  // retry the same package blind (crash loop). Downgrade one step and
+  // say so with a toast — the oom-note lives in the hidden main menu
+  // on this path, so it cannot be the messenger. The stored quality
+  // choice itself is kept; a later visit tries it again.
+  //   'full'        -> dual-load (the Lite-equivalent default)
+  //   'dual'/'lite' -> ulite single file (loadRecovery)
+  //   'ulite'       -> nothing lighter exists: retry dual-load, warn
   mainMenuEl.style.display = 'none';
   choiceEl.style.display = 'none';
-  if (lsGet('projectgo_quality') === 'full' && !oomPending) {
+  if (!oomPending && lsGet('projectgo_quality') === 'full') {
     tryCandidates([R2_BASE + '/full-ktx2-fixed.glb', R2_BASE + '/full_tst_tile.glb']);
+  } else if (oomPending === 'dual' || oomPending === 'lite') {
+    showToast('上次載入未完成，這次改用超輕量版', 5000);
+    loadRecovery('ulite');
   } else {
-    if (oomPending && lsGet('projectgo_quality') === 'full') {
-      lsDel('projectgo_oom_pending');
+    if (oomPending === 'full') {
       showToast('上次載入未完成，這次先用 Lite 畫質', 4000);
+    } else if (oomPending === 'ulite') {
+      showToast('上次連最輕的畫質也載入失敗，這次重試；若再失敗請換一部裝置', 6000);
     }
     loadDual();
   }
@@ -2596,8 +2669,15 @@ function actionPose(now) {
 // (car, F), Sitting/Sitting Idle/Stand Up (bench, E), Drinking (T),
 // Eating (stall, E), Sleeping (bed, E), Riding (bike, F).
 let bryce = null; // { group, mixer, clips, loco, oneShot, current }
+let bryceLoadInFlight = false;
+let bryceAttempts = 0;
 function loadBryce() {
+  if (bryce || bryceLoadInFlight) return;
+  bryceLoadInFlight = true;
+  bryceAttempts++;
   loader.load(R2_BASE + '/bryce_animated_xbot_batch_a.glb', (g) => {
+    bryceLoadInFlight = false;
+    bryceAttempts = 0;
     const group = g.scene;
     group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     const mixer = new THREE.AnimationMixer(group);
@@ -2614,8 +2694,21 @@ function loadBryce() {
     spawnNpcs();
     applyDressUp(); // re-apply any tint picked before Bryce finished loading
     console.log('Bryce loaded, clips:', Object.keys(clips).join(', '));
-  }, undefined, () => {
-    console.warn('Bryce GLB not found, using procedural character');
+  }, undefined, (err) => {
+    bryceLoadInFlight = false;
+    // Not silent (cold-start audit 2026-12-11, case j): the NPCs are
+    // SkeletonUtils clones of Bryce, so without this file they cannot
+    // spawn at all — the decoupling available is retrying the fetch
+    // instead of binding NPCs to the first attempt's luck. A later
+    // map reload also re-enters here via onLoaded (attempts reset
+    // there), so even a final failure is not permanent for the page.
+    console.warn('Bryce GLB failed to load, using procedural character:', err);
+    if (bryceAttempts < 3) {
+      showToast('角色載入失敗，正在重試…', 4000);
+      setTimeout(loadBryce, 3000);
+    } else {
+      showToast('角色載入失敗，改用備用角色，路人暫時不會出現', 6000);
+    }
   });
 }
 // Riding tuck + hand IK (EH98): the Riding clip is an upright pose —
@@ -2802,7 +2895,8 @@ function drinkWater() {
 // with its own AnimationMixer playing the same Idle/Walking clip
 // objects. NPCs wander the pier plaza around the spawn (radius 20m),
 // idle 3-8s at each waypoint, then walk to the next. Spawned once,
-// right after Bryce loads; if Bryce fails to load, no NPCs appear.
+// right after Bryce loads; loadBryce retries on failure, and only if
+// every attempt fails do no NPCs appear (announced by toast).
 // The Walking clip is In Place (no root motion), so the group is moved
 // by code and the clip only animates the limbs.
 // v1 limits: no collision with the player or with buildings/props,
