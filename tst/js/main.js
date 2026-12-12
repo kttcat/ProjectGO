@@ -315,7 +315,7 @@ function loadDual() {
   // entry block downgrades to the ulite single file instead.
   lsSet('projectgo_oom_pending', 'dual');
   dualLoadInFlight = true;
-  setStatus('載入中：terrain-only + atlas 建築');
+  setStatus('載入中：尖沙咀地圖');
   showProgress(0);
   lastLoadAttempt = loadDual;
   document.getElementById('retry-row').style.display = 'none';
@@ -399,8 +399,8 @@ function frameModel() {
   // addWater removed 2026-12-01: user wants native terrain only,
   // no added ground/water planes over the modeling.
 
-  metaEl.textContent = '已載入：' + (model.userData.name || '模型');
-  setStatus('載入完成，拖曳旋轉、WASD 移動');
+  metaEl.textContent = '尖沙咀 3D';
+  setStatus(isMobile ? '載入完成，左搖桿移動、拖曳轉鏡頭' : '載入完成，拖曳旋轉、WASD 移動');
   barWrap.style.display = 'none';
   // one-time HUD hint (mobile): the HUD now starts expanded; tell the
   // player once how to collapse it. Delayed so it doesn't clobber the
@@ -1596,7 +1596,13 @@ document.getElementById('statsToggle').addEventListener('click', () => {
   document.getElementById('statsToggle').textContent = open ? '統計 ▾' : '統計 ▸';
 });
 
-function spawnCharacter() {
+// flightFirst (mobile entry, uyu 2026-12-12): phones start in the
+// air above the spawn, looking over the harbour, instead of dropping
+// straight into pedestrian mode — the first thing a phone player
+// sees should be the city, then they land where they like. Desktop
+// keeps the ground spawn. Height/camera tuned by screenshot: sea +
+// skyline + streets in the first frame.
+function spawnCharacter(flightFirst = false) {
   // resetting the view from inside the room: leave the room state
   // (exitRoom already clears this; this covers the reset path)
   if (inRoom) { inRoom = false; if (roomGroup) roomGroup.visible = false; }
@@ -1614,14 +1620,20 @@ function spawnCharacter() {
   const sz = SPAWN_RAW.z - modelCenter.z;
   charPos.set(sx, 0, sz);
   charPos.y = groundHeight(sx, sz, 50);
+  flying = false;
+  if (flightFirst) {
+    charPos.y += 38;
+    flying = true;
+  }
   setCharYaw(0); // face the harbour (south, +Z)
   charGroup.position.copy(charPos);
   charGroup.rotation.y = charYaw;
   _prevPos.copy(charPos); // so the speedometer doesn't spike on spawn
+  _prevCharPos.copy(charPos);
   // camera north of the character, looking south at the pier + harbour
   camYaw = Math.PI;
-  camPitch = 0.35;
-  camDist = 14;
+  camPitch = flightFirst ? 0.34 : 0.35;
+  camDist = flightFirst ? 22 : 14;
 }
 
 // ---------- walk camera ----------
@@ -1737,7 +1749,7 @@ function onLoaded(gltf, name) {
   buildFogWalls();
   buildOuterCity();
   createFerry();
-  spawnCharacter();
+  spawnCharacter(isMobile); // phones enter flying (see spawnCharacter)
   createBench();
   createLamps();
   createCar();
@@ -1791,7 +1803,7 @@ function onError(err) {
 
 let lastLoadAttempt = null; // () => void — re-runs the last map load (retry button)
 function loadFromUrl(url, name) {
-  setStatus('載入中：' + name);
+  setStatus('載入中：尖沙咀地圖');
   showProgress(0);
   // B: mark the quality as "loading" — onLoaded clears it, so a flag
   // still set on the NEXT page load means this load crashed (OOM) and
@@ -1852,7 +1864,8 @@ const params = new URLSearchParams(location.search);
 // In the room, G leaves the room (exitRoom returns to the plaza).
 // Driving / riding / sleeping / sitting: ignored, never yank the
 // player out of a vehicle or pose. Already on the ground: no-op.
-// Keyboard only — no HUD button (mobile has no G equivalent yet).
+// Desktop G key; mobile gets the same action from the 落地 button
+// that appears while flying (see updateFlightUI).
 function returnToGround() {
   if (!model) return;
   if (carState !== 'none' || bikeState !== 'none' ||
@@ -1903,7 +1916,7 @@ function returnToGround() {
 const modelParam = params.get('model');
 function tryCandidates(candidates) {
   (function tryNext(i) {
-    if (i >= candidates.length) { setStatus('尚未載入模型，請選擇 full_tst_tile.glb'); return; }
+    if (i >= candidates.length) { setStatus('尚未載入模型，請按「重試載入」或選擇 .glb 檔案'); return; }
     // Probe with a 1-byte Range GET, NOT HEAD: R2's CORS rules only
     // cover GET, so a cross-origin HEAD gets no Access-Control-Allow-Origin
     // and the fetch rejects even though the file exists (this broke the
@@ -2055,7 +2068,7 @@ function resetView() {
     updateWalkCamera();
     return;
   }
-  spawnCharacter();
+  spawnCharacter(isMobile); // reset view = back to the entry view
 }
 
 // shadow on/off (helps diagnose fill-rate / GPU bottlenecks). Toggled
@@ -2509,7 +2522,25 @@ holdButton('btn-up', (v) => { touchFlyUp = v; });
 holdButton('btn-down', (v) => { touchFlyDown = v; });
 
 // 升／降 are the mobile Space/Ctrl (updateWalk reads
-// touchFlyUp/touchFlyDown).
+// touchFlyUp/touchFlyDown). 落地 is the mobile G: returnToGround,
+// shown only while flying so it costs no permanent screen space.
+// 降 likewise only exists while flying (it does nothing on the
+// ground), and 跑 relabels to 加速 in the air (it is the 30->60
+// flight boost there) — the bottom-right cluster stays at most
+// three buttons plus 落地 (audit U12).
+const btnLandEl = document.getElementById('btn-land');
+const btnDownEl = document.getElementById('btn-down');
+const btnRunEl = document.getElementById('btn-run');
+btnLandEl.addEventListener('click', () => returnToGround());
+let lastFlightUI = null;
+function updateFlightUI() {
+  const state = isMobile && flying && !inRoom;
+  if (state === lastFlightUI) return;
+  lastFlightUI = state;
+  btnLandEl.style.display = state ? '' : 'none';
+  btnDownEl.style.display = state ? '' : 'none';
+  btnRunEl.textContent = state ? '加速' : '跑';
+}
 
 const clock = { elapsedTime: 0, _last: performance.now() / 1000, getDelta() { const now = performance.now() / 1000; const dt = now - this._last; this._last = now; this.elapsedTime += dt; return dt; } }; // PERF-07: THREE.Clock deprecated in r183
 let frames = 0, fpsTime = 0;
@@ -4388,6 +4419,14 @@ const CTX_LABELS = {
   dressup: '👔 換裝 (E)',
   talk: '💬 交談 (E)'
 };
+// touch labels carry no keyboard keys (audit U14: phones have no E/F)
+const CTX_LABELS_TOUCH = {
+  wake: '☀️ 起床', stand: '🧍 站起來',
+  'exit-car': '🚶 下車', 'exit-bike': '🚶 下車',
+  sit: '🪑 坐下', eat: '🍜 吃飯', sleep: '🛏️ 睡覺',
+  car: '🚗 上車', bike: '🏍️ 騎車',
+  dressup: '👔 換裝', talk: '💬 交談'
+};
 function updateContextButton() {
   let action = null;
   if (inRoom) {
@@ -4443,11 +4482,12 @@ function updateContextButton() {
     }
   }
   ctxAction = action;
-  if (action === lastCtxAction) return;
-  lastCtxAction = action;
+  const labelKey = action + '|' + isMobile;
+  if (labelKey === lastCtxAction) return;
+  lastCtxAction = labelKey;
   if (!action) { interactRowEl.style.display = 'none'; return; }
   interactRowEl.style.display = '';
-  interactBtnEl.textContent = CTX_LABELS[action];
+  interactBtnEl.textContent = (isMobile ? CTX_LABELS_TOUCH : CTX_LABELS)[action];
 }
 
 function doContextAction() {
@@ -4486,6 +4526,14 @@ const PROMPT_TEXT = {
   car: '按 F 上車', bike: '按 F 騎車',
   dressup: '按 E 換裝', talk: '按 E 交談'
 };
+// touch version: point at the button, never at a keyboard key (U14)
+const PROMPT_TEXT_TOUCH = {
+  wake: '點「起床」', stand: '點「站起來」',
+  'exit-car': '點「下車」', 'exit-bike': '點「下車」',
+  sit: '點「坐下」', eat: '點「吃飯」', sleep: '點「睡覺」',
+  car: '點「上車」', bike: '點「騎車」',
+  dressup: '點「換裝」', talk: '點「交談」'
+};
 const FIRST_GOAL_KEY = 'projectgo_first_goal_done';
 let firstGoalDone = lsGet(FIRST_GOAL_KEY) === '1';
 let lastPromptBar = undefined;
@@ -4494,7 +4542,7 @@ function updatePromptBar() {
   // margin). The deck is the waterfront the spawn faces (+Z); the plaza
   // interactables are all 55m+ away, so reaching it means the player
   // actually walked to the sea, not just wandered the plaza.
-  if (!firstGoalDone && pierDeck) {
+  if (!firstGoalDone && pierDeck && !flying) {
     const e = pierDeck.entry;
     if (charPos.x >= e.minX - 2 && charPos.x <= e.maxX + 2 &&
         charPos.z >= e.minZ - 2 && charPos.z <= e.maxZ + 2) {
@@ -4503,7 +4551,16 @@ function updatePromptBar() {
     }
   }
   let text = '';
-  if (ctxAction) text = PROMPT_TEXT[ctxAction] || '';
+  if (ctxAction) text = (isMobile ? PROMPT_TEXT_TOUCH : PROMPT_TEXT)[ctxAction] || '';
+  // flying: the bar doubles as the flight-status pill (audit: no
+  // state indicator, player doesn't know how to come down) and
+  // carries the objective in flight wording — the goal itself still
+  // completes on foot on the deck, never by flying over it.
+  else if (flying && !inRoom) {
+    if (!firstGoalDone) text = isMobile ? '飛行中 · 往海邊飛，點「落地」走上碼頭' : '飛行中 · 往海邊飛，按 G 落地走上碼頭';
+    else if (eventStage === 'seek') text = isMobile ? '飛行中 · 往碼頭盡頭的光點飛，落地走近' : '飛行中 · 往碼頭盡頭的光點飛，按 G 落地走近';
+    else text = isMobile ? '飛行中 · 按住「降」或點「落地」' : '飛行中 · 按 G 回到地面';
+  }
   // during a 1s transition ('sitting' / 'standing' / 'entering' /
   // 'exiting' / 'mounting' / 'dismounting' / 'lying' / 'waking') no
   // action is offered (test 10): keep the bar blank instead of flashing
@@ -5140,6 +5197,7 @@ function animate() {
   updatePet(dt);
   updateContextButton();
   updatePromptBar(); // after updateContextButton: reads ctxAction
+  updateFlightUI();
   updateEvent(); // waterfront event trigger / marker (after the goal check in updatePromptBar)
   updateShadowFocus();
   updateNavHud(dt);
