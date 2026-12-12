@@ -436,12 +436,15 @@ function frameModel() {
   metaEl.textContent = '尖沙咀 3D';
   setStatus(isMobile ? '載入完成，左搖桿移動、拖曳轉鏡頭' : '載入完成，拖曳旋轉、WASD 移動');
   barWrap.style.display = 'none';
-  // one-time HUD hint (mobile): the HUD now starts expanded; tell the
-  // player once how to collapse it. Delayed so it doesn't clobber the
-  // first-walk hint, and skipped if they already collapsed it.
-  if (isMobile && !uiHintShown) {
-    uiHintShown = true;
-    setTimeout(() => { if (!uiCollapsed) showToast('點右下角 ✕ 可以收起介面', 5000); }, 6000);
+  // HUD convergence (uyu 2026-12-12, audit U4/U6): on mobile the
+  // info panel + help line collapse once loading finishes — first
+  // play keeps only the prompt bar, land button and touch controls.
+  // Loading progress above stays visible until here; the interact
+  // button lives outside #hud now, so collapsing never hides it.
+  // ☰ (bottom right) re-expands. Desktop keeps the panel.
+  if (isMobile && !hudAutoCollapsed) {
+    hudAutoCollapsed = true;
+    setUICollapsed(true);
   }
 }
 
@@ -1262,7 +1265,7 @@ const _prevPos = new THREE.Vector3();
 let smoothKmh = 0;
 const COMPASS = ['北', '東北', '東', '東南', '南', '西南', '西', '西北'];
 function updateNavHud(dt) {
-  if (!navMode || !model) { navHud.style.display = 'none'; return; }
+  if (!navMode || !model || (carState !== 'driving' && bikeState !== 'riding')) { navHud.style.display = 'none'; return; } // speed readout is vehicle info; walking/room/flying it was permanent clutter (audit U6)
   navHud.style.display = 'block';
   // speed: horizontal distance moved per second -> km/h, smoothed
   // (horizontal only: the old 3D distance counted every ground-height
@@ -1530,7 +1533,7 @@ function updateWalkCamera() {
   camera.lookAt(target);
 }
 
-let uiHintShown = false; // one-time "tap ✕ to collapse the HUD" toast (mobile, in frameModel)
+let hudAutoCollapsed = false; // mobile info HUD auto-collapses after first load (frameModel)
 
 // PERF-05: release GPU resources of a replaced model (quality switches
 // reload the map; scene.remove alone leaks geometries/textures).
@@ -2010,11 +2013,11 @@ try {
 
 // Star Ferry lives in ./world.js (split ticket 2).
 // ---------- UI collapse ----------
-// The HUD panel (title, stats, status, buttons) and the help line can be
-// hidden for a clean view; nav HUD, touch controls, prompts and toast stay.
-// HUD starts expanded on all devices (uyu 2026-11-23: 預設不要收起 —
-// it's the only way to reach the interaction buttons on mobile); a
-// one-time toast in onLoaded tells mobile users how to collapse it.
+// The HUD panel (title, stats, status, combat) and the help line can be
+// hidden for a clean view; touch controls, prompts, interact button and
+// toast stay. Mobile auto-collapses after load (uyu 2026-12-12 HUD
+// convergence — the interact button moved out of #hud, so the old
+// 2026-11-23 reason to start expanded no longer applies).
 // Collapsing only hides elements — keyboard controls and button handlers
 // keep working, and labels update normally while hidden.
 let uiCollapsed = false;
@@ -4315,7 +4318,7 @@ function updatePromptBar() {
   // margin). The deck is the waterfront the spawn faces (+Z); the plaza
   // interactables are all 55m+ away, so reaching it means the player
   // actually walked to the sea, not just wandered the plaza.
-  if (!firstGoalDone && pierDeck && !flying) {
+  if (!firstGoalDone && pierDeck) { // free-fly (uyu 2026-12-12): flying over / landing on the deck both complete it
     const e = pierDeck.entry;
     if (charPos.x >= e.minX - 2 && charPos.x <= e.maxX + 2 &&
         charPos.z >= e.minZ - 2 && charPos.z <= e.maxZ + 2) {
@@ -4327,11 +4330,11 @@ function updatePromptBar() {
   if (ctxAction) text = (isMobile ? PROMPT_TEXT_TOUCH : PROMPT_TEXT)[ctxAction] || '';
   // flying: the bar doubles as the flight-status pill (audit: no
   // state indicator, player doesn't know how to come down) and
-  // carries the objective in flight wording — the goal itself still
-  // completes on foot on the deck, never by flying over it.
+  // carries the objective in flight wording. Free-fly (uyu
+  // 2026-12-12): reaching the deck by air completes the goal too.
   else if (flying && !inRoom) {
-    if (!firstGoalDone) text = isMobile ? '飛行中 · 往海邊飛，點「落地」走上碼頭' : '飛行中 · 往海邊飛，按 G 落地走上碼頭';
-    else if (eventStage === 'seek') text = isMobile ? '飛行中 · 往碼頭盡頭的光點飛，落地走近' : '飛行中 · 往碼頭盡頭的光點飛，按 G 落地走近';
+    if (!firstGoalDone) text = '飛行中 · 往海邊飛到碼頭';
+    else if (eventStage === 'seek') text = '飛行中 · 往碼頭盡頭的光點飛';
     else text = isMobile ? '飛行中 · 按住「降」或點「落地」' : '飛行中 · 按 G 回到地面';
   }
   // during a 1s transition ('sitting' / 'standing' / 'entering' /
@@ -4463,14 +4466,16 @@ function completeEvent(how) {
 }
 // Free-explore exit (先不管 button / Esc on the message). On a
 // response/arrival card Esc just closes it — completion is stored.
-function dismissEventCard() {
+function dismissEventCard(auto) {
   if (!eventCardOpen) return;
   const kind = eventCardKind;
   hideEventCard();
   if (kind === 'message') {
     eventStage = 'idle';
     eventSuppressed = true;
-    showToast('先不管，自由探索。訊號還在海濱那邊。', 3500);
+    // auto = player left the zone (U5); no toast for a choice they
+    // didn't make — the message simply re-offers on return
+    if (!auto) showToast('先不管，自由探索。訊號還在海濱那邊。', 3500);
   }
 }
 // Number keys pick a choice while the card is open (1 = first button).
@@ -4519,13 +4524,21 @@ function updateEvent() {
     eventMarker.ring.scale.set(s, s, 1);
     if (eventMarker.until && performance.now() > eventMarker.until) removeEventMarker();
   }
-  if (eventDone) return;
   const c = eventTriggerCentre();
   const dist = Math.hypot(charPos.x - c.x, charPos.z - c.z);
+  // U5: the card must not hang over the screen after leaving (walk /
+  // drive / fly away). Message card dismisses as 先不管 (re-offers on
+  // return); response/arrival just close. +4m hysteresis so stepping
+  // on the boundary doesn't flicker it.
+  if (eventCardOpen && dist > EVENT_TRIGGER_RADIUS + 4) {
+    if (eventCardKind === 'message') dismissEventCard(true);
+    else hideEventCard();
+  }
+  if (eventDone) return;
   if (dist > EVENT_TRIGGER_RADIUS) { eventSuppressed = false; return; }
   if (eventStage === 'seek') {
     const p = eventMarkerPos();
-    if (!inRoom && !flying &&
+    if (!inRoom &&
         Math.hypot(charPos.x - p.x, charPos.z - p.z) <= EVENT_MARKER_RADIUS) {
       arriveEventMarker();
     }
@@ -4536,7 +4549,7 @@ function updateEvent() {
   // it. Vehicles/sleep/sit are not the "standing at the viewpoint"
   // moment the message is written for.
   if (!firstGoalDone) return;
-  if (inRoom || flying) return;
+  if (inRoom) return; // free-fly: arriving by air triggers it too
   if (sleepState !== 'awake' || carState !== 'none' || bikeState !== 'none' || sitState !== 'stand') return;
   openEventMessage();
 }
