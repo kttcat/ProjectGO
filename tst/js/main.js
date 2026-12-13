@@ -37,6 +37,7 @@ import { initVehicles, sleepState } from './vehicles.js';
 import {
   initRoom, WARDROBE_RANGE, inRoom, roomBed, roomWardrobe, openDressUp,
 } from './room.js';
+import { initTrain } from './train.js';
 import {
   initUi, showToast, showBoundaryToast, _prevPos, joy, touchRun,
   syncZoomLock, syncSettingsUI, closeSettings, setPauseMenu,
@@ -123,6 +124,8 @@ initUi({ scene, keys, fileInput, params, lsGet, lsSet, lsDel,
   getBryce: () => bryce, getShadowsOn: () => shadowsOn,
   getCamYaw: () => camYaw,
   setShadowsUserSet });
+
+initTrain();
 
 startEntry();
 animate();

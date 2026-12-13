@@ -222,3 +222,7 @@
     #uiToggle { bottom: calc(100px + env(safe-area-inset-bottom)); right: max(20px, env(safe-area-inset-right)); } /* above the 56px touch buttons on mobile (top edge 76px) */
     #menuBtn { bottom: calc(158px + env(safe-area-inset-bottom)); right: max(20px, env(safe-area-inset-right)); } /* above #uiToggle (100 + 48 + 10) */
   }
+
+  /* real-time MTR board: inside #hud info layer, collapse rules apply */
+  #train-board { white-space: pre-line; }
+  #train-credit { font-size: 10px; color: #7d8aa0; margin-top: 0; }
