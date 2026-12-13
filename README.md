@@ -109,3 +109,9 @@ Three.js r160、Blender（地圖修補）、GitHub Pages；3D 模型由 Cloudfla
 ## 授權
 
 MIT 只覆蓋這個 repo 裡的程式碼，不包括 3D 素材：角色模型是 Mixamo 素材（免版稅使用、不可再分發），地圖幾何是 Open3Dhk 資料（見上方地圖資料）。
+
+## 開源貢獻
+
+ProjectGO 的規格先行與社群共創做法，也在外部專案實地驗證：維護者以 [@kttcat](https://github.com/kttcat) 身分參與 [SAO 100 Floors](https://github.com/waterdolphinkiller/sao-100-floors) 規格共創，擔任第 7 層「常夏賭場與怪物鬥技場」層主，貢獻 PR 已合併。
+
+[![SAO 100 Floors 第 7 層層主卡](https://waterdolphinkiller.github.io/sao-100-floors/cards/kttcat.svg)](https://github.com/waterdolphinkiller/sao-100-floors)
