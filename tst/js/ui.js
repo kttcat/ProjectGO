@@ -40,12 +40,13 @@ let lsGet, lsSet, lsDel;
 let returnToGround, streetGroundY, terrainHeight, startAction;
 let setShadows, setNightMode, applySolarLighting, resetView;
 let getFlying, getIsMobile, getBryce, getShadowsOn, setShadowsUserSet;
+let getCamYaw;
 export function initUi(deps) {
   ({ scene, keys, fileInput, params, lsGet, lsSet, lsDel,
      returnToGround, streetGroundY, terrainHeight, startAction,
      setShadows, setNightMode, applySolarLighting, resetView,
      getFlying, getIsMobile, getBryce, getShadowsOn,
-     setShadowsUserSet } = deps);
+     setShadowsUserSet, getCamYaw } = deps);
   firstGoalDone = lsGet(FIRST_GOAL_KEY) === '1';
   EVENT_ENABLED = params.get('event') !== '0';
   eventDone = lsGet(EVENT_KEY) === 'reported' || lsGet(EVENT_KEY) === 'investigated';
@@ -477,6 +478,28 @@ const PROMPT_TEXT_TOUCH = {
 const FIRST_GOAL_KEY = 'projectgo_first_goal_done';
 let firstGoalDone = false; // loaded in initUi (lsGet is injected)
 let lastPromptBar = undefined;
+// Objective hint with direction + distance (uyu 2026-12-12: "引導不好、
+// 碼頭沒具體位置" — the bare label gave no idea where the pier is).
+// Arrow is the target bearing relative to the camera heading, 8-way;
+// distance is whole metres, "就在附近" under 20m. Reusable for the
+// quest chain's later steps: pass any label + target (x, z).
+const OBJECTIVE_ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
+function objectiveHint(label, tx, tz) {
+  const dx = tx - charPos.x, dz = tz - charPos.z;
+  const dist = Math.hypot(dx, dz);
+  // camera forward (horizontal): camYaw is the offset direction from
+  // the character, so forward is its negation (spawn camYaw=PI faces
+  // +Z, the harbour). Screen right = forward x up.
+  const fx = -Math.sin(getCamYaw()), fz = -Math.cos(getCamYaw());
+  const rel = Math.atan2(dx * -fz + dz * fx, dx * fx + dz * fz);
+  const arrow = OBJECTIVE_ARROWS[((Math.round(rel / (Math.PI / 4)) % 8) + 8) % 8];
+  return label + ' ' + arrow + ' ' + (dist < 20 ? '就在附近' : Math.round(dist) + 'm');
+}
+function firstGoalHint() {
+  if (!pierDeck) return '往海邊走';
+  const e = pierDeck.entry;
+  return objectiveHint('往海邊走', (e.minX + e.maxX) / 2, (e.minZ + e.maxZ) / 2);
+}
 export function updatePromptBar() {
   // first-play goal: step onto the pier deck (its walkable box, +2m
   // margin). The deck is the waterfront the spawn faces (+Z); the plaza
@@ -497,7 +520,7 @@ export function updatePromptBar() {
   // carries the objective in flight wording. Free-fly (uyu
   // 2026-12-12): reaching the deck by air completes the goal too.
   else if (getFlying() && !inRoom) {
-    if (!firstGoalDone) text = '飛行中 · 往海邊飛到碼頭';
+    if (!firstGoalDone) text = '飛行中 · ' + firstGoalHint();
     else if (eventStage === 'seek') text = '飛行中 · 往碼頭盡頭的光點飛';
     else text = getIsMobile() ? '飛行中 · 按住「降」或點「回地面」' : '飛行中 · 按 G 回到地面';
   }
@@ -514,7 +537,7 @@ export function updatePromptBar() {
     // event's seek marker (only reachable after the first goal), then
     // the first-play goal itself.
     if (eventStage === 'seek') text = '往碼頭盡頭的光點走';
-    else if (!firstGoalDone) text = '往海邊走';
+    else if (!firstGoalDone) text = firstGoalHint();
   }
   if (text !== lastPromptBar) {
     lastPromptBar = text;

@@ -121,6 +121,7 @@ initUi({ scene, keys, fileInput, params, lsGet, lsSet, lsDel,
   setShadows, setNightMode, applySolarLighting, resetView,
   getFlying: () => flying, getIsMobile: () => isMobile,
   getBryce: () => bryce, getShadowsOn: () => shadowsOn,
+  getCamYaw: () => camYaw,
   setShadowsUserSet });
 
 startEntry();
@@ -151,3 +152,34 @@ window.addEventListener('resize', () => {
     }
   }
 });
+
+// MEASURE-ONLY test hook (not in push files)
+import { charPos, carState, bikeState } from './state.js';
+import { sitState } from './vehicles.js';
+import { dressupOpen } from './room.js';
+import { pauseOpen, settingsOpen, uiCollapsed, eventCardOpen } from './ui.js';
+import { _prevCharPos } from './player.js';
+window.__test = {
+  get flying() { return flying; },
+  get pauseOpen() { return pauseOpen; },
+  get settingsOpen() { return settingsOpen; },
+  get uiCollapsed() { return uiCollapsed; },
+  get eventCardOpen() { return eventCardOpen; },
+  pos: () => charPos.toArray(),
+  teleport(x, z, y) { charPos.x = x; charPos.z = z; if (y !== undefined) charPos.y = y;
+    charGroup.position.copy(charPos); if (bryce) bryce.group.position.copy(charPos);
+    _prevPos.copy(charPos); _prevCharPos.copy(charPos); },
+  prompt: () => document.getElementById('prompt-bar').textContent,
+  totals() { let meshes = 0, tris = 0;
+    scene.traverse((o) => { if (o.isMesh) { meshes++;
+      const g = o.geometry;
+      let t = (g.index ? g.index.count : g.attributes.position.count) / 3;
+      if (o.isInstancedMesh) t *= o.count;
+      tris += t; } }); return { meshes, tris: Math.round(tris) }; },
+  call: { showToast, setPauseMenu, syncSettingsUI },
+};
+
+// MEASURE-ONLY extra state (split 7 full-flow)
+window.__test.states = () => ({ carState, bikeState, sitState, sleepState,
+  inRoom, dressupOpen, flying });
+window.__test.call.openDressUp = openDressUp;
