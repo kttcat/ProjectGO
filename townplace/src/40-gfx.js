@@ -764,28 +764,57 @@ export function start(seed, regionId = 'main') {
   // once built, like the five-element facility meshes.
   const shrineGroup = new THREE.Group();
   const vermilion = paper(0xd94f3d);
-  const pillarGeo = new THREE.CylinderGeometry(0.09, 0.11, 1.1, 6);
+  // 高遠 finish: stone platform + steps raise the hall so the approach
+  // reads as an upward axis (參道 → 鳥居 → 本殿), with a stone path and
+  // a lantern pair marking the way in. Visual only, no logic change.
+  const stone = paper(0xb8c0c8);
+  const platform = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.36, 1.5), stone);
+  platform.position.set(0, 0.18, -0.1);
+  shrineGroup.add(platform);
+  for (let i = 0; i < 3; i++) {
+    const step = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 0.28), stone);
+    step.position.set(0, 0.06 + i * 0.12, 0.79 - i * 0.24);
+    shrineGroup.add(step);
+  }
+  for (let i = 0; i < 4; i++) {
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, 0.5), paper(0xd8d2c4));
+    slab.position.set(0, 0.025, 1.35 + i * 0.62);
+    shrineGroup.add(slab);
+  }
+  for (const side of [-1, 1]) {
+    const lan = new THREE.Group();
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.16), stone);
+    post.position.y = 0.31;
+    lan.add(post);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.27, 0.22, 4), paper(0x6b7a89));
+    cap.rotation.y = Math.PI / 4;
+    cap.position.y = 0.73;
+    lan.add(cap);
+    lan.position.set(side * 0.75, 0, 1.7);
+    shrineGroup.add(lan);
+  }
+  const pillarGeo = new THREE.CylinderGeometry(0.09, 0.11, 1.5, 6);
   for (const side of [-1, 1]) {
     const pillar = new THREE.Mesh(pillarGeo, vermilion);
-    pillar.position.set(side * 0.55, 0.55, 0.75);
+    pillar.position.set(side * 0.55, 0.75, 0.75);
     shrineGroup.add(pillar);
   }
   const lintelTop = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 0.14), paper(0x8a2f26));
-  lintelTop.position.set(0, 1.15, 0.75);
+  lintelTop.position.set(0, 1.55, 0.75);
   shrineGroup.add(lintelTop);
   const lintel2 = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.1, 0.12), vermilion);
-  lintel2.position.set(0, 0.92, 0.75);
+  lintel2.position.set(0, 1.3, 0.75);
   shrineGroup.add(lintel2);
   const hall = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.8), paper(0xc9a17a));
-  hall.position.set(0, 0.3, -0.1);
+  hall.position.set(0, 0.66, -0.1);
   shrineGroup.add(hall);
   const hallRoof = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.45, 4), paper(0x5d6d7e));
   hallRoof.rotation.y = Math.PI / 4;
-  hallRoof.position.set(0, 0.82, -0.1);
+  hallRoof.position.set(0, 1.18, -0.1);
   shrineGroup.add(hallRoof);
   for (let i = 0; i < 3; i++) {
     const shide = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.02), paper(0xffffff));
-    shide.position.set(-0.3 + i * 0.3, 0.78, 0.75);
+    shide.position.set(-0.3 + i * 0.3, 1.16, 0.75);
     shide.rotation.z = (i - 1) * 0.2;
     shrineGroup.add(shide);
   }
