@@ -2,11 +2,12 @@
 // Data: MTR Next Train API via DATA.GOV.HK, no key, CORS open
 // (verified 2026-12-13: Access-Control-Allow-Origin *).
 // 資料來源：港鐵／DATA.GOV.HK
-// The board lives inside #hud (the information layer), so the
-// existing UI-collapse and event-card rules hide it on mobile
-// exactly like the rest of the info layer — no extra wiring.
-// Polling: every 18s while the page is visible; hidden pages stop
-// polling; failures back off 20s -> 40s -> 80s (cap). The 1s
+// The board lives in the 手機 (pause) menu as a grouped card
+// (moved out of #hud 2026-12-14, uyu: HUD stays clean). Polling
+// only runs while that menu is open — opening it polls at once,
+// closing it stops all timers (the power-saving choice; nobody
+// reads a board they cannot see). While open: every 18s, hidden
+// pages stop, failures back off 20s -> 40s -> 80s (cap). The 1s
 // countdown tick is local only and never hits the network.
 // Errors are read from the status field, not the HTTP code (the
 // API returns HTTP 200 with status:0 on error/alert).
@@ -30,6 +31,7 @@ let failCount = 0;
 let clockOffsetMs = 0; // server sys_time minus local clock, at fetch
 let lastData = null;   // { [sta]: { UP: [...], DOWN: [...] } }
 let alertText = null;  // special-arrangement / absence message
+let active = false;    // menu open: polling + tick run only then
 
 function parseApiTime(s) {
   // "2026-12-13 23:25:00" local HK time; parse as local fields.
@@ -122,17 +124,30 @@ async function poll() {
 
 function schedule(ms) {
   clearTimeout(pollTimer);
-  if (document.hidden) return; // visibilitychange restarts polling
+  if (!active || document.hidden) return; // reopening restarts polling
   pollTimer = setTimeout(poll, ms);
+}
+
+// Called by ui.js on 手機 menu open/close.
+export function setTrainActive(on) {
+  if (on === active) return;
+  active = on;
+  clearTimeout(pollTimer);
+  clearInterval(tickTimer);
+  tickTimer = null;
+  if (active) {
+    render();
+    poll(); // fresh data the moment the board becomes visible
+    tickTimer = setInterval(render, 1000); // local countdown only
+  }
 }
 
 export function initTrain() {
   boardEl = document.getElementById('train-board');
   if (!boardEl) return;
-  render();
-  poll();
-  tickTimer = setInterval(render, 1000); // local countdown only
+  render(); // static placeholder until the menu first opens
   document.addEventListener('visibilitychange', () => {
+    if (!active) return;
     if (document.hidden) {
       clearTimeout(pollTimer);
     } else {

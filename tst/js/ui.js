@@ -24,6 +24,7 @@ import {
 } from './state.js';
 import { pierDeck } from './world.js';
 import { sfx, isSoundEnabled, setSoundEnabled } from './sound.js';
+import { setTrainActive } from './train.js';
 import { nearestTalkNpc, talkToNpc } from './npc.js';
 import {
   bench, sitState, SIT_RANGE, toggleSit, car, CAR_RANGE, toggleCar,
@@ -157,7 +158,7 @@ export function setUICollapsed(c) {
 uiToggleBtn.addEventListener('click', () => setUICollapsed(!uiCollapsed));
 setUICollapsed(false);
 
-// ---------- in-game menu (Esc / 選單 button) ----------
+// ---------- in-game menu (Esc / 手機 button) ----------
 // v1 does not pause the render loop (the ferry keeps sailing): the
 // overlay covers the screen and blocks game input, and with no input
 // the character just stands still.
@@ -169,6 +170,7 @@ export function setPauseMenu(open) {
   }
   pauseOpen = open;
   pauseMenuEl.style.display = open ? 'flex' : 'none';
+  setTrainActive(open); // train board polls only while visible
   syncZoomLock();
 }
 document.getElementById('pause-resume').addEventListener('click', () => setPauseMenu(false));
@@ -200,6 +202,11 @@ export function syncSettingsUI() {
   document.querySelector('#set-autolight .set-val').textContent = lightingAuto ? '開' : '關';
   document.querySelector('#set-nav .set-val').textContent = navMode ? '開' : '關';
   document.querySelector('#set-sound .set-val').textContent = isSoundEnabled() ? '開' : '關';
+  // iOS toggle pill state mirrors the 開/關 text (CSS draws the pill)
+  document.querySelectorAll('.ios-toggle-row').forEach((row) => {
+    const v = row.querySelector('.set-val');
+    v.classList.toggle('on', v.textContent === '開');
+  });
   syncRoomButton();
   syncDressUpUI();
 }

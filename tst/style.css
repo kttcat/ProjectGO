@@ -51,33 +51,37 @@
      top of everything while playing; settings (z 32) one layer up. */
   #pause-menu {
     position: fixed; inset: 0; z-index: 31; display: none; align-items: center; justify-content: center;
-    background: rgba(8, 12, 22, 0.88); backdrop-filter: blur(4px);
+    background: rgba(8, 12, 22, 0.55); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
   }
   #settings-menu {
     position: fixed; inset: 0; z-index: 32; display: none; align-items: center; justify-content: center;
-    background: rgba(8, 12, 22, 0.94); backdrop-filter: blur(4px);
+    background: rgba(8, 12, 22, 0.55); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
   }
   #dressup-menu {
     position: fixed; inset: 0; z-index: 33; display: none; align-items: center; justify-content: center;
-    background: rgba(8, 12, 22, 0.94); backdrop-filter: blur(4px);
+    background: rgba(8, 12, 22, 0.55); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
   }
-  #pause-menu .panel, #settings-menu .panel, #dressup-menu .panel { width: min(420px, 92vw); max-height: 86vh; overflow-y: auto; text-align: center; }
-  #pause-menu h1, #settings-menu h1, #dressup-menu h1 { color: #e8eef7; font-size: 30px; margin: 0 0 6px; font-weight: 700; }
-  #pause-menu .sub, #settings-menu .sub, #dressup-menu .sub { color: #b9c6da; font-size: 13px; margin: 0 0 16px; }
+  #pause-menu .panel, #settings-menu .panel, #dressup-menu .panel {
+    width: min(420px, 92vw); max-height: 86vh; overflow-y: auto; text-align: left; box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "PingFang TC", "Microsoft JhengHei", sans-serif;
+    padding: 4px 2px;
+  }
+  #pause-menu h1, #settings-menu h1, #dressup-menu h1 { color: #fff; font-size: 34px; margin: 0 0 2px; font-weight: 700; letter-spacing: -0.5px; }
+  #pause-menu .sub, #settings-menu .sub, #dressup-menu .sub { color: rgba(235,235,245,0.6); font-size: 13px; margin: 0 0 20px; }
   .menu-start { min-height: 52px; text-align: center; }
-  .menu-section { color: #e8eef7; font-size: 13px; font-weight: 700; text-align: left; margin: 0 0 8px; }
+  .menu-section { color: rgba(235,235,245,0.6); font-size: 13px; font-weight: 400; text-transform: uppercase; letter-spacing: 0.4px; text-align: left; margin: 18px 0 7px 16px; }
   .menu-list { text-align: left; margin: 0 0 16px; padding: 0; list-style: none; }
   .menu-list li { color: #cbd5e1; font-size: 13px; line-height: 1.7; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
   .menu-list li:last-child { border-bottom: 0; }
   .menu-list .label { color: #e8eef7; font-weight: 700; }
-  .menu-controls { text-align: left; background: rgba(255,255,255,0.05); border-radius: 10px; padding: 12px 14px; margin: 0 0 8px; }
+  .menu-controls { text-align: left; background: rgba(28,28,30,0.72); border-radius: 14px; padding: 12px 16px; margin: 18px 0 8px; }
   .menu-controls h2 { color: #e8eef7; font-size: 13px; margin: 0 0 6px; font-weight: 700; }
   .menu-controls p { color: #b9c6da; font-size: 13px; line-height: 1.8; margin: 0; }
   #pause-menu .note, #settings-menu .note, #dressup-menu .note { color: #94a3b8; font-size: 12px; margin: 16px 0 0; }
   /* settings rows: label left, on/off value right (min-height 48px comes from .qc-btn) */
   .set-row { display: flex; justify-content: space-between; align-items: center; }
   .set-row .set-val { color: #e8eef7; font-weight: 700; }
-  .set-soon { color: #94a3b8; font-size: 12px; text-align: left; margin: -8px 0 16px; }
+  .set-soon { color: rgba(235,235,245,0.6); font-size: 13px; text-align: left; margin: 7px 0 0 16px; }
   .set-swatch-row { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
   .set-swatch-label { color: #e8eef7; font-size: 14px; width: 36px; text-align: left; flex: none; }
   .swatch { width: 32px; height: 32px; border-radius: 50%; padding: 0; border: 2px solid rgba(255,255,255,0.35); cursor: pointer; flex: none; }
@@ -168,7 +172,7 @@
   .touch-btn.on { background: #2563eb; }
   /* 回地面 button: contextual, only off the ground (JS toggles
      display), stacked in
-     the right column above 選單 — zero permanent screen cost */
+     the right column above 手機 — zero permanent screen cost */
   #btn-land {
     position: fixed; right: max(20px, env(safe-area-inset-right));
     bottom: calc(216px + env(safe-area-inset-bottom)); z-index: 15;
@@ -223,6 +227,38 @@
     #menuBtn { bottom: calc(158px + env(safe-area-inset-bottom)); right: max(20px, env(safe-area-inset-right)); } /* above #uiToggle (100 + 48 + 10) */
   }
 
-  /* real-time MTR board: inside #hud info layer, collapse rules apply */
-  #train-board { white-space: pre-line; }
-  #train-credit { font-size: 10px; color: #7d8aa0; margin-top: 0; }
+  /* iOS Settings-style grouped list (手機 menu, 2026-12-14):
+     rounded inset groups, hairline separators, chevrons, toggle
+     pills. Rows are the existing buttons — ids/logic unchanged. */
+  .ios-group {
+    background: rgba(28,28,30,0.72); border-radius: 14px; overflow: hidden;
+    margin: 0 0 8px;
+  }
+  .ios-group .ios-row {
+    display: flex; justify-content: space-between; align-items: center;
+    width: 100%; margin: 0; padding: 13px 16px; min-height: 50px;
+    background: transparent; border-radius: 0; text-align: left;
+    font-size: 17px; font-weight: 400; color: #fff;
+    border-bottom: 0.5px solid rgba(255,255,255,0.14);
+  }
+  .ios-group .ios-row:last-child { border-bottom: 0; }
+  .ios-group .ios-row:active { background: rgba(255,255,255,0.12); transform: none; filter: none; }
+  .ios-chevron { color: rgba(235,235,245,0.35); font-size: 20px; line-height: 1; }
+  .ios-row .set-val { color: rgba(235,235,245,0.6); font-weight: 400; font-size: 17px; }
+  /* iOS toggle pill: the 開/關 text stays for a11y, pill drawn by CSS */
+  .ios-toggle-row .set-val {
+    position: relative; width: 51px; height: 31px; flex: none;
+    border-radius: 999px; background: rgba(120,120,128,0.36);
+    color: transparent; font-size: 0; transition: background 0.25s;
+  }
+  .ios-toggle-row .set-val::after {
+    content: ''; position: absolute; top: 2px; left: 2px;
+    width: 27px; height: 27px; border-radius: 50%; background: #fff;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.35); transition: left 0.25s;
+  }
+  .ios-toggle-row .set-val.on { background: #34c759; }
+  .ios-toggle-row .set-val.on::after { left: 22px; }
+  /* real-time MTR board: grouped card inside the 手機 menu */
+  .train-card { padding: 12px 16px; }
+  #train-board { white-space: pre-line; color: #fff; font-size: 15px; line-height: 1.65; margin: 0; }
+  #train-credit { font-size: 12px; color: rgba(235,235,245,0.45); margin: 6px 0 0; }
