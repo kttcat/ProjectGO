@@ -38,6 +38,7 @@ import {
   initRoom, WARDROBE_RANGE, inRoom, roomBed, roomWardrobe, openDressUp,
 } from './room.js';
 import { initTrain } from './train.js';
+import { initSound } from './sound.js';
 import {
   initUi, showToast, showBoundaryToast, _prevPos, joy, touchRun,
   syncZoomLock, syncSettingsUI, closeSettings, setPauseMenu,
@@ -126,6 +127,7 @@ initUi({ scene, keys, fileInput, params, lsGet, lsSet, lsDel,
   setShadowsUserSet });
 
 initTrain();
+initSound();
 
 startEntry();
 animate();

@@ -25,6 +25,7 @@ import {
   modelCenter, carState, bikeState,
 } from './state.js';
 import { pierDeck } from './world.js';
+import { sfx } from './sound.js';
 import {
   spawnNpcs, checkNpcHits, isAttackOneShot, ATTACK_CLIPS,
 } from './npc.js';
@@ -87,6 +88,7 @@ export function resetBryceAttempts() { bryceAttempts = 0; }
 export const charGroup = new THREE.Group();
 let legL, legR, charBody, armL, armR;
 let swingPhase = 0;
+let stepTimer = 0; // footstep sfx cadence (sound minimal pack)
 
 function createCharacter() {
   const mat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 });
@@ -655,7 +657,8 @@ export function updateWalk(dt) {
     while (d > Math.PI) d -= Math.PI * 2;
     while (d < -Math.PI) d += Math.PI * 2;
     setCharYaw(charYaw + d * Math.min(1, dt * 10));
-    if (!flying) swingPhase += dt * Math.min(speed, 12) * 1.2;
+    if (!flying) { swingPhase += dt * Math.min(speed, 12) * 1.2;
+      stepTimer -= dt; if (stepTimer <= 0) { sfx('step'); stepTimer = running ? 0.3 : 0.42; } }
   } else {
     swingPhase *= 0.9;
   }
