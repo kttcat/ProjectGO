@@ -13,7 +13,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="ProjectGO — 尖沙咀 Demo｜香港 3D">
 <meta name="twitter:description" content="ProjectGO 香港 3D 互動示範：在尖沙咀自由探索——步行、開車、騎車、坐下休息、打拳。">
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=2026-12-14-phone-uiux">
 </head>
 <body>
 <div id="app"></div>
@@ -69,22 +69,35 @@
   <div class="panel">
     <h1>手機</h1>
     <p class="sub">Project GO · 尖沙咀 3D</p>
+    <button id="pause-resume" class="menu-primary">繼續遊戲</button>
     <div class="ios-group">
-    <button id="pause-resume" class="qc-btn ios-row">繼續遊戲</button>
-    <button id="pause-settings" class="qc-btn ios-row">設定<span class="ios-chevron">›</span></button>
+      <button id="pause-settings" class="qc-btn ios-row">設定<span class="ios-chevron">›</span></button>
     </div>
     <p class="menu-section">即時列車</p>
     <div class="ios-group train-card">
-      <p id="train-board"></p>
+      <div id="train-board"></div>
       <p id="train-credit">資料來源：港鐵／DATA.GOV.HK</p>
     </div>
-    <div class="menu-controls">
-      <h2>操作說明</h2>
-      <p><span class="touch-help">左搖桿移動 · 拖曳轉鏡頭 · 按住升起飛 · 按住降或點回地面 · 開車／騎車：搖桿上推加速、左右轉向</span><span class="kb-help">WASD 移動 · 按住空白鍵上升 · Ctrl 降 · E 坐下 · F 上車／騎車 · H 收起介面 · G 回到地面 · Esc 手機</span></p>
+    <p class="menu-section">操作說明</p>
+    <div class="ios-group menu-controls">
+      <div class="ios-static-row kb-help"><span>移動</span><span class="ios-value">WASD</span></div>
+      <div class="ios-static-row kb-help"><span>上升／下降</span><span class="ios-value">按住空白鍵／Ctrl</span></div>
+      <div class="ios-static-row kb-help"><span>坐下</span><span class="ios-value">E</span></div>
+      <div class="ios-static-row kb-help"><span>上車／騎車</span><span class="ios-value">F</span></div>
+      <div class="ios-static-row kb-help"><span>收起介面</span><span class="ios-value">H</span></div>
+      <div class="ios-static-row kb-help"><span>回到地面</span><span class="ios-value">G</span></div>
+      <div class="ios-static-row kb-help"><span>手機</span><span class="ios-value">Esc</span></div>
+      <div class="ios-static-row touch-help"><span>移動</span><span class="ios-value">左搖桿</span></div>
+      <div class="ios-static-row touch-help"><span>轉鏡頭</span><span class="ios-value">拖曳</span></div>
+      <div class="ios-static-row touch-help"><span>飛行</span><span class="ios-value">按住升起飛</span></div>
+      <div class="ios-static-row touch-help"><span>落地</span><span class="ios-value">按住降或點回地面</span></div>
+      <div class="ios-static-row touch-help"><span>開車／騎車</span><span class="ios-value">搖桿上推加速、左右轉向</span></div>
     </div>
     <div class="ios-group">
-    <button id="pause-restart" class="qc-btn ios-row">重新開始</button>
-    <button id="pause-home" class="qc-btn ios-row">回首頁</button>
+      <button id="pause-home" class="qc-btn ios-row">回首頁</button>
+    </div>
+    <div class="ios-group">
+      <button id="pause-restart" class="qc-btn ios-row ios-destructive">重新開始</button>
     </div>
     <p class="note">地圖資料：香港特區政府地政總署 · 3D-BIT00 · CSDI</p>
   </div>

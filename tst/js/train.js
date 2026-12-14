@@ -56,26 +56,49 @@ function fmtCountdown(train) {
   } else {
     mins = Math.max(0, parseInt(train.ttnt, 10) || 0);
   }
-  const when = mins <= 0 ? '即將到站' : '約 ' + mins + ' 分鐘';
-  return '往' + dest + ' ' + when + (train.plat ? '（' + train.plat + ' 號月台）' : '');
+  return {
+    dest: '往' + dest,
+    when: mins <= 0 ? '即將到站' : mins + ' 分鐘',
+    plat: train.plat ? train.plat + ' 號月台' : '',
+  };
 }
 
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+// Left-aligned grouped rows (UIUX fix 2026-12-14): station subheader,
+// one direction per row, destination left / minutes right.
 function render() {
   if (!boardEl) return;
-  if (alertText) { boardEl.textContent = '🚇 ' + alertText; return; }
-  if (!lastData) { boardEl.textContent = '🚇 列車班次讀取中…'; return; }
-  const lines = [];
+  boardEl.textContent = '';
+  if (alertText) { boardEl.appendChild(el('div', 'train-status', alertText)); return; }
+  if (!lastData) { boardEl.appendChild(el('div', 'train-status', '列車班次讀取中…')); return; }
+  let any = false;
   for (const st of STATIONS) {
     const d = lastData[st.sta];
     if (!d) continue;
-    const up = fmtCountdown(nextTrain(d.UP));
-    const down = fmtCountdown(nextTrain(d.DOWN));
-    if (!up && !down) lines.push(st.label + '：尾班車已開出／暫無班次');
-    else lines.push(st.label + ' ' + [up, down].filter(Boolean).join(' · '));
+    any = true;
+    boardEl.appendChild(el('p', 'train-station', st.label));
+    const dirs = [fmtCountdown(nextTrain(d.UP)), fmtCountdown(nextTrain(d.DOWN))].filter(Boolean);
+    if (!dirs.length) {
+      boardEl.appendChild(el('div', 'train-status', '尾班車已開出／暫無班次'));
+      continue;
+    }
+    for (const dir of dirs) {
+      const row = el('div', 'train-row');
+      const left = el('div', 'train-dest');
+      left.appendChild(el('div', 'train-dest-main', dir.dest));
+      if (dir.plat) left.appendChild(el('div', 'train-dest-sub', dir.plat));
+      row.appendChild(left);
+      row.appendChild(el('div', 'train-mins', dir.when));
+      boardEl.appendChild(row);
+    }
   }
-  boardEl.textContent = lines.length
-    ? '🚇 ' + lines.join('\n')
-    : '🚇 班次資料暫時無法取得';
+  if (!any) boardEl.appendChild(el('div', 'train-status', '班次資料暫時無法取得'));
 }
 
 async function fetchStation(st) {
