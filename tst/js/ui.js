@@ -23,6 +23,7 @@ import {
   lightingAuto, setLightingAuto, nightMode,
 } from './state.js';
 import { pierDeck } from './world.js';
+import { initQuest, updateQuest, questHint, questAdvance, questStep } from './quest.js';
 import { sfx, isSoundEnabled, setSoundEnabled } from './sound.js';
 import { setTrainActive } from './train.js';
 import { nearestTalkNpc, talkToNpc } from './npc.js';
@@ -49,8 +50,21 @@ export function initUi(deps) {
      setShadows, setNightMode, applySolarLighting, resetView,
      getFlying, getIsMobile, getBryce, getShadowsOn,
      setShadowsUserSet, getCamYaw } = deps);
-  firstGoalDone = lsGet(FIRST_GOAL_KEY) === '1';
   EVENT_ENABLED = params.get('event') !== '0';
+  initQuest({
+    lsGet, lsSet, showToast, sfx,
+    eventEnabled: EVENT_ENABLED,
+    getPos: () => charPos,
+    targets: {
+      pier: () => pierDeck ? pierDeck.entry : null,
+      event: () => eventTriggerCentre(),
+      // Canton Road: raw x -266 (same frame as the nav-HUD area
+      // check), at spawn latitude so the return leg heads west
+      // across the plaza; arrival radius 40m is the area band.
+      canton: () => ({ x: -266 - modelCenter.x, z: 465 - modelCenter.z }),
+      bench: () => bench ? bench.pos : null,
+    },
+  });
   eventDone = lsGet(EVENT_KEY) === 'reported' || lsGet(EVENT_KEY) === 'investigated';
   eventStage = eventDone ? 'done' : 'idle';
 document.getElementById('set-reset').addEventListener('click', resetView);
@@ -485,8 +499,6 @@ const PROMPT_TEXT_TOUCH = {
   car: '點「上車」', bike: '點「騎車」',
   dressup: '點「換裝」', talk: '點「交談」'
 };
-const FIRST_GOAL_KEY = 'projectgo_first_goal_done';
-let firstGoalDone = false; // loaded in initUi (lsGet is injected)
 let lastPromptBar = undefined;
 // Objective hint with direction + distance (uyu 2026-12-12: "引導不好、
 // 碼頭沒具體位置" — the bare label gave no idea where the pier is).
@@ -505,25 +517,12 @@ function objectiveHint(label, tx, tz) {
   const arrow = OBJECTIVE_ARROWS[((Math.round(rel / (Math.PI / 4)) % 8) + 8) % 8];
   return label + ' ' + arrow + ' ' + (dist < 20 ? '就在附近' : Math.round(dist) + 'm');
 }
-function firstGoalHint() {
-  if (!pierDeck) return '往海邊走';
-  const e = pierDeck.entry;
-  return objectiveHint('往海邊走', (e.minX + e.maxX) / 2, (e.minZ + e.maxZ) / 2);
-}
 export function updatePromptBar() {
   // first-play goal: step onto the pier deck (its walkable box, +2m
   // margin). The deck is the waterfront the spawn faces (+Z); the plaza
   // interactables are all 55m+ away, so reaching it means the player
   // actually walked to the sea, not just wandered the plaza.
-  if (!firstGoalDone && pierDeck) { // free-fly (uyu 2026-12-12): flying over / landing on the deck both complete it
-    const e = pierDeck.entry;
-    if (charPos.x >= e.minX - 2 && charPos.x <= e.maxX + 2 &&
-        charPos.z >= e.minZ - 2 && charPos.z <= e.maxZ + 2) {
-      firstGoalDone = true;
-      lsSet(FIRST_GOAL_KEY, '1');
-      sfx('goal');
-    }
-  }
+  if (!inRoom) updateQuest(); // quest arrival判定 (free-fly: flying over / landing both count)
   let text = '';
   if (ctxAction) text = (getIsMobile() ? PROMPT_TEXT_TOUCH : PROMPT_TEXT)[ctxAction] || '';
   // flying: the bar doubles as the flight-status pill (audit: no
@@ -531,7 +530,7 @@ export function updatePromptBar() {
   // carries the objective in flight wording. Free-fly (uyu
   // 2026-12-12): reaching the deck by air completes the goal too.
   else if (getFlying() && !inRoom) {
-    if (!firstGoalDone) text = '飛行中 · ' + firstGoalHint();
+    if (questStep() !== 'done' && eventStage !== 'seek') text = '飛行中 · ' + questHint(objectiveHint);
     else if (eventStage === 'seek') text = '飛行中 · 往碼頭盡頭的光點飛';
     else text = getIsMobile() ? '飛行中 · 按住「降」或點「回地面」' : '飛行中 · 按 G 回到地面';
   }
@@ -548,7 +547,7 @@ export function updatePromptBar() {
     // event's seek marker (only reachable after the first goal), then
     // the first-play goal itself.
     if (eventStage === 'seek') text = '往碼頭盡頭的光點走';
-    else if (!firstGoalDone) text = firstGoalHint();
+    else if (questStep() !== 'done') text = questHint(objectiveHint);
   }
   if (text !== lastPromptBar) {
     lastPromptBar = text;
@@ -675,6 +674,7 @@ function completeEvent(how) {
   eventDone = true;
   eventStage = 'done';
   lsSet(EVENT_KEY, how);
+  questAdvance('event');
 }
 // Free-explore exit (先不管 button / Esc on the message). On a
 // response/arrival card Esc just closes it — completion is stored.
@@ -760,7 +760,7 @@ export function updateEvent() {
   // Sequence guard: the event follows the first goal, never pre-empts
   // it. Vehicles/sleep/sit are not the "standing at the viewpoint"
   // moment the message is written for.
-  if (!firstGoalDone) return;
+  if (questStep() === 'pier') return;
   if (inRoom) return; // free-fly: arriving by air triggers it too
   if (sleepState !== 'awake' || carState !== 'none' || bikeState !== 'none' || sitState !== 'stand') return;
   openEventMessage();
