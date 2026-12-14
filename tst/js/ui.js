@@ -592,7 +592,7 @@ export function updatePromptBar() {
   // 2026-12-12): reaching the deck by air completes the goal too.
   else if (getFlying() && !inRoom) {
     if (questStep() !== 'done' && eventStage !== 'seek') text = '飛行中 · ' + questHint(objectiveHint);
-    else if (eventStage === 'seek') text = '飛行中 · 往碼頭盡頭的光點飛';
+    else if (eventStage === 'seek') text = '飛行中 · 往觀景點盡頭的光點飛';
     else text = getIsMobile() ? '飛行中 · 按住「降」或點「回地面」' : '飛行中 · 按 G 回到地面';
   }
   // during a 1s transition ('sitting' / 'standing' / 'entering' /
@@ -607,7 +607,7 @@ export function updatePromptBar() {
     // objectives ride the same bar, in play order: the waterfront
     // event's seek marker (only reachable after the first goal), then
     // the first-play goal itself.
-    if (eventStage === 'seek') text = '往碼頭盡頭的光點走';
+    if (eventStage === 'seek') text = '往觀景點盡頭的光點走';
     else if (questStep() !== 'done') text = questHint(objectiveHint);
   }
   if (text !== lastPromptBar) {
@@ -622,7 +622,7 @@ export function updatePromptBar() {
 // One place-bound event, deliberately minimal: existing map + one
 // message + two choices, no quest system. It continues the first-play
 // line the prompt bar starts — "往海邊走" completes on the pier deck,
-// then walking on toward the sea end of the deck (the same 碼頭廣場
+// then walking on toward the sea end of the deck (the same 海濱觀景點
 // viewpoint as the pier plaza, pushed seaward so the harbour view
 // opens before anything happens) delivers an anomaly message tied to
 // standing exactly there, facing Victoria Harbour. The player picks
@@ -709,7 +709,7 @@ function openEventMessage() {
   markFunnel('event_card');
   eventStage = 'card';
   showEventCard('message',
-    '異常訊號 — 碼頭廣場海濱一帶，維港水面有規律的干擾脈衝。你正站在訊號最清楚的位置：天星小輪航道旁的觀景點。',
+    '異常訊號 — 海濱觀景點一帶，維港水面有規律的干擾脈衝。你正站在訊號最清楚的位置：天星小輪航道旁的觀景點。',
     [['回報異常', chooseReportEvent], ['去看看', chooseSeekEvent], ['先不管', dismissEventCard]]);
 }
 function chooseReportEvent() {
@@ -723,13 +723,13 @@ function chooseSeekEvent() {
   eventStage = 'seek';
   hideEventCard();
   spawnEventMarker(0);
-  showToast('光點在碼頭盡頭，往海邊走。', 3500);
+  showToast('光點在觀景點盡頭，往海邊走。', 3500);
 }
 function arriveEventMarker() {
   completeEvent('investigated');
   removeEventMarker();
   showEventCard('arrival',
-    '光點來自碼頭盡頭下方——一隻訊號浮標卡在樁柱旁，燈號一閃一閃，正對著對岸中環的燈火。位置已標記，監測站會來處理。',
+    '光點來自觀景點盡頭下方——一隻訊號浮標卡在樁柱旁，燈號一閃一閃，正對著對岸中環的燈火。位置已標記，監測站會來處理。',
     [['知道了', hideEventCard]]);
 }
 function completeEvent(how) {

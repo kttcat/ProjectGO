@@ -48,7 +48,7 @@ const SIGNS = [
   // the arrow must say so. Back face drops the arrow: the same
   // glyph read from behind would point the wrong way.
   { title: '天星小輪碼頭 ↙', titleBack: '天星小輪碼頭', sub: '往西南 · 尖沙咀海濱', bar: '#14467c', bg: '#14467c', fg: '#ffffff', raw: [234, 452], yaw: Math.PI },
-  { title: '天星小輪', sub: 'Star Ferry · 往中環', bar: '#1f6b3a', raw: [256, 502], yaw: Math.PI },
+  { title: '海濱觀景點', sub: '星光大道 · Avenue of Stars', bar: '#1f6b3a', raw: [256, 502], yaw: Math.PI },
   { title: '梳士巴利道', sub: 'Salisbury Road', raw: [220, 426], yaw: 0 },
   { title: '廣東道', sub: 'Canton Road', raw: [-258, 190], yaw: Math.PI / 2 },
   { title: '海防道', sub: 'Haiphong Road', raw: [160, 162], yaw: 0 },

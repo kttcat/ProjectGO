@@ -153,7 +153,7 @@ export function questHint(objectiveHint) {
 // sign points (Salisbury Rd / Haiphong Rd / TST Station) rather
 // than inventing coordinates.
 export const CHECKIN_POIS = [
-  { id: 'ferry',     name: '天星小輪碼頭', raw: [256, 502],  radius: 25 },
+  { id: 'ferry',     name: '海濱觀景點', raw: [256, 502],  radius: 25 },
   { id: 'salisbury', name: '梳士巴利道',   raw: [220, 426],  radius: 25 },
   { id: 'canton',    name: '廣東道',       raw: [-266, 465], radius: 40 },
   { id: 'haiphong',  name: '海防道',       raw: [160, 162],  radius: 25 },
