@@ -44,7 +44,10 @@ export function makeSignTexture({ title, sub, bar, bg = '#f4f6f8', fg = '#16202b
 // yaw: 0 faces south (+z, toward the harbour/plaza), PI north,
 // PI/2 east, -PI/2 west.
 const SIGNS = [
-  { title: '天星小輪碼頭 →', sub: '尖沙咀海濱', bar: '#14467c', bg: '#14467c', fg: '#ffffff', raw: [234, 452], yaw: Math.PI },
+  // Ferry pier is southwest (Clock Tower / Harbour City side);
+  // the arrow must say so. Back face drops the arrow: the same
+  // glyph read from behind would point the wrong way.
+  { title: '天星小輪碼頭 ↙', titleBack: '天星小輪碼頭', sub: '往西南 · 尖沙咀海濱', bar: '#14467c', bg: '#14467c', fg: '#ffffff', raw: [234, 452], yaw: Math.PI },
   { title: '天星小輪', sub: 'Star Ferry · 往中環', bar: '#1f6b3a', raw: [256, 502], yaw: Math.PI },
   { title: '梳士巴利道', sub: 'Salisbury Road', raw: [220, 426], yaw: 0 },
   { title: '廣東道', sub: 'Canton Road', raw: [-258, 190], yaw: Math.PI / 2 },
@@ -72,10 +75,11 @@ export function createPlaceProps() {
     const y = groundHeight(x, z, 50);
     m4.makeTranslation(x, y + 1.7, z);
     poles.setMatrixAt(i, m4);
-    const tex = makeSignTexture(s);
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65 });
-    // two faces back to back so text is never mirrored
+    // two faces back to back so text is never mirrored; a sign may
+    // carry a different back title (direction arrows are one-way)
     for (const flip of [0, Math.PI]) {
+      const tex = makeSignTexture(flip && s.titleBack ? { ...s, title: s.titleBack } : s);
+      const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65 });
       const face = new THREE.Mesh(boardGeo, mat);
       face.position.set(x, y + 2.7, z);
       face.rotation.y = s.yaw + flip;
