@@ -86,7 +86,7 @@
   .swatch { width: 32px; height: 32px; border-radius: 50%; padding: 0; border: 2px solid rgba(255,255,255,0.35); cursor: pointer; flex: none; }
   .swatch.active { border-color: #fff; box-shadow: 0 0 0 2px #2563eb; }
   #toast {
-    position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%) translateY(8px); z-index: 11;
+    position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%) translateY(8px); z-index: 41; /* above menus (31-33): toasts fired from settings must be visible */
     color: #fff; background: rgba(10, 16, 28, 0.85); border: 1px solid rgba(255,255,255,0.2);
     border-radius: 999px; padding: 10px 20px; font-size: 14px; opacity: 0; pointer-events: none;
     transition: opacity 0.3s, transform 0.3s; white-space: nowrap;

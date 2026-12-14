@@ -261,9 +261,18 @@ document.getElementById('set-pick').addEventListener('click', () => fileInput.cl
 // Clipboard failure (iOS permissions) falls back to showing the
 // JSON in settings so it can be copied by hand.
 document.getElementById('set-diag').addEventListener('click', async () => {
-  const { ok, text } = await copyDiagnostics();
   const msg = document.getElementById('diag-msg');
   const pre = document.getElementById('diag-fallback');
+  // Feedback FIRST, before any await: a clipboard promise that hangs
+  // or rejects slowly on mobile must never leave the tap looking dead
+  // (uyu real-device report 2026-12-14: 「按鍵沒反應」).
+  msg.textContent = '複製中…';
+  msg.style.display = '';
+  msg.scrollIntoView({ block: 'nearest' });
+  let ok = false, text = '';
+  try {
+    ({ ok, text } = await copyDiagnostics());
+  } catch (e) { /* diagnostics() itself failed: fall to manual text */ }
   if (ok) {
     msg.textContent = '診斷資料已複製，貼給回報對象即可。';
     msg.style.display = '';
@@ -275,6 +284,7 @@ document.getElementById('set-diag').addEventListener('click', async () => {
     pre.textContent = text;
     pre.style.display = '';
   }
+  msg.scrollIntoView({ block: 'nearest' });
 });
 
 
