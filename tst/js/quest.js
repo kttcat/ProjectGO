@@ -34,7 +34,7 @@ let step = 'pier'; // current step id, or 'done'
 let done = [];
 
 function save() {
-  deps.lsSet(QUEST_KEY, JSON.stringify({ v: QUEST_VERSION, step, done }));
+  deps.lsSet(QUEST_KEY, JSON.stringify({ v: QUEST_VERSION, step, done, checkins }));
 }
 
 function firstOpenStep() {
@@ -49,6 +49,10 @@ function load() {
     // Keep done across versions (review 3): a finished circle never
     // re-runs because the save format moved. Unknown ids are dropped.
     done = raw.done.filter((id) => QUEST_CHAIN.some((s) => s.id === id));
+    // checkins is an additive field (second circle): old saves
+    // without it load as empty, unknown ids dropped, version kept.
+    checkins = Array.isArray(raw.checkins)
+      ? raw.checkins.filter((id) => CHECKIN_POIS.some((p) => p.id === id)) : [];
     step = (raw.v === QUEST_VERSION && QUEST_CHAIN.some((s) => s.id === raw.step) && !done.includes(raw.step))
       ? raw.step : firstOpenStep();
     return;
@@ -56,6 +60,7 @@ function load() {
   // Legacy migration, silent (no toast): players who already walked
   // to the sea / finished the event start where they left off.
   done = [];
+  checkins = [];
   if (deps.lsGet(LEGACY_GOAL_KEY) === '1') done.push('pier');
   const ev = deps.lsGet(LEGACY_EVENT_KEY);
   if (ev === 'reported' || ev === 'investigated') {
@@ -129,4 +134,58 @@ export function questHint(objectiveHint) {
   const tx = t.minX !== undefined ? (t.minX + t.maxX) / 2 : t.x;
   const tz = t.minX !== undefined ? (t.minZ + t.maxZ) / 2 : t.z;
   return objectiveHint(def.prompt, tx, tz);
+}
+
+// ---------- second circle: check-in exploration ----------
+// Five-rule review (Muse, 2026-12-14): emotional anchor is
+// 「認得這座城」 belonging, not collection progress; hidden tax is
+// detour friction, so every POI sits on/near the first-circle
+// route and check-in is proximity-automatic (no new input);
+// hypothesis: check-ins give exploration a memory point,
+// falsified/confirmed by funnel checkin completion rate;
+// subtraction: removing check-ins keeps exploration but loses the
+// memory point, so keep the minimal version only.
+//
+// POI raw-frame coords (scene = raw - modelCenter) reuse verified
+// anchors only: props.js sign positions + the canton quest target.
+// 1881 / Kowloon Park / Avenue of Stars have no verified anchor in
+// code or road data, so they are swapped for on-route verified
+// sign points (Salisbury Rd / Haiphong Rd / TST Station) rather
+// than inventing coordinates.
+export const CHECKIN_POIS = [
+  { id: 'ferry',     name: '天星小輪碼頭', raw: [256, 502],  radius: 25 },
+  { id: 'salisbury', name: '梳士巴利道',   raw: [220, 426],  radius: 25 },
+  { id: 'canton',    name: '廣東道',       raw: [-266, 465], radius: 40 },
+  { id: 'haiphong',  name: '海防道',       raw: [160, 162],  radius: 25 },
+  { id: 'tst-station', name: '尖沙咀站',   raw: [14, 426],   radius: 25 },
+  { id: 'ets-station', name: '尖東站',     raw: [300, 426],  radius: 25 },
+];
+
+let checkins = [];
+
+export function checkinState() {
+  return CHECKIN_POIS.map((p) => ({ ...p, done: checkins.includes(p.id) }));
+}
+export function checkinCount() { return checkins.length; }
+
+// Per-frame proximity check, called next to updateQuest. deps
+// needs rawToScene(raw) -> {x,z}; onCheckin(id, allDone) is the
+// funnel/menu hook. One toast per new POI; completing all six
+// gets the closing toast instead.
+export function updateCheckins() {
+  if (!deps || !deps.rawToScene) return;
+  const p = deps.getPos();
+  for (const poi of CHECKIN_POIS) {
+    if (checkins.includes(poi.id)) continue;
+    const t = deps.rawToScene(poi.raw);
+    if (Math.hypot(p.x - t.x, p.z - t.z) > poi.radius) continue;
+    checkins.push(poi.id);
+    save();
+    const all = checkins.length === CHECKIN_POIS.length;
+    if (deps.onCheckin) deps.onCheckin(poi.id, all);
+    deps.sfx('goal');
+    deps.showToast(all
+      ? '探索完成：六個地方都認得了，這座城是你的了。'
+      : `打卡「${poi.name}」 ${checkins.length}/${CHECKIN_POIS.length}`, 3500);
+  }
 }

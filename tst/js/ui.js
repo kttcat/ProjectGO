@@ -23,7 +23,7 @@ import {
   lightingAuto, setLightingAuto, nightMode,
 } from './state.js';
 import { pierDeck } from './world.js';
-import { initQuest, updateQuest, questHint, questAdvance, questStep } from './quest.js';
+import { initQuest, updateQuest, questHint, questAdvance, questStep, updateCheckins, checkinState, checkinCount, CHECKIN_POIS } from './quest.js';
 import { sfx, isSoundEnabled, setSoundEnabled } from './sound.js';
 import { setTrainActive } from './train.js';
 import { markFunnel, copyDiagnostics } from './diag.js';
@@ -60,6 +60,12 @@ export function initUi(deps) {
     },
     eventEnabled: EVENT_ENABLED,
     getPos: () => charPos,
+    rawToScene: (raw) => ({ x: raw[0] - modelCenter.x, z: raw[1] - modelCenter.z }),
+    onCheckin: (id, all) => {
+      markFunnel('checkin_' + id);
+      if (all) markFunnel('checkin_all');
+      syncExploreUI();
+    },
     targets: {
       pier: () => pierDeck ? pierDeck.entry : null,
       event: () => eventTriggerCentre(),
@@ -189,8 +195,29 @@ export function setPauseMenu(open) {
   }
   pauseOpen = open;
   pauseMenuEl.style.display = open ? 'flex' : 'none';
+  if (open) syncExploreUI();
   setTrainActive(open); // train board polls only while visible
   syncZoomLock();
+}
+// Second circle: 探索進度 group, built by JS (index.html untouched
+// this ticket) reusing the #133 iOS list rows. Inserted before the
+// 操作說明 section; rows re-render on menu open and on check-in.
+const exploreTitleEl = document.createElement('p');
+exploreTitleEl.className = 'menu-section';
+const exploreGroupEl = document.createElement('div');
+exploreGroupEl.className = 'ios-group';
+{
+  const panel = pauseMenuEl.querySelector('.panel');
+  const controlsTitle = [...panel.querySelectorAll('.menu-section')]
+    .find((el) => el.textContent === '操作說明');
+  panel.insertBefore(exploreTitleEl, controlsTitle);
+  panel.insertBefore(exploreGroupEl, controlsTitle);
+}
+export function syncExploreUI() {
+  exploreTitleEl.textContent = `探索進度 ${checkinCount()}/${CHECKIN_POIS.length}`;
+  exploreGroupEl.innerHTML = checkinState().map((poi) =>
+    `<div class="ios-static-row"><span>${poi.name}</span>` +
+    `<span class="ios-value">${poi.done ? '✓ 已打卡' : '未打卡'}</span></div>`).join('');
 }
 document.getElementById('pause-resume').addEventListener('click', () => setPauseMenu(false));
 document.getElementById('pause-restart').addEventListener('click', () => location.reload());
@@ -556,7 +583,7 @@ export function updatePromptBar() {
   // margin). The deck is the waterfront the spawn faces (+Z); the plaza
   // interactables are all 55m+ away, so reaching it means the player
   // actually walked to the sea, not just wandered the plaza.
-  if (!inRoom) updateQuest(); // quest arrival判定 (free-fly: flying over / landing both count)
+  if (!inRoom) { updateQuest(); updateCheckins(); } // quest + check-in proximity判定 (free-fly counts too)
   let text = '';
   if (ctxAction) text = (getIsMobile() ? PROMPT_TEXT_TOUCH : PROMPT_TEXT)[ctxAction] || '';
   // flying: the bar doubles as the flight-status pill (audit: no
