@@ -32,6 +32,7 @@ import {
   createFerry, createPet, createLamps, lampLights, lampHeads,
   createPierDeck, pierDeck,
 } from './world.js';
+import { createPlaceProps } from './props.js';
 import {
   createBench, createCar, createBike, createStall, createBed,
 } from './vehicles.js';
@@ -1426,6 +1427,7 @@ function onLoaded(gltf, name) {
   createBed();
   createPet();
   createPierDeck();
+  createPlaceProps();
   // road + collision data is baked for this map: reset on every load
   // (a different .glb must not inherit the old map's data), then
   // (re)activate if the model matches
