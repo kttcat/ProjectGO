@@ -33,6 +33,7 @@ import {
   createPierDeck, pierDeck,
 } from './world.js';
 import { createPlaceProps } from './props.js';
+import { markMilestone, markFunnel } from './diag.js';
 import {
   createBench, createCar, createBike, createStall, createBed,
 } from './vehicles.js';
@@ -317,6 +318,8 @@ function onAtlasLoaded(gltf) {
   // guarding finished, so it is no longer a crash suspect.
   dualLoadInFlight = false;
   lsDel('projectgo_oom_pending');
+  setStatus(isMobile ? '載入完成，左搖桿移動、拖曳轉鏡頭' : '載入完成，拖曳旋轉、WASD 移動');
+  barWrap.style.display = 'none';
   console.log('atlas buildings loaded: meshes =',
     (() => { let n = 0; atlasModel.traverse((o) => { if (o.isMesh) n++; }); return n; })());
   // L1: distant silhouettes load last; scenery only — no shadows, no
@@ -384,7 +387,7 @@ function loadDual() {
   // entry block downgrades to the ulite single file instead.
   lsSet('projectgo_oom_pending', 'dual');
   dualLoadInFlight = true;
-  setStatus('載入中：尖沙咀地圖');
+  setStatus('下載模型：尖沙咀地圖…');
   showProgress(0);
   lastLoadAttempt = loadDual;
   document.getElementById('retry-row').style.display = 'none';
@@ -397,6 +400,7 @@ function loadDual() {
     onLoaded(g, 'terrain-only.glb');
     // Atlas loads after the terrain pass; it must NOT re-run onLoaded
     // (no second frameModel / spawn / Bryce / collision reload).
+    setStatus('下載建築貼圖…');
     showProgress(0.6);
     loader.load(DUAL_ATLAS_URL, (g2) => {
       if (gen !== loadGeneration) return;
@@ -404,11 +408,17 @@ function loadDual() {
       onAtlasLoaded(g2);
     }, (e) => {
       noteLoadProgress(e.loaded);
-      if (e.total > 0) showProgress(0.6 + 0.4 * (e.loaded / e.total));
+      if (e.total > 0) {
+        showProgress(0.6 + 0.4 * (e.loaded / e.total));
+        setStatus('下載建築貼圖… ' + Math.round(e.loaded / e.total * 100) + '%');
+      }
     }, (err) => { if (gen === loadGeneration) onError(err); });
   }, (e) => {
     noteLoadProgress(e.loaded);
-    if (e.total > 0) showProgress(0.6 * (e.loaded / e.total));
+    if (e.total > 0) {
+      showProgress(0.6 * (e.loaded / e.total));
+      setStatus('下載模型… ' + Math.round(e.loaded / e.total * 100) + '%');
+    }
   }, (err) => { if (gen === loadGeneration) onError(err); });
 }
 
@@ -1379,6 +1389,8 @@ function disposeModel(root) {
 }
 
 function onLoaded(gltf, name) {
+  markMilestone('model'); // GLB downloaded + parsed (cold-start record)
+  setStatus('解析建築…');
   if (model) { scene.remove(model); disposeModel(model); }
   // DUAL-LOAD: a reload must also drop the atlas half.
   if (atlasModel) { scene.remove(atlasModel); disposeModel(atlasModel); atlasModel = null; atlasLoaded = false; }
@@ -1412,12 +1424,14 @@ function onLoaded(gltf, name) {
   scene.add(model);
   recenterDone = false;
   frameModel();
+  setStatus('準備場景…'); // frameModel already said 載入完成; not yet
   mergePatchGrey();
   buildGround();
   buildRaycastTargets();
   buildFogWalls();
   createFerry();
   spawnCharacter(isMobile); // phones enter flying (see spawnCharacter)
+  markFunnel('spawn');
   createBench();
   createLamps();
   createCar();
@@ -1451,6 +1465,8 @@ function onLoaded(gltf, name) {
   if (!getBryce()) { resetBryceAttempts(); loadBryce(); }
   // PERF-05: compile shaders now so the first frames do not hitch.
   renderer.compile(scene, camera);
+  setStatus(isMobile ? '載入完成，左搖桿移動、拖曳轉鏡頭' : '載入完成，拖曳旋轉、WASD 移動');
+  markMilestone('controllable');
 }
 
 function onError(err) {
@@ -1472,7 +1488,7 @@ function onError(err) {
 
 let lastLoadAttempt = null; // () => void — re-runs the last map load (retry button)
 function loadFromUrl(url, name) {
-  setStatus('載入中：尖沙咀地圖');
+  setStatus('下載模型：尖沙咀地圖…');
   showProgress(0);
   // B: mark the quality as "loading" — onLoaded clears it, so a flag
   // still set on the NEXT page load means this load crashed (OOM) and
@@ -1490,7 +1506,10 @@ function loadFromUrl(url, name) {
     onLoaded(g, name);
   }, (e) => {
     noteLoadProgress(e.loaded);
-    if (e.total > 0) showProgress(e.loaded / e.total);
+    if (e.total > 0) {
+      showProgress(e.loaded / e.total);
+      setStatus('下載模型… ' + Math.round(e.loaded / e.total * 100) + '%');
+    }
   }, (err) => { if (gen === loadGeneration) onError(err); });
 }
 

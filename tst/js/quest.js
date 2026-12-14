@@ -87,6 +87,7 @@ function currentDef() { return QUEST_CHAIN.find((s) => s.id === step) || null; }
 export function questAdvance(id) {
   if (step !== id) return false;
   if (!done.includes(id)) done.push(id);
+  if (deps.onAdvance) deps.onAdvance(id); // funnel hook (ui.js -> diag.js)
   if (id === 'pier') deps.lsSet(LEGACY_GOAL_KEY, '1');
   step = firstOpenStep();
   save();

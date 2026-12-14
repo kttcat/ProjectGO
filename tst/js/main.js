@@ -40,6 +40,7 @@ import {
 import { initTrain } from './train.js';
 import { initSound } from './sound.js';
 import { initProps } from './props.js';
+import { markMilestone, noteFps, updateDebugOverlay, setDiagProviders } from './diag.js';
 import {
   initUi, showToast, showBoundaryToast, _prevPos, joy, touchRun,
   syncZoomLock, syncSettingsUI, closeSettings, setPauseMenu,
@@ -72,11 +73,14 @@ function animate() {
   updateShadowFocus();
   updateNavHud(dt);
   renderer.render(scene, camera);
+  markMilestone('firstFrame');
 
   frames++; fpsTime += frameSeconds;
   if (fpsTime >= 0.5) {
     const fpsWindow = fpsTime;
     const fps = Math.round(frames / fpsTime);
+    noteFps(fps);
+    updateDebugOverlay(fps);
     setLastFps(fps, fpsWindow * 1000);
     frames = 0; fpsTime = 0;
     updateFpsThrottle(fps, fpsWindow);
@@ -127,6 +131,12 @@ initUi({ scene, keys, fileInput, params, lsGet, lsSet, lsDel,
   getCamYaw: () => camYaw,
   setShadowsUserSet });
 
+setDiagProviders({
+  version: BUILD_VERSION,
+  quality: () => (lsGet('projectgo_quality') === 'full' ? 'full' : 'lite'),
+  render: () => ({ calls: renderer.info.render.calls,
+                   triangles: renderer.info.render.triangles }),
+});
 initTrain();
 initSound();
 initProps({ scene, groundHeight });
