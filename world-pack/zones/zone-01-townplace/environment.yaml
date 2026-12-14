@@ -1,0 +1,28 @@
+# Sensory-bus style environment. Schema source: the-seed templates/environment.yaml
+# Values are provisional placeholders, not measured from the live build.
+schema: "the-seed/sensory-bus/v1"
+zone_id: "zone-01-townplace"
+zone_name: "Townplace Main Island"
+diameter_km: 1.2
+gravity_g: 1.0
+
+atmosphere:
+  temperature_c: 24.0
+  humidity_pct: 72
+  wind_speed_ms: 3.5
+  wind_direction: "SE"
+
+sight:
+  sky_preset: "rayleigh_clear"
+  fog_density: 0.0028
+
+hearing:
+  acoustic_profile: "open_plaza"
+  layers: ["wind_breeze", "pond_water", "distant_bell"]
+
+touch:
+  ground_materials: ["meadow_grass", "pond_bank_mud", "village_stone"]
+  surface_friction: 0.85
+
+smell:
+  primary_notes: ["fish_pond_water", "fresh_grass", "warm_stone"]

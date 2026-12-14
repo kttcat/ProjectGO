@@ -1,0 +1,45 @@
+---
+zone_id: "zone-01-townplace"
+name: "Townplace 主島：元朗農村村落"
+en_name: "Townplace Main Island"
+tier: 1
+recommended_level: [1, 10]
+climate: "subtropical_coastal"
+safe_zone_radius_m: 120
+anti_crystal_boss_room: false
+status: "draft"
+maintainers:
+  - "@kttcat"
+---
+
+# Zone 01：Townplace 主島
+
+> 一句話定位：紙雕小鎮從地面摺起來，農村在近處、都市在遠景，據點一季一季長大。
+
+主題意象取自香港北部都會區由農村發展成都市的過程：主島是元朗農村村落——魚塘、田野、村屋與祠堂的尺度；站在島上往遠處望，越過平原與水面，是深圳灣對岸的城市天際線。
+
+## 1. 空間結構與關鍵地標
+
+- **村落核心**：營火、村屋、祠堂尺度的建築群，村民分工與建造的起點。
+- **生產帶**：魚塘、田野，採集與季節循環的資源來源。
+- **神社與神道島**：神社是據點設施（營火之後建造），參拜有羈絆台詞與成就；神道島以 DNA 卡記錄島嶼性格。
+- **遠景層**：三遠風景——平遠剪影望深圳灣、深遠低飽和霧鎖腰、高遠神社進行中。取山水畫觀看邏輯，不仿古造型。
+
+## 2. 視覺與建築語言
+
+- 紙雕風、治療系、全年齡向；建築尺度遵守 1 unit = 1 meter。
+- 天氣與晝夜見 `environment.yaml`（數值 provisional，待實機對照）。
+
+## 3. 生態與資源循環
+
+| 資源 | 來源 | 用途 |
+| :--- | :--- | :--- |
+| 魚塘產出 | 魚塘 | 食物，冬季消耗上升 |
+| 田野產出 | 田野 | 食物與建造材料 |
+| 淨化設施 | 建造 | 拉回一半冬季季節負倍率 |
+
+## 4. 本區檔案索引
+
+- [環境設定](./environment.yaml)
+- [據點與季節系統](../../systems/settlement-seasons.md)
+- [村民人格卡範例](../../npcs/npc-01-villager-persona.md)
