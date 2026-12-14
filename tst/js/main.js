@@ -39,6 +39,7 @@ import {
 } from './room.js';
 import { initTrain } from './train.js';
 import { initSound } from './sound.js';
+import { initProps } from './props.js';
 import {
   initUi, showToast, showBoundaryToast, _prevPos, joy, touchRun,
   syncZoomLock, syncSettingsUI, closeSettings, setPauseMenu,
@@ -128,6 +129,7 @@ initUi({ scene, keys, fileInput, params, lsGet, lsSet, lsDel,
 
 initTrain();
 initSound();
+initProps({ scene, groundHeight });
 
 startEntry();
 animate();
