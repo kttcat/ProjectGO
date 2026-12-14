@@ -103,6 +103,21 @@ export function start(seed, regionId = 'main') {
   controls.maxDistance = 80;
   let paused = false;
   let speed = 1;
+  // Planet mode (presentation only): a world-space vertex bend curves
+  // the island into a small-planet dome. Logic stays flat — positions,
+  // camera, tasks and scene state are untouched; only the rendered
+  // vertices drop by A*(1-exp(-d^2/(2*sigma^2))) with A=9, sigma=16,
+  // so the island rim (r=13.5) drops ~2.7m, the sea rim (r=60) and the
+  // Shenzhen Bay distant silhouettes (z=-46..-74) saturate at ~9m and
+  // sink together with the horizon instead of disconnecting from it.
+  // ?planet=1 starts in planet mode (measure harness / rollback check).
+  const planetUniform = { value: 0 };
+  let planetOn = new URLSearchParams(location.search).get('planet') === '1';
+  let planetBend = planetOn ? 1 : 0; // 0 flat .. 1 planet, eased below
+  function togglePlanet() {
+    planetOn = !planetOn;
+    say(planetOn ? '星球模式' : '平面模式');
+  }
   let selected = '';
   let selectedVi = -1;
   // First-run hints + action feedback: one transient line in the HUD.
@@ -287,6 +302,8 @@ export function start(seed, regionId = 'main') {
     }
     // Region travel: main -> island needs the shrine built.
     setButton('region', isIsland ? '返回主島' : '前往神道島', isIsland ? '' : (facilities(econ).shrine ? '' : '需先蓋神社'), () => goRegion(isIsland ? 'main' : 'shrine-island'), groupSystemEl);
+    // Planet mode toggle: presentation only, logic plane untouched.
+    setButton('planet', planetOn ? '平面模式' : '星球模式', '', () => togglePlanet(), groupSystemEl);
     // Health sync: re-applies today's stored input (synced by the iOS
     // Shortcut via ?health=). The button itself never reads Health data.
     setButton('health', isHealthActive(econ.health) ? '同步健康（今日已同步）' : '同步健康', '', () => {
@@ -355,7 +372,30 @@ export function start(seed, regionId = 'main') {
   toonMap.needsUpdate = true;
   // flatShading kept: the faceted paper-cut look is existing art direction,
   // T2 only changes the shading model to 3-step toon.
-  const paper = (color) => new THREE.MeshToonMaterial({ color, gradientMap: toonMap, flatShading: true });
+  // Planet bend injection: every paper() material shares one uniform.
+  // Bend is applied in world space at project_vertex so rotated/scaled
+  // meshes (sea disc, falling trees) curve correctly; flatShading
+  // derives normals from screen-space derivatives, so toon lighting
+  // follows the bend with no normal fix-up. Draw calls unchanged.
+  function applyPlanetBend(material) {
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uPlanetBend = planetUniform;
+      shader.vertexShader = 'uniform float uPlanetBend;\n' + shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `vec4 mvPosition = vec4( transformed, 1.0 );
+        #ifdef USE_INSTANCING
+          mvPosition = instanceMatrix * mvPosition;
+        #endif
+        vec4 planetWorld = modelMatrix * mvPosition;
+        float planetD2 = dot( planetWorld.xz, planetWorld.xz );
+        planetWorld.y -= uPlanetBend * 9.0 * ( 1.0 - exp( -planetD2 / 512.0 ) );
+        mvPosition = viewMatrix * planetWorld;
+        gl_Position = projectionMatrix * mvPosition;`);
+    };
+    material.customProgramCacheKey = () => 'planet-bend';
+    return material;
+  }
+  const paper = (color) => applyPlanetBend(new THREE.MeshToonMaterial({ color, gradientMap: toonMap, flatShading: true }));
   scene.background = new THREE.Color(0xfdf3e3);
   scene.fog = new THREE.Fog(0xfdf3e3, 45, 180);
   scene.add(new THREE.HemisphereLight(0xfff4dc, 0x6f859c, 1.05));
@@ -375,8 +415,11 @@ export function start(seed, regionId = 'main') {
   );
   rim.position.y = -1.05;
   scene.add(rim);
+  // RingGeometry with radial segments (not a centre-fan circle) so the
+  // planet bend curves the sea smoothly and the shore ripples stay on
+  // its surface instead of sinking under a linear fan interpolation.
   const sea = new THREE.Mesh(
-    new THREE.CircleGeometry(60, 40),
+    new THREE.RingGeometry(0.01, 60, 48, 20),
     paper(0xa8d8ea)
   );
   sea.rotation.x = -Math.PI / 2;
@@ -513,6 +556,7 @@ export function start(seed, regionId = 'main') {
   // probe. Adds no draw calls.
   window.__townplace = {
     renderer, scene, camera, controls,
+    planet: { toggle: togglePlanet, get on() { return planetOn; }, get bend() { return planetBend; } },
     distant: distantGroup ? {
       group: distantGroup,
       mountains: distantGroup.getObjectByName('mountains'),
@@ -748,7 +792,7 @@ export function start(seed, regionId = 'main') {
   shrineGroup.position.set(island.shrine.x, 0, island.shrine.z);
   shrineGroup.visible = false;
   scene.add(shrineGroup);
-  const shrineRing = new THREE.Mesh(new THREE.RingGeometry(5.7, 6, 40), new THREE.MeshBasicMaterial({ color: 0xf2e3c6, transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
+  const shrineRing = new THREE.Mesh(new THREE.RingGeometry(5.7, 6, 40), applyPlanetBend(new THREE.MeshBasicMaterial({ color: 0xf2e3c6, transparent: true, opacity: 0.5, side: THREE.DoubleSide })));
   shrineRing.rotation.x = -Math.PI / 2;
   shrineRing.position.set(island.shrine.x, 0.04, island.shrine.z);
   shrineRing.visible = false;
@@ -1078,6 +1122,15 @@ export function start(seed, regionId = 'main') {
     } else {
       hud.textContent = [parts.goal, parts.res, feedText, parts.details].filter(Boolean).join('\n');
     }
+    // Planet bend transition: ease 0<->1 over ~0.8s, smoothstep ends.
+    const planetTarget = planetOn ? 1 : 0;
+    if (planetBend !== planetTarget) {
+      const step = dt * 1.4;
+      planetBend = planetTarget > planetBend
+        ? Math.min(planetTarget, planetBend + step)
+        : Math.max(planetTarget, planetBend - step);
+    }
+    planetUniform.value = planetBend * planetBend * (3 - 2 * planetBend);
     renderer.render(scene, camera);
   }
   requestAnimationFrame(frame);
