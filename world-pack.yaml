@@ -1,0 +1,38 @@
+# ProjectGO world-pack — The Seed ecosystem registration candidate #002.
+# Schema source: waterdolphinkiller/the-seed templates/world-pack.yaml
+# and kernel/world-pack.schema.yaml (checked 2026-12-14).
+# Content source: kttcat/ProjectGO public README only.
+# Values marked provisional are placeholders awaiting maintainer decision.
+schema: "the-seed/world-pack/v1"
+world_id: "project-go"
+display_name: "ProjectGO / Townplace"
+genre: "urban_fantasy"  # 都市奇幻
+version: "0.1.0"
+# World-pack documents only; code MIT; third-party assets excluded (see world-pack/README.md).
+license_content: "CC-BY-SA-4.0"
+license_code: "MIT"
+# provisional: public repo code is MIT; commercial intent not declared in README.
+non_commercial: false
+
+topology:
+  # Townplace main island + shrine island; Tsim Sha Tsui is a demo city zone.
+  type: "archipelago"   # vertical_tower | open_continent | archipelago | orbital_ring
+  total_zones: 2        # provisional: zone-01 townplace, zone-02 tst demo city
+  scale_unit: "meters"
+
+ruleset:
+  # Kernel spec lists: melee_skill_frames | ballistic | hybrid | social_crafting
+  combat_model: "social_crafting"
+  magic_system: "none"  # none | elemental | tactical_tech | custom
+  # Public README: slow pace, no punishing failure. Enum not fixed by schema.
+  permadeath_mode: "none"
+  currency_name: "settlement_tokens"  # provisional: no currency named in public README
+  skill_proficiency_cap: 1000
+
+nexus_compatibility:
+  accepts_inbound_avatars: true
+  exports_outbound_avatars: true
+  # provisional: no registered social-crafting profile exists in the-seed yet.
+  conversion_profile: "social_crafting_v1"
+  strip_world_exclusive_items: true
+  preserve_skill_proficiency_ratio: 0.85
