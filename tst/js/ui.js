@@ -23,6 +23,7 @@ import {
   lightingAuto, setLightingAuto, nightMode,
 } from './state.js';
 import { pierDeck } from './world.js';
+import { sfx, isSoundEnabled, setSoundEnabled } from './sound.js';
 import { nearestTalkNpc, talkToNpc } from './npc.js';
 import {
   bench, sitState, SIT_RANGE, toggleSit, car, CAR_RANGE, toggleCar,
@@ -198,6 +199,7 @@ export function syncSettingsUI() {
   document.querySelector('#set-night .set-val').textContent = nightMode ? '開' : '關';
   document.querySelector('#set-autolight .set-val').textContent = lightingAuto ? '開' : '關';
   document.querySelector('#set-nav .set-val').textContent = navMode ? '開' : '關';
+  document.querySelector('#set-sound .set-val').textContent = isSoundEnabled() ? '開' : '關';
   syncRoomButton();
   syncDressUpUI();
 }
@@ -227,6 +229,7 @@ document.getElementById('set-shadow').addEventListener('click', () => { setShado
 document.getElementById('set-night').addEventListener('click', () => { setNightMode(!nightMode); syncSettingsUI(); });
 document.getElementById('set-autolight').addEventListener('click', () => { setLightingAuto(!lightingAuto); if (lightingAuto) applySolarLighting(); syncSettingsUI(); });
 document.getElementById('set-nav').addEventListener('click', () => { setNavMode(!navMode); syncSettingsUI(); });
+document.getElementById('set-sound').addEventListener('click', () => { setSoundEnabled(!isSoundEnabled()); syncSettingsUI(); });
 document.getElementById('set-pick').addEventListener('click', () => fileInput.click());
 
 
@@ -511,6 +514,7 @@ export function updatePromptBar() {
         charPos.z >= e.minZ - 2 && charPos.z <= e.maxZ + 2) {
       firstGoalDone = true;
       lsSet(FIRST_GOAL_KEY, '1');
+      sfx('goal');
     }
   }
   let text = '';
@@ -592,6 +596,7 @@ function eventMarkerPos() {
 }
 
 function showEventCard(kind, body, buttons) {
+  sfx('event');
   eventCardKind = kind;
   eventCardActions = buttons.map((b) => b[1]);
   eventCardOpen = true;

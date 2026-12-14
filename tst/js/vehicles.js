@@ -17,6 +17,7 @@ import {
   model, charPos, charYaw, setCharYaw, moving, modelCenter,
   carState, setCarState, bikeState, setBikeState,
 } from './state.js';
+import { sfx } from './sound.js';
 
 // Injected by main.js (see initVehicles call there, before animate();
 // create* calls happen later, on map load).
@@ -266,7 +267,7 @@ export function toggleCar() {
     // snap to the enter-start point, 1.76m behind the door (v1: no walk-up
     // animation) — the Entering Car clip's own root motion walks him forward
     // to the door from there
-    setCarState('entering');
+    setCarState('entering'); sfx('door');
     const start = carLocalToWorld(CAR_ENTER_START_LOCAL);
     charPos.set(start.x, groundHeight(start.x, start.z, car.pos.y), start.z);
     _prevPos.copy(charPos); // so the speedometer doesn't spike on the enter snap
@@ -283,7 +284,7 @@ export function toggleCar() {
   } else if (carState === 'driving') {
     if (getBryce().oneShot) return;
     if (!getBryce().clips['Exiting Car']) return;
-    setCarState('exiting');
+    setCarState('exiting'); sfx('door');
     car.speed = 0;
     if (!playOneShot('Exiting Car', () => {
       if (carState !== 'exiting') return; // cancelled
@@ -958,11 +959,11 @@ export function tryBike() {
     getBryce().group.rotation.y = charYaw;
     getBryce().group.rotation.z = 0;
     _prevPos.copy(charPos); // so the speedometer doesn't spike on the mount snap (same as the car enter fix)
-    setBikeState('riding');
+    setBikeState('riding'); sfx('bell');
     playLoco(getBryce().clips['Riding'] ? 'Riding' : 'Sitting Idle');
   } else if (bikeState === 'riding') {
     if (getBryce().oneShot) return;
-    setBikeState('dismounting');
+    setBikeState('dismounting'); sfx('click');
     bike.speed = 0;
     exitBikeToGround();
   }
