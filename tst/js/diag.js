@@ -115,12 +115,21 @@ export function diagnostics() {
 
 // Copy to clipboard; resolves { ok, text } — on failure the caller
 // shows the text so the player can copy it by hand (iOS Safari
-// clipboard permissions are the usual failure).
+// clipboard permissions are the usual failure). The write is raced
+// against a timeout: on some mobile browsers/webviews the clipboard
+// promise neither resolves nor rejects, and an un-raced await left
+// the button looking dead (uyu real-device report 2026-12-14).
 export async function copyDiagnostics() {
   const text = JSON.stringify(diagnostics(), null, 2);
   try {
-    await navigator.clipboard.writeText(text);
-    return { ok: true, text };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await Promise.race([
+        navigator.clipboard.writeText(text),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('clipboard timeout')), 1500)),
+      ]);
+      return { ok: true, text };
+    }
   } catch (e) { /* fall through to the legacy path */ }
   try {
     const ta = document.createElement('textarea');
