@@ -26,6 +26,7 @@ import { pierDeck } from './world.js';
 import { initQuest, updateQuest, questHint, questAdvance, questStep } from './quest.js';
 import { sfx, isSoundEnabled, setSoundEnabled } from './sound.js';
 import { setTrainActive } from './train.js';
+import { markFunnel, copyDiagnostics } from './diag.js';
 import { nearestTalkNpc, talkToNpc } from './npc.js';
 import {
   bench, sitState, SIT_RANGE, toggleSit, car, CAR_RANGE, toggleCar,
@@ -53,6 +54,10 @@ export function initUi(deps) {
   EVENT_ENABLED = params.get('event') !== '0';
   initQuest({
     lsGet, lsSet, showToast, sfx,
+    onAdvance: (id) => {
+      markFunnel(id === 'pier' ? 'pier_done' : 'quest_' + id);
+      if (id === 'bench') markFunnel('quest_done');
+    },
     eventEnabled: EVENT_ENABLED,
     getPos: () => charPos,
     targets: {
@@ -252,6 +257,25 @@ document.getElementById('set-autolight').addEventListener('click', () => { setLi
 document.getElementById('set-nav').addEventListener('click', () => { setNavMode(!navMode); syncSettingsUI(); });
 document.getElementById('set-sound').addEventListener('click', () => { setSoundEnabled(!isSoundEnabled()); syncSettingsUI(); });
 document.getElementById('set-pick').addEventListener('click', () => fileInput.click());
+// Verification loop: one-tap diagnostics JSON for bug reports.
+// Clipboard failure (iOS permissions) falls back to showing the
+// JSON in settings so it can be copied by hand.
+document.getElementById('set-diag').addEventListener('click', async () => {
+  const { ok, text } = await copyDiagnostics();
+  const msg = document.getElementById('diag-msg');
+  const pre = document.getElementById('diag-fallback');
+  if (ok) {
+    msg.textContent = '診斷資料已複製，貼給回報對象即可。';
+    msg.style.display = '';
+    pre.style.display = 'none';
+    showToast('診斷資料已複製', 2500);
+  } else {
+    msg.textContent = '自動複製失敗，請長按下方文字手動複製：';
+    msg.style.display = '';
+    pre.textContent = text;
+    pre.style.display = '';
+  }
+});
 
 
 // ---------- D: pinch-zoom lock ----------
@@ -645,6 +669,7 @@ function hideEventCard() {
 }
 
 function openEventMessage() {
+  markFunnel('event_card');
   eventStage = 'card';
   showEventCard('message',
     '異常訊號 — 碼頭廣場海濱一帶，維港水面有規律的干擾脈衝。你正站在訊號最清楚的位置：天星小輪航道旁的觀景點。',
