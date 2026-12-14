@@ -2,9 +2,9 @@
 
 [繁體中文](#繁體中文)
 
-**ProjectGO** is the name of this repository. It holds two playable web prototypes that share the same Three.js stack and development rhythm:
+**ProjectGO** is a forkable city base plus systems: a runnable, modifiable 3D city foundation others can take and build their own city on. Tsim Sha Tsui is the first demonstration city proving the pipeline — not the product itself. This repository holds two playable web prototypes that share the same Three.js stack:
 
-- **ProjectGO (Tsim Sha Tsui)** — a realistic Hong Kong open-world exploration prototype. Walk around Tsim Sha Tsui in your browser, built from real Hong Kong 3D map data.
+- **ProjectGO (Tsim Sha Tsui)** — the demonstration city. Walk around Tsim Sha Tsui in your browser, built from real Hong Kong 3D map data.
 - **Townplace** — the game. A papercraft, healing, all-ages settlement-management prototype. Its role is a **gameplay-rules validator**: prove the rules are fun and playable here first, then decide the shape of the full game. It is not a miniature of the full game.
 
 Play:
@@ -13,7 +13,7 @@ Play:
 
 ## ProjectGO (Tsim Sha Tsui)
 
-Explore Tsim Sha Tsui in your browser. You start at the Star Ferry Pier plaza, then walk, drive, ride, or fly across a 750 x 1200 m map with 460 real buildings. This web demo validates the core interactions; the full game targets Unreal Engine 6.
+Explore Tsim Sha Tsui in your browser. You start at the Star Ferry Pier plaza, then walk, drive, ride, or fly across a 750 x 1200 m map with 460 real buildings. This web demo validates the core interactions. Long-term engine route: web prototype first, then Unreal Engine 5.8 toward a stable 6.0 — "UE6" in older notes refers to that future target, not a current engine.
 
 - Walk / drive / fly, with cars and motorcycles
 - Eat, sleep, wander — a personal room, outfit changes, NPCs, and a pet dog
@@ -58,9 +58,9 @@ MIT covers the code in this repo only, not the 3D assets: character models are M
 
 # 繁體中文
 
-**ProjectGO** 是這個 repo 的名字，裡面有兩個可玩的網頁原型，共用同一套 Three.js 技術與開發節奏：
+**ProjectGO** 是可 fork 的城市底圖＋系統：一套能跑、能改的 3D 城市基礎，別人可以拿去做自己的城市。尖沙咀是第一個示範城市，證明管線跑得通——它不是產品本身。這個 repo 裡有兩個可玩的網頁原型，共用同一套 Three.js 技術，兩邊不合併成一個遊戲：
 
-- **ProjectGO（尖沙咀）**——寫實香港開放世界探索原型。用真實香港 3D 地圖資料，在瀏覽器裡逛尖沙咀。
+- **ProjectGO（尖沙咀）**——示範城市。用真實香港 3D 地圖資料，在瀏覽器裡逛尖沙咀。
 - **Townplace**——遊戲名。紙雕風、治療系、全年齡向的據點經營原型。它的定位是**玩法規則驗證器**：先用它把規則驗證到好玩、可玩，再決定完整遊戲的形狀；它不是完整遊戲的縮小版。
 
 試玩：
@@ -69,7 +69,7 @@ MIT covers the code in this repo only, not the 3D assets: character models are M
 
 ## ProjectGO（尖沙咀）
 
-在瀏覽器裡逛尖沙咀。你一開始站在天星碼頭前廣場，接著可以在 750 × 1200 公尺的地圖上走路、開車、騎車、飛行，穿過 460 棟真實建築。這個網頁 demo 是先拿來驗證核心互動的原型；完整遊戲的目標是 Unreal Engine 6。
+在瀏覽器裡逛尖沙咀。你一開始站在天星碼頭前廣場，接著可以在 750 × 1200 公尺的地圖上走路、開車、騎車、飛行，穿過 460 棟真實建築。這個網頁 demo 是先拿來驗證核心互動的原型。長期引擎路線：先網頁原型，再朝 Unreal Engine 5.8／穩定 6.0 推進——舊文件寫的「UE6」指這個未來目標，不是現行引擎。
 
 - 走路／開車／飛行，有汽車跟機車
 - 吃飯、睡覺、閒晃——有個人房間、換裝、NPC 跟一隻寵物狗
