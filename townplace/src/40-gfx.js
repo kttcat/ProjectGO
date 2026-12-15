@@ -747,32 +747,148 @@ export function start(seed, regionId = 'main') {
     } : null,
   };
 
+  // Cut calls, first cut (perf budget, proof baseline overview 250):
+  // trees (~60 x trunk/crown/crownTop) and bushes were ~200 of the
+  // 250 overview draw calls, each with its own geometry + material.
+  // They now render as 4 InstancedMesh parts (trunk, crown,
+  // crownTop, bush) sharing one geometry + one paper() material per
+  // part; planet bend already handles USE_INSTANCING (fake-shadow
+  // discs), so the dome curve is unchanged. Per-tree state stays in
+  // the old proxy groups (position / userData.fall / visible) that
+  // shadows, the R key and click-inspect already read; instance
+  // matrices are recomposed from those proxies every frame, so
+  // felling topple and bush shrink behave exactly as before.
+  // LOD parity: each part has a high set and a low set with the same
+  // segment counts the batch-LOD swap used (sphere 4x3, cylinder
+  // radial 4); updateLod toggles which set is visible, so near/far
+  // triangle counts match the pre-batch scene at both distances —
+  // no quality cut. Season colours: the shared crown/crownTop/bush
+  // materials register once instead of per tree (same colours).
+  // Click-inspect maps InstancedMesh instanceId back to the tree /
+  // bush. Rollback: ?novegbatch=1 restores per-mesh trees/bushes.
+  // Measured trade-off (proof cams, seed=1): overview calls
+  // 250 -> 78, but tris rise in close views (street 14,943 ->
+  // 20,039) because one island-wide set loses per-tree frustum
+  // culling; a 2x2 quadrant split was tried and reverted (calls
+  // +9, tris barely moved — quadrant bounding spheres still
+  // intersect close frustums). Absolute tris stay ~20k; whether
+  // the calls/tris exchange is accepted is uyu's call (budget
+  // spec: over-threshold tris is not silently absorbed).
+  const noVegBatch = new URLSearchParams(location.search).get('novegbatch') === '1';
+  const treeList = island.trees;
+  const bushList = island.bushes.filter((b) => !b.farm);
   const treeMeshes = new Map();
-  for (const t of island.trees) {
+  for (const t of treeList) {
     const g = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.7, 6), paper(0xc9a17a));
-    trunk.position.y = 0.35;
-    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.62, 7, 5), paper(isIsland ? 0x6fae6f : 0x8fce8f));
-    crown.scale.y = 0.75;
-    crown.position.y = 1.15;
-    const crownTop = new THREE.Mesh(new THREE.SphereGeometry(0.4, 7, 5), paper(isIsland ? 0x9fd89f : 0xb5e3b0));
-    crownTop.scale.y = 0.7;
-    crownTop.position.y = 1.5;
-    seasonVegMats.push({ mat: crown.material, role: isIsland ? 'crownIsland' : 'crown' });
-    seasonVegMats.push({ mat: crownTop.material, role: isIsland ? 'crownTopIsland' : 'crownTop' });
-    g.add(trunk, crown, crownTop);
     g.position.set(t.x, heightAt(t.x, t.z), t.z);
     scene.add(g);
     treeMeshes.set(t.id, g);
   }
   const bushMeshes = new Map();
-  for (const b of island.bushes) {
-    if (b.farm) continue;
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.32, 7, 5), paper(0xf4a9b8));
-    seasonVegMats.push({ mat: m.material, role: 'bush' });
+  for (const b of bushList) {
+    const m = new THREE.Object3D();
     m.position.set(b.x, groundY(b.x, b.z, 0.3), b.z);
     scene.add(m);
     bushMeshes.set(b.id, m);
+  }
+  // part: [highGeo, lowGeo, material, localY, scaleY, count, kind]
+  const vegParts = noVegBatch ? null : [
+    { name: 'trunk', kind: 'tree', y: 0.35, sy: 1,
+      high: new THREE.CylinderGeometry(0.09, 0.12, 0.7, 6),
+      low: new THREE.CylinderGeometry(0.09, 0.12, 0.7, 4),
+      mat: paper(0xc9a17a) },
+    { name: 'crown', kind: 'tree', y: 1.15, sy: 0.75,
+      high: new THREE.SphereGeometry(0.62, 7, 5),
+      low: new THREE.SphereGeometry(0.62, 4, 3),
+      mat: paper(isIsland ? 0x6fae6f : 0x8fce8f) },
+    { name: 'crownTop', kind: 'tree', y: 1.5, sy: 0.7,
+      high: new THREE.SphereGeometry(0.4, 7, 5),
+      low: new THREE.SphereGeometry(0.4, 4, 3),
+      mat: paper(isIsland ? 0x9fd89f : 0xb5e3b0) },
+    { name: 'bush', kind: 'bush', y: 0, sy: 1,
+      high: new THREE.SphereGeometry(0.32, 7, 5),
+      low: new THREE.SphereGeometry(0.32, 4, 3),
+      mat: paper(0xf4a9b8) },
+  ];
+  if (vegParts) {
+    seasonVegMats.push({ mat: vegParts[1].mat, role: isIsland ? 'crownIsland' : 'crown' });
+    seasonVegMats.push({ mat: vegParts[2].mat, role: isIsland ? 'crownTopIsland' : 'crownTop' });
+    seasonVegMats.push({ mat: vegParts[3].mat, role: 'bush' });
+    for (const part of vegParts) {
+      const count = part.kind === 'tree' ? treeList.length : bushList.length;
+      part.sets = ['high', 'low'].map((level) => {
+        const inst = new THREE.InstancedMesh(part[level], part.mat, count);
+        inst.name = 'veg-' + part.name + '-' + level;
+        inst.frustumCulled = false; // instances span the island
+        inst.visible = level === 'high';
+        inst.userData.vegPart = part;
+        scene.add(inst);
+        return inst;
+      });
+    }
+  } else {
+    // Rollback path: original per-mesh trees/bushes as proxy children.
+    for (const t of treeList) {
+      const g = treeMeshes.get(t.id);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.7, 6), paper(0xc9a17a));
+      trunk.position.y = 0.35;
+      const crown = new THREE.Mesh(new THREE.SphereGeometry(0.62, 7, 5), paper(isIsland ? 0x6fae6f : 0x8fce8f));
+      crown.scale.y = 0.75;
+      crown.position.y = 1.15;
+      const crownTop = new THREE.Mesh(new THREE.SphereGeometry(0.4, 7, 5), paper(isIsland ? 0x9fd89f : 0xb5e3b0));
+      crownTop.scale.y = 0.7;
+      crownTop.position.y = 1.5;
+      seasonVegMats.push({ mat: crown.material, role: isIsland ? 'crownIsland' : 'crown' });
+      seasonVegMats.push({ mat: crownTop.material, role: isIsland ? 'crownTopIsland' : 'crownTop' });
+      g.add(trunk, crown, crownTop);
+    }
+    for (const b of bushList) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.32, 7, 5), paper(0xf4a9b8));
+      seasonVegMats.push({ mat: m.material, role: 'bush' });
+      m.position.copy(bushMeshes.get(b.id).position);
+      scene.add(m);
+      bushMeshes.set(b.id, m);
+    }
+  }
+  const vegDummy = new THREE.Object3D();
+  function updateVegInstances() {
+    if (!vegParts) return;
+    for (const part of vegParts) {
+      if (part.kind === 'tree') {
+        treeList.forEach((t, i) => {
+          const g = treeMeshes.get(t.id);
+          const fall = g.userData.fall ?? 0;
+          const s = g.visible ? 1 : 0;
+          const rot = g.rotation.z;
+          vegDummy.position.set(
+            g.position.x - Math.sin(rot) * part.y,
+            g.position.y + Math.cos(rot) * part.y,
+            g.position.z);
+          vegDummy.rotation.set(0, 0, rot);
+          vegDummy.scale.set(s, s * part.sy, s);
+          vegDummy.updateMatrix();
+          for (const inst of part.sets) inst.setMatrixAt(i, vegDummy.matrix);
+        });
+      } else {
+        bushList.forEach((b, i) => {
+          const m = bushMeshes.get(b.id);
+          const s = m.visible ? m.scale.x : 0;
+          vegDummy.position.copy(m.position);
+          vegDummy.rotation.set(0, 0, 0);
+          vegDummy.scale.set(s, s, s);
+          vegDummy.updateMatrix();
+          for (const inst of part.sets) inst.setMatrixAt(i, vegDummy.matrix);
+        });
+      }
+      for (const inst of part.sets) inst.instanceMatrix.needsUpdate = true;
+    }
+  }
+  updateVegInstances();
+  if (window.__townplace) {
+    window.__townplace.veg = vegParts ? {
+      trees: treeList.length, bushes: bushList.length,
+      parts: vegParts.map((p) => p.name),
+    } : null;
   }
   const monumentMesh = new THREE.Mesh(
     new THREE.BoxGeometry(1.4, 1, 1.4),
@@ -1452,7 +1568,19 @@ export function start(seed, regionId = 'main') {
       for (const [g, text] of buildingMeshes) if (g.visible && g.children.includes(h.object)) { selected = text; buildingHit = true; break; }
       if (buildingHit) break;
       let matched = false;
-      for (const t of island.trees) if (treeMeshes.get(t.id) === h.object || treeMeshes.get(t.id).children.includes(h.object)) { selected = t.farBank && t.locked ? '樹：對岸樹林，需道路 Lv2 通橋才可砍' : `樹：木材 ${t.alive ? t.wood : 0}`; matched = true; break; }
+      // Instanced vegetation: instanceId is the tree/bush index.
+      // Only the LOD-active set counts (the hidden set raycasts too).
+      const vegPart = h.object.userData && h.object.userData.vegPart;
+      if (vegPart && h.instanceId !== undefined && h.object === vegPart.sets[lodFar ? 1 : 0]) {
+        if (vegPart.kind === 'tree') {
+          const t = treeList[h.instanceId];
+          if (t) { selected = t.farBank && t.locked ? '樹：對岸樹林，需道路 Lv2 通橋才可砍' : `樹：木材 ${t.alive ? t.wood : 0}`; matched = true; }
+        } else {
+          const b = bushList[h.instanceId];
+          if (b) { selected = `灌木：食物 ${b.food}`; matched = true; }
+        }
+      }
+      if (!matched) for (const t of island.trees) if (treeMeshes.get(t.id) === h.object || treeMeshes.get(t.id).children.includes(h.object)) { selected = t.farBank && t.locked ? '樹：對岸樹林，需道路 Lv2 通橋才可砍' : `樹：木材 ${t.alive ? t.wood : 0}`; matched = true; break; }
       if (matched) break;
       for (const b of island.bushes) if (!b.farm && bushMeshes.get(b.id) === h.object) { selected = `灌木：食物 ${b.food}`; matched = true; break; }
       if (matched) break;
@@ -1520,6 +1648,11 @@ export function start(seed, regionId = 'main') {
       lodFar = wantFar;
       lodScan();
       for (const [mesh, pair] of lodRegistry) mesh.geometry = lodFar ? pair.low : pair.high;
+      // Instanced vegetation: same near/far switch, whole-set toggle.
+      if (vegParts) for (const part of vegParts) {
+        part.sets[0].visible = !lodFar;
+        part.sets[1].visible = lodFar;
+      }
     } else if (lodFrame % 240 === 0) {
       lodScan(); // catch dynamically added villager meshes
     }
@@ -1563,6 +1696,7 @@ export function start(seed, regionId = 'main') {
       m.scale.set(s, s, s);
       m.visible = s > 0.36;
     }
+    updateVegInstances(); // instance matrices follow the proxies
     // Season transition: one progress, channel windows (see
     // applySeason). Weather still dims the sun instantly.
     if (seasonPin !== null) applySeason(seasonPin);
