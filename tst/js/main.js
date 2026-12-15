@@ -39,7 +39,7 @@ import { initVehicles, sleepState } from './vehicles.js';
 import {
   initRoom, WARDROBE_RANGE, inRoom, roomBed, roomWardrobe, openDressUp,
 } from './room.js';
-import { initTrain } from './train.js';
+import { initTrain, updateTrain } from './train.js';
 import { initSound } from './sound.js';
 import { initProps, applyManifestSigns } from './props.js';
 import { markMilestone, noteFps, updateDebugOverlay, setDiagProviders } from './diag.js';
@@ -63,6 +63,7 @@ function animate() {
 
   if (model) updateWalk(dt);
   updateFerry(dt, clock.elapsedTime);
+  updateTrain(dt);
   if (bryce && bryce.mixer) bryce.mixer.update(dt);
   applyRideLean(dt); // riding tuck, after the mixer so it isn't overwritten
   applyRideIK(); // riding hands onto the grips, right after the lean
@@ -150,7 +151,7 @@ async function boot() {
     render: () => ({ calls: renderer.info.render.calls,
                      triangles: renderer.info.render.triangles }),
   });
-  initTrain();
+  initTrain({ scene, groundHeight });
   initSound();
   initProps({ scene, groundHeight });
 
