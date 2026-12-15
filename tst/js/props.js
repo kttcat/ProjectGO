@@ -57,6 +57,94 @@ const SIGNS = [
   { title: '的士站', sub: 'TAXI STAND', bar: '#c8102e', raw: [180, 426], yaw: 0 },
 ];
 
+// ---------- waterfront navigation band (floor-041 wave-tile trial) ----------
+// Ground pattern band from the Space Museum plaza spawn to the
+// waterfront viewpoint, so guidance lives in the world, not only in
+// the HUD arrow (which stays). Route anchors are existing verified
+// points, not invented: spawn raw (220,465), viewpoint sign/check-in
+// raw (256,502), pier deck gap start raw (270,520). Spec, fixed:
+// band width 1.2m, one pattern tile every 2m, opacity 0.88,
+// y = ground + 0.035m (anti z-fight), subdivided every 2m so the
+// ribbon follows groundHeight. Hong Kong harbour motif drawn from
+// scratch (teal band, cream wave arcs, gold chevron pointing along
+// the route) — not the SAO tile artwork.
+const NAV_ROUTE_RAW = [[220, 465], [256, 502], [270, 522]];
+const NAV_WIDTH = 1.2, NAV_TILE_M = 2, NAV_OPACITY = 0.88, NAV_Y_OFF = 0.035;
+
+function makeNavBandTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = '#0f5e63'; x.fillRect(0, 0, 256, 256);
+  x.fillStyle = '#c9a227';
+  x.fillRect(0, 0, 10, 256); x.fillRect(246, 0, 10, 256);
+  // cream wave arcs (harbour water), two rows per tile
+  x.strokeStyle = '#f2ead8'; x.lineWidth = 9; x.lineCap = 'round';
+  for (const cy of [70, 150]) {
+    for (let i = 0; i < 3; i++) {
+      x.beginPath();
+      x.arc(48 + i * 80, cy, 30, Math.PI * 1.08, Math.PI * 1.92);
+      x.stroke();
+    }
+  }
+  // gold chevron pointing along +v (route direction)
+  x.strokeStyle = '#e8c766'; x.lineWidth = 16; x.lineJoin = 'round';
+  x.beginPath();
+  x.moveTo(78, 238); x.lineTo(128, 196); x.lineTo(178, 238);
+  x.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+
+function createNavBand() {
+  const pts = [];
+  for (let s = 0; s < NAV_ROUTE_RAW.length - 1; s++) {
+    const [ax, az] = NAV_ROUTE_RAW[s];
+    const [bx, bz] = NAV_ROUTE_RAW[s + 1];
+    const len = Math.hypot(bx - ax, bz - az);
+    const steps = Math.max(1, Math.round(len / NAV_TILE_M));
+    for (let i = s === 0 ? 0 : 1; i <= steps; i++) {
+      pts.push([ax + (bx - ax) * i / steps, az + (bz - az) * i / steps]);
+    }
+  }
+  const pos = [], uv = [], idx = [];
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i-1] + Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]));
+  pts.forEach(([rx, rz], i) => {
+    const [px, pz] = pts[Math.max(0, i - 1)];
+    const [nx, nz] = pts[Math.min(pts.length - 1, i + 1)];
+    let dx = nx - px, dz = nz - pz;
+    const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+    const cx = rx - modelCenter.x, cz = rz - modelCenter.z;
+    const y = groundHeight(cx, cz, 50) + NAV_Y_OFF;
+    const hw = NAV_WIDTH / 2;
+    pos.push(cx - dz * hw, y, cz + dx * hw, cx + dz * hw, y, cz - dx * hw);
+    uv.push(0, cum[i] / NAV_TILE_M, 1, cum[i] / NAV_TILE_M);
+    if (i > 0) {
+      const a = (i - 1) * 2;
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({
+    map: makeNavBandTexture(), transparent: true, opacity: NAV_OPACITY,
+    roughness: 0.85, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -1, side: THREE.DoubleSide,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'nav-band';
+  mesh.receiveShadow = true;
+  mesh.renderOrder = 1;
+  return mesh;
+}
+
 let group = null;
 export function createPlaceProps() {
   if (group) { scene.remove(group); group = null; }
@@ -89,6 +177,7 @@ export function createPlaceProps() {
     }
   });
   g.add(poles);
+  g.add(createNavBand());
   scene.add(g);
   group = g;
 }
