@@ -1,0 +1,150 @@
+# Tsim Sha Tsui city pack manifest (schema v0).
+# Declaration only: engine behaviour stays in tst/js/. Coordinates are
+# raw-frame metres copied from verified code anchors (config.js,
+# quest.js CHECKIN_POIS, props.js SIGNS, engine.js SPAWN_RAW);
+# bounds derived from roads.json grid (origin + nx/nz*cell + centre).
+schemaVersion: 0
+id: tst
+name:
+  zh-Hant: 尖沙咀
+  en: Tsim Sha Tsui
+version: "2026-12-15-nav-band"
+description:
+  zh-Hant: ProjectGO 第一個示範城市
+  en: First ProjectGO demo city
+source:
+  type: official-3d
+  provider: "香港地政總署 CSDI 3D-BIT00"
+  licence: "CSDI 3D-BIT00 terms (commercial use with attribution)"
+  attribution: "3D model data: Lands Department, HKSAR Government (CSDI 3D-BIT00)"
+  redistribution: attribution-only
+assetsLicence:
+  licence: CC-BY-SA-4.0
+origin:
+  raw: [0, 0]
+  recenterPin: [-35.882, 0, 279.256]
+  geo:
+    lat: 22.2942265
+    lon: 114.1725873
+    rotationDeg: null
+bounds:
+  minRaw: [-375, -299.981]
+  maxRaw: [375, 900.019]
+spawn:
+  raw: [220, 465]
+  headingDeg: null
+assets:
+  baseUrl: "https://pub-416445574a884243bd824c17d0b5a289.r2.dev"
+  terrain:
+    type: mesh
+    file: terrain-only.glb
+  buildings:
+    type: glb-atlas
+    file: atlas-full-perbuilding-fixed-draco-ktx2.glb
+  silhouette:
+    type: mesh
+    file: distant-silhouette.glb
+  collision:
+    roads: roads.json
+    buildings: buildings-collision.json
+    aabb: buildings-aabb.json
+  budget:
+    liteMB: 15.4
+pois:
+  - id: ferry
+    name: { zh-Hant: 海濱觀景點, en: Waterfront Viewpoint }
+    raw: [256, 502]
+    radiusM: 25
+    kind: landmark
+  - id: salisbury
+    name: { zh-Hant: 梳士巴利道, en: Salisbury Road }
+    raw: [220, 426]
+    radiusM: 25
+    kind: checkin
+  - id: canton
+    name: { zh-Hant: 廣東道, en: Canton Road }
+    raw: [-266, 465]
+    radiusM: 40
+    kind: checkin
+  - id: haiphong
+    name: { zh-Hant: 海防道, en: Haiphong Road }
+    raw: [160, 162]
+    radiusM: 25
+    kind: checkin
+  - id: tst-station
+    name: { zh-Hant: 尖沙咀站, en: Tsim Sha Tsui Station }
+    raw: [14, 426]
+    radiusM: 25
+    kind: station
+  - id: ets-station
+    name: { zh-Hant: 尖東站, en: East Tsim Sha Tsui Station }
+    raw: [300, 426]
+    radiusM: 25
+    kind: station
+questSchemaVersion: 1
+quests:
+  - id: pier
+    targetPoi: ferry
+    radiusM: 0
+    prompt: { zh-Hant: 往海邊走 }
+    completion: arrive
+  - id: event
+    targetPoi: ferry
+    radiusM: 16
+    prompt: { zh-Hant: 去海濱看看訊號 }
+    completion: event-card
+  - id: canton
+    targetPoi: canton
+    radiusM: 40
+    prompt: { zh-Hant: 回廣東道看看 }
+    completion: arrive
+  - id: bench
+    targetPoi: null
+    targetNote: "engine-resolved bench object position (world.js), no verified raw anchor"
+    radiusM: 6
+    prompt: { zh-Hant: 找張長椅坐下 }
+    completion: proximity
+signs:
+  - title: "天星小輪碼頭 ↙"
+    titleBack: "天星小輪碼頭"
+    sub: "往西南 · 尖沙咀海濱"
+    raw: [234, 452]
+    yawDeg: 180
+  - title: "海濱觀景點"
+    sub: "星光大道 · Avenue of Stars"
+    raw: [256, 502]
+    yawDeg: 180
+    poi: ferry
+  - title: "梳士巴利道"
+    sub: "Salisbury Road"
+    raw: [220, 426]
+    yawDeg: 0
+    poi: salisbury
+  - title: "廣東道"
+    sub: "Canton Road"
+    raw: [-258, 190]
+    yawDeg: 90
+    poi: canton
+  - title: "海防道"
+    sub: "Haiphong Road"
+    raw: [160, 162]
+    yawDeg: 0
+    poi: haiphong
+  - title: "尖沙咀站"
+    sub: "Tsim Sha Tsui Station · A 出口"
+    raw: [14, 426]
+    yawDeg: 0
+    poi: tst-station
+  - title: "尖東站"
+    sub: "East Tsim Sha Tsui Station"
+    raw: [300, 426]
+    yawDeg: 0
+    poi: ets-station
+  - title: "的士站"
+    sub: "TAXI STAND"
+    raw: [180, 426]
+    yawDeg: 0
+liveData:
+  - type: transit
+    provider: "MTR Next Train API (DATA.GOV.HK)"
+    stations: [tst-station, ets-station]
