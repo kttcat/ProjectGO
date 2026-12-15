@@ -108,6 +108,14 @@ renderer.setPixelRatio(isMobile ? 1 : Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = !isMobile;
 renderer.shadowMap.type = THREE.PCFShadowMap;
+// Static-shadow trial (floor-041 lesson, adapted): a full bake-once
+// does not fit TST — the shadow camera follows the character, the
+// sun moves in real time, and car/NPC shadows are dynamic. Instead
+// re-render the shadow map every 3rd frame (updateShadowFocus sets
+// needsUpdate): 2/3 of the shadow pass saved, dynamic-shadow lag
+// ~50ms at 60fps, below perception at 1024px over a 240m box.
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 app.appendChild(renderer.domElement);
@@ -495,8 +503,17 @@ function frameModel() {
   }
 }
 
+let shadowFrame = 0;
 export function updateShadowFocus() {
   if (!model) return;
+  // Shadow map refresh cadence (see autoUpdate note at renderer
+  // setup): every 3rd frame, plus the first frames after load so
+  // the map is never empty. Day/night sun movement is slow and is
+  // covered by the periodic refresh; toggling shadows forces one
+  // in setShadows().
+  if (shadowsOn && (++shadowFrame % 3 === 0 || shadowFrame < 3)) {
+    renderer.shadowMap.needsUpdate = true;
+  }
   const focus = charPos;
   const half = 120;
   sun.position.copy(focus).addScaledVector(sunDir, 500);
@@ -1627,6 +1644,7 @@ export let shadowsUserSet = false;
 export function setShadows(on) {
   shadowsOn = on;
   renderer.shadowMap.enabled = shadowsOn;
+  renderer.shadowMap.needsUpdate = true;
   sun.castShadow = shadowsOn;
   scene.traverse((o) => { if (o.isMesh && o.material) o.material.needsUpdate = true; });
 }
