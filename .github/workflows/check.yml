@@ -72,3 +72,5 @@ jobs:
           print(f'link check: {len(bad)} broken')
           sys.exit(1 if bad else 0)
           PYEOF
+     - name: Manifest validate
+       run: python3 tools/validate_pack.py tst/manifest.yaml
