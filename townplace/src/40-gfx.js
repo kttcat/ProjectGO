@@ -729,6 +729,55 @@ export function start(seed, regionId = 'main') {
     ship.position.set(28, heightAt(28, -50) - TERRAIN.seaY, -50); // hull offsets are sea-relative
     ship.rotation.y = -0.5;
     distantGroup.add(ship);
+    // Cut calls, second cut: the distant silhouettes are fully static
+    // (never move, never recolour — season tints do not touch them),
+    // yet each of the 32 pieces was its own mesh/material/draw call.
+    // Merge each subgroup (mountains 7, skyline 9, bridge 9, ship 7)
+    // into ONE vertex-coloured mesh: same geometry baked with the
+    // same local transforms, same colours (material colour copied
+    // into the colour attribute, white base), so tris are identical
+    // and only the call count drops. paper() carries the planet
+    // bend, so the merged silhouettes sink with the horizon exactly
+    // as before. Subgroup names/transforms stay for the fog probe.
+    // Trade-off, stated plainly: frustum culling is now per subgroup
+    // instead of per piece, so a view that clipped half the skyline
+    // draws the whole subgroup — tris can rise in edge views even
+    // though total scene tris are unchanged. Rollback:
+    // ?nodistantbatch=1 restores per-piece meshes.
+    const noDistantBatch = new URLSearchParams(location.search).get('nodistantbatch') === '1';
+    if (!noDistantBatch) {
+      const mergeStaticGroup = (group) => {
+        const pos = [], nor = [], col = [];
+        for (const mesh of [...group.children]) {
+          if (!mesh.isMesh) continue;
+          mesh.updateMatrix();
+          const geo = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+          geo.applyMatrix4(mesh.matrix);
+          const p = geo.attributes.position, n = geo.attributes.normal;
+          const c = mesh.material.color;
+          for (let i = 0; i < p.count; i++) {
+            pos.push(p.getX(i), p.getY(i), p.getZ(i));
+            nor.push(n.getX(i), n.getY(i), n.getZ(i));
+            col.push(c.r, c.g, c.b);
+          }
+          group.remove(mesh);
+        }
+        const merged = new THREE.BufferGeometry();
+        merged.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        merged.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+        merged.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        merged.computeBoundingSphere();
+        const mat = paper(0xffffff);
+        mat.vertexColors = true;
+        const mesh = new THREE.Mesh(merged, mat);
+        mesh.name = group.name + '-merged';
+        group.add(mesh);
+      };
+      mergeStaticGroup(mountains);
+      mergeStaticGroup(skyline);
+      mergeStaticGroup(bridge);
+      mergeStaticGroup(ship);
+    }
     scene.add(distantGroup);
   }
   // Debug/measure handle (read-only, for the L3 harness): renderer info,
