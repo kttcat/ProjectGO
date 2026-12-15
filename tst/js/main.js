@@ -10,8 +10,8 @@
 // All of it runs in one synchronous tick at module eval, as the
 // original single-file script did.
 import { BUILD_VERSION, applyManifestConfig } from './config.js';
-import { loadManifest, getManifestError } from './manifest.js';
-import { applyManifestQuest } from './quest.js';
+import { loadManifest, loadQuest, getManifestError } from './manifest.js';
+import { applyManifestQuest, applyQuestData } from './quest.js';
 import { model } from './state.js';
 import {
   initEngine, startEntry, scene, camera, renderer, loader, gl,
@@ -99,9 +99,10 @@ function animate() {
 // Ticket B: manifest first (2s timeout, built-in defaults on
 // failure), then the same init sequence as before.
 async function boot() {
-  const manifest = await loadManifest();
+  const [manifest, questData] = await Promise.all([loadManifest(), loadQuest()]);
   applyManifestConfig(manifest);
   applyManifestQuest(manifest);
+  applyQuestData(questData); // quest.yaml wins; null keeps built-in/legacy
   applyManifestSigns(manifest);
   if (manifest && manifest.spawn && Array.isArray(manifest.spawn.raw)) {
     SPAWN_RAW.x = manifest.spawn.raw[0];

@@ -66,8 +66,10 @@ null), `assets` (`baseUrl`, `terrain`, `buildings`, `collision`).
 
 Optional: `description`, `assetsLicence` (default CC BY-SA 4.0),
 `origin.geo` (`lat`, `lon`, `rotationDeg` may be null),
-`assets.silhouette`, `assets.budget`, `pois`, `questSchemaVersion`,
-`quests`, `signs`, `environment`, `liveData`. API keys never enter
+`assets.silhouette`, `assets.budget`, `pois`, `quest`
+(pointer `{file, schemaVersion}`; legacy inline `quests` +
+`questSchemaVersion` still accepted), `signs`, `environment`,
+`liveData`. API keys never enter
 the manifest.
 
 ### POIs
@@ -80,7 +82,12 @@ swap in a verified on-route point instead.
 
 ### Quests
 
-Quest format versions separately (`questSchemaVersion`). Each step:
+Quest format versions separately: steps live in `quest.yaml`
+(own `schemaVersion: 1`, ticket C), pointed at by the manifest
+`quest: {file, schemaVersion}`. Validate both together for
+`targetPoi` cross-checks:
+`python3 tools/validate_pack.py tst/manifest.yaml tst/quest.yaml`.
+Each step:
 `id` (unique), `targetPoi` (a POI id, or `null` with a
 `targetNote` explaining an engine-resolved dynamic target),
 `radiusM` (0–100), `prompt` (language map), `completion`:
