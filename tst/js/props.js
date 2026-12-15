@@ -63,13 +63,15 @@ const SIGNS = [
 // the HUD arrow (which stays). Route anchors are existing verified
 // points, not invented: spawn raw (220,465), viewpoint sign/check-in
 // raw (256,502), pier deck gap start raw (270,520). Spec, fixed:
-// band width 1.2m, one pattern tile every 2m, opacity 0.88,
+// band width 0.9m, one pattern tile every 2m, opacity 0.72
+// (conservative against the real cityscape: paving inlay, not a
+// billboard on the ground),
 // y = ground + 0.035m (anti z-fight), subdivided every 2m so the
 // ribbon follows groundHeight. Hong Kong harbour motif drawn from
 // scratch (teal band, cream wave arcs, gold chevron pointing along
 // the route) — not the SAO tile artwork.
 const NAV_ROUTE_RAW = [[220, 465], [256, 502], [270, 522]];
-const NAV_WIDTH = 1.2, NAV_TILE_M = 2, NAV_OPACITY = 0.88, NAV_Y_OFF = 0.035;
+const NAV_WIDTH = 0.9, NAV_TILE_M = 2, NAV_OPACITY = 0.72, NAV_Y_OFF = 0.035;
 
 function makeNavBandTexture() {
   const c = document.createElement('canvas');
