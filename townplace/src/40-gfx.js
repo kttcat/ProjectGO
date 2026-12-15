@@ -263,6 +263,22 @@ export function start(seed, regionId = 'main') {
     const isBlocked = !!reason;
     if (b.classList.contains('blocked') !== isBlocked) b.classList.toggle('blocked', isBlocked);
   }
+  function feedbackUrl() {
+    const st = proof && proof.stats ? proof.stats : null;
+    const calls = st ? st.calls : renderer.info.render.calls;
+    const tris = st ? st.tris : renderer.info.render.triangles;
+    const p95 = st ? st.p95Ms + 'ms' : '未量測（網址加 ?proof=hud 可量）';
+    const body = [
+      '## 意見 / 問題', '', '（寫在這裡）', '',
+      '## 環境（自動預填，送出前可改可刪）',
+      '- 裝置：' + navigator.userAgent,
+      '- 畫面：' + innerWidth + 'x' + innerHeight + ' @' + (window.devicePixelRatio || 1) + 'x',
+      '- seed：' + effectiveSeed + ' / 區域：' + regionId,
+      '- calls：' + calls + ' / tris：' + tris + ' / p95：' + p95,
+    ].join('\n');
+    return 'https://github.com/kttcat/ProjectGO/issues/new?title=' +
+      encodeURIComponent('[Townplace] 意見回饋') + '&body=' + encodeURIComponent(body);
+  }
   function refreshConsole() {
     if (!consoleEl) return;
     // P0-1 resident row: 採糧／採木／建造／暫停 (island: 淨化祭／暫停).
@@ -308,6 +324,10 @@ export function start(seed, regionId = 'main') {
     setButton('save', '存檔', '', () => { if (storageSet(serializeGame(effectiveSeed, island, econ, villagers), saveKey)) say('已存檔'); else { selected = '存檔失敗'; say('存檔失敗'); } }, groupSystemEl);
     const savedRaw = storageGet(saveKey);
     setButton('load', '讀檔', savedRaw ? '' : '無存檔', () => { try { const raw = storageGet(saveKey); if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, effectiveSeed)) { selected = '讀檔失敗'; say('讀檔失敗'); } else { say('已讀檔'); villagers.forEach((v, i) => { dollSaves[i] = v.doll; if (villagerMeshes[i]) rebuildVillager(i); else addVillagerMesh(i); }); } } catch { selected = '讀檔失敗'; say('讀檔失敗'); } }, groupSystemEl);
+    // Feedback entry (subtraction: one button, no form system): opens a
+    // prefilled GitHub issue; the player edits before submitting, so
+    // device/perf lines below are theirs to keep or delete.
+    setButton('feedback', '意見回饋', '', () => { window.open(feedbackUrl(), '_blank', 'noopener'); }, groupSystemEl);
     // Doll outfit: cycle the selected villager's part or color.
     // (P2-2 floating bar is out of scope; the group is hidden when no
     // villager is selected so the drawer stays short.)
