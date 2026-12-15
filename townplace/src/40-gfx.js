@@ -977,6 +977,61 @@ export function start(seed, regionId = 'main') {
     approach.position.set(0, 0.025, 3.25);
     scene.add(approach);
   }
+
+  // Fake contact shadows (floor-041 cats-disc trial): one InstancedMesh
+  // of translucent ground discs under buildings and trees, so paper
+  // forms sit on the ground without a shadow map. Spec (fixed):
+  // disc radius = footprint radius x 1.15 (table below), opacity 0.18,
+  // colour 0x2f4f3e (cool green-grey, warm-sun/cool-shadow palette),
+  // y = 0.015 above the ground top (y=0) to avoid z-fighting, below
+  // roads (top 0.05) so paths draw over shadows. 16-segment circle =
+  // 16 tris per disc. Planet bend: applyPlanetBend handles
+  // USE_INSTANCING, discs curve with the dome like everything else.
+  // Visibility mirrors each owner mesh every frame (hidden building =
+  // scale-0 disc; felled tree disc shrinks with the fall). Rollback:
+  // ?noshadow=1 skips the mesh entirely (baseline render).
+  const shadowEntries = [];
+  const addShadow = (obj, rx, rz = rx, dx = 0, dz = 0) => shadowEntries.push({ obj, rx, rz, dx, dz });
+  for (const g of treeMeshes.values()) addShadow(g, 0.72); // crown r 0.62
+  for (const m of bushMeshes.values()) addShadow(m, 0.4); // bush r 0.32
+  for (const h of houseMeshes) addShadow(h, 1.0); // walls 0.9 / roof r 0.85
+  addShadow(marketMesh, 0.85, 0.7); // canopy 1.3 x 1.0
+  addShadow(wellMesh, 0.65); // roof r 0.55
+  addShadow(shedMesh, 0.95); // body 1.0 x 0.9 / roof r 0.85
+  for (const g of Object.values(facilityMeshes)) addShadow(g, 0.75); // base 0.9
+  addShadow(shrineGroup, 1.15, 1.0, 0, 0.3); // platform 1.7 x 1.5 + steps
+  addShadow(monumentMesh, 1.0); // base 1.4 x 1.4
+  if (isIsland && islandHall) addShadow(islandHall, 0.95);
+  if (isIsland && islandTorii) addShadow(islandTorii, 0.8, 0.45);
+  const noShadow = new URLSearchParams(location.search).get('noshadow') === '1';
+  let shadowMesh = null;
+  const shadowDummy = new THREE.Object3D();
+  function updateShadows() {
+    if (!shadowMesh) return;
+    shadowEntries.forEach((e, i) => {
+      const fall = e.obj.userData.fall ?? 0;
+      const s = e.obj.visible ? Math.max(0, 1 - fall) : 0;
+      shadowDummy.position.set(e.obj.position.x + e.dx, 0.015, e.obj.position.z + e.dz);
+      shadowDummy.scale.set(e.rx * s, 1, e.rz * s);
+      shadowDummy.updateMatrix();
+      shadowMesh.setMatrixAt(i, shadowDummy.matrix);
+    });
+    shadowMesh.instanceMatrix.needsUpdate = true;
+  }
+  if (!noShadow) {
+    const discGeo = new THREE.CircleGeometry(1, 16);
+    discGeo.rotateX(-Math.PI / 2);
+    shadowMesh = new THREE.InstancedMesh(
+      discGeo,
+      applyPlanetBend(new THREE.MeshBasicMaterial({ color: 0x2f4f3e, transparent: true, opacity: 0.18, depthWrite: false })),
+      shadowEntries.length
+    );
+    shadowMesh.name = 'fake-shadows';
+    shadowMesh.frustumCulled = false;
+    shadowMesh.renderOrder = 1;
+    updateShadows();
+    scene.add(shadowMesh);
+  }
   const buildingMeshes = [
     [marketMesh, '市集：商人交易與豐收節收益提高'],
     [wellMesh, '水井：食物消耗 -5%'],
@@ -1109,6 +1164,7 @@ export function start(seed, regionId = 'main') {
     }
     plazaMesh.visible = (econ.roadLevel || 0) >= 1;
     roadMeshes.forEach((r, i) => { r.visible = (econ.roadLevel || 0) >= (i === 0 ? 1 : 2); });
+    updateShadows();
     const h = 0.2 + (econ.monument / 100) * 3.2;
     monumentMesh.visible = !isIsland; // the island hall is the drop point
     monumentMesh.scale.y = h;
