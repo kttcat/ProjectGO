@@ -455,22 +455,36 @@ export function start(seed, regionId = 'main') {
   if (!noDistant) {
     distantGroup = new THREE.Group();
     distantGroup.name = 'distant-view';
-    // SZ1: Nanshan — low, wide, flattened ridge behind the skyline.
-    // Replaces the L3 five-peak cone ridge. Three broad cones, pale
-    // grey-blue, bases dissolve into the fog.
+    // SZ1: Nanshan — two flattened paper ridges behind the skyline,
+    // deliberately asymmetric (stylization queue, 2026-12-15): the
+    // back ridge (z=-78) is taller and paler, the front ridge
+    // (z=-68, still behind the skyline at z=-62) is lower and a
+    // shade deeper, so the two silhouettes interleave instead of
+    // reading as one row of matching cones. Peak x-spacing, heights,
+    // widths, yaw and colour step are all irregular on purpose —
+    // no mirrored pair, no even rhythm. Spec fixed in the tables
+    // below; bases dissolve into the fog. paper() carries the
+    // planet bend, so both ridges sink with the horizon together.
     const mountains = new THREE.Group();
     mountains.name = 'mountains';
     mountains.position.set(0, 0, -74);
-    const peaks = [
-      // x, dz, height, radius, scaleX, scaleZ, color
-      [-38, 4, 11, 18, 2.0, 0.7, 0xd8dfe3],
-      [6, -4, 14, 22, 1.9, 0.75, 0xcfd9e0],
-      [44, 6, 9, 16, 1.8, 0.65, 0xdce2e4],
+    const ridges = [
+      // Back ridge, dz=-4 (z=-78): tallest peak left of centre.
+      // x, dz, height, radius, scaleX, scaleZ, yaw, color
+      [-44, -4, 12.5, 20, 2.1, 0.70, 0.20, 0xd6dee3],
+      [-4, -6, 15.5, 23, 1.7, 0.75, 0.55, 0xccd8df],
+      [38, -3, 9.5, 17, 2.3, 0.62, 0.10, 0xdde3e5],
+      // Front ridge, dz=+6 (z=-68): lower, deeper colour step,
+      // peaks offset into the back ridge's gaps.
+      [-54, 6, 6.5, 15, 1.9, 0.60, 0.45, 0xc3d0d9],
+      [-21, 8, 8.2, 16, 1.6, 0.68, 0.15, 0xbccbd6],
+      [14, 5, 5.8, 14, 2.2, 0.58, 0.65, 0xc8d4dc],
+      [49, 7, 7.4, 15, 1.75, 0.64, 0.30, 0xc0ced8],
     ];
-    for (const [px, pz, h, r, sx, sz, c] of peaks) {
+    for (const [px, pz, h, r, sx, sz, yaw, c] of ridges) {
       const peak = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), paper(c));
       peak.scale.set(sx, 1, sz);
-      peak.rotation.y = 0.35;
+      peak.rotation.y = yaw;
       peak.position.set(px, h / 2 - 1.25, pz);
       mountains.add(peak);
     }
