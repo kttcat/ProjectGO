@@ -1,5 +1,18 @@
 // 55-save: local save/load (seed + state delta, versioned).
 import { defaultSave, validateSave } from './35-doll.js';
+import { HEALTH_STORAGE_KEY } from './25-health.js';
+// Local save storage: wrapped so a blocked localStorage never throws
+// into the frame (this was the "storageGet is not defined" crash).
+// Saves are per region: main island 'townplace_save', shrine island
+// 'townplace_save_shrine-island' (draft §4.2). Moved from 40-gfx
+// (split cut 1); keys and behaviour unchanged.
+export const SAVE_KEY = 'townplace_save';
+export const SHRINE_SAVE_KEY = 'townplace_save_shrine-island';
+export function storageGet(key = SAVE_KEY) { try { return localStorage.getItem(key); } catch { return null; } }
+export function storageSet(v, key = SAVE_KEY) { try { localStorage.setItem(key, typeof v === 'string' ? v : JSON.stringify(v)); return true; } catch { return false; } }
+// Health input storage (local only, same wrapper; see 25-health).
+export function healthGet() { try { return localStorage.getItem(HEALTH_STORAGE_KEY); } catch { return null; } }
+export function healthSet(v) { try { localStorage.setItem(HEALTH_STORAGE_KEY, JSON.stringify(v)); return true; } catch { return false; } }
 export const SAVE_VERSION = 1;
 export function serializeGame(seed, island, econ, villagers) {
   // econ.island is a live reference for coverage recompute; it must not
