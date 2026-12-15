@@ -74,8 +74,5 @@ jobs:
           PYEOF
       - name: Manifest validate
         run: python3 tools/validate_pack.py tst/manifest.yaml
-      - name: Install PyYAML
-        run: python3 -m pip install PyYAML
-
       - name: Validate pack mutation tests
         run: python3 tools/test_validate_pack.py
