@@ -14,6 +14,7 @@ import {
   model, modelSize, modelCenter, charPos, charYaw, moving,
   carState, bikeState, nightMode, lightingAuto, sunTimes, raycastTargets,
 } from './state.js';
+import { Baker, BAKER_ENABLED } from './baker.js';
 
 // Injected by main.js (see initWorld call there, before animate()).
 let scene, clock, SPAWN_RAW, lampHeadDimMat;
@@ -318,13 +319,22 @@ export function createLamps() {
     [-14, -8, true], [14, -8, true], [-14, 12, true], [14, 12, true],
     [-6, 26, false], [6, 26, false],
   ];
+  // Baker block 1: the six static poles merge into one vertex-colour
+  // batch (groundAO at the base). Heads stay separate meshes: their
+  // material swaps with the night preset. ?nobaker=1 = old meshes.
+  const baker = BAKER_ENABLED ? new Baker() : null;
   for (const [dx, dz, lit] of spots) {
     const x = sx + dx, z = sz + dz;
     const y = groundHeight(x, z, 50);
-    const pole = new THREE.Mesh(poleGeo, poleMat);
-    pole.position.set(x, y + 2.1, z);
-    pole.castShadow = true;
-    g.add(pole);
+    if (baker) {
+      baker.add(poleGeo, new THREE.Matrix4().makeTranslation(x, y + 2.1, z),
+        0x2a2f36, { groundY: y });
+    } else {
+      const pole = new THREE.Mesh(poleGeo, poleMat);
+      pole.position.set(x, y + 2.1, z);
+      pole.castShadow = true;
+      g.add(pole);
+    }
     const head = new THREE.Mesh(headGeo, lampHeadDimMat);
     head.position.set(x, y + 4.35, z);
     g.add(head);
@@ -336,6 +346,7 @@ export function createLamps() {
       lampLights.push(pt);
     }
   }
+  if (baker) g.add(baker.build({ solid: { roughness: 0.5, metalness: 0.6 } }));
   scene.add(g);
   lampGroup = g;
   // lamps must match the current light state right away (the solar

@@ -13,6 +13,7 @@
 // area markers, not surveyed exit positions.
 import * as THREE from 'three';
 import { model, modelCenter } from './state.js';
+import { Baker, BAKER_ENABLED } from './baker.js';
 
 let scene, groundHeight;
 export function initProps(deps) {
@@ -21,7 +22,7 @@ export function initProps(deps) {
 
 // Reusable sign-face generator: title (big), sub (small), optional
 // top bar colour (MTR red / direction blue). Returns a CanvasTexture.
-export function makeSignTexture({ title, sub, bar, bg = '#f4f6f8', fg = '#16202b' }) {
+export function makeSignCanvas({ title, sub, bar, bg = '#f4f6f8', fg = '#16202b' }) {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 256;
   const x = c.getContext('2d');
@@ -35,7 +36,11 @@ export function makeSignTexture({ title, sub, bar, bg = '#f4f6f8', fg = '#16202b
     x.font = '500 44px "Noto Sans TC", "PingFang TC", sans-serif';
     x.fillText(sub, 256, bar ? 200 : 188, 480);
   }
-  const t = new THREE.CanvasTexture(c);
+  return c;
+}
+
+export function makeSignTexture(opts) {
+  const t = new THREE.CanvasTexture(makeSignCanvas(opts));
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
@@ -175,6 +180,12 @@ export function createPlaceProps() {
   poles.castShadow = true;
   const boardGeo = new THREE.PlaneGeometry(3.2, 1.6);
   const m4 = new THREE.Matrix4();
+  // Baker block 1 (trial): signs in the spawn-plaza / Salisbury Road
+  // block (raw x 160..310, z 420..515) bake both faces into one atlas
+  // panel batch; signs outside the block keep per-face meshes until
+  // the trial is judged. Poles are already one InstancedMesh.
+  const baker = BAKER_ENABLED ? new Baker() : null;
+  const inBlock = (s) => s.raw[0] >= 160 && s.raw[0] <= 310 && s.raw[1] >= 420 && s.raw[1] <= 515;
   SIGNS.forEach((s, i) => {
     const x = s.raw[0] - modelCenter.x;
     const z = s.raw[1] - modelCenter.z;
@@ -184,16 +195,27 @@ export function createPlaceProps() {
     // two faces back to back so text is never mirrored; a sign may
     // carry a different back title (direction arrows are one-way)
     for (const flip of [0, Math.PI]) {
-      const tex = makeSignTexture(flip && s.titleBack ? { ...s, title: s.titleBack } : s);
-      const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65 });
-      const face = new THREE.Mesh(boardGeo, mat);
-      face.position.set(x, y + 2.7, z);
-      face.rotation.y = s.yaw + flip;
-      face.translateZ(0.03);
-      face.castShadow = true;
-      g.add(face);
+      const opts = flip && s.titleBack ? { ...s, title: s.titleBack } : s;
+      if (baker && inBlock(s)) {
+        const yaw = s.yaw + flip;
+        const pos = new THREE.Vector3(
+          x + Math.sin(yaw) * 0.03, y + 2.7, z + Math.cos(yaw) * 0.03);
+        const mat4 = new THREE.Matrix4().compose(pos,
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)),
+          new THREE.Vector3(1, 1, 1));
+        baker.addPanel(3.2, 1.6, mat4, makeSignCanvas(opts));
+      } else {
+        const mat = new THREE.MeshStandardMaterial({ map: makeSignTexture(opts), roughness: 0.65 });
+        const face = new THREE.Mesh(boardGeo, mat);
+        face.position.set(x, y + 2.7, z);
+        face.rotation.y = s.yaw + flip;
+        face.translateZ(0.03);
+        face.castShadow = true;
+        g.add(face);
+      }
     }
   });
+  if (baker) g.add(baker.build({ panel: { roughness: 0.65 } }));
   g.add(poles);
   g.add(createNavBand());
   scene.add(g);
