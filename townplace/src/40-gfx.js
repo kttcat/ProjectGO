@@ -410,6 +410,10 @@ export function start(seed, regionId = 'main') {
     wall: 0xf7ead1, roof: 0xf28482, accent: 0xef476f, wood: 0xc9a17a,
   };
   scene.background = new THREE.Color(PALETTE.sky);
+  // Vegetation materials registered for the season transition (below):
+  // { mat, role } — role keys into SEASON_PALETTES. Registration only;
+  // colours are driven by applySeason(p), never edited per-mesh.
+  const seasonVegMats = [];
   scene.fog = new THREE.Fog(PALETTE.fog, 45, 180);
   scene.add(new THREE.HemisphereLight(0xfff4dc, 0x6f859c, 1.05));
   const sun = new THREE.DirectionalLight(0xffe8c0, 1.4);
@@ -690,6 +694,8 @@ export function start(seed, regionId = 'main') {
     const crownTop = new THREE.Mesh(new THREE.SphereGeometry(0.4, 7, 5), paper(isIsland ? 0x9fd89f : 0xb5e3b0));
     crownTop.scale.y = 0.7;
     crownTop.position.y = 1.5;
+    seasonVegMats.push({ mat: crown.material, role: isIsland ? 'crownIsland' : 'crown' });
+    seasonVegMats.push({ mat: crownTop.material, role: isIsland ? 'crownTopIsland' : 'crownTop' });
     g.add(trunk, crown, crownTop);
     g.position.set(t.x, heightAt(t.x, t.z), t.z);
     scene.add(g);
@@ -699,6 +705,7 @@ export function start(seed, regionId = 'main') {
   for (const b of island.bushes) {
     if (b.farm) continue;
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.32, 7, 5), paper(0xf4a9b8));
+    seasonVegMats.push({ mat: m.material, role: 'bush' });
     m.position.set(b.x, groundY(b.x, b.z, 0.3), b.z);
     scene.add(m);
     bushMeshes.set(b.id, m);
@@ -1083,6 +1090,7 @@ export function start(seed, regionId = 'main') {
       const gcrown = new THREE.Mesh(new THREE.SphereGeometry(0.9, 7, 5), paper(0x4f7d4f));
       gcrown.scale.y = 0.8;
       gcrown.position.y = 1.6;
+      seasonVegMats.push({ mat: gcrown.material, role: 'grove' });
       gt.add(gcrown);
       const tx = island.grove.x + (i % 2) * 1.4 - 0.7, tz = island.grove.z + Math.floor(i / 2) * 1.4 - 0.7;
       gt.position.set(tx, heightAt(tx, tz), tz);
@@ -1098,7 +1106,6 @@ export function start(seed, regionId = 'main') {
     scene.add(mikoMesh);
   }
   const farmPlots = island.bushes.filter((x) => x.farm);
-  const SEASON_TINTS = { spring: [0.96, 1.0, 0.92], summer: [1.0, 1.0, 0.9], autumn: [1.0, 0.9, 0.78], winter: [0.9, 0.95, 1.05] };
   const farmMeshes = new Map();
   for (const b of island.bushes.filter((x) => x.farm)) {
     const g = new THREE.Group();
@@ -1107,6 +1114,7 @@ export function start(seed, regionId = 'main') {
     g.add(soil);
     for (let i = 0; i < 4; i++) {
       const crop = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.45, 5), paper(0x7fb069));
+      seasonVegMats.push({ mat: crop.material, role: 'crop' });
       crop.position.set((i % 2 - 0.5) * 0.7, 0.3, (Math.floor(i / 2) - 0.5) * 0.7);
       g.add(crop);
     }
@@ -1114,6 +1122,129 @@ export function start(seed, regionId = 'main') {
     g.visible = false;
     scene.add(g);
     farmMeshes.set(b.id, g);
+  }
+  // Season transition (assembly-timeline shape, teaching #11 applied
+  // to colour): ONE 0..1 progress drives every channel; each channel
+  // has start/duration like an assembly stage — sky/fog turn first,
+  // then sea, then ground, vegetation last (the living layer answers
+  // the light, not the other way round). applySeason(p) is a pure
+  // function of p given the from-snapshot, so rewinding is
+  // deterministic: same p, same colours, forwards or back. This
+  // replaces the old exponential per-frame lerp (dt*0.5), whose
+  // position depended on frame history and never exactly arrived.
+  // Spec (fixed): SEASON_MS 3600; channel windows below; endpoints
+  // are the pre-existing season tints for ground/sea/sky/fog (values
+  // unchanged), vegetation endpoints added in the same 60-30-10
+  // roles (spring = the colours the meshes were built with).
+  // Ground channel drives BOTH the skirt and the top disc (the old
+  // lerp only tinted the skirt, leaving the visible top spring-green
+  // all year). Planet bend is in the paper() shader; colour-only
+  // change is bend-compatible. Rollback: ?noseasontrans=1 snaps
+  // instantly. Harness: ?seasonfrom=1&seasonto=2&seasonp=0.5 pins
+  // progress. Season on load snaps (no replay), like assembly.
+  const SEASON_MS = 3600;
+  const SEASON_PALETTES = [
+    { // 0 spring
+      sky: PALETTE.sky, fog: PALETTE.fog, sea: PALETTE.sea, ripple: PALETTE.ripple, ripple2: 0x9fd2e8,
+      ground: PALETTE.ground, groundIsland: PALETTE.groundIsland,
+      crown: 0x8fce8f, crownTop: 0xb5e3b0, crownIsland: 0x6fae6f, crownTopIsland: 0x9fd89f,
+      bush: 0xf4a9b8, crop: 0x7fb069, grove: 0x4f7d4f,
+    },
+    { // 1 summer
+      sky: 0xeaf7ff, fog: 0xe4f1f6, sea: 0x8fd0e8, ripple: 0x74bde0, ripple2: 0x8fcbe8,
+      ground: 0x9fd08a, groundIsland: 0xa8d69a,
+      crown: 0x6fbf73, crownTop: 0x9ad98f, crownIsland: 0x57995c, crownTopIsland: 0x83c483,
+      bush: 0x7fb069, crop: 0x5da85f, grove: 0x3f6d42,
+    },
+    { // 2 autumn
+      sky: 0xffeeda, fog: 0xf6dfd0, sea: 0xa8c8d8, ripple: 0x8fb8cc, ripple2: 0xa4c4d4,
+      ground: 0xd9b380, groundIsland: 0xe3c493,
+      crown: 0xe08a4e, crownTop: 0xf2b26b, crownIsland: 0xc97a45, crownTopIsland: 0xe3a05f,
+      bush: 0xd96a5a, crop: 0xd9a84e, grove: 0x8a6a3f,
+    },
+    { // 3 winter
+      sky: 0xf2f6fa, fog: 0xdce4ec, sea: 0xb8d4e4, ripple: 0xa4c6da, ripple2: 0xb4d0e0,
+      ground: 0xe8eef2, groundIsland: 0xeef3f4,
+      crown: 0xa8bfb2, crownTop: 0xc8d8ce, crownIsland: 0x8fa89a, crownTopIsland: 0xb2c6ba,
+      bush: 0xc4b8bc, crop: 0xcbb98a, grove: 0x5f7263,
+    },
+  ];
+  const SEASON_CHANNELS = [
+    { roles: ['sky', 'fog'], start: 0, duration: 0.7 },
+    { roles: ['sea', 'ripple', 'ripple2'], start: 0.1, duration: 0.7 },
+    { roles: ['ground', 'groundIsland'], start: 0.2, duration: 0.7 },
+    { roles: ['crown', 'crownTop', 'crownIsland', 'crownTopIsland', 'bush', 'crop', 'grove'], start: 0.35, duration: 0.65 },
+  ];
+  const seasonParams = new URLSearchParams(location.search);
+  const noSeasonTrans = seasonParams.get('noseasontrans') === '1';
+  const seasonPin = seasonParams.has('seasonp')
+    ? Math.min(1, Math.max(0, parseFloat(seasonParams.get('seasonp')) || 0)) : null;
+  const seasonIdx = (v, dflt) => {
+    const n = parseInt(v, 10);
+    return Number.isInteger(n) && n >= 0 && n < SEASON_PALETTES.length ? n : dflt;
+  };
+  // Colour targets per role: scene background / fog are bare Colors,
+  // everything else is a material colour. Ground role follows island.
+  const seasonTargets = {
+    sky: [scene.background], fog: [scene.fog.color],
+    sea: [sea.material.color], ripple: [ripple1.material.color], ripple2: [ripple2.material.color],
+    ground: isIsland ? [] : [ground.material.color, groundTop.material.color],
+    groundIsland: isIsland ? [ground.material.color, groundTop.material.color] : [],
+  };
+  for (const { mat, role } of seasonVegMats) (seasonTargets[role] ??= []).push(mat.color);
+  let seasonFrom = {}; // role -> THREE.Color snapshot at transition start
+  let seasonToIdx = seasonIdx(econ.season, 0);
+  let seasonProgress = 1;
+  let seasonStartAt = null;
+  function snapshotSeason() {
+    const snap = {};
+    for (const [role, targets] of Object.entries(seasonTargets)) {
+      if (targets.length) snap[role] = targets[0].clone();
+    }
+    return snap;
+  }
+  function applySeason(p) {
+    seasonProgress = Math.min(1, Math.max(0, p));
+    const to = SEASON_PALETTES[seasonToIdx];
+    for (const ch of SEASON_CHANNELS) {
+      const local = smooth01((seasonProgress - ch.start) / ch.duration);
+      for (const role of ch.roles) {
+        const from = seasonFrom[role];
+        const targets = seasonTargets[role];
+        if (!from || !targets || !targets.length) continue;
+        const dest = new THREE.Color(to[role]);
+        for (const c of targets) c.copy(from).lerp(dest, local);
+      }
+    }
+  }
+  function startSeasonTransition(toIdx, now) {
+    seasonFrom = snapshotSeason(); // mid-transition change: no jump back
+    seasonToIdx = toIdx;
+    if (noSeasonTrans) { applySeason(1); seasonStartAt = null; return; }
+    seasonStartAt = now;
+    applySeason(0);
+  }
+  // Initial state: snap to the loaded season (or the harness pin pair).
+  if (seasonPin !== null) {
+    const fromIdx = seasonIdx(seasonParams.get('seasonfrom'), 0);
+    seasonToIdx = seasonIdx(seasonParams.get('seasonto'), (fromIdx + 1) % 4);
+    seasonFrom = Object.fromEntries(
+      Object.entries(SEASON_PALETTES[fromIdx]).map(([r, hex]) => [r, new THREE.Color(hex)]));
+    applySeason(seasonPin);
+  } else {
+    seasonFrom = snapshotSeason();
+    applySeason(1);
+  }
+  if (window.__townplace) {
+    window.__townplace.season = {
+      get progress() { return seasonProgress; },
+      get to() { return seasonToIdx; },
+      ms: SEASON_MS,
+      setProgress: (p) => applySeason(p),
+      transitionTo: (i) => startSeasonTransition(seasonIdx(i, seasonToIdx), performance.now()),
+      colors: () => Object.fromEntries(Object.entries(seasonTargets)
+        .filter(([, t]) => t.length).map(([r, t]) => [r, '#' + t[0].getHexString()])),
+    };
   }
   // River: paper ribbon segments across the south; bridge at road Lv2.
   for (let i = 0; i + 1 < island.river.length; i++) {
@@ -1368,21 +1499,16 @@ export function start(seed, regionId = 'main') {
       m.scale.set(s, s, s);
       m.visible = s > 0.36;
     }
-    // Ticket B display: season tints ground/sea/sky, weather dims the sun.
-    // Scheme C (season fog): fog colour follows the season too, same
-    // lerp rate as the other tints so the change is smooth, never a jump.
-    // Fog far/near untouched; background untouched.
-    const seasonTints = [
-      { ground: PALETTE.ground, sea: PALETTE.sea, sky: PALETTE.sky, fog: PALETTE.fog },
-      { ground: 0x9fd08a, sea: 0x8fd0e8, sky: 0xeaf7ff, fog: 0xe4f1f6 },
-      { ground: 0xd9b380, sea: 0xa8c8d8, sky: 0xffeeda, fog: 0xf6dfd0 },
-      { ground: 0xe8eef2, sea: 0xb8d4e4, sky: 0xf2f6fa, fog: 0xdce4ec },
-    ];
-    const tint = seasonTints[econ.season] ?? seasonTints[0];
-    ground.material.color.lerp(new THREE.Color(tint.ground), Math.min(1, dt * 0.5));
-    sea.material.color.lerp(new THREE.Color(tint.sea), Math.min(1, dt * 0.5));
-    scene.background.lerp(new THREE.Color(tint.sky), Math.min(1, dt * 0.5));
-    scene.fog.color.lerp(new THREE.Color(tint.fog), Math.min(1, dt * 0.5));
+    // Season transition: one progress, channel windows (see
+    // applySeason). Weather still dims the sun instantly.
+    if (seasonPin !== null) applySeason(seasonPin);
+    else if (seasonIdx(econ.season, seasonToIdx) !== seasonToIdx) {
+      startSeasonTransition(seasonIdx(econ.season, seasonToIdx), now);
+    } else if (seasonStartAt !== null) {
+      const p = (now - seasonStartAt) / SEASON_MS;
+      applySeason(p);
+      if (p >= 1) seasonStartAt = null;
+    }
     sun.intensity = econ.weather === 1 ? 1.0 : econ.weather === 2 ? 1.2 : 1.4;
     houseMeshes.forEach((hm, i) => { hm.visible = !isIsland && i < (econ.houses ?? 1); });
     bridgeMesh.visible = (econ.roadLevel || 0) >= 2;
