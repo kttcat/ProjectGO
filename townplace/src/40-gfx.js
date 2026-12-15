@@ -1009,6 +1009,138 @@ export function start(seed, regionId = 'main') {
     };
     return g;
   }
+
+  // Cut calls, third cut: villagers. Each villager was ~11 meshes
+  // (top/bottom/2 arms/2 legs/2 shoes/head/hair + bun or hat), so
+  // 5 villagers = ~55 of the 73 overview calls. Feasibility check:
+  // animation is only group position + arm/leg swing rotation.x
+  // (no facing rotation, feet do not swing), outfit variants are
+  // 2 geometries per slot, colours come from the doll palette, and
+  // population is capped at 15 (3 + MAX_HOUSES 6 x 2). So parts
+  // render as 12 InstancedMesh part types (variant pairs included,
+  // unused variant scaled 0) with instanceColor for doll colours;
+  // matrices are recomposed every frame from the proxy groups
+  // (position + limb rotations) that frame/click code already use.
+  // LOD parity: high/low sets with the same segment counts the
+  // batch-LOD swap used (sphere 4x3, cylinder/cone radial 4),
+  // toggled in updateLod like instanced vegetation. Planet bend
+  // already handles USE_INSTANCING. The miko stays a per-mesh
+  // model (single, shrine island only). Rollback:
+  // ?novillagerbatch=1 restores per-mesh villagers.
+  const noVillagerBatch = new URLSearchParams(location.search).get('novillagerbatch') === '1';
+  const VILLAGER_CAP = 32; // population cap is 15; headroom for loaded saves
+  const villagerSkinMat = paper(0xf2c9a4);
+  // place(ctx, k) -> [x, y, z, rotX] relative to the villager origin;
+  // k is the per-villager instance index (0 = left, 1 = right).
+  const villagerParts = noVillagerBatch ? null : [
+    { name: 'top', per: 1, slot: 'top', variant: (d) => d.top.part.id !== 'top-vest',
+      high: new THREE.CylinderGeometry(0.16, 0.2, 0.42, 7), low: new THREE.CylinderGeometry(0.16, 0.2, 0.42, 4),
+      place: () => [0, 0.62, 0, 0] },
+    { name: 'topVest', per: 1, slot: 'top', variant: (d) => d.top.part.id === 'top-vest',
+      high: new THREE.CylinderGeometry(0.13, 0.17, 0.3, 7), low: new THREE.CylinderGeometry(0.13, 0.17, 0.3, 4),
+      place: () => [0, 0.62, 0, 0] },
+    { name: 'bottom', per: 1, slot: 'bottom', variant: (d) => d.bottom.part.id !== 'bottom-pants',
+      high: new THREE.CylinderGeometry(0.19, 0.16, 0.2, 7), low: new THREE.CylinderGeometry(0.19, 0.16, 0.2, 4),
+      place: () => [0, 0.34, 0, 0] },
+    { name: 'bottomPants', per: 1, slot: 'bottom', variant: (d) => d.bottom.part.id === 'bottom-pants',
+      high: new THREE.CylinderGeometry(0.17, 0.15, 0.34, 7), low: new THREE.CylinderGeometry(0.17, 0.15, 0.34, 4),
+      place: () => [0, 0.34, 0, 0] },
+    { name: 'arm', per: 2, slot: null,
+      high: new THREE.CylinderGeometry(0.05, 0.045, 0.34, 6), low: new THREE.CylinderGeometry(0.05, 0.045, 0.34, 4),
+      place: (ctx, k) => { const s = k ? 1 : -1; const t = (k ? ctx.limbs.armR : ctx.limbs.armL).rotation.x;
+        return [s * 0.22, 0.78 - 0.17 * Math.cos(t), -0.17 * Math.sin(t), t]; } },
+    { name: 'leg', per: 2, slot: null,
+      high: new THREE.CylinderGeometry(0.06, 0.05, 0.24, 6), low: new THREE.CylinderGeometry(0.06, 0.05, 0.24, 4),
+      place: (ctx, k) => { const s = k ? 1 : -1; const t = (k ? ctx.limbs.legR : ctx.limbs.legL).rotation.x;
+        return [s * 0.09, 0.26 - 0.12 * Math.cos(t), -0.12 * Math.sin(t), t]; } },
+    { name: 'shoes', per: 2, slot: 'shoes', variant: (d) => d.shoes.part.id !== 'shoes-boots',
+      high: new THREE.BoxGeometry(0.11, 0.07, 0.2), low: new THREE.BoxGeometry(0.11, 0.07, 0.2),
+      place: (ctx, k) => [(k ? 1 : -1) * 0.09, 0.04, 0.03, 0] },
+    { name: 'shoesBoots', per: 2, slot: 'shoes', variant: (d) => d.shoes.part.id === 'shoes-boots',
+      high: new THREE.BoxGeometry(0.12, 0.16, 0.22), low: new THREE.BoxGeometry(0.12, 0.16, 0.22),
+      place: (ctx, k) => [(k ? 1 : -1) * 0.09, 0.04, 0.03, 0] },
+    { name: 'head', per: 1, slot: null,
+      high: new THREE.SphereGeometry(0.17, 7, 5), low: new THREE.SphereGeometry(0.17, 4, 3),
+      place: () => [0, 1.02, 0, 0] },
+    { name: 'hair', per: 1, slot: 'hair',
+      high: new THREE.SphereGeometry(0.185, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      low: new THREE.SphereGeometry(0.185, 4, 3, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      place: () => [0, 1.05, 0, 0] },
+    { name: 'bun', per: 1, slot: 'hair', variant: (d) => d.hair.part.id === 'hair-bun',
+      high: new THREE.SphereGeometry(0.08, 6, 5), low: new THREE.SphereGeometry(0.08, 4, 3),
+      place: () => [0, 1.18, -0.08, 0] },
+    { name: 'hat', per: 1, slot: 'accessory', variant: (d) => d.accessory.part.id === 'accessory-hat',
+      high: new THREE.ConeGeometry(0.16, 0.18, 7), low: new THREE.ConeGeometry(0.16, 0.18, 4),
+      place: () => [0, 1.22, 0, 0] },
+  ];
+  const villagerDolls = [];
+  const villagerDummy = new THREE.Object3D();
+  if (villagerParts) {
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    const white = new THREE.Color(0xffffff);
+    for (const part of villagerParts) {
+      const mat = part.slot ? paper(0xffffff) : villagerSkinMat;
+      part.sets = ['high', 'low'].map((level) => {
+        const inst = new THREE.InstancedMesh(part[level], mat, VILLAGER_CAP * part.per);
+        inst.name = 'villager-' + part.name + '-' + level;
+        // Frustum culling stays on with a per-frame bounding
+        // sphere (villagers cluster, unlike island-wide vegetation);
+        // radius is padded in update for the planet-bend drop.
+        inst.visible = level === 'high';
+        inst.userData.villagerPart = part;
+        for (let n = 0; n < VILLAGER_CAP * part.per; n++) {
+          inst.setMatrixAt(n, zero);
+          if (part.slot) inst.setColorAt(n, white);
+        }
+        scene.add(inst);
+        return inst;
+      });
+    }
+  }
+  // Doll colours/variants change only on outfit rebuild; cache the
+  // resolved doll and push instance colours then, not per frame.
+  function refreshVillagerDoll(i) {
+    if (!villagerParts || !dollSaves[i]) return;
+    const doll = resolveDoll(dollSaves[i]);
+    villagerDolls[i] = doll;
+    const c = new THREE.Color();
+    for (const part of villagerParts) {
+      if (!part.slot) continue;
+      c.setHex(doll[part.slot].color);
+      for (const inst of part.sets) {
+        for (let k = 0; k < part.per; k++) inst.setColorAt(i * part.per + k, c);
+        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      }
+    }
+  }
+  function updateVillagerInstances() {
+    if (!villagerParts) return;
+    const n = Math.min(villagers.length, VILLAGER_CAP);
+    for (let i = 0; i < n; i++) {
+      const proxy = villagerMeshes[i];
+      if (!proxy || !villagerDolls[i]) continue;
+      const ctx = { limbs: proxy.userData.limbs };
+      for (const part of villagerParts) {
+        const on = !part.variant || part.variant(villagerDolls[i]);
+        for (let k = 0; k < part.per; k++) {
+          const [x, y, z, rx] = part.place(ctx, k);
+          villagerDummy.position.set(proxy.position.x + x, proxy.position.y + y, proxy.position.z + z);
+          villagerDummy.rotation.set(rx, 0, 0);
+          const s = on ? 1 : 0;
+          villagerDummy.scale.set(s, s, s);
+          villagerDummy.updateMatrix();
+          for (const inst of part.sets) inst.setMatrixAt(i * part.per + k, villagerDummy.matrix);
+        }
+      }
+    }
+    for (const part of villagerParts) for (const inst of part.sets) {
+      inst.count = n * part.per; // unused capacity slots are not drawn
+      inst.computeBoundingSphere();
+      if (inst.boundingSphere) inst.boundingSphere.radius += 0.05 + 2.5 * planetBend; // planet-bend drop margin
+      inst.instanceMatrix.needsUpdate = true;
+    }
+  }
+
   const villagerMeshes = [];
   // Doll outfit interaction: each villager owns a doll save; changing it
   // rebuilds only that villager's model (position is re-applied by frame).
@@ -1024,6 +1156,24 @@ export function start(seed, regionId = 'main') {
       villagers[i].doll = save;
     }
     dollSaves[i] = save;
+    if (villagerParts) {
+      // Proxy group only: position + limb pivots for frame code;
+      // rendering is the instanced parts above.
+      const m = new THREE.Group();
+      const limbs = {};
+      for (const [name, x, y] of [['armL', -0.22, 0.78], ['armR', 0.22, 0.78], ['legL', -0.09, 0.26], ['legR', 0.09, 0.26]]) {
+        const a = new THREE.Group();
+        a.name = name;
+        a.position.set(x, y, 0);
+        m.add(a);
+        limbs[name] = a;
+      }
+      m.userData.limbs = limbs;
+      scene.add(m);
+      villagerMeshes.push(m);
+      refreshVillagerDoll(i);
+      return;
+    }
     const m = buildBaseModel(save);
     scene.add(m);
     villagerMeshes.push(m);
@@ -1031,6 +1181,7 @@ export function start(seed, regionId = 'main') {
   function rebuildVillager(i) {
     const old = villagerMeshes[i];
     if (!old) return;
+    if (villagerParts) { refreshVillagerDoll(i); return; } // proxy + position stay
     scene.remove(old);
     old.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
     const m = buildBaseModel(dollSaves[i]);
@@ -1612,6 +1763,13 @@ export function start(seed, regionId = 'main') {
     for (const h of hits) {
       const vi = villagerMeshes.findIndex((g) => { let o = h.object; while (o) { if (o === g) return true; o = o.parent; } return false; });
       if (vi >= 0) { selectedVi = vi; selected = `村民 ${vi + 1}：${villagers[vi].state ?? '工作中'}`; break; }
+      // Instanced villager parts: instanceId / per = villager index.
+      // Only the LOD-active set counts (the hidden set raycasts too).
+      const vPart = h.object.userData && h.object.userData.villagerPart;
+      if (vPart && h.instanceId !== undefined && h.object === vPart.sets[lodFar ? 1 : 0]) {
+        const vIdx = Math.floor(h.instanceId / vPart.per);
+        if (vIdx < villagers.length) { selectedVi = vIdx; selected = `村民 ${vIdx + 1}：${villagers[vIdx].state ?? '工作中'}`; break; }
+      }
       if (!isIsland && h.object === monumentMesh) { selected = `紀念碑：${econ.monument}/100`; break; }
       let buildingHit = false;
       for (const [g, text] of buildingMeshes) if (g.visible && g.children.includes(h.object)) { selected = text; buildingHit = true; break; }
@@ -1699,6 +1857,10 @@ export function start(seed, regionId = 'main') {
       for (const [mesh, pair] of lodRegistry) mesh.geometry = lodFar ? pair.low : pair.high;
       // Instanced vegetation: same near/far switch, whole-set toggle.
       if (vegParts) for (const part of vegParts) {
+        part.sets[0].visible = !lodFar;
+        part.sets[1].visible = lodFar;
+      }
+      if (villagerParts) for (const part of villagerParts) {
         part.sets[0].visible = !lodFar;
         part.sets[1].visible = lodFar;
       }
@@ -1807,6 +1969,7 @@ export function start(seed, regionId = 'main') {
         limbs.legR.rotation.x = swing;
       }
     });
+    updateVillagerInstances();
     consoleTimer -= dt;
     if (consoleTimer <= 0) { consoleTimer = 0.25; refreshConsole(); applyConsoleOffset(); }
     // Shrine island: miko idle bob, and the fulfilled-visit reward.
