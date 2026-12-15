@@ -319,8 +319,8 @@ export function createLamps() {
     [-14, -8, true], [14, -8, true], [-14, 12, true], [14, 12, true],
     [-6, 26, false], [6, 26, false],
   ];
-  // Baker block 1: the six static poles merge into one vertex-colour
-  // batch (groundAO at the base). Heads stay separate meshes: their
+  // Baker: the six static poles merge into per-60m-cell vertex-colour
+  // batches (groundAO at the base). Heads stay separate meshes: their
   // material swaps with the night preset. ?nobaker=1 = old meshes.
   const baker = BAKER_ENABLED ? new Baker() : null;
   for (const [dx, dz, lit] of spots) {

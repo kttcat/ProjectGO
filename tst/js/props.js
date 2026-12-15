@@ -180,10 +180,11 @@ export function createPlaceProps() {
   poles.castShadow = true;
   const boardGeo = new THREE.PlaneGeometry(3.2, 1.6);
   const m4 = new THREE.Matrix4();
-  // Baker block 1 (trial): signs in the spawn-plaza / Salisbury Road
-  // block (raw x 160..310, z 420..515) bake both faces into one atlas
-  // panel batch; signs outside the block keep per-face meshes until
-  // the trial is judged. Poles are already one InstancedMesh.
+  // Baker block 1 coverage, block-cell granularity: signs in the
+  // spawn-plaza / Salisbury Road block (raw x 160..310, z 420..515)
+  // bake both faces into per-60m-cell atlas panel batches (frustum
+  // culling per cell); signs outside keep per-face meshes. Poles are
+  // already one InstancedMesh.
   const baker = BAKER_ENABLED ? new Baker() : null;
   const inBlock = (s) => s.raw[0] >= 160 && s.raw[0] <= 310 && s.raw[1] >= 420 && s.raw[1] <= 515;
   SIGNS.forEach((s, i) => {
