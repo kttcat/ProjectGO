@@ -174,6 +174,7 @@ let wins = 0, losses = 0, timeouts = 0;
   if (maybeJoinVillager(island, e, villagers) !== false) { console.log('FAIL: join needs housing'); failures++; }
   e.houses = 2; e.time = 540;
   if (!(maybeJoinVillager(island, e, villagers) === true && villagers.length === 6 && e.villagerCount === 6)) { console.log('FAIL: villager joins'); failures++; }
+  if (!villagers[5].name || !villagers[5].role) { console.log('FAIL: joiner missing name/role'); failures++; }
 }
 {
   const island = createIsland(1);
@@ -275,8 +276,8 @@ let wins = 0, losses = 0, timeouts = 0;
   if (!pick2 || pick2.target !== fb) { console.log('FAIL: unlocked far-bank tree not picked'); failures++; }
 }
 {
-  // Bridge logistics: hasBridge routes via the bridge waypoint; without
-  // it, crossing is at full speed; land moves unaffected.
+  // Bridge logistics: hasBridge routes via the bridge waypoint at full
+  // speed; without it, wading the river band is slow; land unaffected.
   const { moveToward, crossesRiver, riverZAt, BRIDGE } = await import('../src/30-ai.js');
   const island = createIsland(1);
   if (Math.abs(riverZAt(island, 0) - 7.2) > 0.01) { console.log('FAIL: riverZAt bridge'); failures++; }
@@ -299,10 +300,10 @@ let wins = 0, losses = 0, timeouts = 0;
     if (Math.hypot(r.x - BRIDGE.x, r.z - BRIDGE.z) < 0.5) rvia = true;
   }
   if (!rvia || !rarrived) { console.log('FAIL: bridge return trip'); failures++; }
-  // Without bridge: crossing is at full speed; land speed is full.
+  // Without bridge: wading the river band is slow; land speed is full.
   const w = { x: 0, z: 6.5 };
   moveToward(w, 0, 11, 0.5, false, island);
-  if (Math.abs((w.z - 6.5) - 3.2 * 0.5) > 0.01) { console.log('FAIL: no-bridge crossing speed'); failures++; }
+  if (Math.abs((w.z - 6.5) - 3.2 * 0.5 * 0.45) > 0.01) { console.log('FAIL: no-bridge wading speed'); failures++; }
   const l = { x: 0, z: 0 };
   moveToward(l, 0, -5, 0.5, false, island);
   if (Math.abs((0 - l.z) - 3.2 * 0.5) > 0.01) { console.log('FAIL: land speed'); failures++; }
@@ -673,6 +674,26 @@ for (let seed = 1; seed <= 20; seed++) {
     `monument=${econ.monument} tasks=${econ.stats.tasksCompleted} wood=${econ.stats.woodGathered} foodH=${econ.stats.foodHarvested} ms=${econ.milestoneRuns}` +
     (ok ? '' : '  <-- FAIL')
   );
+}
+
+{
+  // RNG precision regression: the float LCG lost low bits past 2^53 and
+  // event rolls landed almost only on even values (merchant unreachable).
+  const { nextRng } = await import('../src/20-econ.js');
+  let r = 67890 + 3 * 104729;
+  const counts = Array(10).fill(0);
+  for (let i = 0; i < 5000; i++) { r = nextRng(r); counts[r % 10]++; }
+  if (counts.some((c) => c < 350 || c > 650)) { console.log('FAIL: event roll distribution ' + counts.join(',')); failures++; }
+  // Save guard: out-of-range season/weather rejected atomically.
+  const { serializeGame, applySave } = await import('../src/55-save.js');
+  const island = createIsland(1);
+  const e = createEcon(5, island);
+  const vs = createVillagers(5, island.center);
+  const raw = serializeGame(1, island, e, vs);
+  const badSeason = JSON.parse(raw); badSeason.econ.season = 9;
+  if (applySave(badSeason, island, e, vs) !== false) { console.log('FAIL: save season guard'); failures++; }
+  const badWeather = JSON.parse(raw); badWeather.econ.weather = -1;
+  if (applySave(badWeather, island, e, vs) !== false) { console.log('FAIL: save weather guard'); failures++; }
 }
 
 console.log(`\nwins=${wins} losses=${losses} timeouts=${timeouts} failures=${failures}`);

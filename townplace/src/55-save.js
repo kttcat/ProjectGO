@@ -23,6 +23,10 @@ export function applySave(save, island, econ, villagers, expectedSeed) {
   const se = save.econ;
   if (!se || typeof se !== 'object') return false;
   if (!isNum(se.food) || !isNum(se.wood) || !isNum(se.time)) return false;
+  // season/weather index SEASONS/WEATHERS directly; an out-of-range
+  // hand-edited save would crash chainMultipliers on undefined.
+  if (se.season !== undefined && !(Number.isInteger(se.season) && se.season >= 0 && se.season < 4)) return false;
+  if (se.weather !== undefined && !(Number.isInteger(se.weather) && se.weather >= 0 && se.weather < 3)) return false;
   if (se.developedPlots !== undefined && !Array.isArray(se.developedPlots)) return false;
   if (!Array.isArray(save.trees) || !Array.isArray(save.bushes) || !Array.isArray(save.villagers)) return false;
   for (const st of save.trees) if (!st || typeof st.id !== 'string') return false;
