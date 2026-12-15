@@ -853,6 +853,75 @@ export function start(seed, regionId = 'main') {
   shrineRing.position.set(island.shrine.x, 0.04, island.shrine.z);
   shrineRing.visible = false;
   scene.add(shrineRing);
+  // Shrine assembly timeline (teaching #11, assembly-time engineering):
+  // one 0..1 progress drives every part; each part has start/duration/
+  // travel. Order IS the structure: foundation -> load-bearing -> walls
+  // -> beams/floor -> roof -> decoration; decoration never precedes its
+  // support. Scale cut to the shrine's own 21 parts sharing the paper
+  // materials (no new assets). applyAssembly(p) is a pure function of p,
+  // so rewinding is deterministic: same p, same pose, forwards or back.
+  // Shadow sync: the fake-shadow disc scales with the landed fraction,
+  // so parts still travelling cast nothing (no shadow before landing).
+  // Planet bend lives in the paper() material shader; position offsets
+  // are bend-compatible. Rollback: ?noassembly=1. Harness: ?assembly=0.5
+  // pins progress. Built-on-load shrines start at p=1 (no replay); the
+  // animation plays on the unbuilt->built transition, 2.4s.
+  const assemblyParams = new URLSearchParams(location.search);
+  const noAssembly = assemblyParams.get('noassembly') === '1';
+  const assemblyPin = assemblyParams.has('assembly')
+    ? Math.min(1, Math.max(0, parseFloat(assemblyParams.get('assembly')) || 0)) : null;
+  const ASSEMBLY_MS = 2400;
+  const assemblyParts = [];
+  {
+    const kids = shrineGroup.children;
+    // children order: platform, step x3, slab x4, lantern x2, pillar x2,
+    // lintelTop, lintel2, hall, hallRoof, shide x3
+    const stageOf = new Map();
+    const tag = (obj, stage) => stageOf.set(obj, stage);
+    tag(kids[0], 0); // platform: foundation
+    kids.slice(1, 8).forEach((o) => tag(o, 0)); // steps + approach slabs
+    kids.slice(8, 10).forEach((lan) => { tag(lan.children[0], 1); tag(lan.children[1], 4); }); // post load, cap roof
+    kids.slice(10, 12).forEach((o) => tag(o, 1)); // torii pillars: load-bearing
+    tag(kids[12], 3); tag(kids[13], 3); // lintels: beams/floor layer
+    tag(kids[14], 2); // hall walls
+    tag(kids[15], 4); // hall roof
+    kids.slice(16, 19).forEach((o) => tag(o, 5)); // shide: decoration last
+    const perStage = {};
+    for (const [obj, stage] of stageOf) {
+      const idx = perStage[stage] = (perStage[stage] || 0) + 1;
+      assemblyParts.push({
+        obj, stage,
+        start: stage * 0.13 + (idx - 1) * 0.02,
+        duration: 0.28,
+        travel: 1.1 + stage * 0.35, // drop-in height, later stages fall further
+        homeY: obj.position.y,
+      });
+    }
+  }
+  let assemblyProgress = 1;
+  let assemblyStartAt = null;
+  let shrineWasBuilt = null; // null = first frame, no transition yet
+  function applyAssembly(p) {
+    assemblyProgress = Math.min(1, Math.max(0, p));
+    let landed = 0;
+    for (const part of assemblyParts) {
+      const local = Math.min(1, Math.max(0, (assemblyProgress - part.start) / part.duration));
+      const eased = 1 - Math.pow(1 - local, 3); // easeOutCubic, deterministic
+      part.obj.visible = local > 0;
+      part.obj.position.y = part.homeY + (1 - eased) * part.travel;
+      landed += eased;
+    }
+    // Shadow only for what has landed: disc grows with landed fraction.
+    shrineGroup.userData.shadowScale = assemblyParts.length ? landed / assemblyParts.length : 1;
+    shrineRing.material.opacity = 0.5 * assemblyProgress;
+  }
+  if (window.__townplace) {
+    window.__townplace.assembly = {
+      get progress() { return assemblyProgress; },
+      parts: assemblyParts.length,
+      setProgress: (p) => applyAssembly(p),
+    };
+  }
   // Shrine island (draft §3.2/§6): prebuilt torii, hall, lanterns and
   // office, plus the resident miko. Only on the shrine island.
   let islandHall = null;
@@ -1037,7 +1106,7 @@ export function start(seed, regionId = 'main') {
     if (!shadowMesh) return;
     shadowEntries.forEach((e, i) => {
       const fall = e.obj.userData.fall ?? 0;
-      const s = e.obj.visible ? Math.max(0, 1 - fall) : 0;
+      const s = e.obj.visible ? Math.max(0, 1 - fall) * (e.obj.userData.shadowScale ?? 1) : 0;
       shadowDummy.position.set(e.obj.position.x + e.dx, 0.015, e.obj.position.z + e.dz);
       shadowDummy.scale.set(e.rx * s, 1, e.rz * s);
       shadowDummy.updateMatrix();
@@ -1232,7 +1301,20 @@ export function start(seed, regionId = 'main') {
     shedMesh.visible = !isIsland && buildings.shed;
     const fac = facilities(econ);
     for (const [name, g] of Object.entries(facilityMeshes)) g.visible = !isIsland && !!fac[name];
-    shrineGroup.visible = shrineRing.visible = !isIsland && !!fac.shrine;
+    const shrineBuilt = !isIsland && !!fac.shrine;
+    if (shrineBuilt && shrineWasBuilt === false && !noAssembly && assemblyPin === null) {
+      assemblyStartAt = now; // unbuilt->built transition: play the timeline
+    }
+    shrineWasBuilt = shrineBuilt;
+    if (shrineBuilt) {
+      if (assemblyPin !== null) applyAssembly(assemblyPin);
+      else if (assemblyStartAt !== null) {
+        const p = (now - assemblyStartAt) / ASSEMBLY_MS;
+        applyAssembly(p);
+        if (p >= 1) assemblyStartAt = null;
+      } else if (assemblyProgress !== 1) applyAssembly(1);
+    }
+    shrineGroup.visible = shrineRing.visible = shrineBuilt;
     for (const b of farmPlots) {
       const g = farmMeshes.get(b.id);
       g.visible = !b.locked;
