@@ -190,7 +190,20 @@ export function updateCheckins() {
   }
 }
 
-// Ticket B: manifest quests/pois replace the built-in chain above
+// Ticket C: quest.yaml (own schemaVersion) replaces the built-in
+// chain; same ids/prompts/radii, behaviour unchanged. Failure
+// keeps built-ins (caller passes null).
+export function applyQuestData(q) {
+  if (!q || !Array.isArray(q.quests) || !q.quests.length) return false;
+  QUEST_CHAIN = q.quests.map((s) => ({
+    id: s.id, target: s.id, radius: s.radiusM ?? 0,
+    prompt: (s.prompt && s.prompt['zh-Hant']) || s.id,
+  }));
+  return true;
+}
+
+// Ticket B: manifest pois replace check-ins; legacy inline
+// manifest quests still honoured for old packs.
 // (same ids, prompts, radii — behaviour unchanged). Quest target
 // keys stay the step ids ui.js resolves; targetPoi is declaration.
 export function applyManifestQuest(m) {

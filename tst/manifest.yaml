@@ -81,29 +81,9 @@ pois:
     raw: [300, 426]
     radiusM: 25
     kind: station
-questSchemaVersion: 1
-quests:
-  - id: pier
-    targetPoi: ferry
-    radiusM: 0
-    prompt: { zh-Hant: 往海邊走 }
-    completion: arrive
-  - id: event
-    targetPoi: ferry
-    radiusM: 16
-    prompt: { zh-Hant: 去海濱看看訊號 }
-    completion: event-card
-  - id: canton
-    targetPoi: canton
-    radiusM: 40
-    prompt: { zh-Hant: 回廣東道看看 }
-    completion: arrive
-  - id: bench
-    targetPoi: null
-    targetNote: "engine-resolved bench object position (world.js), no verified raw anchor"
-    radiusM: 6
-    prompt: { zh-Hant: 找張長椅坐下 }
-    completion: proximity
+quest:
+  file: quest.yaml
+  schemaVersion: 1
 signs:
   - title: "天星小輪碼頭 ↙"
     titleBack: "天星小輪碼頭"

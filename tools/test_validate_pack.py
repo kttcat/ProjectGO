@@ -53,10 +53,8 @@ def main():
     case("duplicate poi id", lambda d: d["pois"][1].update(id=d["pois"][0]["id"]), "pois[1].id")
     case("poi outside bounds", lambda d: d["pois"][0].update(raw=[0, 9999]), "pois[0].raw")
     case("radius too big", lambda d: d["pois"][0].update(radiusM=500), "pois[0].radiusM")
-    case("quest unknown target", lambda d: d["quests"][0].update(targetPoi="nowhere"), "quests[0].targetPoi")
-    case("quest null target no note", lambda d: d["quests"][3].pop("targetNote"), "quests[3].targetPoi")
-    case("duplicate quest id", lambda d: d["quests"][1].update(id=d["quests"][0]["id"]), "quests[1].id")
-    case("bad completion", lambda d: d["quests"][0].update(completion="teleport"), "quests[0].completion")
+    case("quest pointer bad version", lambda d: d["quest"].update(schemaVersion=2), "quest.schemaVersion")
+    case("quest pointer missing file", lambda d: d["quest"].pop("file"), "quest.file")
     case("sign unknown poi", lambda d: d["signs"][1].update(poi="ghost"), "signs[1].poi")
     case("sign yaw out of range", lambda d: d["signs"][0].update(yawDeg=-90), "signs[0].yawDeg")
     case("liveData unknown station", lambda d: d["liveData"][0].update(stations=["ghost"]), "liveData[0].stations")
@@ -91,6 +89,38 @@ def main():
     hit = not c.errors and any("surprise" in w for w in c.warnings)
     print(("PASS" if hit else "FAIL"), "unknown top-level field warns only")
     failed += 0 if hit else 1
+
+    # --- quest.yaml (ticket C): own schemaVersion, cross-checked ---
+    qbase = vp.load_yaml(os.path.join(os.path.dirname(BASE), "quest.yaml"))
+    poi_ids = {p["id"] for p in base["pois"]}
+    def qcheck(data):
+        with tempfile.NamedTemporaryFile(
+                "w", suffix=".json", delete=False, encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+            path = f.name
+        try:
+            return vp.validate(path, poi_ids=poi_ids)
+        finally:
+            os.unlink(path)
+    qcases = []
+    def qcase(name, mutate, field):
+        data = copy.deepcopy(qbase); mutate(data); qcases.append((name, data, field))
+    qcase("quest bad schemaVersion", lambda d: d.update(schemaVersion=0), "schemaVersion")
+    qcase("quest unknown target", lambda d: d["quests"][0].update(targetPoi="nowhere"), "quests[0].targetPoi")
+    qcase("quest null target no note", lambda d: d["quests"][3].pop("targetNote"), "quests[3].targetPoi")
+    qcase("duplicate quest id", lambda d: d["quests"][1].update(id=d["quests"][0]["id"]), "quests[1].id")
+    qcase("bad completion", lambda d: d["quests"][0].update(completion="teleport"), "quests[0].completion")
+    qcase("quest empty chain", lambda d: d.update(quests=[]), "quests")
+    okq = qcheck(qbase)
+    if okq.errors:
+        failed += 1; print("FAIL base quest.yaml should validate:", okq.errors)
+    else:
+        print("PASS base quest.yaml validates (cross-checked)")
+    for name, data, field in qcases:
+        c = qcheck(data)
+        hit = any(field in e for e in c.errors)
+        print(("PASS" if hit else "FAIL"), name, "" if hit else f"(errors: {c.errors})")
+        failed += 0 if hit else 1
 
     # --- strict YAML-subset parser: same result locally and in CI ---
     def parse(text):
@@ -147,7 +177,7 @@ def main():
         ("inconsistent indent", "a:\n    b: 1\n  c: 2\n",
          "unexpected indentation"),
     ]
-    total = len(cases) + 2 + len(parser_cases) + len(parser_rejects)
+    total = len(cases) + 2 + len(qcases) + 1 + len(parser_cases) + len(parser_rejects)
     for name, text, expected in parser_cases:
         try:
             got = parse(text)

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Validate a city-pack manifest.yaml (schema v0, format layer).
 
-Usage: python3 tools/validate_pack.py <manifest.yaml> [...]
+Usage: python3 tools/validate_pack.py <manifest.yaml> [quest.yaml]
+Pass manifest + quest together for targetPoi cross-checks.
 Exit 0 = valid (warnings allowed), 1 = errors.
 Errors print as: <file>: <field.path>: <problem> — <how to fix>
 
@@ -27,7 +28,7 @@ COMPLETIONS = {"arrive", "event-card", "proximity"}
 TOP_FIELDS = {
     "schemaVersion", "id", "name", "version", "description", "source",
     "assetsLicence", "origin", "bounds", "spawn", "assets", "pois",
-    "questSchemaVersion", "quests", "signs", "environment", "liveData",
+    "questSchemaVersion", "quests", "quest", "signs", "environment", "liveData",
 }
 KEBAB = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 INT_RE = re.compile(r"^[-+]?[0-9]+$")
@@ -360,7 +361,42 @@ class Checker:
                      "set a sane proximity radius")
 
 
-def validate(path):
+def _check_quests(c, quests, poi_ids):
+    """Quest steps (inline legacy or quest.yaml). poi_ids None =
+    standalone quest file: targetPoi existence deferred to
+    cross-file validation with the manifest."""
+    quest_ids = set()
+    for i, q in enumerate(quests or []):
+        f = f"quests[{i}]"
+        if not isinstance(q, dict):
+            c.err(f, "must be a mapping", "write id/targetPoi/radiusM/prompt/completion")
+            continue
+        qid = c.req(q, "id", f"{f}.id")
+        if qid is not None:
+            if qid in quest_ids:
+                c.err(f"{f}.id", f"duplicate quest id {qid!r}",
+                      "quest ids are unique per pack")
+            quest_ids.add(qid)
+        target = q.get("targetPoi")
+        if target is None:
+            if not q.get("targetNote"):
+                c.err(f"{f}.targetPoi", "null target needs targetNote",
+                      "reference a POI id, or explain the engine-resolved target")
+        elif poi_ids is not None and target not in poi_ids:
+            c.err(f"{f}.targetPoi", f"references unknown POI {target!r}",
+                  "add the POI or fix the id")
+        r = c.req(q, "radiusM", f"{f}.radiusM")
+        if r is not None:
+            c.radius(r, f"{f}.radiusM")
+        c.req(q, "prompt", f"{f}.prompt")
+        comp = q.get("completion", "arrive")
+        if comp not in COMPLETIONS:
+            c.err(f"{f}.completion", f"must be one of {sorted(COMPLETIONS)}",
+                  "pick how the step completes")
+    return quest_ids
+
+
+def validate(path, poi_ids=None):
     c = Checker(path)
     try:
         data = load_yaml(path)
@@ -369,6 +405,22 @@ def validate(path):
         return c
     if not isinstance(data, dict):
         c.err("$", "top level must be a mapping", "start with schemaVersion: 0")
+        return c
+
+    if "quests" in data and "source" not in data and "pois" not in data:
+        # Standalone quest.yaml (ticket C): own schemaVersion.
+        for key in data:
+            if key not in ("schemaVersion", "quests"):
+                c.warn(key, "unknown quest-file field",
+                       "quest.yaml holds schemaVersion + quests only")
+        sv = data.get("schemaVersion")
+        if not (isinstance(sv, int) and not isinstance(sv, bool) and sv == 1):
+            c.err("schemaVersion", "must be 1 for quest schema v1",
+                  "set schemaVersion: 1 in quest.yaml")
+        if not data.get("quests"):
+            c.err("quests", "must be a non-empty list",
+                  "declare at least one quest step")
+        _check_quests(c, data.get("quests"), poi_ids)
         return c
 
     for key in data:
@@ -467,31 +519,18 @@ def validate(path):
                   f"use one of {sorted(POI_KINDS)}; new kinds need a schema change + schemaVersion bump")
         c.radius(poi.get("radiusM", 25), f"{f}.radiusM")
 
-    quest_ids = set()
-    for i, q in enumerate(data.get("quests") or []):
-        f = f"quests[{i}]"
-        qid = c.req(q, "id", f"{f}.id")
-        if qid is not None:
-            if qid in quest_ids:
-                c.err(f"{f}.id", f"duplicate quest id {qid!r}",
-                      "quest ids are unique per pack")
-            quest_ids.add(qid)
-        target = q.get("targetPoi")
-        if target is None:
-            if not q.get("targetNote"):
-                c.err(f"{f}.targetPoi", "null target needs targetNote",
-                      "reference a POI id, or explain the engine-resolved target")
-        elif target not in poi_ids:
-            c.err(f"{f}.targetPoi", f"references unknown POI {target!r}",
-                  "add the POI or fix the id")
-        r = c.req(q, "radiusM", f"{f}.radiusM")
-        if r is not None:
-            c.radius(r, f"{f}.radiusM")
-        c.req(q, "prompt", f"{f}.prompt")
-        comp = q.get("completion", "arrive")
-        if comp not in COMPLETIONS:
-            c.err(f"{f}.completion", f"must be one of {sorted(COMPLETIONS)}",
-                  "pick how the step completes")
+    _check_quests(c, data.get("quests"), poi_ids)
+    quest_ptr = data.get("quest")
+    if quest_ptr is not None:
+        if not isinstance(quest_ptr, dict):
+            c.err("quest", "must be a mapping {file, schemaVersion}",
+                  "point at the quest file, e.g. quest: {file: quest.yaml, schemaVersion: 1}")
+        else:
+            c.req(quest_ptr, "file", "quest.file")
+            qsv = quest_ptr.get("schemaVersion")
+            if not (isinstance(qsv, int) and not isinstance(qsv, bool) and qsv == 1):
+                c.err("quest.schemaVersion", "must be 1 for quest schema v1",
+                      "set quest.schemaVersion: 1 (versions separately from the manifest)")
 
     for i, s in enumerate(data.get("signs") or []):
         f = f"signs[{i}]"
@@ -520,8 +559,16 @@ def main(argv):
         print(__doc__)
         return 2
     failed = False
+    poi_ids = None
     for path in argv[1:]:
-        c = validate(path)
+        try:
+            d = load_yaml(path)
+        except Exception:
+            continue
+        if isinstance(d, dict) and isinstance(d.get("pois"), list):
+            poi_ids = {p.get("id") for p in d["pois"] if isinstance(p, dict)}
+    for path in argv[1:]:
+        c = validate(path, poi_ids=poi_ids)
         for w in c.warnings:
             print("warning:", w)
         for e in c.errors:

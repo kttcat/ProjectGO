@@ -154,3 +154,30 @@ export async function loadManifest(url = './manifest.yaml', timeoutMs = 2000) {
   }
   return manifest;
 }
+
+// Ticket C: quest chain lives in quest.yaml with its own
+// schemaVersion, fetched in parallel with the manifest. Any
+// failure resolves null; quest.js keeps its built-in chain.
+export async function loadQuest(url = './quest.yaml', timeoutMs = 2000) {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    let res;
+    try {
+      res = await fetch(url, { signal: ctrl.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const parsed = parseManifestYaml(await res.text());
+    if (!parsed || parsed.schemaVersion !== 1 ||
+        !Array.isArray(parsed.quests) || !parsed.quests.length) {
+      throw new Error('unsupported quest schemaVersion: ' +
+        (parsed && parsed.schemaVersion));
+    }
+    return parsed;
+  } catch (e) {
+    console.warn('quest load failed, using built-in chain', e);
+    return null;
+  }
+}
