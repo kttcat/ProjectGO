@@ -33,6 +33,7 @@ import {
   createPierDeck, pierDeck,
 } from './world.js';
 import { createPlaceProps } from './props.js';
+import { getManifest } from './manifest.js';
 import { markMilestone, markFunnel } from './diag.js';
 import {
   createBench, createCar, createBike, createStall, createBed,
@@ -255,12 +256,20 @@ let recenterDone = false;
 // scene coordinates identical to the live demo (spawn, roads, collision,
 // ferry, NPCs) and the atlas file must reuse the same offset — never let
 // a second load recompute modelCenter or re-run the onLoaded side effects.
-const DUAL_TERRAIN_URL = R2_BASE + '/terrain-only.glb';
-const DUAL_ATLAS_URL = R2_BASE + '/atlas-full-perbuilding-fixed-draco-ktx2.glb';
+// Ticket B: URLs resolve at load time so manifest assets.baseUrl /
+// file names (applied before startEntry) take effect; defaults are
+// the previous hardcoded values.
+function dualUrl(kind, fallback) {
+  const m = getManifest();
+  const file = m && m.assets && m.assets[kind] && m.assets[kind].file;
+  return R2_BASE + '/' + (file || fallback);
+}
+const dualTerrainUrl = () => dualUrl('terrain', 'terrain-only.glb');
+const dualAtlasUrl = () => dualUrl('buildings', 'atlas-full-perbuilding-fixed-draco-ktx2.glb');
 // L1 (2026-12-10): distant flat-view silhouettes — pure-geometry white
 // models, no textures; same recenter offset as the atlas file.
 // ?silhouette=0 skips it (rollback / A-B comparison).
-const DUAL_SILHOUETTE_URL = R2_BASE + '/distant-silhouette.glb';
+const dualSilhouetteUrl = () => dualUrl('silhouette', 'distant-silhouette.glb');
 let pinnedCenter = null; // set by loadDual(); null = original single-file behaviour
 let dualLoadInFlight = false; // terrain done != dual load done: atlas still coming
 let atlasModel = null;
@@ -333,7 +342,7 @@ function onAtlasLoaded(gltf) {
   // L1: distant silhouettes load last; scenery only — no shadows, no
   // collision, no raycast targets. ?silhouette=0 skips it.
   if (params.get('silhouette') !== '0') {
-    loader.load(DUAL_SILHOUETTE_URL, onSilhouetteLoaded, undefined, (err) => {
+    loader.load(dualSilhouetteUrl(), onSilhouetteLoaded, undefined, (err) => {
       console.warn('distant silhouette failed to load, continuing without it', err);
     });
   }
@@ -401,7 +410,7 @@ function loadDual() {
   document.getElementById('retry-row').style.display = 'none';
   const gen = ++loadGeneration;
   armLoadWatchdog();
-  loader.load(DUAL_TERRAIN_URL, (g) => {
+  loader.load(dualTerrainUrl(), (g) => {
     if (gen !== loadGeneration) return; // superseded by a retry
     noteLoadProgress(); // phase change: terrain done, atlas starts
     // onLoaded runs the full map setup once (spawn, roads, Bryce, ...).
@@ -410,7 +419,7 @@ function loadDual() {
     // (no second frameModel / spawn / Bryce / collision reload).
     setStatus('下載建築貼圖…');
     showProgress(0.6);
-    loader.load(DUAL_ATLAS_URL, (g2) => {
+    loader.load(dualAtlasUrl(), (g2) => {
       if (gen !== loadGeneration) return;
       disarmLoadWatchdog();
       onAtlasLoaded(g2);

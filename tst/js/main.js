@@ -9,7 +9,9 @@
 // systems, then startEntry() begins the map load, then animate().
 // All of it runs in one synchronous tick at module eval, as the
 // original single-file script did.
-import { BUILD_VERSION } from './config.js';
+import { BUILD_VERSION, applyManifestConfig } from './config.js';
+import { loadManifest, getManifestError } from './manifest.js';
+import { applyManifestQuest } from './quest.js';
 import { model } from './state.js';
 import {
   initEngine, startEntry, scene, camera, renderer, loader, gl,
@@ -39,7 +41,7 @@ import {
 } from './room.js';
 import { initTrain } from './train.js';
 import { initSound } from './sound.js';
-import { initProps } from './props.js';
+import { initProps, applyManifestSigns } from './props.js';
 import { markMilestone, noteFps, updateDebugOverlay, setDiagProviders } from './diag.js';
 import {
   initUi, showToast, showBoundaryToast, _prevPos, joy, touchRun,
@@ -93,56 +95,70 @@ function animate() {
 // Wire engine/player deps into every system before the first frame;
 // create* calls happen later, on map load. startEntry() then begins
 // the entry load (dual-load / Full / ?model= / OOM recovery).
-initEngine({ spawnCharacter, loadBryce,
-             getBryce: () => bryce, resetBryceAttempts, setCamOverride });
-initPlayer({ scene, camera, renderer, loader, clock, SPAWN_RAW,
-  groundHeight, terrainHeight, clampToBounds, collideFootprint,
-  resolvePlayerAABB, clampCameraToBuildings,
-  getCamBoxes: () => camBoxes, getFootGrid: () => footGrid,
-  getIsMobile: () => isMobile });
-initWorld({ scene, clock, SPAWN_RAW, lampHeadDimMat,
-            groundHeight, applyLighting, applySolarLighting });
-initNpc({ scene, camera, clock, SPAWN_RAW, groundHeight, showToast,
-          getBryce: () => bryce, getSleepState: () => sleepState });
-initVehicles({ scene, camera, loader, charGroup, SPAWN_RAW, WARDROBE_RANGE, clock, clock,
-  groundHeight, roadHeight, collideFootprint, collideCar,
-  clampCameraToBuildings, showBoundaryToast, showToast, _prevPos,
-  gl, keys, joy, openDressUp, applyRideLean, applyRideIK,
-  playLoco, playOneShot, nearestTalkNpc, talkToNpc,
-  getBryce: () => bryce, getFlying: () => flying, getBounds: () => bounds,
-  getCamYaw: () => camYaw, getTouchRun: () => touchRun,
-  getInRoom: () => inRoom, getRoomBed: () => roomBed,
-  getRoomWardrobe: () => roomWardrobe, getFootGrid: () => footGrid,
-  getCamPitch: () => camPitch, getCamDist: () => camDist });
+// Ticket B: manifest first (2s timeout, built-in defaults on
+// failure), then the same init sequence as before.
+async function boot() {
+  const manifest = await loadManifest();
+  applyManifestConfig(manifest);
+  applyManifestQuest(manifest);
+  applyManifestSigns(manifest);
+  if (manifest && manifest.spawn && Array.isArray(manifest.spawn.raw)) {
+    SPAWN_RAW.x = manifest.spawn.raw[0];
+    SPAWN_RAW.z = manifest.spawn.raw[1];
+  }
+  initEngine({ spawnCharacter, loadBryce,
+               getBryce: () => bryce, resetBryceAttempts, setCamOverride });
+  initPlayer({ scene, camera, renderer, loader, clock, SPAWN_RAW,
+    groundHeight, terrainHeight, clampToBounds, collideFootprint,
+    resolvePlayerAABB, clampCameraToBuildings,
+    getCamBoxes: () => camBoxes, getFootGrid: () => footGrid,
+    getIsMobile: () => isMobile });
+  initWorld({ scene, clock, SPAWN_RAW, lampHeadDimMat,
+              groundHeight, applyLighting, applySolarLighting });
+  initNpc({ scene, camera, clock, SPAWN_RAW, groundHeight, showToast,
+            getBryce: () => bryce, getSleepState: () => sleepState });
+  initVehicles({ scene, camera, loader, charGroup, SPAWN_RAW, WARDROBE_RANGE, clock, clock,
+    groundHeight, roadHeight, collideFootprint, collideCar,
+    clampCameraToBuildings, showBoundaryToast, showToast, _prevPos,
+    gl, keys, joy, openDressUp, applyRideLean, applyRideIK,
+    playLoco, playOneShot, nearestTalkNpc, talkToNpc,
+    getBryce: () => bryce, getFlying: () => flying, getBounds: () => bounds,
+    getCamYaw: () => camYaw, getTouchRun: () => touchRun,
+    getInRoom: () => inRoom, getRoomBed: () => roomBed,
+    getRoomWardrobe: () => roomWardrobe, getFootGrid: () => footGrid,
+    getCamPitch: () => camPitch, getCamDist: () => camDist });
 
-initRoom({ scene, charGroup, SPAWN_RAW, _prevPos,
-  lsGet, lsSet, showToast, syncZoomLock,
-  spawnCharacter, updateWalkCamera, closeSettings, setPauseMenu,
-  getBryce: () => bryce, getFlying: () => flying,
-  getCamYaw: () => camYaw, getCamPitch: () => camPitch,
-  getCamDist: () => camDist,
-  setCamYaw, setCamPitch, setCamDist });
+  initRoom({ scene, charGroup, SPAWN_RAW, _prevPos,
+    lsGet, lsSet, showToast, syncZoomLock,
+    spawnCharacter, updateWalkCamera, closeSettings, setPauseMenu,
+    getBryce: () => bryce, getFlying: () => flying,
+    getCamYaw: () => camYaw, getCamPitch: () => camPitch,
+    getCamDist: () => camDist,
+    setCamYaw, setCamPitch, setCamDist });
 
-initUi({ scene, keys, fileInput, params, lsGet, lsSet, lsDel,
-  returnToGround, streetGroundY, terrainHeight, startAction,
-  setShadows, setNightMode, applySolarLighting, resetView,
-  getFlying: () => flying, getIsMobile: () => isMobile,
-  getBryce: () => bryce, getShadowsOn: () => shadowsOn,
-  getCamYaw: () => camYaw,
-  setShadowsUserSet });
+  initUi({ scene, keys, fileInput, params, lsGet, lsSet, lsDel,
+    returnToGround, streetGroundY, terrainHeight, startAction,
+    setShadows, setNightMode, applySolarLighting, resetView,
+    getFlying: () => flying, getIsMobile: () => isMobile,
+    getBryce: () => bryce, getShadowsOn: () => shadowsOn,
+    getCamYaw: () => camYaw,
+    setShadowsUserSet });
 
-setDiagProviders({
-  version: BUILD_VERSION,
-  quality: () => (lsGet('projectgo_quality') === 'full' ? 'full' : 'lite'),
-  render: () => ({ calls: renderer.info.render.calls,
-                   triangles: renderer.info.render.triangles }),
-});
-initTrain();
-initSound();
-initProps({ scene, groundHeight });
+  setDiagProviders({
+    version: BUILD_VERSION,
+    quality: () => (lsGet('projectgo_quality') === 'full' ? 'full' : 'lite'),
+    render: () => ({ calls: renderer.info.render.calls,
+                     triangles: renderer.info.render.triangles }),
+  });
+  initTrain();
+  initSound();
+  initProps({ scene, groundHeight });
 
-startEntry();
-animate();
+  startEntry();
+  animate();
+  if (!manifest) showToast('城市資料載入失敗，使用內建預設', 4000);
+}
+boot();
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
