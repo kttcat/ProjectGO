@@ -46,6 +46,14 @@ Townplace progress is measured by milestones (core loop, content volume, control
 - Performance has a budget: the distant silhouette is one draw call, and changes ship with three-view measurements.
 - Offline tools check glTF/atlas assets before they enter the repo.
 
+## Fork it: your city in three steps
+
+The city-specific parts live in data, not engine code. To point the demo at another city:
+
+1. **Fork and publish.** Fork this repo and enable GitHub Pages on your fork; the demo runs as static files, no build step.
+2. **Rebake the city data.** Prepare your city's building/terrain GLBs plus `roads.json`, `buildings-collision.json`, and `buildings-aabb.json` in the same shapes as the Tsim Sha Tsui pack, and host the GLBs on your own static host (they are not stored in the repo). There is no one-click importer yet — this step is manual data work, and the licence/redistribution terms of your source data are yours to verify.
+3. **Declare the city in `tst/manifest.yaml`.** Set the city id/name, `source` licence and attribution, `origin`/`spawn` coordinates, `assets.baseUrl`, POIs, and signs (schema: [`docs/manifest-schema.md`](docs/manifest-schema.md)), then check it with `python3 tools/validate_pack.py tst/manifest.yaml`. The engine reads the manifest at load and falls back to built-in defaults if it fails.
+
 ## Tech
 
 Three.js r160, Blender (map cleanup), GitHub Pages. 3D models are served to the demo from Cloudflare R2 and are not stored in this repo.
@@ -59,6 +67,10 @@ MIT covers the code in this repo only, not the 3D assets: character models are M
 ProjectGO's spec-first, community co-creation approach is also tested in external projects: the maintainer participates as [@kttcat](https://github.com/kttcat) in [SAO 100 Floors](https://github.com/waterdolphinkiller/sao-100-floors), as keeper of Floor 007, with merged contribution PRs.
 
 [![SAO 100 Floors Floor 007 keeper card](https://waterdolphinkiller.github.io/sao-100-floors/cards/kttcat.svg)](https://github.com/waterdolphinkiller/sao-100-floors)
+
+## Contact / collaboration
+
+Questions, bug reports, and city-pack ideas: open a [GitHub Issue](https://github.com/kttcat/ProjectGO/issues) or start a [Discussion](https://github.com/kttcat/ProjectGO/discussions). For collaboration on a forkable city base, 3D web prototypes, or a city pack for your own place, the same channels are the front door — describe your city, your data source, and what you want to build.
 
 ---
 
@@ -108,6 +120,14 @@ Townplace 的完成度以里程碑衡量（核心迴圈、內容量、操作、�
 - 效能有預算：遠景剪影一張圖一個 draw call，改動附三視角量測。
 - 離線工具檢查 glTF／atlas，資產進版前先驗。
 
+## Fork 換你的城市：三步驟
+
+城市專屬的部分在資料、不在引擎程式碼。把 demo 換成另一座城市：
+
+1. **Fork 並發佈。** Fork 這個 repo，在你的 fork 開 GitHub Pages；demo 是純靜態檔案，沒有 build 步驟。
+2. **重烤城市資料。** 準備你城市的建築／地形 GLB，以及同格式的 `roads.json`、`buildings-collision.json`、`buildings-aabb.json`，GLB 放你自己的靜態主機（不進 repo）。目前沒有一鍵匯入工具——這一步是手動資料工作，來源資料的授權與再分發條款要自己核實。
+3. **在 `tst/manifest.yaml` 宣告城市。** 填城市 id／名稱、`source` 授權與標示、`origin`／`spawn` 座標、`assets.baseUrl`、POI 與標示牌（schema 見 [`docs/manifest-schema.md`](docs/manifest-schema.md)），再跑 `python3 tools/validate_pack.py tst/manifest.yaml` 驗證。引擎載入時讀 manifest，失敗會降級用內建預設。
+
 ## 技術
 
 Three.js r160、Blender（地圖修補）、GitHub Pages；3D 模型由 Cloudflare R2 提供給 demo 使用，不存放在這個 repo 裡。
@@ -121,3 +141,8 @@ MIT 只覆蓋這個 repo 裡的程式碼，不包括 3D 素材：角色模型是
 ProjectGO 的規格先行與社群共創做法，也在外部專案實地驗證：維護者以 [@kttcat](https://github.com/kttcat) 身分參與 [SAO 100 Floors](https://github.com/waterdolphinkiller/sao-100-floors) 規格共創，擔任第 7 層「常夏賭場與怪物鬥技場」層主，貢獻 PR 已合併。
 
 [![SAO 100 Floors 第 7 層層主卡](https://waterdolphinkiller.github.io/sao-100-floors/cards/kttcat.svg)](https://github.com/waterdolphinkiller/sao-100-floors)
+
+## 聯絡／合作
+
+問題、bug 回報、城市包想法：開 [GitHub Issue](https://github.com/kttcat/ProjectGO/issues) 或到 [Discussions](https://github.com/kttcat/ProjectGO/discussions) 開串。想合作可 fork 城市底圖、3D 網頁原型，或為你的地方做一個城市包，也走同樣入口——寫明你的城市、資料來源、想做什麼。
+
