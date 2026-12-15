@@ -54,6 +54,12 @@ Three.js r160, Blender (map cleanup), GitHub Pages. 3D models are served to the 
 
 MIT covers the code in this repo only, not the 3D assets: character models are Mixamo assets (royalty-free use, no redistribution), and map geometry is Open3Dhk data (see Map data above).
 
+## Open source contributions
+
+ProjectGO's spec-first, community co-creation approach is also tested in external projects: the maintainer participates as [@kttcat](https://github.com/kttcat) in [SAO 100 Floors](https://github.com/waterdolphinkiller/sao-100-floors), as keeper of Floor 007, with merged contribution PRs.
+
+[![SAO 100 Floors Floor 007 keeper card](https://waterdolphinkiller.github.io/sao-100-floors/cards/kttcat.svg)](https://github.com/waterdolphinkiller/sao-100-floors)
+
 ---
 
 # 繁體中文
