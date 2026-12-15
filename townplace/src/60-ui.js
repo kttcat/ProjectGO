@@ -1,5 +1,10 @@
-// 60-ui: HUD text only.
-import { contentBuildings, needProgress, facilities, populationCap, canUpgradeStage, purifyNote } from './20-econ.js';
+// 60-ui: HUD text + bottom drawer console (split cut 2: drawer moved
+// out of 40-gfx; closure state arrives via ctx, logic verbatim).
+import { contentBuildings, needProgress, facilities, populationCap, canUpgradeStage, purifyNote, orderBuild, unlockExpansion, upgradeRoad, acceptCommission, commissionReady, buildCost, ROAD_COSTS, MAX_FARMS, MAX_HOUSES, FACILITY_PREREQS } from './20-econ.js';
+import { purificationRite } from './15-region.js';
+import { serializeGame, applySave, storageGet, storageSet, healthGet } from './55-save.js';
+import { parseHealthInput, applyHealth, isHealthActive } from './25-health.js';
+import { cyclePart, cycleColor } from './35-doll.js';
 import { healthLine } from './25-health.js';
 const NEED_NAMES = { food: '採集食物', wood: '採集木材', tasks: '完成任務' };
 const BUILDING_NAMES = { market: '市集', well: '水井', shed: '倉庫' };
@@ -87,4 +92,203 @@ export function hudParts(seed, econ, extra = {}) {
 export function hudText(seed, econ, extra = {}) {
   const p = hudParts(seed, econ, extra);
   return [p.goal, p.res, p.feed, p.details].filter(Boolean).join('\n');
+}
+
+// Bottom drawer console. ctx carries the gfx closure: read-only refs
+// (econ/island/villagers/proof/renderer/ids), say/togglePlanet, live
+// accessors for paused/speed/selected/selectedVi/planetOn/frameFailed,
+// and doll() for the villager-mesh trio built later in 40-gfx (called
+// only from button handlers, after those exist).
+export function setupConsole(ctx) {
+  const { econ, island, villagers, isIsland, seed, effectiveSeed, regionId, saveKey, proof, renderer, say, togglePlanet } = ctx;
+  const consoleEl = document.getElementById('console');
+  // P0-1: bottom drawer. Resident row holds the 4 always-visible actions
+  // (+ the drawer toggle); the drawer holds the rest in three groups.
+  // If the new structure is missing (old cached HTML), parents fall back
+  // to the flat #console list, so the game still works.
+  const residentEl = document.getElementById('console-resident');
+  const drawerEl = document.getElementById('console-drawer');
+  const groupOrderEl = document.getElementById('console-group-order');
+  const groupBuildEl = document.getElementById('console-group-build');
+  const groupSystemEl = document.getElementById('console-group-system');
+  const groupDollWrapEl = document.getElementById('console-group-doll-wrap');
+  const groupDollEl = document.getElementById('console-group-doll');
+  // Drawer open state: session only, never saved (proposal P0-1).
+  let drawerOpen = false;
+  const moreBtn = document.createElement('button');
+  moreBtn.textContent = '更多 ▸';
+  moreBtn.addEventListener('click', () => {
+    drawerOpen = !drawerOpen;
+    if (drawerEl) drawerEl.hidden = !drawerOpen;
+    moreBtn.textContent = drawerOpen ? '收合 ▾' : '更多 ▸';
+  });
+  const CONSOLE_BUILDS = [['market', '市集'], ['well', '水井'], ['shed', '倉庫'], ['farm', '農田'], ['house', '住宅'], ['woodshop', '木工'], ['metal', '鐵工'], ['water', '水工'], ['fire', '營火'], ['earth', '土木'], ['shrine', '神社']];
+  function buildReason(type) {
+    if (econ.outcome) return '已結算';
+    if (econ.buildOrder) return '施工中';
+    if (type === 'farm' && (econ.farms || 0) >= MAX_FARMS) return '已達上限';
+    if (type === 'house' && (econ.houses ?? 1) >= MAX_HOUSES) return '已達上限';
+    if (type !== 'farm' && type !== 'house' && contentBuildings(econ)[type]) return '已建';
+    if (FACILITY_PREREQS[type] && facilities(econ)[type]) return '已建';
+    const pre = FACILITY_PREREQS[type];
+    if (pre) {
+      const missing = pre.filter((pp) => !(econ.built && econ.built[pp]));
+      if (missing.length) return `前置未滿足（需${missing.map((pp) => ({ woodshop: '木工', metal: '鐵工', water: '水工', fire: '營火', earth: '土木' }[pp] ?? pp)).join('＋')}）`;
+    }
+    const cost = buildCost(econ, type);
+    if (econ.wood < cost) return `木材不足（需${cost}）`;
+    return '';
+  }
+  function roadReason() {
+    if (econ.outcome) return '已結算';
+    if (!facilities(econ).earth) return '需土木工程（U 鍵，需鐵工＋水工）';
+    const level = econ.roadLevel || 0;
+    if (level >= ROAD_COSTS.length) return '已滿級';
+    if (econ.wood < ROAD_COSTS[level]) return `木材不足（需${ROAD_COSTS[level]}）`;
+    return '';
+  }
+  const BUILD_LABELS = { market: '市集', well: '水井', shed: '倉庫', farm: '農田', house: '住宅', woodshop: '木工坊', metal: '鐵工坊', water: '水工坊', fire: '營火', earth: '土木工程', shrine: '神社' };
+  function tryBuild(type) {
+    if (orderBuild(econ, type)) { say(`已下令建造${BUILD_LABELS[type] ?? type}（施工中）`); return; }
+    const reason = buildReason(type);
+    say(reason ? `${BUILD_LABELS[type] ?? type}：${reason}` : `${BUILD_LABELS[type] ?? type}：現在無法建造`);
+  }
+  function expansionsLeft() { return (island.expansions || []).some((e) => e.items.some((i) => i.locked)); }
+  function tryExpand() {
+    if (unlockExpansion(econ, island)) { say('已擴張新地塊：+6樹3灌木；成熟率分母 +9'); return; }
+    say(econ.outcome ? '擴張：已結算' : !expansionsLeft() ? '擴張：兩塊地都已開完' : econ.wood < 25 ? '擴張：木材不足（需25）' : '擴張：現在無法擴張');
+  }
+  function tryRoad() {
+    if (upgradeRoad(econ)) { say(econ.roadLevel >= 2 ? '道路已升到 Lv2：橋通了，對岸樹林可砍' : '道路已升到 Lv1（容量 +1）'); return; }
+    const reason = roadReason();
+    say(reason ? `道路升級：${reason}` : '道路升級：現在無法升級');
+  }
+  function tryCommission(type) {
+    const label = type === 'harbor' ? '港邊早市' : '山腳木工坊';
+    if (acceptCommission(econ, type)) { say(type === 'harbor' ? '已選港邊早市：糧食 +18、信任 +1' : '已選山腳木工坊：紀念碑木效×1.5'); return; }
+    const reason = commissionReady(econ, type);
+    say(reason ? `${label}：${reason}` : `${label}：現在無法選擇`);
+  }
+  function tryOrder(order, label) {
+    if (econ.outcome) { say('已結算'); return; }
+    econ.order = order;
+    say(`指令：${label}`);
+  }
+  function tryRite() {
+    if (purificationRite(econ)) { say(econ.visitOutcome === 'fulfilled' ? '淨化祭：滿願！祝福度 100' : '淨化祭：負倍率已拉回，祝福度 +25'); return; }
+    say(econ.outcome ? '已結算' : econ.riteUsed ? '淨化祭：本週期已舉行過' : '淨化祭：現在無法舉行');
+  }
+  // Region travel (draft §4.2): same-page ?region= switch, seed kept.
+  // Main -> island needs the main shrine built (draft §4.3).
+  function goRegion(target) {
+    const params = new URLSearchParams(location.search);
+    if (target === 'shrine-island') params.set('region', 'shrine-island');
+    else params.delete('region');
+    params.set('seed', String(seed));
+    location.href = location.pathname + '?' + params.toString();
+  }
+  const consoleButtons = new Map();
+  function consoleButton(key, fn, parent) {
+    let b = consoleButtons.get(key);
+    if (!b) {
+      b = document.createElement('button');
+      b.addEventListener('click', () => {
+        if (ctx.frameFailed) return;
+        // P0-2: blocked buttons stay clickable and explain themselves via
+        // the feedback row instead of being dead grey buttons.
+        const blocked = b.dataset.blocked;
+        if (blocked) { say(blocked); return; }
+        fn();
+      });
+      consoleButtons.set(key, b);
+      (parent || consoleEl).appendChild(b);
+    }
+    return b;
+  }
+  function setButton(key, label, reason, fn, parent) {
+    const b = consoleButton(key, fn, parent);
+    // P0-2: short label only; the reason moves to the feedback row on press.
+    if (b.textContent !== label) b.textContent = label;
+    const blocked = reason ? `${label}：${reason}` : '';
+    if (b.dataset.blocked !== blocked) b.dataset.blocked = blocked;
+    const isBlocked = !!reason;
+    if (b.classList.contains('blocked') !== isBlocked) b.classList.toggle('blocked', isBlocked);
+  }
+  function feedbackUrl() {
+    const st = proof && proof.stats ? proof.stats : null;
+    const calls = st ? st.calls : renderer.info.render.calls;
+    const tris = st ? st.tris : renderer.info.render.triangles;
+    const p95 = st ? st.p95Ms + 'ms' : '未量測（網址加 ?proof=hud 可量）';
+    const body = [
+      '## 意見 / 問題', '', '（寫在這裡）', '',
+      '## 環境（自動預填，送出前可改可刪）',
+      '- 裝置：' + navigator.userAgent,
+      '- 畫面：' + innerWidth + 'x' + innerHeight + ' @' + (window.devicePixelRatio || 1) + 'x',
+      '- seed：' + effectiveSeed + ' / 區域：' + regionId,
+      '- calls：' + calls + ' / tris：' + tris + ' / p95：' + p95,
+    ].join('\n');
+    return 'https://github.com/kttcat/ProjectGO/issues/new?title=' +
+      encodeURIComponent('[Townplace] 意見回饋') + '&body=' + encodeURIComponent(body);
+  }
+  function refreshConsole() {
+    if (!consoleEl) return;
+    // P0-1 resident row: 採糧／採木／建造／暫停 (island: 淨化祭／暫停).
+    // The island has no building gameplay (draft §3.2): orders, builds,
+    // expansion, roads and commissions stay on the main island.
+    if (!isIsland) {
+      setButton('order-food', '採糧', econ.outcome ? '已結算' : '', () => tryOrder('food', '採糧'), residentEl);
+      setButton('order-wood', '採木', econ.outcome ? '已結算' : '', () => tryOrder('wood', '採木'), residentEl);
+      setButton('order-build', '建造', econ.outcome ? '已結算' : '', () => tryOrder('build', '建造'), residentEl);
+    } else {
+      setButton('rite', '淨化祭 (G)', econ.outcome ? '已結算' : (econ.riteUsed ? '本週期已舉行' : ''), () => tryRite(), residentEl);
+    }
+    setButton('pause', ctx.paused ? '繼續' : '暫停', '', () => { ctx.paused = !ctx.paused; }, residentEl);
+    // Keep the drawer toggle last in the resident row.
+    if (residentEl) residentEl.appendChild(moreBtn);
+    // Drawer group 指令：無指令／速度.
+    setButton('speed', `速度 ${ctx.speed}x`, '', () => { ctx.speed = ctx.speed === 1 ? 1.5 : ctx.speed === 1.5 ? 3 : 1; }, groupOrderEl);
+    if (!isIsland) {
+      setButton('order-none', '無指令', econ.outcome ? '已結算' : '', () => tryOrder('none', '無指令'), groupOrderEl);
+      // Drawer group 建造：11 顆，照現有 CONSOLE_BUILDS 順序.
+      for (const [type, label] of CONSOLE_BUILDS) setButton('build-' + type, `${label} ${buildCost(econ, type)}木`, buildReason(type), () => tryBuild(type), groupBuildEl);
+      // Drawer group 系統：擴張／道路／委託／區域／健康／存檔／讀檔.
+      const roadLevel = econ.roadLevel || 0;
+      const roadLabel = roadLevel >= ROAD_COSTS.length ? '道路升級 Lv2' : `道路升級 Lv${roadLevel}→${roadLevel + 1}（${ROAD_COSTS[roadLevel]}木${roadLevel === 1 ? '，通橋' : ''}）`;
+      setButton('expand', '擴張 25木', econ.outcome ? '已結算' : !expansionsLeft() ? '已開完' : econ.wood < 25 ? '木材不足（需25）' : '', () => tryExpand(), groupSystemEl);
+      setButton('road', roadLabel, roadReason(), () => tryRoad(), groupSystemEl);
+      const foodGain = Math.min(18, Math.max(0, econ.foodCap - econ.food));
+      setButton('comm-harbor', `港邊早市 15木→糧+${foodGain.toFixed(0)}`, commissionReady(econ, 'harbor'), () => tryCommission('harbor'), groupSystemEl);
+      setButton('comm-workshop', `山腳木工坊 5木→紀念碑木效×1.5`, commissionReady(econ, 'workshop'), () => tryCommission('workshop'), groupSystemEl);
+    }
+    // Region travel: main -> island needs the shrine built.
+    setButton('region', isIsland ? '返回主島' : '前往神道島', isIsland ? '' : (facilities(econ).shrine ? '' : '需先蓋神社'), () => goRegion(isIsland ? 'main' : 'shrine-island'), groupSystemEl);
+    // Planet mode toggle: presentation only, logic plane untouched.
+    setButton('planet', ctx.planetOn ? '平面模式' : '星球模式', '', () => togglePlanet(), groupSystemEl);
+    // Health sync: re-applies today's stored input (synced by the iOS
+    // Shortcut via ?health=). The button itself never reads Health data.
+    setButton('health', isHealthActive(econ.health) ? '同步健康（今日已同步）' : '同步健康', '', () => {
+      const stored = healthGet();
+      const parsed = stored ? parseHealthInput(stored) : null;
+      if (parsed && applyHealth(econ, parsed)) say('已同步今日健康：' + (healthLine(econ) || '無加成'));
+      else say('尚未同步健康：用 iOS 捷徑開 ?health= 連結同步');
+    }, groupSystemEl);
+    setButton('save', '存檔', '', () => { if (storageSet(serializeGame(effectiveSeed, island, econ, villagers), saveKey)) say('已存檔'); else { ctx.selected = '存檔失敗'; say('存檔失敗'); } }, groupSystemEl);
+    const savedRaw = storageGet(saveKey);
+    setButton('load', '讀檔', savedRaw ? '' : '無存檔', () => { try { const raw = storageGet(saveKey); if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, effectiveSeed)) { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } else { say('已讀檔'); villagers.forEach((v, i) => { const doll = ctx.doll(); doll.dollSaves[i] = v.doll; if (doll.villagerMeshes[i]) doll.rebuildVillager(i); else doll.addVillagerMesh(i); }); } } catch { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } }, groupSystemEl);
+    // Feedback entry (subtraction: one button, no form system): opens a
+    // prefilled GitHub issue; the player edits before submitting, so
+    // device/perf lines below are theirs to keep or delete.
+    setButton('feedback', '意見回饋', '', () => { window.open(feedbackUrl(), '_blank', 'noopener'); }, groupSystemEl);
+    // Doll outfit: cycle the selected villager's part or color.
+    // (P2-2 floating bar is out of scope; the group is hidden when no
+    // villager is selected so the drawer stays short.)
+    if (groupDollWrapEl) groupDollWrapEl.hidden = ctx.selectedVi < 0;
+    if (ctx.selectedVi >= 0) {
+      for (const [slot, label] of [['hair', '換髮型'], ['top', '換上衣'], ['bottom', '換下裝'], ['shoes', '換鞋']]) {
+        setButton('doll-' + slot, label, '', () => { const doll = ctx.doll(); const vi = ctx.selectedVi; doll.dollSaves[vi] = cyclePart(doll.dollSaves[vi], slot); villagers[vi].doll = doll.dollSaves[vi]; doll.rebuildVillager(vi); say(`村民 ${vi + 1}：已${label}`); }, groupDollEl);
+      }
+      setButton('doll-color', '換顏色', '', () => { const doll = ctx.doll(); const vi = ctx.selectedVi; doll.dollSaves[vi] = cycleColor(doll.dollSaves[vi], 'top'); villagers[vi].doll = doll.dollSaves[vi]; doll.rebuildVillager(vi); say(`村民 ${vi + 1}：已換顏色`); }, groupDollEl);
+    }
+  }
+  return { refreshConsole, actions: { tryOrder, tryBuild, tryExpand, tryRoad, tryRite } };
 }
