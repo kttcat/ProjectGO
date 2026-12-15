@@ -344,17 +344,66 @@ export function createLamps() {
   else applyLighting(nightMode ? 0 : 1);
 }
 
-// ---------- pier mid-section deck (fills the data gap in I35846) ----------
+// ---------- pier causeway deck (centreline same-source + causal wetness) ----------
 // The government pier model covers the shore end and the tip only; the
-// middle (Blender Y -520..-560, centreline X 270) has no deck at all,
-// so walking south along the pier drops you into the sea. This patch
-// is one concrete box over the gap. Coordinates are converted from the
-// raw (pre-recenter) frame exactly like the spawn: scene X/Z = raw -
-// modelCenter, scene Y = raw + model.position.y (frameModel shifts the
-// model so its bbox minimum sits at y=0). The patch is 44m long (2m
-// overlap each end, so a few metres of uncertainty in the real deck's
-// edge can't leave a gap) and its top sits 2cm below the tip deck
-// (5.78m raw) so the overlap shows the real deck, not a z-fight.
+// middle (raw z 520..560, centreline raw x 270) has no deck, so walking
+// south drops you into the sea. Floor-041 causeway trial: ONE centreline
+// function drives both the visible deck geometry and the walkable surface
+// (the mesh itself is the ground-raycast target, so visual and collision
+// height cannot drift apart), and ONE wetness causal field drives colour,
+// roughness and normal together (never independent per-channel noise).
+//
+// Causal graph: stable coords (t along centreline, u across) ->
+// structure field (deckTop crown, distance to water edge) ->
+// identity weights (centre walkway / wet edge band) ->
+// causal modifier wetness(t,u) -> distance-filtered micro structure ->
+// PBR channels (colour darkens, roughness drops, normal smooths) ->
+// lighting (existing sun/shadow; no post pass added).
+// Spec, fixed: tile 2m along t, deck width 11m, length 44m (2m overlap
+// each end, top 2cm below tip deck 5.78m raw at the ends, +0.12m sine
+// crown mid-span), roughness dry 0.92 / wet 0.38, micro-normal strength
+// 0.35 dry -> 0.08 wet, wetness = edge band (|u|>3.4m ramp) x slow
+// along-t variation, distance filter: micro detail fades in the texture
+// itself (2m tile, anisotropy 4) so sub-pixel normal cannot sparkle.
+// Debug: ?causewayDebug=1 renders wetness as colour (red=wet).
+export const CAUSEWAY = { rawX: 270, z0: 518, z1: 562, width: 11, topRaw: 5.76, crown: 0.12 };
+export function causewayTopRaw(zRaw) {
+  const t = THREE.MathUtils.clamp((zRaw - CAUSEWAY.z0) / (CAUSEWAY.z1 - CAUSEWAY.z0), 0, 1);
+  return CAUSEWAY.topRaw + CAUSEWAY.crown * Math.sin(t * Math.PI);
+}
+export function causewayWetness(t, u) { // t 0..1 along, u -1..1 across
+  const edge = THREE.MathUtils.smoothstep(Math.abs(u), 0.62, 1.0);
+  const along = 0.9; // constant along t: maps tile every 2m, any along-t variation would stripe
+  return THREE.MathUtils.clamp(edge * along, 0, 1);
+}
+function makeCausewayMaps(debug) {
+  const W = 256, H = 256; // u across x t tile (2m)
+  const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return [c, c.getContext('2d')]; };
+  const [cc, cx] = mk(), [rc, rx] = mk(), [nc, nx] = mk();
+  const cImg = cx.createImageData(W, H), rImg = rx.createImageData(W, H), nImg = nx.createImageData(W, H);
+  // deterministic micro noise, shared by all channels (one field)
+  const noise = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const u = x / (W - 1) * 2 - 1, t = y / (H - 1);
+    const wet = causewayWetness(t, u);
+    const micro = (noise(x >> 2, y >> 2) - 0.5) * (1 - wet * 0.8); // wet smooths micro
+    const i = (y * W + x) * 4;
+    if (debug) { cImg.data[i] = 255 * wet; cImg.data[i+1] = 60; cImg.data[i+2] = 255 * (1 - wet); }
+    else { const base = 154 - wet * 52 + micro * 18; cImg.data[i] = base; cImg.data[i+1] = base + 2; cImg.data[i+2] = base + 4; }
+    cImg.data[i+3] = 255;
+    const rough = (0.92 - wet * 0.54) * 255; // 0.92 dry -> 0.38 wet, same field
+    rImg.data[i] = rImg.data[i+1] = rImg.data[i+2] = rough; rImg.data[i+3] = 255;
+    const ns = 0.35 - wet * 0.27; // micro-normal 0.35 dry -> 0.08 wet
+    nImg.data[i] = 128 + micro * ns * 255;
+    nImg.data[i+1] = 128 + (noise((x >> 2) + 9, y >> 2) - 0.5) * ns * 255;
+    nImg.data[i+2] = 255; nImg.data[i+3] = 255;
+  }
+  cx.putImageData(cImg, 0, 0); rx.putImageData(rImg, 0, 0); nx.putImageData(nImg, 0, 0);
+  const tex = (c, srgb) => { const t = new THREE.CanvasTexture(c);
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
+  return { map: tex(cc, true), roughnessMap: tex(rc), normalMap: tex(nc) };
+}
 export let pierDeck = null; // { mesh, entry }
 export function createPierDeck() {
   if (pierDeck) {
@@ -364,24 +413,49 @@ export function createPierDeck() {
     pierDeck = null;
   }
   if (!model) return;
-  const dx = 270 - modelCenter.x;
-  const dz = 540 - modelCenter.z; // gap centre, raw z 520..560
-  const topY = 5.76 + model.position.y;
-  const deck = new THREE.Mesh(
-    new THREE.BoxGeometry(11, 0.5, 44),
-    new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 0.9 })
-  );
-  deck.position.set(dx, topY - 0.25, dz);
-  deck.castShadow = true;
-  deck.receiveShadow = true;
-  scene.add(deck);
-  deck.updateMatrixWorld(true);
-  // walkable: add it to the ground raycast targets (same shape as
-  // buildRaycastTargets entries), so groundHeight returns the deck
-  // top instead of the seabed when the character is on it
+  const debug = new URLSearchParams(location.search).get('causewayDebug') === '1';
+  const SEG_T = 22, SEG_U = 10, hw = CAUSEWAY.width / 2;
+  const pos = [], uv = [], idx = [];
+  for (let j = 0; j <= SEG_T; j++) {
+    const zRaw = CAUSEWAY.z0 + (CAUSEWAY.z1 - CAUSEWAY.z0) * j / SEG_T;
+    const topY = causewayTopRaw(zRaw) + model.position.y;
+    for (let i = 0; i <= SEG_U; i++) {
+      const u = i / SEG_U * 2 - 1;
+      pos.push(CAUSEWAY.rawX + u * hw - modelCenter.x, topY, zRaw - modelCenter.z);
+      uv.push(i / SEG_U, (zRaw - CAUSEWAY.z0) / 2); // 2m tile along t
+    }
+  }
+  for (let j = 0; j < SEG_T; j++) for (let i = 0; i < SEG_U; i++) {
+    const a = j * (SEG_U + 1) + i, b = a + SEG_U + 1;
+    idx.push(a, b, a + 1, a + 1, b, b + 1);
+  }
+  // side skirts (same centreline, 0.5m down) so the edge reads solid
+  const skirtStart = pos.length / 3;
+  for (const side of [-1, 1]) for (let j = 0; j <= SEG_T; j++) {
+    const zRaw = CAUSEWAY.z0 + (CAUSEWAY.z1 - CAUSEWAY.z0) * j / SEG_T;
+    const topY = causewayTopRaw(zRaw) + model.position.y;
+    const x = CAUSEWAY.rawX + side * hw - modelCenter.x, z = zRaw - modelCenter.z;
+    pos.push(x, topY, z, x, topY - 0.5, z);
+    uv.push(side < 0 ? 0 : 1, (zRaw - CAUSEWAY.z0) / 2, side < 0 ? 0 : 1, (zRaw - CAUSEWAY.z0) / 2);
+  }
+  for (let s = 0; s < 2; s++) for (let j = 0; j < SEG_T; j++) {
+    const a = skirtStart + s * (SEG_T + 1) * 2 + j * 2;
+    if (s === 0) idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    else idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  const maps = makeCausewayMaps(debug);
+  const deck = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    ...maps, roughness: 1, normalScale: new THREE.Vector2(1, 1),
+  }));
+  deck.name = 'pier-causeway';
+  deck.castShadow = true; deck.receiveShadow = true;
+  scene.add(deck); deck.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(deck);
-  const entry = { mesh: deck,
-    minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z };
+  const entry = { mesh: deck, minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z };
   raycastTargets.push(entry);
   pierDeck = { mesh: deck, entry };
 }
