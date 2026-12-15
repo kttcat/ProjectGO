@@ -396,8 +396,21 @@ export function start(seed, regionId = 'main') {
     return material;
   }
   const paper = (color) => applyPlanetBend(new THREE.MeshToonMaterial({ color, gradientMap: toonMap, flatShading: true }));
-  scene.background = new THREE.Color(0xfdf3e3);
-  scene.fog = new THREE.Fog(0xfdf3e3, 45, 180);
+  // 60-30-10 palette (stylization queue, final item). Roles by screen
+  // area at the overview viewpoint, measured by screenshot pixels:
+  //   60 dominant cool sea + warm-cream sky/fog (calm ground plane)
+  //   30 island green + cream walls/rim (the lived-in middle)
+  //   10 warm accents: roofs, torii, stalls, blossom (focal pops)
+  // Warm sun / cool shadow stays: hemisphere sky 0xfff4dc over ground
+  // 0x6f859c, sun 0xffe8c0. Season tints below shift within these roles,
+  // never across them.
+  const PALETTE = {
+    sky: 0xfdf3e3, fog: 0xfdf3e3, sea: 0x93cfe6, ripple: 0x7fbfe0,
+    ground: 0x9ccc7e, groundIsland: 0xadd79b, rim: 0xf2e3c6,
+    wall: 0xf7ead1, roof: 0xf28482, accent: 0xef476f, wood: 0xc9a17a,
+  };
+  scene.background = new THREE.Color(PALETTE.sky);
+  scene.fog = new THREE.Fog(PALETTE.fog, 45, 180);
   scene.add(new THREE.HemisphereLight(0xfff4dc, 0x6f859c, 1.05));
   const sun = new THREE.DirectionalLight(0xffe8c0, 1.4);
   sun.position.set(12, 20, 8);
@@ -405,13 +418,13 @@ export function start(seed, regionId = 'main') {
 
   const ground = new THREE.Mesh(
     new THREE.CylinderGeometry(13.5, 15, 1.2, 40),
-    paper(isIsland ? 0xb5d9a0 : 0xa8d5a2) // shrine island: paler green ground
+    paper(isIsland ? PALETTE.groundIsland : PALETTE.ground) // shrine island: paler green ground
   );
   ground.position.y = -0.6;
   scene.add(ground);
   const rim = new THREE.Mesh(
     new THREE.CylinderGeometry(14.2, 14.6, 0.35, 40),
-    paper(0xf2e3c6)
+    paper(PALETTE.rim)
   );
   rim.position.y = -1.05;
   scene.add(rim);
@@ -420,14 +433,14 @@ export function start(seed, regionId = 'main') {
   // its surface instead of sinking under a linear fan interpolation.
   const sea = new THREE.Mesh(
     new THREE.RingGeometry(0.01, 60, 48, 20),
-    paper(0xa8d8ea)
+    paper(PALETTE.sea)
   );
   sea.rotation.x = -Math.PI / 2;
   sea.position.y = -1.25;
   scene.add(sea);
   // Gentle shore ripples: two thin flat rings so the near sea reads as
   // water, not empty background. Far water stays calm (遠水無波).
-  const ripple1 = new THREE.Mesh(new THREE.RingGeometry(16.8, 17.8, 48), paper(0x8ec6e2));
+  const ripple1 = new THREE.Mesh(new THREE.RingGeometry(16.8, 17.8, 48), paper(PALETTE.ripple));
   ripple1.rotation.x = -Math.PI / 2;
   ripple1.position.y = -1.2;
   scene.add(ripple1);
@@ -1200,7 +1213,7 @@ export function start(seed, regionId = 'main') {
     // lerp rate as the other tints so the change is smooth, never a jump.
     // Fog far/near untouched; background untouched.
     const seasonTints = [
-      { ground: 0xa8d5a2, sea: 0xa8d8ea, sky: 0xfdf3e3, fog: 0xfdf3e3 },
+      { ground: PALETTE.ground, sea: PALETTE.sea, sky: PALETTE.sky, fog: PALETTE.fog },
       { ground: 0x9fd08a, sea: 0x8fd0e8, sky: 0xeaf7ff, fog: 0xe4f1f6 },
       { ground: 0xd9b380, sea: 0xa8c8d8, sky: 0xffeeda, fog: 0xf6dfd0 },
       { ground: 0xe8eef2, sea: 0xb8d4e4, sky: 0xf2f6fa, fog: 0xdce4ec },
