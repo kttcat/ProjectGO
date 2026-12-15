@@ -849,13 +849,47 @@ export function start(seed, regionId = 'main') {
     }
   }
   const vegDummy = new THREE.Object3D();
+  // Veg update optimisation: proxies only move while a tree topples /
+  // regrows or a bush shrinks / regrows (frame loop lerps fall and
+  // bush scale; R key snaps fall, which the lerp then animates).
+  // Recompose only instances whose proxy state changed since the
+  // last write, and write only the visible LOD set — the hidden set
+  // is refreshed in full on the frame LOD switches to it. Static
+  // frames do zero matrix writes and zero instanceMatrix uploads.
+  const vegTreePrev = treeList.map(() => null);
+  const vegBushPrev = bushList.map(() => null);
+  let vegLastSet = -1;
+  const vegStats = { frames: 0, writes: 0, uploads: 0 };
   function updateVegInstances() {
     if (!vegParts) return;
+    vegStats.frames++;
+    const setIdx = vegParts[0].sets[0].visible ? 0 : 1;
+    const forceAll = setIdx !== vegLastSet;
+    vegLastSet = setIdx;
+    // Detect changed proxies once, shared across the tree parts.
+    const treeChanged = treeList.map((t, i) => {
+      const g = treeMeshes.get(t.id);
+      // Quantised: lerp tails approach the target asymptotically;
+      // below 1e-4 the matrix change is invisible, stop writing.
+      const key = g.rotation.z.toFixed(4) + '|' + g.position.y.toFixed(4) + '|' + (g.visible ? 1 : 0);
+      if (!forceAll && vegTreePrev[i] === key) return false;
+      vegTreePrev[i] = key;
+      return true;
+    });
+    const bushChanged = bushList.map((b, i) => {
+      const m = bushMeshes.get(b.id);
+      const key = (m.visible ? m.scale.x : 0).toFixed(4);
+      if (!forceAll && vegBushPrev[i] === key) return false;
+      vegBushPrev[i] = key;
+      return true;
+    });
     for (const part of vegParts) {
+      const inst = part.sets[setIdx];
+      let wrote = false;
       if (part.kind === 'tree') {
         treeList.forEach((t, i) => {
+          if (!treeChanged[i]) return;
           const g = treeMeshes.get(t.id);
-          const fall = g.userData.fall ?? 0;
           const s = g.visible ? 1 : 0;
           const rot = g.rotation.z;
           vegDummy.position.set(
@@ -865,20 +899,25 @@ export function start(seed, regionId = 'main') {
           vegDummy.rotation.set(0, 0, rot);
           vegDummy.scale.set(s, s * part.sy, s);
           vegDummy.updateMatrix();
-          for (const inst of part.sets) inst.setMatrixAt(i, vegDummy.matrix);
+          inst.setMatrixAt(i, vegDummy.matrix);
+          wrote = true;
+          vegStats.writes++;
         });
       } else {
         bushList.forEach((b, i) => {
+          if (!bushChanged[i]) return;
           const m = bushMeshes.get(b.id);
           const s = m.visible ? m.scale.x : 0;
           vegDummy.position.copy(m.position);
           vegDummy.rotation.set(0, 0, 0);
           vegDummy.scale.set(s, s, s);
           vegDummy.updateMatrix();
-          for (const inst of part.sets) inst.setMatrixAt(i, vegDummy.matrix);
+          inst.setMatrixAt(i, vegDummy.matrix);
+          wrote = true;
+          vegStats.writes++;
         });
       }
-      for (const inst of part.sets) inst.instanceMatrix.needsUpdate = true;
+      if (wrote) { inst.instanceMatrix.needsUpdate = true; vegStats.uploads++; }
     }
   }
   updateVegInstances();
@@ -886,6 +925,7 @@ export function start(seed, regionId = 'main') {
     window.__townplace.veg = vegParts ? {
       trees: treeList.length, bushes: bushList.length,
       parts: vegParts.map((p) => p.name),
+      stats: vegStats,
     } : null;
   }
   const monumentMesh = new THREE.Mesh(
