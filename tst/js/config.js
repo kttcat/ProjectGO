@@ -13,11 +13,21 @@ import * as THREE from 'three';
 
 // Build label, shown on the main menu + the HUD stats line.
 // Bump on every push.
-export const BUILD_VERSION = '2026-12-15-static-shadow';
+export const BUILD_VERSION = '2026-12-15-manifest-b';
 
 // Single source for the asset host (GLBs live on R2, not in the
 // repo); switch domain here.
-export const R2_BASE = 'https://pub-416445574a884243bd824c17d0b5a289.r2.dev';
+export let R2_BASE = 'https://pub-416445574a884243bd824c17d0b5a289.r2.dev';
+
+// Ticket B: manifest.yaml (assets.baseUrl / origin.recenterPin)
+// overrides these built-in defaults before any init runs; a failed
+// manifest load keeps the defaults above (see manifest.js).
+export function applyManifestConfig(m) {
+  if (!m) return;
+  if (m.assets && typeof m.assets.baseUrl === 'string') R2_BASE = m.assets.baseUrl;
+  const pin = m.origin && m.origin.recenterPin;
+  if (Array.isArray(pin) && pin.length === 3) DUAL_MAP_CENTER.set(pin[0], pin[1], pin[2]);
+}
 
 // DUAL_MAP_CENTER is the recenter pin for the dual-load map: the
 // raw-coordinate centre roads.json / buildings-collision.json were

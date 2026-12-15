@@ -43,7 +43,7 @@ export function makeSignTexture({ title, sub, bar, bg = '#f4f6f8', fg = '#16202b
 
 // yaw: 0 faces south (+z, toward the harbour/plaza), PI north,
 // PI/2 east, -PI/2 west.
-const SIGNS = [
+let SIGNS = [
   // Ferry pier is southwest (Clock Tower / Harbour City side);
   // the arrow must say so. Back face drops the arrow: the same
   // glyph read from behind would point the wrong way.
@@ -56,6 +56,22 @@ const SIGNS = [
   { title: '尖東站', sub: 'East Tsim Sha Tsui Station', bar: '#c8102e', raw: [300, 426], yaw: 0 },
   { title: '的士站', sub: 'TAXI STAND', bar: '#c8102e', raw: [180, 426], yaw: 0 },
 ];
+
+// Ticket B: manifest signs replace the built-in list (same titles,
+// positions, yaw). Board colours are engine styling, not manifest
+// data, so they carry over by title from the defaults above.
+export function applyManifestSigns(m) {
+  if (!m || !Array.isArray(m.signs) || !m.signs.length) return;
+  const styleByTitle = new Map(SIGNS.map((s) => [s.title, s]));
+  SIGNS = m.signs.map((s) => {
+    const d = styleByTitle.get(s.title) || {};
+    return {
+      title: s.title, titleBack: s.titleBack, sub: s.sub,
+      bar: d.bar, bg: d.bg, fg: d.fg,
+      raw: s.raw, yaw: (s.yawDeg ?? 0) * Math.PI / 180,
+    };
+  });
+}
 
 // ---------- waterfront navigation band (floor-041 wave-tile trial) ----------
 // Ground pattern band from the Space Museum plaza spawn to the

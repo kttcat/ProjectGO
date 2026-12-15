@@ -22,7 +22,7 @@ const LEGACY_EVENT_KEY = 'projectgo_waterfront_event';
 // box {minX, maxX, minZ, maxZ} (pier deck), or null when the world
 // object does not exist yet. radius: arrival radius in metres
 // (ignored for box targets, which use the box + margin).
-export const QUEST_CHAIN = [
+export let QUEST_CHAIN = [
   { id: 'pier',   target: 'pier',   radius: 0,  prompt: '往海邊走' },
   { id: 'event',  target: 'event',  radius: 16, prompt: '去海濱看看訊號' },
   { id: 'canton', target: 'canton', radius: 40, prompt: '回廣東道看看' },
@@ -152,7 +152,7 @@ export function questHint(objectiveHint) {
 // code or road data, so they are swapped for on-route verified
 // sign points (Salisbury Rd / Haiphong Rd / TST Station) rather
 // than inventing coordinates.
-export const CHECKIN_POIS = [
+export let CHECKIN_POIS = [
   { id: 'ferry',     name: '海濱觀景點', raw: [256, 502],  radius: 25 },
   { id: 'salisbury', name: '梳士巴利道',   raw: [220, 426],  radius: 25 },
   { id: 'canton',    name: '廣東道',       raw: [-266, 465], radius: 40 },
@@ -187,5 +187,24 @@ export function updateCheckins() {
     deps.showToast(all
       ? '探索完成：六個地方都認得了，這座城是你的了。'
       : `打卡「${poi.name}」 ${checkins.length}/${CHECKIN_POIS.length}`, 3500);
+  }
+}
+
+// Ticket B: manifest quests/pois replace the built-in chain above
+// (same ids, prompts, radii — behaviour unchanged). Quest target
+// keys stay the step ids ui.js resolves; targetPoi is declaration.
+export function applyManifestQuest(m) {
+  if (!m) return;
+  if (Array.isArray(m.quests) && m.quests.length) {
+    QUEST_CHAIN = m.quests.map((q) => ({
+      id: q.id, target: q.id, radius: q.radiusM ?? 0,
+      prompt: (q.prompt && q.prompt['zh-Hant']) || q.id,
+    }));
+  }
+  if (Array.isArray(m.pois) && m.pois.length) {
+    CHECKIN_POIS = m.pois.map((p) => ({
+      id: p.id, name: (p.name && p.name['zh-Hant']) || p.id,
+      raw: p.raw, radius: p.radiusM ?? 25,
+    }));
   }
 }
