@@ -85,11 +85,15 @@ export function pickTask(v, island, econ) {
     : { task: 'wood', target: tree };
 }
 
+export const WADE_SPEED_MUL = 0.45; // no bridge: wading the river band
 export function moveToward(v, tx, tz, dt, hasBridge, island, speedMul = 1) {
   let ex = tx, ez = tz;
   if (island && hasBridge && crossesRiver(island, v.x, v.z, tx, tz)
     && Math.hypot(v.x - BRIDGE.x, v.z - BRIDGE.z) >= 0.15) {
     ex = BRIDGE.x; ez = BRIDGE.z; // detour via the bridge
+  } else if (island && !hasBridge && crossesRiver(island, v.x, v.z, tx, tz)
+    && Math.abs(v.z - riverZAt(island, v.x)) < 0.9) {
+    speedMul *= WADE_SPEED_MUL; // in the river band: slow wade
   }
   const dx = ex - v.x, dz = ez - v.z;
   const d = Math.hypot(dx, dz);
@@ -103,7 +107,8 @@ export function moveToward(v, tx, tz, dt, hasBridge, island, speedMul = 1) {
 // River crossing (bridge logistics): the river polyline runs east-west
 // across the south (z ~6.5-8); the bridge crosses it at (0, 7.2).
 // A villager whose straight path crosses the river routes via the bridge
-// (road Lv2); without a bridge the crossing is at full speed.
+// at full speed (road Lv2); without a bridge they wade the river band
+// at WADE_SPEED_MUL, so the bridge is a real speed gain, not a detour tax.
 export const BRIDGE = { x: 0, z: 7.2 };
 
 // z of the river polyline at x (linear interpolation, clamped at the ends).
@@ -191,7 +196,14 @@ export function maybeJoinVillager(island, econ, villagers) {
   econ.nextJoinAt = (econ.nextJoinAt ?? 180) + 180;
   if (econ.food < 45 || villagers.length >= populationCap(econ)) return false;
   const n = villagers.length;
-  villagers.push({ id: 'v' + n, x: island.center.x + (n % 3 - 1) * 0.8, z: island.center.z + Math.floor(n / 3) * 0.8, state: 'idle', task: null, target: null, carry: 0, timer: 0 });
+  villagers.push({
+    id: 'v' + n,
+    name: (RESIDENTS[n] || { name: '村民' + (n + 1) }).name,
+    role: (RESIDENTS[n] || { role: '村民' }).role,
+    x: island.center.x + (n % 3 - 1) * 0.8,
+    z: island.center.z + Math.floor(n / 3) * 0.8,
+    state: 'idle', task: null, target: null, carry: 0, timer: 0, xp: 0,
+  });
   econ.villagerCount = villagers.length;
   econ.stats.joins = (econ.stats.joins || 0) + 1;
   return true;

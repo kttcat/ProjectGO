@@ -190,14 +190,23 @@ export function checkNeed(econ) {
   }
 }
 
+// LCG step. Math.imul keeps the multiply in 32-bit integer space;
+// the naive float form (r * 1103515245 + 12345) exceeds 2^53, loses
+// low bits, and made event rolls land almost only on even values
+// (merchant roll 1 was effectively unreachable). imul matches the
+// exact BigInt LCG sequence bit for bit.
+export function nextRng(r) {
+  return (Math.imul(r, 1103515245) + 12345) & 0x7fffffff;
+}
+
 export function chainPass(econ) {
   econ.season = (econ.season + 1) % 4;
-  econ.chainRng = (econ.chainRng * 1103515245 + 12345) % 2147483648;
+  econ.chainRng = nextRng(econ.chainRng);
   econ.weather = econ.chainRng % 3;
   // Separate RNG stream so the weather sequence (and its balance tuning)
   // is unchanged by content events. On the shrine island the boundary
   // runs the island event pass instead (spirit/festival, no market).
-  econ.eventRng = (econ.eventRng * 1103515245 + 12345) % 2147483648;
+  econ.eventRng = nextRng(econ.eventRng);
   if (econ.regionId === 'shrine-island') shrineBoundaryPass(econ);
   else applyContentEvent(econ, econ.eventRng % 10);
   econ.chainChanges.push(econ.time);
@@ -344,13 +353,13 @@ export function buildPass(econ) {
   if (!canUpgradeStage(econ, stage + 1)) return;
   const room = stage === 0 ? STAGE_BOUNDARY - econ.monument : MONUMENT_GOAL - econ.monument;
   const builders = Math.max(1, econ.builderCount || 1);
-  // Workshop route: prefab parts permanently raise monument builder cap
-  // by 25% (the speed route, vs harbor's food route). Prefab charges
-  // still boost player build orders above.
+  // Workshop route: prefab parts permanently stretch monument wood
+  // efficiency by 50% (the speed route, vs harbor's food route).
+  // Prefab charges still boost player build orders above (1.25x).
   const prefabBoost = econ.commission === 'workshop' ? 1.5 : 1;
   const use = Math.min(econ.wood, econ.roadCapacity * 2, room, builders * 3) * chainMultipliers(econ).build;
   econ.wood -= use;
-  // Prefab parts stretch each unit of wood into 1.25 monument progress.
+  // Prefab parts stretch each unit of wood into 1.5 monument progress.
   econ.monument += Math.min(room, use * prefabBoost);
 }
 
