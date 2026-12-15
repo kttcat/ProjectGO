@@ -416,17 +416,42 @@ export function start(seed, regionId = 'main') {
   sun.position.set(12, 20, 8);
   scene.add(sun);
 
+  // heightAt single source (baker/heightAt teaching, shrine-island
+  // ticket): ONE function owns the island surface height. Terrain
+  // geometry, every object landing point and the fake-shadow discs
+  // all read it, so a future terrain change moves the ground, the
+  // buildings and their shadows together instead of drifting apart
+  // through scattered y constants. Spec (fixed, values unchanged
+  // from the pre-heightAt scene — this ticket is a same-source
+  // refactor, not a terrain change):
+  //   r <= 13.5        island top, y = 0 (flat buildable plateau)
+  //   13.5 < r < 15    side slope, linear 0 -> -1.2 (ground skirt)
+  //   r >= 15          sea level, y = -1.25
+  // LIFT: anti-z-fight offsets above the surface, one table instead
+  // of literals at each call site. Order matters: shadow discs sit
+  // lowest so paths draw over them; approach rides over the river.
+  const TERRAIN = { topR: 13.5, baseR: 15, topY: 0, depth: 1.2, seaY: -1.25 };
+  const LIFT = { shadow: 0.015, road: 0.025, plaza: 0.03, river: 0.03, ring: 0.04, approach: 0.055 };
+  function heightAt(x, z) {
+    const r = Math.hypot(x, z);
+    if (r <= TERRAIN.topR) return TERRAIN.topY;
+    if (r >= TERRAIN.baseR) return TERRAIN.seaY;
+    const t = (r - TERRAIN.topR) / (TERRAIN.baseR - TERRAIN.topR);
+    return TERRAIN.topY + t * (-TERRAIN.depth - TERRAIN.topY);
+  }
+  const groundY = (x, z, lift = 0) => heightAt(x, z) + lift;
+
   const ground = new THREE.Mesh(
-    new THREE.CylinderGeometry(13.5, 15, 1.2, 40),
+    new THREE.CylinderGeometry(TERRAIN.topR, TERRAIN.baseR, TERRAIN.depth, 40),
     paper(isIsland ? PALETTE.groundIsland : PALETTE.ground) // shrine island: paler green ground
   );
-  ground.position.y = -0.6;
+  ground.position.y = TERRAIN.topY - TERRAIN.depth / 2;
   scene.add(ground);
   const rim = new THREE.Mesh(
     new THREE.CylinderGeometry(14.2, 14.6, 0.35, 40),
     paper(PALETTE.rim)
   );
-  rim.position.y = -1.05;
+  rim.position.y = TERRAIN.seaY + 0.2;
   scene.add(rim);
   // RingGeometry with radial segments (not a centre-fan circle) so the
   // planet bend curves the sea smoothly and the shore ripples stay on
@@ -436,17 +461,17 @@ export function start(seed, regionId = 'main') {
     paper(PALETTE.sea)
   );
   sea.rotation.x = -Math.PI / 2;
-  sea.position.y = -1.25;
+  sea.position.y = TERRAIN.seaY;
   scene.add(sea);
   // Gentle shore ripples: two thin flat rings so the near sea reads as
   // water, not empty background. Far water stays calm (遠水無波).
   const ripple1 = new THREE.Mesh(new THREE.RingGeometry(16.8, 17.8, 48), paper(PALETTE.ripple));
   ripple1.rotation.x = -Math.PI / 2;
-  ripple1.position.y = -1.2;
+  ripple1.position.y = TERRAIN.seaY + 0.05;
   scene.add(ripple1);
   const ripple2 = new THREE.Mesh(new THREE.RingGeometry(20.5, 21.3, 48), paper(0x9fd2e8));
   ripple2.rotation.x = -Math.PI / 2;
-  ripple2.position.y = -1.2;
+  ripple2.position.y = TERRAIN.seaY + 0.05;
   scene.add(ripple2);
 
   // Shenzhen Bay distant view (Townplace 平遠, replaces L3): procedural
@@ -480,7 +505,7 @@ export function start(seed, regionId = 'main') {
     // planet bend, so both ridges sink with the horizon together.
     const mountains = new THREE.Group();
     mountains.name = 'mountains';
-    mountains.position.set(0, 0, -74);
+    mountains.position.set(0, TERRAIN.seaY, -74);
     const ridges = [
       // Back ridge, dz=-4 (z=-78): tallest peak left of centre.
       // x, dz, height, radius, scaleX, scaleZ, yaw, color
@@ -498,7 +523,7 @@ export function start(seed, regionId = 'main') {
       const peak = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5), paper(c));
       peak.scale.set(sx, 1, sz);
       peak.rotation.y = yaw;
-      peak.position.set(px, h / 2 - 1.25, pz);
+      peak.position.set(px, h / 2, pz);
       mountains.add(peak);
     }
     distantGroup.add(mountains);
@@ -508,7 +533,7 @@ export function start(seed, regionId = 'main') {
     // fog; no detail, per 遠山無皴.
     const skyline = new THREE.Group();
     skyline.name = 'skyline';
-    skyline.position.set(6, -1.25, -62);
+    skyline.position.set(6, TERRAIN.seaY, -62);
     const towers = [
       // x, width, height, depth, color
       [-26, 2.2, 6.5, 2.0, 0xd2dbe2],
@@ -535,7 +560,7 @@ export function start(seed, regionId = 'main') {
     // left of centre (balances the bamboo shoot on the right).
     const bridge = new THREE.Group();
     bridge.name = 'bridge';
-    bridge.position.set(0, -1.25, -46);
+    bridge.position.set(0, TERRAIN.seaY, -46);
     const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(96, 0.35, 0.9), paper(0xd8d5ce));
     bridgeDeck.position.set(0, 1.6, 0);
     bridge.add(bridgeDeck);
@@ -573,7 +598,7 @@ export function start(seed, regionId = 'main') {
     const funnel = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 0.7), paper(0xc98a6b));
     funnel.position.set(2.2, 1.1, 0);
     ship.add(funnel);
-    ship.position.set(28, 0, -50);
+    ship.position.set(28, heightAt(28, -50) - TERRAIN.seaY, -50); // hull offsets are sea-relative
     ship.rotation.y = -0.5;
     distantGroup.add(ship);
     scene.add(distantGroup);
@@ -583,6 +608,7 @@ export function start(seed, regionId = 'main') {
   // probe. Adds no draw calls.
   window.__townplace = {
     renderer, scene, camera, controls,
+    heightAt, terrain: TERRAIN, lift: LIFT,
     planet: { toggle: togglePlanet, get on() { return planetOn; }, get bend() { return planetBend; } },
     distant: distantGroup ? {
       group: distantGroup,
@@ -605,7 +631,7 @@ export function start(seed, regionId = 'main') {
     crownTop.scale.y = 0.7;
     crownTop.position.y = 1.5;
     g.add(trunk, crown, crownTop);
-    g.position.set(t.x, 0, t.z);
+    g.position.set(t.x, heightAt(t.x, t.z), t.z);
     scene.add(g);
     treeMeshes.set(t.id, g);
   }
@@ -613,7 +639,7 @@ export function start(seed, regionId = 'main') {
   for (const b of island.bushes) {
     if (b.farm) continue;
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.32, 7, 5), paper(0xf4a9b8));
-    m.position.set(b.x, 0.3, b.z);
+    m.position.set(b.x, groundY(b.x, b.z, 0.3), b.z);
     scene.add(m);
     bushMeshes.set(b.id, m);
   }
@@ -621,7 +647,7 @@ export function start(seed, regionId = 'main') {
     new THREE.BoxGeometry(1.4, 1, 1.4),
     paper(0xf7ead1)
   );
-  monumentMesh.position.set(island.monument.x, 0.1, island.monument.z);
+  monumentMesh.position.set(island.monument.x, groundY(island.monument.x, island.monument.z, 0.1), island.monument.z);
   scene.add(monumentMesh);
 
   // Doll base model v2: named attach points (head/torso/hips/armL/armR/
@@ -730,7 +756,8 @@ export function start(seed, regionId = 'main') {
     roof.position.y = 0.95;
     h.add(walls, roof);
     const ang = (i / 6) * Math.PI * 2;
-    h.position.set(island.center.x + Math.cos(ang) * 3.2, 0, island.center.z + Math.sin(ang) * 3.2);
+    const hx = island.center.x + Math.cos(ang) * 3.2, hz = island.center.z + Math.sin(ang) * 3.2;
+    h.position.set(hx, heightAt(hx, hz), hz);
     h.visible = false;
     scene.add(h);
     houseMeshes.push(h);
@@ -744,7 +771,7 @@ export function start(seed, regionId = 'main') {
   const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 1.0), paper(0xef476f));
   canopy.position.y = 0.85;
   marketMesh.add(stall, canopy);
-  marketMesh.position.set(2.0, 0, 1.4);
+  marketMesh.position.set(2.0, heightAt(2.0, 1.4), 1.4);
   scene.add(marketMesh);
   const wellMesh = new THREE.Group();
   const wellRing = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.35, 8), paper(0x9db4c0));
@@ -753,7 +780,7 @@ export function start(seed, regionId = 'main') {
   wellRoof.rotation.y = Math.PI / 4;
   wellRoof.position.y = 0.85;
   wellMesh.add(wellRing, wellRoof);
-  wellMesh.position.set(-2.0, 0, 1.2);
+  wellMesh.position.set(-2.0, heightAt(-2.0, 1.2), 1.2);
   scene.add(wellMesh);
   const shedMesh = new THREE.Group();
   const shedBody = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.8, 0.9), paper(0xc9a17a));
@@ -762,7 +789,7 @@ export function start(seed, regionId = 'main') {
   shedRoof.rotation.y = Math.PI / 4;
   shedRoof.position.y = 1.0;
   shedMesh.add(shedBody, shedRoof);
-  shedMesh.position.set(-2.0, 0, -1.6);
+  shedMesh.position.set(-2.0, heightAt(-2.0, -1.6), -1.6);
   scene.add(shedMesh);
   // Five-element facilities + plaza/roads (road level from the earth
   // skill). Simple paper shapes in element colours around the centre.
@@ -781,7 +808,8 @@ export function start(seed, regionId = 'main') {
     g.add(base);
     build(g);
     const ang = (i / 5) * Math.PI * 2 + 0.4;
-    g.position.set(island.center.x + Math.cos(ang) * 4.8, 0, island.center.z + Math.sin(ang) * 4.8);
+    const gx = island.center.x + Math.cos(ang) * 4.8, gz = island.center.z + Math.sin(ang) * 4.8;
+    g.position.set(gx, heightAt(gx, gz), gz);
     g.visible = false;
     scene.add(g);
     facilityMeshes[name] = g;
@@ -845,12 +873,12 @@ export function start(seed, regionId = 'main') {
     shide.rotation.z = (i - 1) * 0.2;
     shrineGroup.add(shide);
   }
-  shrineGroup.position.set(island.shrine.x, 0, island.shrine.z);
+  shrineGroup.position.set(island.shrine.x, heightAt(island.shrine.x, island.shrine.z), island.shrine.z);
   shrineGroup.visible = false;
   scene.add(shrineGroup);
   const shrineRing = new THREE.Mesh(new THREE.RingGeometry(5.7, 6, 40), applyPlanetBend(new THREE.MeshBasicMaterial({ color: 0xf2e3c6, transparent: true, opacity: 0.5, side: THREE.DoubleSide })));
   shrineRing.rotation.x = -Math.PI / 2;
-  shrineRing.position.set(island.shrine.x, 0.04, island.shrine.z);
+  shrineRing.position.set(island.shrine.x, groundY(island.shrine.x, island.shrine.z, LIFT.ring), island.shrine.z);
   shrineRing.visible = false;
   scene.add(shrineRing);
   // Shrine assembly timeline (teaching #11, assembly-time engineering):
@@ -941,7 +969,7 @@ export function start(seed, regionId = 'main') {
     const t2 = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.11, 0.14), vermilion);
     t2.position.y = 1.08;
     torii.add(t2);
-    torii.position.set(island.torii.x, 0, island.torii.z);
+    torii.position.set(island.torii.x, heightAt(island.torii.x, island.torii.z), island.torii.z);
     scene.add(torii);
     islandTorii = torii;
     // Main hall at the shrine anchor (also the wood drop point).
@@ -959,7 +987,7 @@ export function start(seed, regionId = 'main') {
       shide.rotation.z = (i - 1) * 0.2;
       hall.add(shide);
     }
-    hall.position.set(island.shrine.x, 0, island.shrine.z);
+    hall.position.set(island.shrine.x, heightAt(island.shrine.x, island.shrine.z), island.shrine.z);
     scene.add(hall);
     islandHall = hall;
     // Stone lanterns along the approach.
@@ -972,7 +1000,7 @@ export function start(seed, regionId = 'main') {
       cap.rotation.y = Math.PI / 4;
       cap.position.y = 0.82;
       lan.add(cap);
-      lan.position.set(lx, 0, lz);
+      lan.position.set(lx, heightAt(lx, lz), lz);
       scene.add(lan);
     }
     // Office hut (miko's house) east side.
@@ -984,7 +1012,7 @@ export function start(seed, regionId = 'main') {
     oRoof.rotation.y = Math.PI / 4;
     oRoof.position.y = 0.8;
     office.add(oRoof);
-    office.position.set(island.office.x, 0, island.office.z);
+    office.position.set(island.office.x, heightAt(island.office.x, island.office.z), island.office.z);
     scene.add(office);
     // Sacred grove: three oversized dark-green trees west side.
     for (let i = 0; i < 3; i++) {
@@ -996,7 +1024,8 @@ export function start(seed, regionId = 'main') {
       gcrown.scale.y = 0.8;
       gcrown.position.y = 1.6;
       gt.add(gcrown);
-      gt.position.set(island.grove.x + (i % 2) * 1.4 - 0.7, 0, island.grove.z + Math.floor(i / 2) * 1.4 - 0.7);
+      const tx = island.grove.x + (i % 2) * 1.4 - 0.7, tz = island.grove.z + Math.floor(i / 2) * 1.4 - 0.7;
+      gt.position.set(tx, heightAt(tx, tz), tz);
       scene.add(gt);
     }
     // Miko: a villager model in vermilion, standing by the office.
@@ -1005,7 +1034,7 @@ export function start(seed, regionId = 'main') {
     mikoSave.colors.top = 2; // vermilion
     mikoSave.colors.hair = 7;
     mikoMesh = buildBaseModel(mikoSave);
-    mikoMesh.position.set(island.office.x, 0, island.office.z + 1.2);
+    mikoMesh.position.set(island.office.x, heightAt(island.office.x, island.office.z + 1.2), island.office.z + 1.2);
     scene.add(mikoMesh);
   }
   const farmPlots = island.bushes.filter((x) => x.farm);
@@ -1021,7 +1050,7 @@ export function start(seed, regionId = 'main') {
       crop.position.set((i % 2 - 0.5) * 0.7, 0.3, (Math.floor(i / 2) - 0.5) * 0.7);
       g.add(crop);
     }
-    g.position.set(b.x, 0, b.z);
+    g.position.set(b.x, heightAt(b.x, b.z), b.z);
     g.visible = false;
     scene.add(g);
     farmMeshes.set(b.id, g);
@@ -1031,22 +1060,22 @@ export function start(seed, regionId = 'main') {
     const a = island.river[i], b = island.river[i + 1];
     const len = Math.hypot(b.x - a.x, b.z - a.z);
     const seg = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 1.1), paper(0x7fc8e8));
-    seg.position.set((a.x + b.x) / 2, 0.03, (a.z + b.z) / 2);
+    seg.position.set((a.x + b.x) / 2, groundY((a.x + b.x) / 2, (a.z + b.z) / 2, LIFT.river), (a.z + b.z) / 2);
     seg.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
     scene.add(seg);
   }
   const bridgeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 2.2), paper(0xb08954));
-  bridgeMesh.position.set(0, 0.1, 7.2);
+  bridgeMesh.position.set(0, groundY(0, 7.2, 0.1), 7.2);
   bridgeMesh.visible = false;
   scene.add(bridgeMesh);
   const plazaMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.06, 24), paper(0xe8dcc3));
-  plazaMesh.position.set(island.center.x, 0.03, island.center.z);
+  plazaMesh.position.set(island.center.x, groundY(island.center.x, island.center.z, LIFT.plaza), island.center.z);
   plazaMesh.visible = false;
   scene.add(plazaMesh);
   const roadMeshes = [];
   const mkRoad = (x, z, len, rot) => {
     const r = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, len), paper(0xd8c9a3));
-    r.position.set(x, 0.025, z);
+    r.position.set(x, groundY(x, z, LIFT.road), z);
     r.rotation.y = rot;
     r.visible = false;
     scene.add(r);
@@ -1066,11 +1095,11 @@ export function start(seed, regionId = 'main') {
   // 15-region.js is independent and stays useful on its own).
   if (!isIsland) {
     const approach = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 6.6), paper(0xe8dcc3));
-    approach.position.set(3.5, 0.055, 8.2);
+    approach.position.set(3.5, groundY(3.5, 8.2, LIFT.approach), 8.2);
     scene.add(approach);
   } else {
     const approach = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 8.5), paper(0xe8dcc3));
-    approach.position.set(0, 0.025, 3.25);
+    approach.position.set(0, groundY(0, 3.25, LIFT.road), 3.25);
     scene.add(approach);
   }
 
@@ -1079,7 +1108,8 @@ export function start(seed, regionId = 'main') {
   // forms sit on the ground without a shadow map. Spec (fixed):
   // disc radius = footprint radius x 1.15 (table below), opacity 0.18,
   // colour 0x2f4f3e (cool green-grey, warm-sun/cool-shadow palette),
-  // y = 0.015 above the ground top (y=0) to avoid z-fighting, below
+  // y = heightAt(disc centre) + LIFT.shadow (0.015) to avoid
+  // z-fighting, below
   // roads (top 0.05) so paths draw over shadows. 16-segment circle =
   // 16 tris per disc. Planet bend: applyPlanetBend handles
   // USE_INSTANCING, discs curve with the dome like everything else.
@@ -1107,7 +1137,8 @@ export function start(seed, regionId = 'main') {
     shadowEntries.forEach((e, i) => {
       const fall = e.obj.userData.fall ?? 0;
       const s = e.obj.visible ? Math.max(0, 1 - fall) * (e.obj.userData.shadowScale ?? 1) : 0;
-      shadowDummy.position.set(e.obj.position.x + e.dx, 0.015, e.obj.position.z + e.dz);
+      const sx = e.obj.position.x + e.dx, sz = e.obj.position.z + e.dz;
+      shadowDummy.position.set(sx, groundY(sx, sz, LIFT.shadow), sz);
       shadowDummy.scale.set(e.rx * s, 1, e.rz * s);
       shadowDummy.updateMatrix();
       shadowMesh.setMatrixAt(i, shadowDummy.matrix);
@@ -1266,7 +1297,7 @@ export function start(seed, regionId = 'main') {
       const target = t.alive ? 0 : 1;
       g.userData.fall = THREE.MathUtils.lerp(g.userData.fall ?? 0, target, Math.min(1, dt * 3));
       g.rotation.z = g.userData.fall * 1.35;
-      g.position.y = -g.userData.fall * 0.5;
+      g.position.y = heightAt(t.x, t.z) - g.userData.fall * 0.5;
       g.visible = g.userData.fall < 0.98;
     }
     for (const b of island.bushes) {
@@ -1327,11 +1358,11 @@ export function start(seed, regionId = 'main') {
     const h = 0.2 + (econ.monument / 100) * 3.2;
     monumentMesh.visible = !isIsland; // the island hall is the drop point
     monumentMesh.scale.y = h;
-    monumentMesh.position.y = h / 2;
+    monumentMesh.position.y = heightAt(island.monument.x, island.monument.z) + h / 2;
     while (villagerMeshes.length < villagers.length) addVillagerMesh(villagerMeshes.length);
     villagers.forEach((v, i) => {
       const m = villagerMeshes[i];
-      m.position.set(v.x, 0, v.z);
+      m.position.set(v.x, heightAt(v.x, v.z), v.z);
       const limbs = m.userData.limbs;
       if (limbs && limbs.armL && limbs.armR && limbs.legL && limbs.legR) {
         const moving = v.state === 'toTarget' || v.state === 'toDrop';
@@ -1346,7 +1377,7 @@ export function start(seed, regionId = 'main') {
     consoleTimer -= dt;
     if (consoleTimer <= 0) { consoleTimer = 0.25; refreshConsole(); applyConsoleOffset(); }
     // Shrine island: miko idle bob, and the fulfilled-visit reward.
-    if (isIsland && mikoMesh) mikoMesh.position.y = Math.sin(now / 500) * 0.03;
+    if (isIsland && mikoMesh) mikoMesh.position.y = heightAt(mikoMesh.position.x, mikoMesh.position.z) + Math.sin(now / 500) * 0.03;
     if (isIsland && econ.visitOutcome === 'fulfilled' && !rewardGranted) {
       rewardGranted = true;
       try { localStorage.setItem(SHRINE_REWARD_KEY, JSON.stringify(shrineReward())); } catch { /* ignore */ }
