@@ -1092,6 +1092,56 @@ export function start(seed, regionId = 'main') {
       hudDetailsToggle.textContent = hudDetailsEl.hidden ? '詳情 ▸' : '詳情 ▾';
     });
   }
+
+  // Batch LOD (floor-041 trial 4): small props swap to lower-segment
+  // geometry when the camera is far. Spec (written down, not tuned by
+  // feel): eligible = Sphere radius<=0.7, Cylinder/Cone max radius
+  // <=0.55 and height<=1.6, segment count >=6; low = sphere 4x3,
+  // cylinder/cone radial 4. Switch far at camera distance >=34,
+  // back near at <=28 (hysteresis, no flicker on the boundary).
+  // Planet bend lives in the material shader, so geometry swaps are
+  // bend-compatible. InstancedMesh (fake-shadow discs) excluded.
+  // Rollback: ?nolod=1.
+  const noLod = new URLSearchParams(location.search).get('nolod') === '1';
+  const lodRegistry = new Map(); // mesh -> {high, low}
+  let lodFar = false;
+  let lodFrame = 0;
+  function lodLowGeometry(geo) {
+    const prm = geo.parameters || {};
+    if (geo.type === 'SphereGeometry' && prm.radius <= 0.7 && prm.widthSegments >= 6) {
+      return new THREE.SphereGeometry(prm.radius, 4, 3, prm.phiStart, prm.phiLength, prm.thetaStart, prm.thetaLength);
+    }
+    if (geo.type === 'CylinderGeometry' && Math.max(prm.radiusTop, prm.radiusBottom) <= 0.55 && prm.height <= 1.6 && prm.radialSegments >= 6) {
+      return new THREE.CylinderGeometry(prm.radiusTop, prm.radiusBottom, prm.height, 4);
+    }
+    if (geo.type === 'ConeGeometry' && prm.radius <= 0.55 && prm.height <= 1.6 && prm.radialSegments >= 6) {
+      return new THREE.ConeGeometry(prm.radius, prm.height, 4);
+    }
+    return null;
+  }
+  function lodScan() {
+    scene.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || lodRegistry.has(o)) return;
+      const low = lodLowGeometry(o.geometry);
+      if (low) {
+        lodRegistry.set(o, { high: o.geometry, low });
+        if (lodFar) o.geometry = low;
+      }
+    });
+  }
+  function updateLod() {
+    if (noLod) return;
+    lodFrame++;
+    const dist = camera.position.length();
+    const wantFar = lodFar ? dist > 28 : dist >= 34;
+    if (wantFar !== lodFar) {
+      lodFar = wantFar;
+      lodScan();
+      for (const [mesh, pair] of lodRegistry) mesh.geometry = lodFar ? pair.low : pair.high;
+    } else if (lodFrame % 240 === 0) {
+      lodScan(); // catch dynamically added villager meshes
+    }
+  }
   let last = performance.now();
   let frameFailed = false;
   // Shrine-island visit end: grant the bring-back reward once.
@@ -1216,6 +1266,7 @@ export function start(seed, regionId = 'main') {
         : Math.max(planetTarget, planetBend - step);
     }
     planetUniform.value = planetBend * planetBend * (3 - 2 * planetBend);
+    updateLod();
     renderer.render(scene, camera);
   }
   requestAnimationFrame(frame);
