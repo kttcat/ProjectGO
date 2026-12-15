@@ -4,7 +4,19 @@
 Usage: python3 tools/validate_pack.py <manifest.yaml> [...]
 Exit 0 = valid (warnings allowed), 1 = errors.
 Errors print as: <file>: <field.path>: <problem> — <how to fix>
+
+Zero-dependency by design: the same strict YAML-subset parser runs
+locally and in CI, so a manifest cannot pass on one machine and fail
+(or silently parse differently) on another. Supported subset: block
+maps/lists, flow lists/maps, plain/single-/double-quoted scalars,
+inline comments, true/false/null, decimal ints/floats. Anything else
+(block scalars, anchors/aliases, tags, tabs, document markers,
+multi-line plain scalars, duplicate keys, yes/no/on/off booleans)
+is rejected loudly with a line number instead of being guessed at;
+quote the value or rewrite it in the subset.
 """
+import json
+import math
 import re
 import sys
 
@@ -18,83 +30,285 @@ TOP_FIELDS = {
     "questSchemaVersion", "quests", "signs", "environment", "liveData",
 }
 KEBAB = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+INT_RE = re.compile(r"^[-+]?[0-9]+$")
+FLOAT_RE = re.compile(
+    r"^[-+]?([0-9]+\.[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?$"
+    r"|^[-+]?[0-9]+[eE][-+]?[0-9]+$")
+BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?[0-9]*$")
+
+
+class ManifestParseError(ValueError):
+    """YAML outside the supported subset; message carries the line."""
+
+
+def _err(lineno, problem):
+    return ManifestParseError(f"line {lineno}: {problem}")
 
 
 def load_yaml(path):
     text = open(path, encoding="utf-8").read()
     try:
-        import yaml
-        return yaml.safe_load(text)
-    except ImportError:
-        return _mini_yaml(text)
-
-
-def _scalar(s):
-    s = s.strip()
-    if s in ("null", "~", ""):
-        return None
-    if s.startswith("[") and s.endswith("]"):
-        inner = s[1:-1].strip()
-        return [_scalar(p) for p in inner.split(",")] if inner else []
-    if s.startswith("{") and s.endswith("}"):
-        out = {}
-        for part in s[1:-1].split(","):
-            k, _, v = part.partition(":")
-            out[k.strip()] = _scalar(v)
-        return out
-    if len(s) >= 2 and s[0] == s[-1] and s[0] in "\"'":
-        return s[1:-1]
-    try:
-        return int(s)
-    except ValueError:
+        return json.loads(text)
+    except json.JSONDecodeError:
         pass
-    try:
+    return _mini_yaml(text)
+
+
+def _scan(s):
+    """Yield (index, char, in_quote) tracking quote context.
+
+    A quote only opens quoting at a scalar boundary (start, or after
+    whitespace / [ { , :), so an apostrophe inside a plain word such
+    as O'Brien does not toggle quote state.
+    """
+    quote = None
+    i = 0
+    while i < len(s):
+        ch = s[i]
+        if quote == '"':
+            yield i, ch, True
+            if ch == "\\":
+                if i + 1 < len(s):
+                    yield i + 1, s[i + 1], True
+                    i += 1
+            elif ch == '"':
+                quote = None
+        elif quote == "'":
+            yield i, ch, True
+            if ch == "'":
+                if i + 1 < len(s) and s[i + 1] == "'":
+                    yield i + 1, s[i + 1], True
+                    i += 1
+                else:
+                    quote = None
+        elif ch in "\"'" and (i == 0 or s[i - 1] in " \t[{,:"):
+            quote = ch
+            yield i, ch, True
+        else:
+            yield i, ch, False
+        i += 1
+
+
+def _strip_comment(s, lineno):
+    for i, ch, in_quote in _scan(s):
+        if ch == "#" and not in_quote and (i == 0 or s[i - 1] in " \t"):
+            return s[:i].rstrip()
+    return s.rstrip()
+
+
+def _split_flow(inner, lineno):
+    """Split flow-collection body on top-level commas, quote-aware."""
+    parts, depth, start = [], 0, 0
+    for i, ch, in_quote in _scan(inner):
+        if in_quote:
+            continue
+        if ch in "[{":
+            depth += 1
+        elif ch in "]}":
+            depth -= 1
+            if depth < 0:
+                raise _err(lineno, f"unbalanced flow collection: {inner!r}")
+        elif ch == "," and depth == 0:
+            parts.append(inner[start:i])
+            start = i + 1
+    if depth != 0:
+        raise _err(lineno, f"unbalanced flow collection: {inner!r}")
+    parts.append(inner[start:])
+    parts = [p.strip() for p in parts]
+    if parts and parts[-1] == "":
+        parts.pop()  # one trailing comma is fine
+    if any(p == "" for p in parts):
+        raise _err(lineno, f"empty item in flow collection: {inner!r}")
+    return parts
+
+
+def _split_key(s):
+    """Split 'key: rest' at the first top-level ': ' (or trailing ':').
+
+    Returns (key, rest) or None when the line is not a mapping entry.
+    Colons inside quotes/flow collections or not followed by a space
+    (URLs, zh-Hant, a:b) do not split.
+    """
+    depth = 0
+    for i, ch, in_quote in _scan(s):
+        if in_quote:
+            continue
+        if ch in "[{":
+            depth += 1
+        elif ch in "]}":
+            depth -= 1
+        elif ch == ":" and depth == 0 and (i + 1 == len(s) or s[i + 1] == " "):
+            return s[:i].strip(), s[i + 1:].strip()
+    return None
+
+
+def _scalar(s, lineno=0):
+    s = s.strip()
+    if s in ("null", "Null", "NULL", "~", ""):
+        return None
+    if s in ("true", "True", "TRUE"):
+        return True
+    if s in ("false", "False", "FALSE"):
+        return False
+    if BLOCK_SCALAR_RE.match(s):
+        raise _err(lineno, "block scalars (| and >) are not in the "
+                           "manifest subset; use a quoted one-line string")
+    if s[0] in "&*!":
+        raise _err(lineno, f"anchors, aliases and tags are not in the "
+                           f"manifest subset: {s!r}; write the value out")
+    if s[0] in "?@`" or s in ("-",) or s.startswith("- "):
+        raise _err(lineno, f"unsupported plain scalar {s!r}; quote it")
+    if s.startswith("[") or s.startswith("{"):
+        closer = "]" if s.startswith("[") else "}"
+        if not s.endswith(closer):
+            raise _err(lineno, f"unbalanced flow collection: {s!r}")
+        inner = s[1:-1].strip()
+        if not inner:
+            return [] if closer == "]" else {}
+        parts = _split_flow(inner, lineno)
+        if closer == "]":
+            return [_scalar(p, lineno) for p in parts]
+        out = {}
+        for part in parts:
+            kv = _split_key(part)
+            if kv is None:
+                raise _err(lineno, f"flow mapping entry needs 'key: value': {part!r}")
+            key = _key(kv[0], lineno)
+            if key in out:
+                raise _err(lineno, f"duplicate key {key!r}")
+            out[key] = _scalar(kv[1], lineno)
+        return out
+    if s.startswith('"'):
+        try:
+            value = json.loads(s)
+        except json.JSONDecodeError:
+            raise _err(lineno, f"invalid or unterminated double-quoted "
+                               f"string: {s!r}")
+        if not isinstance(value, str):
+            raise _err(lineno, f"invalid double-quoted string: {s!r}")
+        return value
+    if s.startswith("'"):
+        if len(s) < 2 or not s.endswith("'"):
+            raise _err(lineno, f"unterminated single-quoted string: {s!r}")
+        inner = s[1:-1]
+        if "'" in inner.replace("''", ""):
+            raise _err(lineno, f"single quote inside single-quoted "
+                               f"string must be doubled: {s!r}")
+        return inner.replace("''", "'")
+    if ": " in s or s.endswith(":"):
+        raise _err(lineno, f"plain scalar contains ': ': {s!r}; quote it")
+    if INT_RE.match(s):
+        return int(s)
+    if FLOAT_RE.match(s):
         return float(s)
-    except ValueError:
-        return s
+    # Everything else is a plain string, including yes/no/on/off and
+    # nan/inf spellings; numeric fields reject non-numbers downstream.
+    return s
+
+
+def _key(raw, lineno):
+    if not raw:
+        raise _err(lineno, "empty mapping key")
+    if raw.startswith(("[", "{")):
+        raise _err(lineno, f"flow collections cannot be mapping keys: {raw!r}")
+    key = _scalar(raw, lineno)
+    if not isinstance(key, str) or not key:
+        raise _err(lineno, f"mapping key must be a non-empty string: {raw!r}")
+    return key
 
 
 def _mini_yaml(text):
-    """Fallback parser for the manifest subset (maps, lists, scalars,
-    flow lists/maps). Used only when PyYAML is unavailable."""
+    """Strict parser for the manifest subset (see module docstring).
+
+    This is the only YAML parser, locally and in CI alike.
+    """
     lines = []
-    for raw in text.splitlines():
-        if not raw.strip() or raw.lstrip().startswith("#"):
+    for lineno, raw in enumerate(text.splitlines(), 1):
+        stripped = raw.lstrip(" ")
+        indent = len(raw) - len(stripped)
+        if stripped.startswith("\t"):
+            raise _err(lineno, "tab indentation is not supported; use spaces")
+        content = _strip_comment(stripped, lineno).strip()
+        if not content:
             continue
-        indent = len(raw) - len(raw.lstrip(" "))
-        lines.append((indent, raw.strip()))
+        if any(ch == "\t" and not q for _, ch, q in _scan(content)):
+            raise _err(lineno, "tabs are not supported outside quoted strings")
+        if content in ("---", "...") or content.startswith("--- "):
+            raise _err(lineno, "document markers (--- / ...) are not "
+                               "in the manifest subset")
+        lines.append((indent, content, lineno))
 
     def parse(i, indent):
         if i >= len(lines):
             return None, i
-        if lines[i][1].startswith("- "):
+        if lines[i][1] == "-" or lines[i][1].startswith("- "):
             out = []
-            while i < len(lines) and lines[i][0] == indent and lines[i][1].startswith("- "):
-                first = lines[i][1][2:]
-                if ":" in first and not first.startswith(("[", "{", '"')):
+            while (i < len(lines) and lines[i][0] == indent
+                   and (lines[i][1] == "-" or lines[i][1].startswith("- "))):
+                _, content, lineno = lines[i]
+                first = content[1:].strip()
+                if not first:
+                    i += 1
+                    if i < len(lines) and lines[i][0] > indent:
+                        item, i = parse(i, lines[i][0])
+                    else:
+                        item = None
+                    out.append(item)
+                elif first == "-" or first.startswith("- "):
+                    lines[i] = (indent + 2, first, lineno)
+                    item, i = parse(i, indent + 2)
+                    out.append(item)
+                elif (not first.startswith(("[", "{", '"', "'"))
+                      and _split_key(first) is not None):
                     # inline first key of a mapping item
-                    lines[i] = (indent + 2, first)
+                    lines[i] = (indent + 2, first, lineno)
                     item, i = parse(i, indent + 2)
                     out.append(item)
                 else:
-                    out.append(_scalar(first))
+                    out.append(_scalar(first, lineno))
                     i += 1
+                    if i < len(lines) and lines[i][0] > indent:
+                        raise _err(lines[i][2], "unexpected indentation; "
+                                                "multi-line plain scalars "
+                                                "are not supported")
             return out, i
         out = {}
-        while i < len(lines) and lines[i][0] == indent and not lines[i][1].startswith("- "):
-            key, _, rest = lines[i][1].partition(":")
-            key, rest = key.strip(), rest.strip()
+        while (i < len(lines) and lines[i][0] == indent
+               and lines[i][1] != "-" and not lines[i][1].startswith("- ")):
+            _, content, lineno = lines[i]
+            kv = _split_key(content)
+            if kv is None:
+                raise _err(lineno, f"expected 'key: value', got: {content!r}")
+            key = _key(kv[0], lineno)
+            if key in out:
+                raise _err(lineno, f"duplicate key {key!r}")
+            rest = kv[1]
             i += 1
             if rest:
-                out[key] = _scalar(rest)
+                out[key] = _scalar(rest, lineno)
+                if i < len(lines) and lines[i][0] > indent:
+                    raise _err(lines[i][2], "unexpected indentation; "
+                                            "multi-line plain scalars "
+                                            "are not supported")
             elif i < len(lines) and lines[i][0] > indent:
                 out[key], i = parse(i, lines[i][0])
             else:
                 out[key] = None
         return out, i
 
-    data, _ = parse(0, lines[0][0] if lines else 0)
+    if not lines:
+        return None
+    data, i = parse(0, lines[0][0])
+    if i != len(lines):
+        raise _err(lines[i][2], f"unexpected indentation or content: "
+                                f"{lines[i][1]!r}")
     return data
+
+
+def _is_number(v):
+    """Finite int/float; bool is not a number here, nan/inf neither."""
+    return (isinstance(v, (int, float)) and not isinstance(v, bool)
+            and math.isfinite(v))
 
 
 class Checker:
@@ -116,9 +330,12 @@ class Checker:
         return obj[key]
 
     def pair(self, v, field, n=2):
+        if v is None:
+            return None
         if not (isinstance(v, list) and len(v) == n
-                and all(isinstance(x, (int, float)) for x in v)):
-            self.err(field, f"must be a list of {n} numbers", f"write {field}: [x, z]" if n == 2 else f"write {field} as {n} numbers")
+                and all(_is_number(x) for x in v)):
+            self.err(field, f"must be a list of {n} finite numbers",
+                     f"write {field}: [x, z]" if n == 2 else f"write {field} as {n} numbers")
             return None
         return v
 
@@ -133,9 +350,14 @@ class Checker:
     def heading(self, v, field):
         if v is None:
             return  # uncalibrated: null is the honest value
-        if not isinstance(v, (int, float)) or not (0 <= v < 360):
+        if not _is_number(v) or not (0 <= v < 360):
             self.err(field, "heading must be null or 0<=deg<360",
                      "calibrate it or set null (provisional), never guess")
+
+    def radius(self, v, field):
+        if not _is_number(v) or not (0 <= v <= 100):
+            self.err(field, "must be 0-100 metres",
+                     "set a sane proximity radius")
 
 
 def validate(path):
@@ -154,7 +376,8 @@ def validate(path):
             c.warn(key, "unknown top-level field",
                    "remove it or extend the schema (warning only in v0)")
 
-    if data.get("schemaVersion") != 0:
+    sv = data.get("schemaVersion")
+    if not (isinstance(sv, int) and not isinstance(sv, bool) and sv == 0):
         c.err("schemaVersion", "must be 0 for schema v0",
               "set schemaVersion: 0")
     pid = c.req(data, "id", "id")
@@ -190,6 +413,12 @@ def validate(path):
     geo = origin.get("geo") or {}
     if geo:
         c.heading(geo.get("rotationDeg"), "origin.geo.rotationDeg")
+        for field, limit in (("lat", 90), ("lon", 180)):
+            v = geo.get(field)
+            if v is not None and (not _is_number(v) or not (-limit <= v <= limit)):
+                c.err(f"origin.geo.{field}",
+                      f"must be a finite number in [-{limit}, {limit}]",
+                      "use decimal degrees")
 
     b = c.req(data, "bounds", "bounds") or {}
     min_raw = c.pair(c.req(b, "minRaw", "bounds.minRaw"), "bounds.minRaw")
@@ -211,6 +440,11 @@ def validate(path):
     c.req(assets, "baseUrl", "assets.baseUrl")
     for key in ("terrain", "buildings", "collision"):
         c.req(assets, key, f"assets.{key}")
+    budget = assets.get("budget") or {}
+    if isinstance(budget, dict) and budget.get("liteMB") is not None:
+        if not _is_number(budget["liteMB"]) or budget["liteMB"] <= 0:
+            c.err("assets.budget.liteMB", "must be a positive finite number",
+                  "state the lite asset budget in MB")
 
     poi_ids = set()
     for i, poi in enumerate(data.get("pois") or []):
@@ -231,9 +465,7 @@ def validate(path):
         if kind is not None and kind not in POI_KINDS:
             c.err(f"{f}.kind", f"unknown kind {kind!r}",
                   f"use one of {sorted(POI_KINDS)}; new kinds need a schema change + schemaVersion bump")
-        r = poi.get("radiusM", 25)
-        if not isinstance(r, (int, float)) or not (0 <= r <= 100):
-            c.err(f"{f}.radiusM", "must be 0-100 metres", "set a sane proximity radius")
+        c.radius(poi.get("radiusM", 25), f"{f}.radiusM")
 
     quest_ids = set()
     for i, q in enumerate(data.get("quests") or []):
@@ -253,8 +485,8 @@ def validate(path):
             c.err(f"{f}.targetPoi", f"references unknown POI {target!r}",
                   "add the POI or fix the id")
         r = c.req(q, "radiusM", f"{f}.radiusM")
-        if r is not None and (not isinstance(r, (int, float)) or not (0 <= r <= 100)):
-            c.err(f"{f}.radiusM", "must be 0-100 metres", "set the arrival radius")
+        if r is not None:
+            c.radius(r, f"{f}.radiusM")
         c.req(q, "prompt", f"{f}.prompt")
         comp = q.get("completion", "arrive")
         if comp not in COMPLETIONS:
@@ -267,7 +499,7 @@ def validate(path):
         c.in_bounds(c.pair(c.req(s, "raw", f"{f}.raw"), f"{f}.raw"),
                     f"{f}.raw", bounds)
         yaw = c.req(s, "yawDeg", f"{f}.yawDeg")
-        if yaw is not None and (not isinstance(yaw, (int, float)) or not (0 <= yaw < 360)):
+        if yaw is not None and (not _is_number(yaw) or not (0 <= yaw < 360)):
             c.err(f"{f}.yawDeg", "must be 0<=deg<360",
                   "sign yaw: 0 faces south (+z), 90 east, 180 north")
         if s.get("poi") is not None and s["poi"] not in poi_ids:
