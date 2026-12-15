@@ -424,7 +424,8 @@ export function start(seed, regionId = 'main') {
   // through scattered y constants. Spec (fixed, values unchanged
   // from the pre-heightAt scene — this ticket is a same-source
   // refactor, not a terrain change):
-  //   r <= 13.5        island top, y = 0 (flat buildable plateau)
+  //   r <= 13.5        island top, y = undulation (step 2, below);
+  //                    village core r<6 stays flat y = 0
   //   13.5 < r < 15    side slope, linear 0 -> -1.2 (ground skirt)
   //   r >= 15          sea level, y = -1.25
   // LIFT: anti-z-fight offsets above the surface, one table instead
@@ -432,9 +433,53 @@ export function start(seed, regionId = 'main') {
   // lowest so paths draw over them; approach rides over the river.
   const TERRAIN = { topR: 13.5, baseR: 15, topY: 0, depth: 1.2, seaY: -1.25 };
   const LIFT = { shadow: 0.015, road: 0.025, plaza: 0.03, river: 0.03, ring: 0.04, approach: 0.055 };
+  // Terrain undulation (heightAt step 2): restrained rises on the
+  // island top only, same-source through heightAt so terrain mesh,
+  // object landings, villager feet and shadow discs move together.
+  // Spec (fixed): amplitude 0.18 max, rises only (never below the old
+  // flat top, so nothing built for y=0 sinks), wavelength ~9 (two
+  // harmonics), radial envelope 0 inside r=6 (village core: houses
+  // r=3.2, facilities r=4.8, shrine (3.5,4), farm z=5.5, island
+  // office (5,2) all stay flat), full by r=8.5, fading out
+  // r=11.5..13.5 to meet the rim. Flat protections (smoothstep
+  // corridors, height forced toward 0): approach path, river band,
+  // east/west road arms — flat ribbons must not float or bury.
+  // Rollback: ?noundulation=1 (amplitude 0, flat top as before).
+  const UND = { amp: 0.18, wave: 9, innerR: 6, innerFade: 8.5, outerFade: 11.5 };
+  const noUndulation = new URLSearchParams(location.search).get('noundulation') === '1';
+  const smooth01 = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+  function undulation(x, z) {
+    if (noUndulation) return 0;
+    const r = Math.hypot(x, z);
+    let env = smooth01((r - UND.innerR) / (UND.innerFade - UND.innerR))
+      * (1 - smooth01((r - UND.outerFade) / (TERRAIN.topR - UND.outerFade)));
+    if (env <= 0) return 0;
+    // Approach corridor: main x=3.5 z>3.5, shrine island x=0 z>-1.5.
+    const ax = isIsland ? 0 : 3.5, az = isIsland ? -1.5 : 3.5;
+    if (z > az) env *= smooth01((Math.abs(x - ax) - 0.9) / 0.9);
+    // East/west road arms (main island): |z| small, |x| < 9.5.
+    if (!isIsland && Math.abs(x) < 9.5) env *= smooth01((Math.abs(z) - 0.7) / 0.7);
+    // River band: distance to the river polyline (main island only;
+    // shrine island river is not an array).
+    if (Array.isArray(island.river)) {
+      let d = Infinity;
+      for (let i = 0; i + 1 < island.river.length; i++) {
+        const a = island.river[i], b = island.river[i + 1];
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
+        d = Math.min(d, Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t)));
+      }
+      env *= smooth01((d - 0.9) / 0.9);
+    }
+    if (env <= 0) return 0;
+    const k = (Math.PI * 2) / UND.wave;
+    const w1 = 0.5 + 0.5 * Math.sin(k * (x * 0.8 + z * 0.6) + 1.3);
+    const w2 = 0.5 + 0.5 * Math.sin(k * 1.7 * (x * -0.45 + z * 0.89) + 4.1);
+    return UND.amp * env * (0.65 * w1 + 0.35 * w2);
+  }
   function heightAt(x, z) {
     const r = Math.hypot(x, z);
-    if (r <= TERRAIN.topR) return TERRAIN.topY;
+    if (r <= TERRAIN.topR) return TERRAIN.topY + undulation(x, z);
     if (r >= TERRAIN.baseR) return TERRAIN.seaY;
     const t = (r - TERRAIN.topR) / (TERRAIN.baseR - TERRAIN.topR);
     return TERRAIN.topY + t * (-TERRAIN.depth - TERRAIN.topY);
@@ -445,8 +490,23 @@ export function start(seed, regionId = 'main') {
     new THREE.CylinderGeometry(TERRAIN.topR, TERRAIN.baseR, TERRAIN.depth, 40),
     paper(isIsland ? PALETTE.groundIsland : PALETTE.ground) // shrine island: paler green ground
   );
-  ground.position.y = TERRAIN.topY - TERRAIN.depth / 2;
+  // Skirt cylinder sits 0.02 low: its flat cap must not poke through
+  // undulation dips; the displaced top disc below is the real surface.
+  ground.position.y = TERRAIN.topY - TERRAIN.depth / 2 - 0.02;
   scene.add(ground);
+  // Island top surface: ring-segmented disc displaced by heightAt
+  // itself (same source as every landing point). flatShading derives
+  // facet normals in-shader, so the rises read as paper facets.
+  // Planet bend is in paper(), so the disc bends with the dome.
+  const topGeo = new THREE.RingGeometry(0.01, TERRAIN.topR, 72, 28);
+  topGeo.rotateX(-Math.PI / 2);
+  {
+    const pos = topGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) pos.setY(i, heightAt(pos.getX(i), pos.getZ(i)));
+    topGeo.computeVertexNormals();
+  }
+  const groundTop = new THREE.Mesh(topGeo, paper(isIsland ? PALETTE.groundIsland : PALETTE.ground));
+  scene.add(groundTop);
   const rim = new THREE.Mesh(
     new THREE.CylinderGeometry(14.2, 14.6, 0.35, 40),
     paper(PALETTE.rim)
@@ -608,7 +668,7 @@ export function start(seed, regionId = 'main') {
   // probe. Adds no draw calls.
   window.__townplace = {
     renderer, scene, camera, controls,
-    heightAt, terrain: TERRAIN, lift: LIFT,
+    heightAt, terrain: TERRAIN, lift: LIFT, undulation: UND,
     planet: { toggle: togglePlanet, get on() { return planetOn; }, get bend() { return planetBend; } },
     distant: distantGroup ? {
       group: distantGroup,
