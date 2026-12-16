@@ -121,41 +121,14 @@ class Bucket {
     }
     this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
-  quadGrad(corners, n, uvs, tints) {
-    const base = this.pos.length / 3;
-    corners.forEach((p, i) => {
-      this.pos.push(p[0], p[1], p[2]);
-      this.nor.push(n[0], n[1], n[2]);
-      this.uv.push(uvs[i][0], uvs[i][1]);
-      this.col.push(tints[i][0], tints[i][1], tints[i][2]);
-    });
-    this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-  }
   // Axis-aligned box segment. uvMode 'facade': u along the face in
   // metres/TILE_M, v = world y/TILE_M so floors line up across the
   // podium/body seam and neighbouring boxes. 'roof': plain, uv 0.
-  box(x0, y0, z0, x1, y1, z1, tint, topBucket, localV = false, vSpan = null) {
-    // Grounding (2026-12-16, SAO floor-007 lesson): wall foot
-    // darkens over the bottom 1.4m so buildings sit on the street
-    // instead of floating. Split the segment at street+1.4m and
-    // darken the lower band's bottom vertices (vertex-colour
-    // gradient, zero extra materials; +4 quads per ground box).
-    const GROUND_BAND = 1.4, GROUND_DARK = 0.55;
-    if (!vSpan && y0 < STREET_Y + GROUND_BAND && y1 > STREET_Y + GROUND_BAND
-        && y0 <= STREET_Y + 4) {
-      const ym = STREET_Y + GROUND_BAND;
-      const vAt = (y) => localV ? (y - y0) / (y1 - y0) : y / TILE_M;
-      this.box(x0, y0, z0, x1, ym, z1, tint, null, localV,
-        { v0: vAt(y0), v1: vAt(ym), darkBottom: true });
-      this.box(x0, ym, z0, x1, y1, z1, tint, topBucket, localV,
-        { v0: vAt(ym), v1: vAt(y1), darkBottom: false });
-      return;
-    }
+  box(x0, y0, z0, x1, y1, z1, tint, topBucket, localV = false) {
     // localV: podium texture is drawn for exactly PODIUM_H metres,
     // so v runs 0..1 over the segment instead of world-y tiling
     // (world v sampled a random half of the shopfront drawing).
-    const v0 = vSpan ? vSpan.v0 : (localV ? 0 : y0 / TILE_M);
-    const v1 = vSpan ? vSpan.v1 : (localV ? 1 : y1 / TILE_M);
+    const v0 = localV ? 0 : y0 / TILE_M, v1 = localV ? 1 : y1 / TILE_M;
     const faces = [
       // [corners CCW seen from outside, normal, u0, u1]
       [[[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1], x0, x1],   // south
@@ -164,13 +137,8 @@ class Bucket {
       [[[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0], z0, z1],   // west
     ];
     for (const [corners, n, u0, u1] of faces) {
-      const uvs = [[u0 / TILE_M, v0], [u1 / TILE_M, v0], [u1 / TILE_M, v1], [u0 / TILE_M, v1]];
-      if (vSpan && vSpan.darkBottom) {
-        const dark = [tint[0] * 0.55, tint[1] * 0.55, tint[2] * 0.55];
-        this.quadGrad(corners, n, uvs, [dark, dark, tint, tint]);
-      } else {
-        this.quad(corners[0], corners[1], corners[2], corners[3], n, uvs, tint);
-      }
+      this.quad(corners[0], corners[1], corners[2], corners[3], n,
+        [[u0 / TILE_M, v0], [u1 / TILE_M, v0], [u1 / TILE_M, v1], [u0 / TILE_M, v1]], tint);
     }
     if (topBucket) {
       topBucket.quad([x0, y1, z0], [x0, y1, z1], [x1, y1, z1], [x1, y1, z0],
