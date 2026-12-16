@@ -1,6 +1,6 @@
 // 60-ui: HUD text + bottom drawer console (split cut 2: drawer moved
 // out of 40-gfx; closure state arrives via ctx, logic verbatim).
-import { contentBuildings, needProgress, facilities, populationCap, canUpgradeStage, purifyNote, orderBuild, unlockExpansion, upgradeRoad, acceptCommission, commissionReady, buildCost, ROAD_COSTS, MAX_FARMS, MAX_HOUSES, FACILITY_PREREQS } from './20-econ.js';
+import { contentBuildings, needProgress, facilities, populationCap, canUpgradeStage, purifyNote, orderBuild, unlockExpansion, upgradeRoad, acceptCommission, commissionReady, buildCost, recommendedAction, ROAD_COSTS, MAX_FARMS, MAX_HOUSES, FACILITY_PREREQS } from './20-econ.js';
 import { purificationRite } from './15-region.js';
 import { serializeGame, applySave, storageGet, storageSet, healthGet } from './55-save.js';
 import { parseHealthInput, applyHealth, isHealthActive } from './25-health.js';
@@ -121,6 +121,21 @@ export function setupConsole(ctx) {
     drawerOpen = !drawerOpen;
     if (drawerEl) drawerEl.hidden = !drawerOpen;
     moreBtn.textContent = drawerOpen ? '收合 ▾' : '更多 ▸';
+  });
+  // Agency ticket: one primary recommended action above the resident
+  // row (one solid button, left-aligned, title+reason two type levels).
+  // Everything else stays in the resident row / drawer, visually quieter.
+  const primaryEl = document.createElement('div');
+  primaryEl.id = 'console-primary';
+  const primaryBtn = document.createElement('button');
+  primaryBtn.id = 'primary-action';
+  primaryEl.appendChild(primaryBtn);
+  if (consoleEl && residentEl) consoleEl.insertBefore(primaryEl, residentEl);
+  let primaryAction = null;
+  primaryBtn.addEventListener('click', () => {
+    if (ctx.frameFailed || !primaryAction) return;
+    if (primaryAction.kind === 'build') tryBuild(primaryAction.type);
+    else tryOrder(primaryAction.order);
   });
   const CONSOLE_BUILDS = [['market', '市集'], ['well', '水井'], ['shed', '倉庫'], ['farm', '農田'], ['house', '住宅'], ['woodshop', '木工'], ['metal', '鐵工'], ['water', '水工'], ['fire', '營火'], ['earth', '土木'], ['shrine', '神社']];
   function buildReason(type) {
@@ -264,6 +279,15 @@ export function setupConsole(ctx) {
     // P0-1 resident row: 採糧／採木／建造／暫停 (island: 淨化祭／暫停).
     // The island has no building gameplay (draft §3.2): orders, builds,
     // expansion, roads and commissions stay on the main island.
+    primaryAction = isIsland ? null : recommendedAction(econ);
+    primaryEl.hidden = !primaryAction;
+    if (primaryAction) {
+      const label = primaryAction.kind === 'build'
+        ? `建議：蓋${BUILD_LABELS[primaryAction.type] ?? primaryAction.type}（${buildCost(econ, primaryAction.type)}木）`
+        : `建議：${{ food: '採糧', wood: '採木', build: '建造' }[primaryAction.order]}`;
+      const text = label + '\n' + primaryAction.reason + '；照指令交貨 +20%';
+      if (primaryBtn.textContent !== text) primaryBtn.textContent = text;
+    }
     if (!isIsland) {
       for (const [key, label, order, fn] of [['order-food', '採糧', 'food', () => tryOrder('food', '採糧')], ['order-wood', '採木', 'wood', () => tryOrder('wood', '採木')], ['order-build', '建造', 'build', () => openBuildDrawer()]]) {
         const b = setButton(key, label, econ.outcome ? '已結算' : '', fn, residentEl);

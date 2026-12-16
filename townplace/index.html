@@ -14,6 +14,9 @@
   html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; background: #fdf3e3; }
   #console { position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 4px; }
   #console-resident { display: flex; gap: 4px; }
+  #console-primary[hidden] { display: none; }
+  #console #primary-action { width: 100%; text-align: left; white-space: pre-line; line-height: 1.35; background: #2e7d32; border: 1px solid #fff; font-size: 15px; font-weight: 700; padding: 10px 12px; }
+  #console #primary-action::first-line { font-size: 15px; }
   #console #console-resident button { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 10px 4px; }
   #console button { background: rgba(0,0,0,.55); color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 6px; padding: 10px 12px; font-size: 13px; min-height: 44px; }
   #console button.blocked { opacity: .45; }
