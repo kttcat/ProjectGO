@@ -35,6 +35,7 @@ import {
 import { createPlaceProps } from './props.js';
 import { buildProcBuildings } from './proc-buildings.js';
 import { buildStreetTrees } from './trees.js';
+import { buildStreetProps } from './street-props.js';
 import { getManifest } from './manifest.js';
 import { markMilestone, markFunnel } from './diag.js';
 import {
@@ -78,6 +79,9 @@ const PROC_BUILDINGS = new URLSearchParams(location.search).get('proc') === '1';
 // ?trees=1: procedural street-tree experiment (trees.js) — placed
 // from the road/footprint/AABB data already loaded. Default off.
 const STREET_TREES = new URLSearchParams(location.search).get('trees') === '1';
+// Street life-trace props (street-props.js): on by default,
+// ?props=0 rolls back. Placed from road/footprint/AABB data.
+const STREET_PROPS = new URLSearchParams(location.search).get('props') !== '0';
 if (!DEBUG) {
   document.getElementById('statsToggle').style.display = 'none';
   document.getElementById('set-pick').style.display = 'none';
@@ -920,6 +924,7 @@ function tryActivateRoadData() {
   if (!footGrid) footGrid = decodeFootGrid(footDataRaw);
   roadCollisionState = { status: 'on', reason: 'active', mismatch, error: null };
   maybeBuildTrees();
+  maybeBuildProps();
 }
 
 // ?trees=1: build once road grid + AABB boxes are both active.
@@ -933,6 +938,18 @@ function maybeBuildTrees() {
     scene.add(built.group);
     console.log('street trees loaded:', JSON.stringify(built.stats));
   } catch (err) { console.warn('street trees failed, continuing without', err); }
+}
+
+let propsBuilt = false;
+function maybeBuildProps() {
+  if (!STREET_PROPS || propsBuilt || !roadGrid || !camBoxes) return;
+  propsBuilt = true;
+  try {
+    const spawn = { x: SPAWN_RAW.x - modelCenter.x, z: SPAWN_RAW.z - modelCenter.z };
+    const built = buildStreetProps(roadGrid, footGrid, camBoxes, terrainHeight, spawn);
+    scene.add(built.group);
+    console.log('street props loaded:', JSON.stringify(built.stats));
+  } catch (err) { console.warn('street props failed, continuing without', err); }
 }
 
 // JSON failure must not be silent: without roads/collision data the
@@ -1134,6 +1151,7 @@ function tryActivateCamBoxes() {
   }
   camBoxes = out;
   maybeBuildTrees();
+  maybeBuildProps();
   camCollisionState = { status: 'on', reason: 'active', mismatch, error: null };
 }
 
