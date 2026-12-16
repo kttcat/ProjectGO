@@ -14,6 +14,7 @@ import { defaultSave, resolveDoll } from './35-doll.js';
 import { applyPost } from './45-post.js';
 import { hudParts, setupConsole } from './60-ui.js';
 import { setupHotkeys } from './50-input.js';
+import { setupEventBanner } from './65-event-banner.js';
 import { parseHealthInput, applyHealth, healthLine, HEALTH_PARAM } from './25-health.js';
 
 export function start(seed, regionId = 'main') {
@@ -57,6 +58,8 @@ export function start(seed, regionId = 'main') {
     } catch { /* ignore malformed reward */ }
   }
 
+  // Seasonal event banner + villager reaction (65-event-banner).
+  const eventBanner = setupEventBanner(econ);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   applyPost(renderer);
   renderer.setSize(innerWidth, innerHeight);
@@ -530,6 +533,7 @@ export function start(seed, regionId = 'main') {
   window.__townplace = {
     renderer, scene, camera, controls,
     heightAt, terrain: TERRAIN, lift: LIFT, undulation: UND, proof,
+    eventBanner: eventBanner.state, econ,
     planet: { toggle: togglePlanet, get on() { return planetOn; }, get bend() { return planetBend; } },
     distant: distantGroup ? {
       group: distantGroup,
@@ -1632,6 +1636,7 @@ export function start(seed, regionId = 'main') {
       if (!econ.outcome) stepWorld(island, econ, villagers, dt * speed);
       stepEcon(econ, dt * speed);
     }
+    const eventActive = eventBanner.frame(now);
     if (!proof) controls.update(); // proof cams stay fixed
     // Ticket A visual feedback: felled trees topple and sink, harvested
     // bushes shrink; R snaps visuals back to the current world state.
@@ -1711,6 +1716,12 @@ export function start(seed, regionId = 'main') {
         limbs.armR.rotation.x = -swing;
         limbs.legL.rotation.x = -swing;
         limbs.legR.rotation.x = swing;
+        // Event reaction: arms up + small hop while the banner shows.
+        if (eventActive) {
+          limbs.armL.rotation.x = -2.6;
+          limbs.armR.rotation.x = -2.6;
+          m.position.y += Math.abs(Math.sin(now / 180 + i)) * 0.09;
+        }
       }
     });
     updateVillagerInstances();

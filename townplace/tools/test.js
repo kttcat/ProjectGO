@@ -108,6 +108,14 @@ let wins = 0, losses = 0, timeouts = 0;
   if (applyContentEvent(econ, 2) !== 'none') { console.log('FAIL: workshop before stage 1'); failures++; }
   econ.growthStage = 1;
   if (applyContentEvent(econ, 2) !== 'workshop' || econ.wood !== 4) { console.log('FAIL: workshop wood'); failures++; }
+  // Event banner record: actual deltas + monotonic seq, none-roll keeps it.
+  if (econ.lastEvent?.kind !== 'workshop' || econ.lastEvent.wood !== 4 || econ.lastEvent.food !== 0) { console.log('FAIL: lastEvent workshop record'); failures++; }
+  const seqBefore = econ.lastEvent.seq;
+  econ.food = econ.foodCap - 2;
+  applyContentEvent(econ, 0); // festival +4 nominal, cap eats 2
+  if (econ.lastEvent.kind !== 'festival' || econ.lastEvent.food !== 2 || econ.lastEvent.seq !== seqBefore + 1) { console.log('FAIL: lastEvent festival capped delta'); failures++; }
+  applyContentEvent(econ, 5); // no event
+  if (econ.lastEvent.seq !== seqBefore + 1) { console.log('FAIL: lastEvent changed on none roll'); failures++; }
 }
 
 {
