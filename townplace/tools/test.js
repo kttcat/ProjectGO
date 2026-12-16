@@ -764,6 +764,22 @@ for (let seed = 1; seed <= 20; seed++) {
   const rec = recommendedAction(chain);
   if (rec?.kind !== 'build') { console.log('FAIL: buildfb surplus build rec', rec); failures++; }
 }
+
+{
+  // Completion-window ticket: protected completion line is not
+  // overwritten by dispatch feedback; the queued line shows after.
+  const { createFeedback } = await import('../src/60-ui.js');
+  const fb = createFeedback();
+  fb.say('✅ 倉庫蓋好了', 0, { hold: 9000, protect: true });
+  fb.say('已派村民採木', 1000);
+  if (fb.current(2000) !== '✅ 倉庫蓋好了') { console.log('FAIL: window protected overwritten'); failures++; }
+  if (fb.current(8999) !== '✅ 倉庫蓋好了') { console.log('FAIL: window protected early expiry'); failures++; }
+  if (fb.current(9000) !== '已派村民採木') { console.log('FAIL: window pending after'); failures++; }
+  if (fb.current(13001) !== '') { console.log('FAIL: window pending expiry'); failures++; }
+  const fb2 = createFeedback();
+  fb2.say('已派村民採糧', 0);
+  if (fb2.current(3999) !== '已派村民採糧' || fb2.current(4000) !== '') { console.log('FAIL: window normal hold'); failures++; }
+}
 console.log(`\nwins=${wins} losses=${losses} timeouts=${timeouts} failures=${failures}`);
 if (failures > 0 || wins === 0 || timeouts > 0) process.exit(1);
 console.log('PASS: loop closes, milestone layer runs, demand/milestone/stage respect boundaries, cap gate holds');

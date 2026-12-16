@@ -12,7 +12,7 @@ import { setupProof } from './42-proof.js';
 import { stepWorld } from './30-ai.js';
 import { defaultSave, resolveDoll } from './35-doll.js';
 import { applyPost } from './45-post.js';
-import { hudParts, setupConsole } from './60-ui.js';
+import { hudParts, setupConsole, createFeedback } from './60-ui.js';
 import { setupHotkeys } from './50-input.js';
 import { setupEventBanner } from './65-event-banner.js';
 import { parseHealthInput, applyHealth, healthLine, HEALTH_PARAM } from './25-health.js';
@@ -123,9 +123,8 @@ export function start(seed, regionId = 'main') {
   let selectedVi = -1;
   // First-run hints + action feedback: one transient line in the HUD.
   // say() stamps wall-clock expiry so the line shows even while paused.
-  let feedback = '';
-  let feedbackUntil = 0;
-  function say(text) { feedback = text; feedbackUntil = performance.now() + 4000; }
+  const feedbackBox = createFeedback();
+  function say(text, opts) { feedbackBox.say(text, performance.now(), opts); }
   if (rewardClaimed) say('滿願帶回：信任 +1');
   // Health input (optional, local only): an iOS Shortcut opens the page
   // with ?health=<url-encoded JSON>; the page validates it, stores it in
@@ -1745,7 +1744,7 @@ export function start(seed, regionId = 'main') {
       visitSaid = true;
       say('造訪結束：糧食耗盡，無獎勵');
     }
-    const parts = hudParts(seed, econ, { feedback: now >= feedbackUntil ? '' : feedback });
+    const parts = hudParts(seed, econ, { feedback: feedbackBox.current(now) });
     const feedText = [parts.feed, paused ? '已暫停（空白鍵繼續）' : '', selected].filter(Boolean).join('\n');
     if (hudGoalEl) {
       if (hudGoalEl.textContent !== parts.goal) hudGoalEl.textContent = parts.goal;

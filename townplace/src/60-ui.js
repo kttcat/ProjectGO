@@ -10,6 +10,35 @@ const NEED_NAMES = { food: '採集食物', wood: '採集木材', tasks: '完成�
 const BUILDING_NAMES = { market: '市集', well: '水井', shed: '倉庫' };
 const SEASON_NAMES = ['春', '夏', '秋', '冬'];
 const WEATHER_NAMES = ['晴', '雨', '風'];
+
+// Feedback line queue (completion-window ticket): a protected message
+// (building completion) holds its full window; ordinary say() calls
+// during it queue as one pending line instead of overwriting, so a
+// player following the suggestion button actually sees "蓋好了".
+// Pure + clock-injected for test.js.
+export function createFeedback() {
+  let text = '', until = 0, protectedUntil = 0, pending = null;
+  return {
+    say(t, now, opts = {}) {
+      const hold = opts.hold ?? 4000;
+      if (opts.protect || now >= protectedUntil) {
+        text = t; until = now + hold;
+        protectedUntil = opts.protect ? now + hold : 0;
+        if (opts.protect) pending = null;
+      } else {
+        pending = { text: t, hold };
+      }
+    },
+    current(now) {
+      if (now >= until && pending) {
+        text = pending.text; until = now + pending.hold;
+        pending = null; protectedUntil = 0;
+      }
+      return now < until ? text : '';
+    },
+  };
+}
+
 export function achievementsFor(econ) {
   const list = [];
   if ((econ.houses ?? 1) >= 2) list.push('安居：蓋了第二棟住宅');
@@ -294,7 +323,7 @@ export function setupConsole(ctx) {
     if (econ.lastBuild && econ.lastBuild.seq > seenBuildSeq) {
       seenBuildSeq = econ.lastBuild.seq;
       const t = econ.lastBuild.type;
-      say(`✅ ${BUILD_LABELS[t] ?? t}蓋好了：${BUILD_DESCS[t] ?? '完工'}`);
+      say(`✅ ${BUILD_LABELS[t] ?? t}蓋好了：${BUILD_DESCS[t] ?? '完工'}`, { hold: 9000, protect: true });
     }
     // P0-1 resident row: 採糧／採木／建造／暫停 (island: 淨化祭／暫停).
     // The island has no building gameplay (draft §3.2): orders, builds,
