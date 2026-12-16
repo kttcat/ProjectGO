@@ -26,6 +26,10 @@ trademark boundaries stay human review.
    `source.licence`, `source.attribution` and
    `source.redistribution` are always required and explicit.
    Unverified redistribution must say `not-verified`.
+   `assetsLicence` covers only assets this project itself made; it
+   never covers third-party assets (government map data, Mixamo
+   characters, Live2D Haru/Cubism Core). Per-asset terms:
+   [`ASSETS.md`](ASSETS.md).
 4. **Heading convention**: `spawn.headingDeg` is degrees, 0 facing
    raw-frame -Z, increasing clockwise seen from +Y, 90 facing +X;
    direction vector `(sinθ, -cosθ)` in (x, z).

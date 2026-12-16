@@ -1,0 +1,34 @@
+# Assets and licences
+
+MIT covers the code in this repo only. Every asset below keeps its own
+terms; if a row says "no redistribution", do not take that file for
+your own project. Rows marked `not-verified` have no source checked
+yet — treat them as not reusable until verified.
+
+| Asset | Where it lives | Source | Licence | Redistribute? |
+|---|---|---|---|---|
+| TST terrain + building GLBs (`terrain-only.glb`, `atlas-full-perbuilding-fixed-draco-ktx2.glb`) | Cloudflare R2 (`assets.baseUrl` in `tst/manifest.yaml`), not in repo | Hong Kong Lands Department CSDI 3D-BIT00 / Open3Dhk 3D map data | CSDI 3D-BIT00 terms: commercial use with attribution to HKSAR Government | attribution-only |
+| Distant silhouette (`distant-silhouette.glb`) | R2, not in repo | Made by this project (procedural ridges) | CC BY-SA 4.0 (`assetsLicence` in manifest) | yes, share-alike |
+| Roads / collision / AABB JSON | repo (`tst/`) | Derived by this project from the map data above | CC BY-SA 4.0 for the derived data; underlying geometry stays under CSDI terms | yes with attribution, share-alike for derived data |
+| Character models (Bryce, NPCs) | R2, not in repo | Mixamo | Mixamo royalty-free use | **no** |
+| Motorcycle / vehicle models | R2, not in repo | not-verified | not-verified | not-verified |
+| Homepage Live2D character Haru (receptionist) model + textures | R2 `live2d/haru-receptionist/`, not in repo | Live2D Inc. sample data (Original Character) | Live2D Free Material License + Sample Data Terms; free for general users / small-scale enterprises (annual sales under JPY 10M); copyright notice shown on homepage | **no** — not MIT |
+| Live2D Cubism Core runtime (`live2dcubismcore.min.js`, 150,388 B) | R2 `live2d/live2dcubismcore.min.js`, **removed from repo 2026-12-16** | Live2D Inc. | Live2D Proprietary Software License, Redistributable Code: may ship unmodified with a derivative work, not under MIT or any excluded licence | only as part of a derivative work, unmodified — not MIT |
+| Live2D loader bundle (`live2d-test/loader.js`) | repo | PixiJS + pixi-live2d-display, bundled | MIT (PixiJS / pixi-live2d-display); bundle also contains the project's own glue code | yes under MIT for those parts |
+| Townplace models, textures, props | repo / generated in code | Made by this project (procedural) | CC BY-SA 4.0 for assets, MIT for code | yes, share-alike for assets |
+| Sound | generated in code (WebAudio, no audio files) | Made by this project | MIT (code) | yes |
+| Fonts | system font stack, no font files shipped | — | — | — |
+| Train times | live API at runtime | MTR Next Train API via DATA.GOV.HK | DATA.GOV.HK terms | n/a (live data) |
+| Homepage OG image | R2 | Made by this project | CC BY-SA 4.0 | yes, share-alike |
+
+Notes:
+
+- `assetsLicence: CC-BY-SA-4.0` in `tst/manifest.yaml` covers only
+  assets this project itself made. It never covers government map
+  data, Mixamo characters, or Live2D Haru/Cubism Core; those rows
+  above govern.
+- Forking: bring your own character models and your own Live2D
+  runtime/character (or drop the homepage character). The demo's R2
+  files are served for this demo, not as a redistribution channel.
+- Live2D terms: https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html
+  and https://www.live2d.com/eula/live2d-sample-model-terms_en.html
