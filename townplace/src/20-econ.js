@@ -1,7 +1,9 @@
 import { clamp } from './00-util.js';
 import { healthFoodUseBonus } from './25-health.js';
 import { shrineBoundaryPass } from './15-region.js';
-// 20-econ: resources, CityRT touchpoints, win/lose (pure logic).
+// 20-econ: resources, CityRT touchpoints, win/starving (pure logic).
+// No-lose ticket (uyu): food zero no longer ends the main-island game;
+// villagers work at half efficiency until food recovers (starving).
 // Clocks stay separate: dispatch 0.5s (30-ai), build pass 5s, demand 30s, milestone 180s.
 export const BUILD_PERIOD = 5;
 export const DEMAND_PERIOD = 30;
@@ -310,6 +312,7 @@ export function createEcon(villagerCount, island) {
     trust: 0, // village trust from met needs; discounts build orders
     nextNeedAt: 60,
     outcome: null,
+    starving: false, // food==0 on main island: half efficiency, no lose
     island, // kept for coverage recompute at milestone boundaries; stripped from saves (55-save)
     health: null, // optional health input (25-health); null = off
     healthTrustGiven: false, // 7-day streak trust +1, once per game
@@ -365,7 +368,7 @@ export function buildPass(econ) {
   if (econ.buildOrder) {
     const builders = Math.max(1, econ.builderCount || 1);
     const prefabBoost = (econ.prefabCharges || 0) > 0 ? 1.25 : 1;
-    econ.buildOrder.progress += builders * 3 * chainMultipliers(econ).build * prefabBoost * orderFocus(econ, 'build');
+    econ.buildOrder.progress += builders * 3 * chainMultipliers(econ).build * prefabBoost * orderFocus(econ, 'build') * starvingFactor(econ);
     if (econ.buildOrder.progress >= BUILD_WORK) {
       econ.built = econ.built || {};
       if (econ.buildOrder.type === 'farm') econ.farms = (econ.farms || 0) + 1;
@@ -399,11 +402,14 @@ export function buildPass(econ) {
   // efficiency by 50% (the speed route, vs harbor's food route).
   // Prefab charges still boost player build orders above (1.25x).
   const prefabBoost = econ.commission === 'workshop' ? 1.5 : 1;
-  const use = Math.min(econ.wood, econ.roadCapacity * 2, room, builders * 3) * chainMultipliers(econ).build;
+  const use = Math.min(econ.wood, econ.roadCapacity * 2, room, builders * 3) * chainMultipliers(econ).build * starvingFactor(econ);
   econ.wood -= use;
   // Prefab parts stretch each unit of wood into 1.5 monument progress.
   econ.monument += Math.min(room, use * prefabBoost);
 }
+
+export const STARVING_FACTOR = 0.5;
+export function starvingFactor(econ) { return econ.starving ? STARVING_FACTOR : 1; }
 
 export function stepEcon(econ, dt) {
   if (econ.outcome) return;
@@ -427,7 +433,12 @@ export function stepEcon(econ, dt) {
     if (econ.blessing >= 100 && !econ.visitOutcome) { econ.visitOutcome = 'fulfilled'; econ.outcome = 'fulfilled'; }
     else if (econ.food <= 0) { econ.visitOutcome = 'ended'; econ.outcome = 'ended'; }
   } else if (econ.monument >= MONUMENT_GOAL) econ.outcome = 'win';
-  else if (econ.food <= 0) econ.outcome = 'lose';
+  // No-lose: starving is a recoverable state, not an outcome. Food
+  // deliveries lift it automatically when food rises above zero.
+  if (econ.regionId !== 'shrine-island') {
+    econ.starving = econ.food <= 0;
+    if (econ.starving) econ.stats.starvingTime = (econ.stats.starvingTime || 0) + dt;
+  }
 }
 
 // Island expansion: unlock the next locked plot for wood. New plots

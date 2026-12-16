@@ -66,8 +66,8 @@ export function goalLine(econ) {
     return `目標：神道島 祝福度 ${econ.blessing || 0}/100（遇神／點淨化祭／祭典累積）`;
   }
   if (econ.outcome === 'win') return '目標：紀念碑完工，村莊勝利';
-  if (econ.outcome === 'lose') return '目標：糧食耗盡，村莊失敗';
-  if (econ.food < 25) return '目標：穩住糧食（採糧，糧歸零就輸）';
+  if (econ.starving) return '目標：糧食耗盡，村民效率減半——先採糧穩住，不會判輸';
+  if (econ.food < 25) return '目標：穩住糧食（採糧，糧歸零效率減半）';
   if (!econ.monumentPermit) {
     const mature = Math.round((econ.developed / econ.totalPlots) * 100);
     const cov = Math.round((econ.publicCoverage || 0) * 100);
@@ -90,8 +90,8 @@ export function hintLine(econ) {
   // Food emergency agrees with recommendedAction; otherwise point
   // at the button instead of naming a different action.
   if (econ.time < 20) return econ.food < 25
-    ? '提示：先穩住糧食，糧歸零就輸——點下方綠色建議鈕派村民採糧'
-    : '提示：跟著下方綠色建議鈕做就好；糧歸零就輸，點村民可查看';
+    ? '提示：先穩住糧食，糧歸零村民效率減半——點下方綠色建議鈕派村民採糧'
+    : '提示：跟著下方綠色建議鈕做就好；糧歸零效率減半，點村民可查看';
   if (!econ.monumentPermit) return '提示：蓋市集／水井／倉庫能推高開發比例，拿到紀念碑許可；擴張開新地會拉低開發比例'
     + (facilities(econ).fire && !facilities(econ).shrine ? '；蓋神社可擴大照顧範圍' : '')
     // Late-game plain language (blind test 3: trust/road stuck at 0
