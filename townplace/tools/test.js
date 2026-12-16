@@ -780,6 +780,25 @@ for (let seed = 1; seed <= 20; seed++) {
   fb2.say('已派村民採糧', 0);
   if (fb2.current(3999) !== '已派村民採糧' || fb2.current(4000) !== '') { console.log('FAIL: window normal hold'); failures++; }
 }
+{
+  // Early-economy step ticket: first recommended build is the farm
+  // (visible plot + food step), then house; first house completion
+  // pulls the newcomer forward to +15s, later houses do not.
+  const { recommendedAction } = await import('../src/20-econ.js');
+  const island = createIsland(1);
+  const e = createEcon(3, island); e.food = 60; e.wood = 60;
+  if (recommendedAction(e)?.type !== 'farm') { console.log('FAIL: earlyeco first build not farm', recommendedAction(e)); failures++; }
+  e.farms = 1;
+  if (recommendedAction(e)?.type !== 'house') { console.log('FAIL: earlyeco second build not house', recommendedAction(e)); failures++; }
+  const h = createEcon(3, island); h.food = 60; h.wood = 60; h.time = 100;
+  if (!orderBuild(h, 'house')) { console.log('FAIL: earlyeco order house'); failures++; }
+  h.buildOrder.progress = 29; buildPass(h);
+  if (h.houses !== 2 || h.nextJoinAt !== 115) { console.log('FAIL: earlyeco house join pull', h.houses, h.nextJoinAt); failures++; }
+  const h2 = createEcon(3, island); h2.food = 60; h2.wood = 60; h2.time = 100; h2.houses = 2; h2.nextJoinAt = 180;
+  if (!orderBuild(h2, 'house')) { console.log('FAIL: earlyeco order house2'); failures++; }
+  h2.buildOrder.progress = 29; buildPass(h2);
+  if (h2.nextJoinAt !== 180) { console.log('FAIL: earlyeco later house pulled join', h2.nextJoinAt); failures++; }
+}
 console.log(`\nwins=${wins} losses=${losses} timeouts=${timeouts} failures=${failures}`);
 if (failures > 0 || wins === 0 || timeouts > 0) process.exit(1);
 console.log('PASS: loop closes, milestone layer runs, demand/milestone/stage respect boundaries, cap gate holds');
