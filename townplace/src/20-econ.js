@@ -140,6 +140,8 @@ export function orderBuild(econ, type) {
 // stream. Merchant trades surplus wood for food; workshop needs stage 1.
 export function applyContentEvent(econ, roll) {
   const b = contentBuildings(econ);
+  const foodBefore = econ.food;
+  const woodBefore = econ.wood;
   econ.event = 'none';
   if (roll === 0) {
     econ.event = 'festival';
@@ -152,7 +154,20 @@ export function applyContentEvent(econ, roll) {
     econ.event = 'workshop';
     econ.wood += 4;
   }
-  if (econ.event !== 'none') econ.stats.events++;
+  if (econ.event !== 'none') {
+    econ.stats.events++;
+    // Visible-feedback record (event banner ticket): actual deltas after
+    // the food cap, so the banner never promises food the cap ate. seq
+    // lets the UI show each event exactly once; it rides along in saves,
+    // and the banner seeds its seen-seq from it so loads never replay.
+    econ.lastEvent = {
+      kind: econ.event,
+      seq: (econ.lastEvent?.seq || 0) + 1,
+      at: econ.time,
+      food: Math.round(econ.food - foodBefore),
+      wood: Math.round(econ.wood - woodBefore),
+    };
+  }
   return econ.event;
 }
 
@@ -207,8 +222,14 @@ export function chainPass(econ) {
   // is unchanged by content events. On the shrine island the boundary
   // runs the island event pass instead (spirit/festival, no market).
   econ.eventRng = nextRng(econ.eventRng);
-  if (econ.regionId === 'shrine-island') shrineBoundaryPass(econ);
-  else applyContentEvent(econ, econ.eventRng % 10);
+  if (econ.regionId === 'shrine-island') {
+    shrineBoundaryPass(econ);
+    // Same visible-feedback record for island events (spirit/festival):
+    // blessing delta is not tracked here, banner text is kind-only.
+    if (econ.event !== 'none') {
+      econ.lastEvent = { kind: econ.event, seq: (econ.lastEvent?.seq || 0) + 1, at: econ.time, food: 0, wood: 0 };
+    }
+  } else applyContentEvent(econ, econ.eventRng % 10);
   econ.chainChanges.push(econ.time);
 }
 
@@ -274,6 +295,7 @@ export function createEcon(villagerCount, island) {
     chainRng: 12345 + villagerCount * 7919,
     chainChanges: [], // sim times when season/weather switched (ticket B assertion)
     event: 'none',
+    lastEvent: null, // { kind, seq, at, food, wood } for the event banner
     eventRng: 67890 + villagerCount * 104729,
     need: null, // village need: { kind, metric, target, baseline, deadline }
     trust: 0, // village trust from met needs; discounts build orders
