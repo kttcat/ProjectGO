@@ -213,7 +213,7 @@ export function setupConsole(ctx) {
     well: '全村糧食消耗 -5%',
     shed: '糧食上限 80→200',
     farm: '開一塊農田，糧食再生快一倍',
-    house: '每棟多住 2 人',
+    house: '每棟多住 2 人；新人提早搬入',
     woodshop: '交木 +20%；鐵/水/營火前置',
     metal: '採集工作時間 -20%',
     water: '交糧 +20%',
@@ -334,7 +334,12 @@ export function setupConsole(ctx) {
       const label = primaryAction.kind === 'build'
         ? `建議：蓋${BUILD_LABELS[primaryAction.type] ?? primaryAction.type}（${buildCost(econ, primaryAction.type)}木）`
         : `建議：${{ food: '採糧', wood: '採木', build: '建造' }[primaryAction.order]}`;
-      const text = label + '\n' + primaryAction.reason + '；照指令交貨 +20%';
+      // Construction is otherwise invisible for ~40s (no scaffold):
+      // name it and its progress on the primary button.
+      const building = econ.buildOrder
+        ? `\n施工中：${BUILD_LABELS[econ.buildOrder.type] ?? econ.buildOrder.type} ${Math.min(99, Math.floor(econ.buildOrder.progress / 30 * 100))}%`
+        : '';
+      const text = label + '\n' + primaryAction.reason + '；照指令交貨 +20%' + building;
       if (primaryBtn.textContent !== text) primaryBtn.textContent = text;
     }
     if (!isIsland) {

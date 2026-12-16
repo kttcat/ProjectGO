@@ -369,7 +369,15 @@ export function buildPass(econ) {
     if (econ.buildOrder.progress >= BUILD_WORK) {
       econ.built = econ.built || {};
       if (econ.buildOrder.type === 'farm') econ.farms = (econ.farms || 0) + 1;
-      else if (econ.buildOrder.type === 'house') econ.houses = (econ.houses ?? 1) + 1;
+      else if (econ.buildOrder.type === 'house') {
+        econ.houses = (econ.houses ?? 1) + 1;
+        // Early-economy step: a finished house pulls the next newcomer
+        // forward (15s instead of the 180s cycle) so the player sees
+        // people flow + labour step up right after building. Join still
+        // needs food >= 45 and housing cap (30-ai maybeJoinVillager);
+        // player-built only, headless balance exact.
+        if (econ.houses === 2) econ.nextJoinAt = Math.min(econ.nextJoinAt ?? 180, econ.time + 15);
+      }
       else {
         econ.built[econ.buildOrder.type] = true;
         if (econ.buildOrder.type === 'shed') econ.foodCap = Math.max(econ.foodCap, 200);
@@ -491,7 +499,12 @@ export function recommendedAction(econ) {
     // Build-feedback ticket: full chain so surplus wood always has a
     // next build (blind test 3: wood piled to 95, trust/road stuck 0
     // with no explained path). Earth unlocks road upgrades.
+    // Early-economy step ticket: the first builds must each land a
+    // visible step, in order -- farm (new plot + faster food), house
+    // (newcomer walks in early, +1 pair of hands), then shed (cap).
+    // Shed-first was invisible: cap 80->200 while food sat near 50.
     const candidates = [
+      ['farm', (econ.farms || 0) < 1], ['house', (econ.houses ?? 1) < 2],
       ['shed', !c.shed], ['farm', (econ.farms || 0) < MAX_FARMS],
       ['house', (econ.houses ?? 1) < MAX_HOUSES], ['woodshop', !f.woodshop],
       ['market', !c.market], ['well', !c.well],
@@ -504,7 +517,11 @@ export function recommendedAction(econ) {
       if (wanted && econ.wood >= buildCost(econ, type) + 10) {
         const reason = type === 'earth'
           ? '蓋土木工程解鎖道路升級，道路 Lv2 通橋砍對岸樹'
-          : `木材有餘（${Math.floor(econ.wood)}），現在蓋最划算`;
+          : type === 'farm' && (econ.farms || 0) < 1
+            ? '第一棟先開農田：新田立刻有糧、再生快一倍'
+            : type === 'house' && (econ.houses ?? 1) < 2
+              ? '蓋住宅：新村民提早搬入，多一雙手'
+              : `木材有餘（${Math.floor(econ.wood)}），現在蓋最划算`;
         return { kind: 'build', type, reason };
       }
     }
