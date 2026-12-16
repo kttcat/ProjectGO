@@ -6,6 +6,11 @@ import { shrineBoundaryPass } from './15-region.js';
 export const BUILD_PERIOD = 5;
 export const DEMAND_PERIOD = 30;
 export const MILESTONE_PERIOD = 180;
+// P1 blind-test fix: first visible event guaranteed at 50s sim time
+// (content events otherwise only roll on the 180s boundary, so a new
+// player saw nothing for two minutes). Festival via the existing
+// applyContentEvent/banner path; RNG streams untouched.
+export const FIRST_EVENT_AT = 50;
 export const GROWTH_PERIOD = MILESTONE_PERIOD; // ticket 4: village-scale cycle
 export const MONUMENT_GOAL = 100;
 export const D_MAX = 65;
@@ -296,6 +301,9 @@ export function createEcon(villagerCount, island) {
     chainChanges: [], // sim times when season/weather switched (ticket B assertion)
     event: 'none',
     lastEvent: null, // { kind, seq, at, food, wood } for the event banner
+    firstEventDone: false, // P1 guaranteed first event; rides in saves
+    firstEventArmed: false, // armed only by a player session (40-gfx);
+    // headless balance runs never arm it, so wins/losses stay exact
     eventRng: 67890 + villagerCount * 104729,
     need: null, // village need: { kind, metric, target, baseline, deadline }
     trust: 0, // village trust from met needs; discounts build orders
@@ -387,7 +395,14 @@ export function buildPass(econ) {
 
 export function stepEcon(econ, dt) {
   if (econ.outcome) return;
+  const prevTime = econ.time;
   econ.time += dt;
+  // Crossing check (not >=): a loaded save already past 50s never
+  // replays it, and the flag in the save stops a second showing.
+  if (econ.firstEventArmed && !econ.firstEventDone && econ.regionId !== 'shrine-island' && prevTime < FIRST_EVENT_AT && econ.time >= FIRST_EVENT_AT) {
+    econ.firstEventDone = true;
+    applyContentEvent(econ, 0); // festival, actual delta recorded
+  }
   const foodUse = FOOD_PER_VILLAGER_PER_SEC * econ.villagerCount * (contentBuildings(econ).well ? 0.95 : 1) * (1 - healthFoodUseBonus(econ));
   econ.food = Math.max(0, econ.food - foodUse * dt);
   checkNeed(econ);

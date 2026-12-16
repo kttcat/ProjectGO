@@ -148,6 +148,22 @@ export function setupConsole(ctx) {
     return '';
   }
   const BUILD_LABELS = { market: '市集', well: '水井', shed: '倉庫', farm: '農田', house: '住宅', woodshop: '木工坊', metal: '鐵工坊', water: '水工坊', fire: '營火', earth: '土木工程', shrine: '神社' };
+  // P1 blind-test fix: one plain-language effect line per building,
+  // each checked against code (20-econ/30-ai), none invented.
+  const BUILD_DESCS = {
+    market: '事件糧食多 +2；港邊早市前置',
+    well: '全村糧食消耗 -5%',
+    shed: '糧食上限 80→200',
+    farm: '開一塊農田，糧食再生快一倍',
+    house: '每棟多住 2 人',
+    woodshop: '交木 +20%；鐵/水/營火前置',
+    metal: '採集工作時間 -20%',
+    water: '交糧 +20%',
+    fire: '完成需求信任 +2；神社前置',
+    earth: '解鎖道路升級（通橋）',
+    shrine: '壞天氣影響減半；照顧範圍第二錨點',
+  };
+  const PREREQ_NAMES = { woodshop: '木工', metal: '鐵工', water: '水工', fire: '營火', earth: '土木' };
   function tryBuild(type) {
     if (orderBuild(econ, type)) { say(`已下令建造${BUILD_LABELS[type] ?? type}（施工中）`); return; }
     const reason = buildReason(type);
@@ -265,7 +281,11 @@ export function setupConsole(ctx) {
     if (!isIsland) {
       setButton('order-none', '無指令', econ.outcome ? '已結算' : '', () => tryOrder('none', '無指令'), groupOrderEl);
       // Drawer group 建造：11 顆，照現有 CONSOLE_BUILDS 順序.
-      for (const [type, label] of CONSOLE_BUILDS) setButton('build-' + type, `${label} ${buildCost(econ, type)}木`, buildReason(type), () => tryBuild(type), groupBuildEl);
+      for (const [type, label] of CONSOLE_BUILDS) {
+        const missing = (FACILITY_PREREQS[type] || []).filter((pp) => !(econ.built && econ.built[pp]));
+        const desc = BUILD_DESCS[type] + (missing.length ? `（需${missing.map((pp) => PREREQ_NAMES[pp] ?? pp).join('＋')}）` : '');
+        setButton('build-' + type, `${label} ${buildCost(econ, type)}木\n${desc}`, buildReason(type), () => tryBuild(type), groupBuildEl);
+      }
       // Drawer group 系統：擴張／道路／委託／區域／健康／存檔／讀檔.
       const roadLevel = econ.roadLevel || 0;
       const roadLabel = roadLevel >= ROAD_COSTS.length ? '道路升級 Lv2' : `道路升級 Lv${roadLevel}→${roadLevel + 1}（${ROAD_COSTS[roadLevel]}木${roadLevel === 1 ? '，通橋' : ''}）`;
