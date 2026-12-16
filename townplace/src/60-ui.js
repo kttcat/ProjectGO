@@ -98,7 +98,7 @@ export function hintLine(econ) {
     // unexplained). Trust: met needs, build discount max 5 wood.
     // Road: woodshop -> metal+water -> earth, then upgrade, Lv2 bridge.
     + '；信任：完成村民需求得信任，蓋東西打折（最多省5木）；道路：木工→鐵工＋水工→土木後可升級，Lv2 通橋';
-  if (econ.monument < 50) return (econ.roadLevel || 0) < 2 ? '提示：許可已拿到，點「建造」派村民推進紀念碑；道路升到 Lv2 可通橋砍對岸樹林' : '提示：許可已拿到，點「建造」派村民推進紀念碑';
+  if (econ.monument < 50) return (econ.roadLevel || 0) < 2 ? '提示：許可已拿到，點下方綠色建議鈕「建造」派村民推進紀念碑；道路升到 Lv2 可通橋砍對岸樹林' : '提示：許可已拿到，點下方綠色建議鈕「建造」派村民推進紀念碑';
   return '';
 }
 export function resourceLine(econ) {
@@ -251,16 +251,6 @@ export function setupConsole(ctx) {
     // order echo the player cannot tell apart from nothing happening.
     say(order === 'food' ? '已派村民採糧' : order === 'wood' ? '已派村民採木' : order === 'build' ? '已派村民建造' : '已取消指令');
   }
-  // Resident 建造 opens the build drawer (11 buildings + wood prices)
-  // instead of only echoing an order; the build order bias still applies.
-  function openBuildDrawer() {
-    if (econ.outcome) { say('已結算'); return; }
-    econ.order = 'build';
-    drawerOpen = true;
-    if (drawerEl) drawerEl.hidden = false;
-    moreBtn.textContent = '收合 ▾';
-    say('選要蓋的建築（木價在按鈕上）');
-  }
   function tryRite() {
     if (purificationRite(econ)) { say(econ.visitOutcome === 'fulfilled' ? '淨化祭：滿願！祝福度 100' : '淨化祭：負倍率已拉回，祝福度 +25'); return; }
     say(econ.outcome ? '已結算' : econ.riteUsed ? '淨化祭：本週期已舉行過' : '淨化祭：現在無法舉行');
@@ -325,7 +315,7 @@ export function setupConsole(ctx) {
       const t = econ.lastBuild.type;
       say(`✅ ${BUILD_LABELS[t] ?? t}蓋好了：${BUILD_DESCS[t] ?? '完工'}`, { hold: 9000, protect: true });
     }
-    // P0-1 resident row: 採糧／採木／建造／暫停 (island: 淨化祭／暫停).
+    // P0-1 resident row: 採糧／採木／暫停／更多 (island: 淨化祭／暫停).
     // The island has no building gameplay (draft §3.2): orders, builds,
     // expansion, roads and commissions stay on the main island.
     primaryAction = isIsland ? null : recommendedAction(econ);
@@ -343,7 +333,10 @@ export function setupConsole(ctx) {
       if (primaryBtn.textContent !== text) primaryBtn.textContent = text;
     }
     if (!isIsland) {
-      for (const [key, label, order, fn] of [['order-food', '採糧', 'food', () => tryOrder('food', '採糧')], ['order-wood', '採木', 'wood', () => tryOrder('wood', '採木')], ['order-build', '建造', 'build', () => openBuildDrawer()]]) {
+      // Subtraction (uyu 2026-12-16): no resident 建造 button -- building
+      // lives in 更多 > 建造 drawer, and the primary button recommends
+      // builds (incl. monument order) when they are the right move.
+      for (const [key, label, order, fn] of [['order-food', '採糧', 'food', () => tryOrder('food', '採糧')], ['order-wood', '採木', 'wood', () => tryOrder('wood', '採木')]]) {
         const b = setButton(key, label, econ.outcome ? '已結算' : '', fn, residentEl);
         const active = econ.order === order && !econ.outcome;
         if (b.classList.contains('active') !== active) b.classList.toggle('active', active);
