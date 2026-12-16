@@ -192,6 +192,34 @@ ktx2.setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/
 ktx2.detectSupport(renderer);
 loader.setKTX2Loader(ktx2);
 
+// Map GLB textures: anisotropic filtering x4 (2026-12-16). Grazing-angle
+// surfaces (roads, facades seen obliquely) blur without it; x4 is the
+// cheap sweet spot props/baker canvas textures already use. Capped by
+// hardware max, deduped per texture. Mobile keeps its no-mipmap strip
+// below, so there this is a no-op (anisotropy needs mipmaps) and costs
+// no extra texture memory. ?noaniso=1 rolls back for A/B.
+function applyMapAnisotropy(root) {
+  if (new URLSearchParams(location.search).get('noaniso') === '1') return 0;
+  const level = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  if (level <= 1) return 0;
+  const seen = new Set();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!m) continue;
+      for (const key of Object.keys(m)) {
+        const v = m[key];
+        if (v && v.isTexture && !seen.has(v)) {
+          seen.add(v);
+          if (v.anisotropy < level) { v.anisotropy = level; v.needsUpdate = true; }
+        }
+      }
+    }
+  });
+  return seen.size;
+}
+
 // ---------- load watchdog: hang = no progress, not slow ----------
 // A request that never answers (network switch mid-load, R2/CDN stall,
 // draco decoder fetch failing without ever reaching onError) produces
@@ -304,6 +332,7 @@ function onAtlasLoaded(gltf) {
   atlasModel.traverse((o) => {
     if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
   });
+  applyMapAnisotropy(atlasModel);
   // Mobile: same no-mipmap strip onLoaded applies to the terrain file.
   if (isMobile) {
     const seen = new Set();
@@ -1426,6 +1455,7 @@ function onLoaded(gltf, name) {
   model.traverse((o) => {
     if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
   });
+  applyMapAnisotropy(model);
   // Mobile: no mipmaps. Mipmaps cost +33% GPU texture memory and iOS
   // kills the tab; on a phone screen the shimmer is barely visible.
   if (isMobile) {
