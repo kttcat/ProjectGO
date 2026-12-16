@@ -513,8 +513,12 @@ export function recommendedAction(econ) {
       ['earth', f.metal && f.water && !f.earth],
       ['shrine', f.fire && !f.shrine],
     ];
+    // Buffer ticket: +10 surplus delayed the first build recommendation
+    // (farm costs 12, recommended only at 22 wood). First farm needs no
+    // buffer; later builds keep a small +2 so wood never hits zero.
     for (const [type, wanted] of candidates) {
-      if (wanted && econ.wood >= buildCost(econ, type) + 10) {
+      const buffer = type === 'farm' && (econ.farms || 0) < 1 ? 0 : 2;
+      if (wanted && econ.wood >= buildCost(econ, type) + buffer) {
         const reason = type === 'earth'
           ? '蓋土木工程解鎖道路升級，道路 Lv2 通橋砍對岸樹'
           : type === 'farm' && (econ.farms || 0) < 1
