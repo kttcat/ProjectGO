@@ -183,6 +183,8 @@ let wins = 0, losses = 0, timeouts = 0;
   e.houses = 2; e.time = 540;
   if (!(maybeJoinVillager(island, e, villagers) === true && villagers.length === 6 && e.villagerCount === 6)) { console.log('FAIL: villager joins'); failures++; }
   if (!villagers[5].name || !villagers[5].role) { console.log('FAIL: joiner missing name/role'); failures++; }
+  if (e.lastJoin?.name !== villagers[5].name || e.lastJoin?.role !== villagers[5].role || e.lastJoin?.seq !== 1 || e.lastJoin?.count !== 6) { console.log('FAIL: lastJoin record'); failures++; }
+  if (villagers[5].x !== island.center.x || villagers[5].z !== island.center.z - 11) { console.log('FAIL: joiner shore spawn'); failures++; }
 }
 {
   const island = createIsland(1);

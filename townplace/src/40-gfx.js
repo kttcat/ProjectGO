@@ -1717,10 +1717,13 @@ export function start(seed, regionId = 'main') {
         limbs.legL.rotation.x = -swing;
         limbs.legR.rotation.x = swing;
         // Event reaction: arms up + small hop while the banner shows.
+        // Join banner: the newcomer (lastJoin.count - 1) hops higher
+        // (0.18 vs 0.09) so the eye finds who just walked in.
         if (eventActive) {
           limbs.armL.rotation.x = -2.6;
           limbs.armR.rotation.x = -2.6;
-          m.position.y += Math.abs(Math.sin(now / 180 + i)) * 0.09;
+          const newcomer = eventBanner.state.kind === 'join' && i === (econ.lastJoin?.count ?? 0) - 1;
+          m.position.y += Math.abs(Math.sin(now / 180 + i)) * (newcomer ? 0.18 : 0.09);
         }
       }
     });
