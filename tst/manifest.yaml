@@ -100,6 +100,10 @@ signs:
     raw: [220, 426]
     yawDeg: 0
     poi: salisbury
+  # Canton Road sign stands at the street mouth (raw [-258, 190]),
+  # ~275 m from the canton check-in POI ([-266, 465]): deliberate
+  # anchors, not a copied coordinate. `poi:` is a declaration link
+  # only; the engine does not read it.
   - title: "廣東道"
     sub: "Canton Road"
     raw: [-258, 190]

@@ -10,7 +10,9 @@ function loadCubismCore() {
   if (window.Live2DCubismCore) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = new URL('./live2dcubismcore.min.js', import.meta.url).href;
+    // Cubism Core is Live2D proprietary Redistributable Code, not MIT:
+    // served from R2, not stored in this repo (see docs/ASSETS.md).
+    script.src = 'https://pub-416445574a884243bd824c17d0b5a289.r2.dev/live2d/live2dcubismcore.min.js';
     script.onload = resolve;
     script.onerror = () => reject(new Error('Cubism Core load failed'));
     document.head.appendChild(script);

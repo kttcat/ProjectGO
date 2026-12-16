@@ -58,7 +58,7 @@ Three.js r160, Blender (map cleanup), GitHub Pages. 3D models are served to the 
 
 ## License
 
-MIT covers the code in this repo only, not the 3D assets: character models are Mixamo assets (royalty-free use, no redistribution), and map geometry is Open3Dhk data (see Map data above).
+MIT covers the code in this repo only, not the assets: character models are Mixamo assets (royalty-free use, no redistribution), map geometry is Open3Dhk data (see Map data above), and the homepage Live2D character (Haru) plus Cubism Core runtime are Live2D Inc. property under Live2D's own terms, not MIT. Full per-asset list: [`docs/ASSETS.md`](docs/ASSETS.md).
 
 ## Open source contributions
 
@@ -130,7 +130,7 @@ Three.js r160、Blender（地圖修補）、GitHub Pages；3D 模型由 Cloudfla
 
 ## 授權
 
-MIT 只覆蓋這個 repo 裡的程式碼，不包括 3D 素材：角色模型是 Mixamo 素材（免版稅使用、不可再分發），地圖幾何是 Open3Dhk 資料（見上方地圖資料）。
+MIT 只覆蓋這個 repo 裡的程式碼，不包括素材：角色模型是 Mixamo 素材（免版稅使用、不可再分發），地圖幾何是 Open3Dhk 資料（見上方地圖資料），首頁 Live2D 角色（Haru）與 Cubism Core runtime 是 Live2D Inc. 專有、依 Live2D 條款使用，不在 MIT 範圍。逐項清單見 [`docs/ASSETS.md`](docs/ASSETS.md)。
 
 ## 開源貢獻
 
