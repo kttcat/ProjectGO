@@ -722,6 +722,23 @@ for (let seed = 1; seed <= 20; seed++) {
   stepEcon(loaded, 0.5);
   if (loaded.lastEvent) { console.log('FAIL: first event replayed on load'); failures++; }
 }
+{
+  // Agency ticket: order focus bonus is player-only; recommended
+  // action answers food emergency first, then affordable builds.
+  const { recommendedAction, ORDER_FOCUS_BONUS } = await import('../src/20-econ.js');
+  const island = createIsland(1);
+  const idle = createEcon(5, island); idle.food = 10; deliverFood(idle, 10);
+  if (Math.abs(idle.food - 20) > 0.001) { console.log('FAIL: idle delivery changed', idle.food); failures++; }
+  const focused = createEcon(5, island); focused.food = 10; focused.order = 'food'; deliverFood(focused, 10);
+  if (Math.abs(focused.food - (10 + 10 * ORDER_FOCUS_BONUS)) > 0.001) { console.log('FAIL: order focus bonus', focused.food); failures++; }
+  const hungry = createEcon(5, island); hungry.food = 10;
+  if (recommendedAction(hungry)?.order !== 'food') { console.log('FAIL: recommend food emergency'); failures++; }
+  const rich = createEcon(5, island); rich.food = 60; rich.wood = 60;
+  const rec = recommendedAction(rich);
+  if (rec?.kind !== 'build') { console.log('FAIL: recommend build with surplus', rec); failures++; }
+  const poor = createEcon(5, island); poor.food = 60; poor.wood = 0;
+  if (recommendedAction(poor)?.order !== 'wood') { console.log('FAIL: recommend wood restock'); failures++; }
+}
 console.log(`\nwins=${wins} losses=${losses} timeouts=${timeouts} failures=${failures}`);
 if (failures > 0 || wins === 0 || timeouts > 0) process.exit(1);
 console.log('PASS: loop closes, milestone layer runs, demand/milestone/stage respect boundaries, cap gate holds');

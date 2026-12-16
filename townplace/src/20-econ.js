@@ -364,7 +364,7 @@ export function buildPass(econ) {
   if (econ.buildOrder) {
     const builders = Math.max(1, econ.builderCount || 1);
     const prefabBoost = (econ.prefabCharges || 0) > 0 ? 1.25 : 1;
-    econ.buildOrder.progress += builders * 3 * chainMultipliers(econ).build * prefabBoost;
+    econ.buildOrder.progress += builders * 3 * chainMultipliers(econ).build * prefabBoost * orderFocus(econ, 'build');
     if (econ.buildOrder.progress >= BUILD_WORK) {
       econ.built = econ.built || {};
       if (econ.buildOrder.type === 'farm') econ.farms = (econ.farms || 0) + 1;
@@ -444,16 +444,63 @@ export function populationCap(econ) {
   return 3 + (econ.houses ?? 1) * 2;
 }
 
+// Agency ticket (blind-test P1): a player order must pay. Deliveries
+// matching the current order carry ORDER_FOCUS_BONUS extra, and build
+// progress does too. Player-only by construction (order defaults to
+// 'none'), so headless balance is byte-identical. Knob, reversible:
+// set to 1 to disable. Measured smart-policy vs idle in the ticket
+// report; permanent single order still loses to switching.
+export const ORDER_FOCUS_BONUS = 1.2;
+export function orderFocus(econ, kind) {
+  return econ.order === kind ? ORDER_FOCUS_BONUS : 1;
+}
+
 export function deliverWood(econ, amount) {
   // Shrine-island spirit bonus: one-time +1 wood on the next delivery.
   if (econ.spiritBonus && econ.spiritBonus.kind === 'wood') { amount += econ.spiritBonus.amount; econ.spiritBonus = null; }
-  econ.wood += amount * chainMultipliers(econ).wood * (facilities(econ).woodshop ? 1.2 : 1);
+  econ.wood += amount * chainMultipliers(econ).wood * (facilities(econ).woodshop ? 1.2 : 1) * orderFocus(econ, 'wood');
   econ.stats.deliveries++;
 }
 
 export function deliverFood(econ, amount) {
   // Shrine-island spirit bonus: one-time +2 food on the next delivery.
   if (econ.spiritBonus && econ.spiritBonus.kind === 'food') { amount += econ.spiritBonus.amount; econ.spiritBonus = null; }
-  econ.food = Math.min(econ.foodCap, econ.food + amount * chainMultipliers(econ).food * (facilities(econ).water ? 1.2 : 1));
+  econ.food = Math.min(econ.foodCap, econ.food + amount * chainMultipliers(econ).food * (facilities(econ).water ? 1.2 : 1) * orderFocus(econ, 'food'));
   econ.stats.deliveries++;
+}
+
+// Recommended next action (agency ticket): one answer to "what is most
+// worth doing now", derived from state only. The UI renders it as the
+// single primary button; executing it is the player's choice. Priority:
+// food emergency > village need > affordable build with wood surplus >
+// monument push > restock the thinner resource.
+export function recommendedAction(econ) {
+  if (econ.outcome || econ.regionId === 'shrine-island') return null;
+  if (econ.food < 25) return { kind: 'order', order: 'food', reason: `糧食只剩 ${Math.floor(econ.food)}，先穩住` };
+  if (econ.need) {
+    const order = econ.need.kind === 'wood' ? 'wood' : econ.need.kind === 'food' ? 'food' : (econ.food < 40 ? 'food' : 'wood');
+    return { kind: 'order', order, reason: '村民需求進行中，完成有信任獎勵' };
+  }
+  if (!econ.buildOrder) {
+    const f = facilities(econ);
+    const c = contentBuildings(econ);
+    const candidates = [
+      ['shed', !c.shed], ['farm', (econ.farms || 0) < MAX_FARMS],
+      ['house', (econ.houses ?? 1) < MAX_HOUSES], ['woodshop', !f.woodshop],
+      ['fire', f.woodshop && !f.fire],
+    ];
+    for (const [type, wanted] of candidates) {
+      if (wanted && econ.wood >= buildCost(econ, type) + 10) {
+        return { kind: 'build', type, reason: `木材有餘（${Math.floor(econ.wood)}），現在蓋最划算` };
+      }
+    }
+  }
+  if (econ.monumentPermit && econ.monument < MONUMENT_GOAL && econ.wood >= 10) {
+    return { kind: 'order', order: 'build', reason: '許可已拿到，推進紀念碑' };
+  }
+  if (econ.food < 40) return { kind: 'order', order: 'food', reason: '糧食偏低，先補糧' };
+  if (econ.wood < 40) return { kind: 'order', order: 'wood', reason: '木材偏低，蓋東西要木' };
+  return econ.food * 2 < econ.wood
+    ? { kind: 'order', order: 'food', reason: '糧比木薄，先補糧' }
+    : { kind: 'order', order: 'wood', reason: '木比糧薄，先採木' };
 }
