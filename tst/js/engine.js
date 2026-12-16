@@ -1377,8 +1377,74 @@ function buildFogWalls() {
   mkWall(bounds.maxX - gapR, (gapR + bounds.maxX) / 2, bounds.maxZ, 0);
   mkWall(sz, bounds.minX, cz, Math.PI / 2);
   mkWall(sz, bounds.maxX, cz, Math.PI / 2);
+  buildDistantBands();
 }
 
+
+// Distant silhouette bands (2026-12-16): north/east/west had no
+// distant layer — real buildings truncated at the map edge behind
+// fog walls (subtraction ticket 2 cost). Two flat layers per side,
+// same two-step grade as the south ridges (near deeper, far paler):
+// a mid city-silhouette row just outside the bounds, and a far
+// ridge strip behind it. One merged mesh, vertex colours, material
+// tinted day/night via silhouetteMats. South (harbour + ridges)
+// untouched. ?distant=0 skips (rollback / A-B).
+let distantBands = null;
+function buildDistantBands() {
+  if (distantBands) { scene.remove(distantBands); distantBands = null; }
+  if (!bounds || params.get('distant') === '0') return;
+  const P = [], C = [];
+  const near = [0.48, 0.55, 0.63], far = [0.78, 0.84, 0.90];
+  // deterministic hash -> [0,1): same skyline every load
+  const h = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  const quad = (ax, az, bx, bz, top, col) => {
+    P.push(ax, -5, az, bx, -5, bz, bx, top, bz, ax, -5, az, bx, top, bz, ax, top, az);
+    for (let i = 0; i < 6; i++) C.push(col[0], col[1], col[2]);
+  };
+  // side: axis start/end along the edge, fixed coord + outward sign
+  const sides = [
+    { horiz: true,  fixed: bounds.minZ, out: -1, a: bounds.minX - 500, b: bounds.maxX + 500 }, // north
+    { horiz: false, fixed: bounds.maxX, out: 1,  a: bounds.minZ - 300, b: bounds.maxZ + 100 }, // east
+    { horiz: false, fixed: bounds.minX, out: -1, a: bounds.minZ - 300, b: bounds.maxZ + 100 }, // west
+  ];
+  sides.forEach((sd, si) => {
+    const pt = (along, dist) => sd.horiz
+      ? [along, sd.fixed + sd.out * dist]
+      : [sd.fixed + sd.out * dist, along];
+    // mid layer: city silhouette blocks, varied width/height/depth
+    let x = sd.a, i = 0;
+    while (x < sd.b) {
+      const w = 45 + h(si * 1000 + i) * 70;
+      const top = 35 + h(si * 1000 + i + 0.5) * 85;
+      const dist = 190 + h(si * 1000 + i + 0.25) * 90;
+      const [ax, az] = pt(x, dist), [bx, bz] = pt(x + w, dist);
+      quad(ax, az, bx, bz, top, near);
+      x += w + 4 + h(si * 1000 + i + 0.75) * 14; i++;
+    }
+    // far layer: continuous ridge strip, smooth-ish peaks
+    const step = 160; let prev = null;
+    for (let x2 = sd.a - 300, j = 0; x2 <= sd.b + 300; x2 += step, j++) {
+      const top = 110 + (h(si * 2000 + j) * 0.6 + h(si * 2000 + j + 1) * 0.4) * 130;
+      const cur = { x: x2, top };
+      if (prev) {
+        const [ax, az] = pt(prev.x, 620), [bx, bz] = pt(cur.x, 620);
+        P.push(ax, -5, az, bx, -5, bz, bx, cur.top, bz,
+               ax, -5, az, bx, cur.top, bz, ax, prev.top, az);
+        for (let k = 0; k < 6; k++) C.push(far[0], far[1], far[2]);
+      }
+      prev = cur;
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: true });
+  silhouetteMats.push(mat); // day/night tint with the south ridges
+  distantBands = new THREE.Mesh(g, mat);
+  distantBands.name = 'distant-bands-new';
+  scene.add(distantBands);
+  applyLighting(lastDayness);
+}
 
 export function clampToBounds() {
   if (!bounds) return;
