@@ -34,6 +34,7 @@ import {
 } from './world.js';
 import { createPlaceProps } from './props.js';
 import { buildProcBuildings } from './proc-buildings.js';
+import { buildStreetTrees } from './trees.js';
 import { getManifest } from './manifest.js';
 import { markMilestone, markFunnel } from './diag.js';
 import {
@@ -74,6 +75,9 @@ const DEBUG = new URLSearchParams(location.search).get('debug') === '1';
 // generate massing from buildings-aabb.json instead (proc-buildings.js).
 // Default load unchanged; any proc failure falls back to the atlas.
 const PROC_BUILDINGS = new URLSearchParams(location.search).get('proc') === '1';
+// ?trees=1: procedural street-tree experiment (trees.js) — placed
+// from the road/footprint/AABB data already loaded. Default off.
+const STREET_TREES = new URLSearchParams(location.search).get('trees') === '1';
 if (!DEBUG) {
   document.getElementById('statsToggle').style.display = 'none';
   document.getElementById('set-pick').style.display = 'none';
@@ -915,6 +919,20 @@ function tryActivateRoadData() {
   if (!roadGrid) roadGrid = decodeRoadGrid(roadDataRaw);
   if (!footGrid) footGrid = decodeFootGrid(footDataRaw);
   roadCollisionState = { status: 'on', reason: 'active', mismatch, error: null };
+  maybeBuildTrees();
+}
+
+// ?trees=1: build once road grid + AABB boxes are both active.
+// Failure leaves the scene treeless, never blocks loading.
+let treesBuilt = false;
+function maybeBuildTrees() {
+  if (!STREET_TREES || treesBuilt || !roadGrid || !camBoxes) return;
+  treesBuilt = true;
+  try {
+    const built = buildStreetTrees(roadGrid, footGrid, camBoxes, terrainHeight);
+    scene.add(built.group);
+    console.log('street trees loaded:', JSON.stringify(built.stats));
+  } catch (err) { console.warn('street trees failed, continuing without', err); }
 }
 
 // JSON failure must not be silent: without roads/collision data the
@@ -1115,6 +1133,7 @@ function tryActivateCamBoxes() {
     out[o + 5] = b[5] - modelCenter.z;
   }
   camBoxes = out;
+  maybeBuildTrees();
   camCollisionState = { status: 'on', reason: 'active', mismatch, error: null };
 }
 
