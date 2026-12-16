@@ -110,16 +110,6 @@ signs:
     raw: [160, 162]
     yawDeg: 0
     poi: haiphong
-  - title: "尖沙咀站"
-    sub: "Tsim Sha Tsui Station · A 出口"
-    raw: [14, 426]
-    yawDeg: 0
-    poi: tst-station
-  - title: "尖東站"
-    sub: "East Tsim Sha Tsui Station"
-    raw: [300, 426]
-    yawDeg: 0
-    poi: ets-station
   - title: "的士站"
     sub: "TAXI STAND"
     raw: [180, 426]

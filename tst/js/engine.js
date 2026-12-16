@@ -35,6 +35,7 @@ import {
 import { createPlaceProps } from './props.js';
 import { buildProcBuildings } from './proc-buildings.js';
 import { buildStreetTrees } from './trees.js';
+import { buildDistantLayers, buildLifeProps } from './scenery.js';
 import { getManifest } from './manifest.js';
 import { markMilestone, markFunnel } from './diag.js';
 import {
@@ -925,7 +926,18 @@ function tryActivateRoadData() {
 // ?trees=1: build once road grid + AABB boxes are both active.
 // Failure leaves the scene treeless, never blocks loading.
 let treesBuilt = false;
+let lifePropsBuilt = false;
+function maybeBuildLifeProps() {
+  if (lifePropsBuilt || params.get('scenery') === '0' || !roadGrid || !camBoxes) return;
+  lifePropsBuilt = true;
+  try {
+    const built = buildLifeProps(roadGrid, footGrid, camBoxes, terrainHeight);
+    scene.add(built.group);
+    console.log('life props loaded:', JSON.stringify(built.stats));
+  } catch (err) { console.warn('life props failed, continuing without', err); }
+}
 function maybeBuildTrees() {
+  maybeBuildLifeProps();
   if (!STREET_TREES || treesBuilt || !roadGrid || !camBoxes) return;
   treesBuilt = true;
   try {
@@ -1309,6 +1321,7 @@ export function resolvePlayerAABB(prev, pos, boxes) {
 // ---------- map boundary: fog-of-war walls + playable bounds ----------
 export let bounds = null; // {minX, maxX, minZ, maxZ}, from the terrain heightfield
 let fogWalls = [];
+let distantLayersBuilt = false;
 let fogWallMat = null;
 
 function buildFogWalls() {
@@ -1324,6 +1337,19 @@ function buildFogWalls() {
   // mist texture: L2 (2026-12-10) waist band — densest at mid-height
   // (the ridge waist), lighter at the base so the near sea shows through
   // and the far sea breaks off, fading to clear at the top.
+  // N/E/W distant layers (2026-12-16): mid silhouette + far ridge,
+  // same grade as south GLB ridges; tinted with silhouetteMats.
+  if (!distantLayersBuilt && params.get('scenery') !== '0'
+      && params.get('silhouette') !== '0') {
+    distantLayersBuilt = true;
+    try {
+      const built = buildDistantLayers(bounds);
+      scene.add(built.group);
+      for (const mt of built.materials) silhouetteMats.push(mt);
+      applyLighting(lastDayness);
+      console.log('distant layers loaded:', JSON.stringify(built.stats));
+    } catch (err) { console.warn('distant layers failed, continuing without', err); }
+  }
   const c = document.createElement('canvas');
   c.width = 256; c.height = 256;
   const ctx = c.getContext('2d');
