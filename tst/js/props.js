@@ -9,8 +9,8 @@
 // - Canton Road raw x -266 (nav-HUD area check), road cells z~200
 // - Haiphong Road band raw z 130-140, sign on its south edge
 // - pier centreline raw x 270 (pier deck), spawn raw (220, 465)
-// MTR boards mark the station areas on Salisbury Road; they are
-// area markers, not surveyed exit positions.
+// Station boards removed 2026-12-16 (uyu: no meaning on the road
+// surface; real-time train board in the menu stays).
 import * as THREE from 'three';
 import { model, modelCenter } from './state.js';
 import { Baker, BAKER_ENABLED } from './baker.js';
@@ -21,7 +21,7 @@ export function initProps(deps) {
 }
 
 // Reusable sign-face generator: title (big), sub (small), optional
-// top bar colour (MTR red / direction blue). Returns a CanvasTexture.
+// top bar colour (taxi red / direction blue). Returns a CanvasTexture.
 export function makeSignCanvas({ title, sub, bar, bg = '#f4f6f8', fg = '#16202b' }) {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 256;
@@ -57,8 +57,6 @@ let SIGNS = [
   { title: '梳士巴利道', sub: 'Salisbury Road', raw: [220, 426], yaw: 0 },
   { title: '廣東道', sub: 'Canton Road', raw: [-258, 190], yaw: Math.PI / 2 },
   { title: '海防道', sub: 'Haiphong Road', raw: [160, 162], yaw: 0 },
-  { title: '尖沙咀站', sub: 'Tsim Sha Tsui Station · A 出口', bar: '#c8102e', raw: [14, 426], yaw: 0 },
-  { title: '尖東站', sub: 'East Tsim Sha Tsui Station', bar: '#c8102e', raw: [300, 426], yaw: 0 },
   { title: '的士站', sub: 'TAXI STAND', bar: '#c8102e', raw: [180, 426], yaw: 0 },
 ];
 
