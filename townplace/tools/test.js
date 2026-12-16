@@ -706,6 +706,22 @@ for (let seed = 1; seed <= 20; seed++) {
   if (applySave(badWeather, island, e, vs) !== false) { console.log('FAIL: save weather guard'); failures++; }
 }
 
+{
+  // P1 first-event regression: guaranteed festival crossing 50s,
+  // exactly once, and a loaded save past 50s never replays it.
+  const island = createIsland(1);
+  const e = createEcon(5, island);
+  e.time = 49.5; e.firstEventArmed = true;
+  stepEcon(e, 0.5);
+  if (!e.firstEventDone || e.lastEvent?.kind !== 'festival' || e.lastEvent.food !== 4) { console.log('FAIL: first event at 50s', e.lastEvent); failures++; }
+  const seq = e.lastEvent.seq;
+  stepEcon(e, 0.5);
+  if (e.lastEvent.seq !== seq) { console.log('FAIL: first event repeated'); failures++; }
+  const loaded = createEcon(5, island);
+  loaded.time = 500; loaded.firstEventDone = false; loaded.firstEventArmed = true; // old save past window
+  stepEcon(loaded, 0.5);
+  if (loaded.lastEvent) { console.log('FAIL: first event replayed on load'); failures++; }
+}
 console.log(`\nwins=${wins} losses=${losses} timeouts=${timeouts} failures=${failures}`);
 if (failures > 0 || wins === 0 || timeouts > 0) process.exit(1);
 console.log('PASS: loop closes, milestone layer runs, demand/milestone/stage respect boundaries, cap gate holds');

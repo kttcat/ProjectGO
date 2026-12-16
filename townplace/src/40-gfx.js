@@ -58,6 +58,10 @@ export function start(seed, regionId = 'main') {
     } catch { /* ignore malformed reward */ }
   }
 
+  // P1: arm the guaranteed first event for real player sessions only
+  // (a loaded save already past 50s stays unarmed via the crossing
+  // check in stepEcon; headless balance never arms it).
+  if (!isIsland && econ.time < 50 && !econ.firstEventDone) econ.firstEventArmed = true;
   // Seasonal event banner + villager reaction (65-event-banner).
   const eventBanner = setupEventBanner(econ);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
