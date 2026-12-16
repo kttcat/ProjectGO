@@ -362,7 +362,7 @@ let wins = 0, losses = 0, timeouts = 0;
   g.food = 10;
   if (!goalLine(g).includes('穩住糧食')) { console.log('FAIL: goal low food'); failures++; }
   g.food = 60;
-  if (!goalLine(g).includes('紀念碑許可')) { console.log('FAIL: goal permit'); failures++; }
+  if (!goalLine(g).includes('開發到 75%') || !goalLine(g).includes('紀念碑的許可')) { console.log('FAIL: goal permit'); failures++; }
   g.monumentPermit = true; g.wood = 50;
   if (!goalLine(g).includes('道路容量') && !goalLine(g).includes('推進紀念碑')) { console.log('FAIL: goal monument'); failures++; }
 }

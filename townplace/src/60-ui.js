@@ -34,7 +34,7 @@ export function goalLine(econ) {
   if (econ.regionId === 'shrine-island') {
     if (econ.visitOutcome === 'fulfilled') return '滿願：祝福度滿百，返回主島帶回信任 +1';
     if (econ.visitOutcome === 'ended') return '造訪結束：糧食耗盡，無獎勵';
-    return `目標：神道島 祝福度 ${econ.blessing || 0}/100（遇神／淨化祭 G／祭典累積）`;
+    return `目標：神道島 祝福度 ${econ.blessing || 0}/100（遇神／點淨化祭／祭典累積）`;
   }
   if (econ.outcome === 'win') return '目標：紀念碑完工，村莊勝利';
   if (econ.outcome === 'lose') return '目標：糧食耗盡，村莊失敗';
@@ -42,7 +42,7 @@ export function goalLine(econ) {
   if (!econ.monumentPermit) {
     const mature = Math.round((econ.developed / econ.totalPlots) * 100);
     const cov = Math.round((econ.publicCoverage || 0) * 100);
-    return `目標：取得紀念碑許可（成熟率 ${mature}%/75%、覆蓋率 ${cov}%/25%，需連續兩個週期）`;
+    return `目標：把地塊開發到 75%（現 ${mature}%）、設施照顧範圍到 25%（現 ${cov}%），連續兩季（每季 3 分鐘）達標，拿到蓋紀念碑的許可`;
   }
   const stage = econ.monument < 50 ? 0 : 1;
   if (!canUpgradeStage(econ, stage + 1)) return '目標：提升道路容量（土木工程→道路升級；升到 Lv2 通橋，可砍對岸樹林）';
@@ -55,10 +55,10 @@ export function goalLine(econ) {
 export function hintLine(econ) {
   if (econ.outcome) return '';
   // Shrine island: no permit/build hints; only the early food warning.
-  if (econ.regionId === 'shrine-island') return econ.time < 20 ? '提示：神道島是短程造訪，糧歸零就提前結束——G 淨化祭、遇神與祭典累積祝福度' : '';
-  if (econ.time < 20) return '提示：先穩住糧食，糧歸零就輸——F 採糧／W 採木，點村民可查看';
-  if (!econ.monumentPermit) return '提示：蓋市集／水井／倉庫（4／5／6）推成熟率，拿到紀念碑許可；擴張開新地會拉低成熟率' + (facilities(econ).fire && !facilities(econ).shrine ? '；蓋神社（G）可擴大覆蓋' : '');
-  if (econ.monument < 50) return (econ.roadLevel || 0) < 2 ? '提示：許可已拿到，派建造（B）推進紀念碑；道路升到 Lv2 可通橋砍對岸樹林' : '提示：許可已拿到，派建造（B）推進紀念碑';
+  if (econ.regionId === 'shrine-island') return econ.time < 20 ? '提示：神道島是短程造訪，糧歸零就提前結束——點「淨化祭」、遇神與祭典累積祝福度' : '';
+  if (econ.time < 20) return '提示：先穩住糧食，糧歸零就輸——點「採糧」派村民採糧、「採木」採木，點村民可查看';
+  if (!econ.monumentPermit) return '提示：蓋市集／水井／倉庫能推高開發比例，拿到紀念碑許可；擴張開新地會拉低開發比例' + (facilities(econ).fire && !facilities(econ).shrine ? '；蓋神社可擴大照顧範圍' : '');
+  if (econ.monument < 50) return (econ.roadLevel || 0) < 2 ? '提示：許可已拿到，點「建造」派村民推進紀念碑；道路升到 Lv2 可通橋砍對岸樹林' : '提示：許可已拿到，點「建造」派村民推進紀念碑';
   return '';
 }
 export function resourceLine(econ) {
@@ -136,7 +136,7 @@ export function setupConsole(ctx) {
       if (missing.length) return `前置未滿足（需${missing.map((pp) => ({ woodshop: '木工', metal: '鐵工', water: '水工', fire: '營火', earth: '土木' }[pp] ?? pp)).join('＋')}）`;
     }
     const cost = buildCost(econ, type);
-    if (econ.wood < cost) return `木材不足（需${cost}）`;
+    if (econ.wood < cost) return `木材不足（需${cost}木，還差${Math.ceil(cost - econ.wood)}木）`;
     return '';
   }
   function roadReason() {
@@ -155,7 +155,7 @@ export function setupConsole(ctx) {
   }
   function expansionsLeft() { return (island.expansions || []).some((e) => e.items.some((i) => i.locked)); }
   function tryExpand() {
-    if (unlockExpansion(econ, island)) { say('已擴張新地塊：+6樹3灌木；成熟率分母 +9'); return; }
+    if (unlockExpansion(econ, island)) { say('已擴張新地塊：+6樹3灌木；開發比例分母 +9'); return; }
     say(econ.outcome ? '擴張：已結算' : !expansionsLeft() ? '擴張：兩塊地都已開完' : econ.wood < 25 ? '擴張：木材不足（需25）' : '擴張：現在無法擴張');
   }
   function tryRoad() {
@@ -172,7 +172,19 @@ export function setupConsole(ctx) {
   function tryOrder(order, label) {
     if (econ.outcome) { say('已結算'); return; }
     econ.order = order;
-    say(`指令：${label}`);
+    // P0 blind-test fix: immediate visible confirmation, not a bare
+    // order echo the player cannot tell apart from nothing happening.
+    say(order === 'food' ? '已派村民採糧' : order === 'wood' ? '已派村民採木' : order === 'build' ? '已派村民建造' : '已取消指令');
+  }
+  // Resident 建造 opens the build drawer (11 buildings + wood prices)
+  // instead of only echoing an order; the build order bias still applies.
+  function openBuildDrawer() {
+    if (econ.outcome) { say('已結算'); return; }
+    econ.order = 'build';
+    drawerOpen = true;
+    if (drawerEl) drawerEl.hidden = false;
+    moreBtn.textContent = '收合 ▾';
+    say('選要蓋的建築（木價在按鈕上）');
   }
   function tryRite() {
     if (purificationRite(econ)) { say(econ.visitOutcome === 'fulfilled' ? '淨化祭：滿願！祝福度 100' : '淨化祭：負倍率已拉回，祝福度 +25'); return; }
@@ -213,6 +225,7 @@ export function setupConsole(ctx) {
     if (b.dataset.blocked !== blocked) b.dataset.blocked = blocked;
     const isBlocked = !!reason;
     if (b.classList.contains('blocked') !== isBlocked) b.classList.toggle('blocked', isBlocked);
+    return b;
   }
   function feedbackUrl() {
     const st = proof && proof.stats ? proof.stats : null;
@@ -236,9 +249,11 @@ export function setupConsole(ctx) {
     // The island has no building gameplay (draft §3.2): orders, builds,
     // expansion, roads and commissions stay on the main island.
     if (!isIsland) {
-      setButton('order-food', '採糧', econ.outcome ? '已結算' : '', () => tryOrder('food', '採糧'), residentEl);
-      setButton('order-wood', '採木', econ.outcome ? '已結算' : '', () => tryOrder('wood', '採木'), residentEl);
-      setButton('order-build', '建造', econ.outcome ? '已結算' : '', () => tryOrder('build', '建造'), residentEl);
+      for (const [key, label, order, fn] of [['order-food', '採糧', 'food', () => tryOrder('food', '採糧')], ['order-wood', '採木', 'wood', () => tryOrder('wood', '採木')], ['order-build', '建造', 'build', () => openBuildDrawer()]]) {
+        const b = setButton(key, label, econ.outcome ? '已結算' : '', fn, residentEl);
+        const active = econ.order === order && !econ.outcome;
+        if (b.classList.contains('active') !== active) b.classList.toggle('active', active);
+      }
     } else {
       setButton('rite', '淨化祭 (G)', econ.outcome ? '已結算' : (econ.riteUsed ? '本週期已舉行' : ''), () => tryRite(), residentEl);
     }
