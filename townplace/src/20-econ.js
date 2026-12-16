@@ -301,6 +301,7 @@ export function createEcon(villagerCount, island) {
     chainChanges: [], // sim times when season/weather switched (ticket B assertion)
     event: 'none',
     lastEvent: null, // { kind, seq, at, food, wood } for the event banner
+    lastBuild: null, // { seq, type, at } player build completion (build-feedback ticket)
     firstEventDone: false, // P1 guaranteed first event; rides in saves
     firstEventArmed: false, // armed only by a player session (40-gfx);
     // headless balance runs never arm it, so wins/losses stay exact
@@ -374,6 +375,9 @@ export function buildPass(econ) {
         if (econ.buildOrder.type === 'shed') econ.foodCap = Math.max(econ.foodCap, 200);
       }
       if ((econ.prefabCharges || 0) > 0) econ.prefabCharges--;
+      // Build-feedback ticket: completion record so the UI can say
+      // "X 蓋好了" once (seq; UI seeds seen-seq, loads never replay).
+      econ.lastBuild = { seq: (econ.lastBuild?.seq || 0) + 1, type: econ.buildOrder.type, at: econ.time };
       econ.buildOrder = null;
     }
     return;
@@ -484,14 +488,24 @@ export function recommendedAction(econ) {
   if (!econ.buildOrder) {
     const f = facilities(econ);
     const c = contentBuildings(econ);
+    // Build-feedback ticket: full chain so surplus wood always has a
+    // next build (blind test 3: wood piled to 95, trust/road stuck 0
+    // with no explained path). Earth unlocks road upgrades.
     const candidates = [
       ['shed', !c.shed], ['farm', (econ.farms || 0) < MAX_FARMS],
       ['house', (econ.houses ?? 1) < MAX_HOUSES], ['woodshop', !f.woodshop],
+      ['market', !c.market], ['well', !c.well],
+      ['metal', f.woodshop && !f.metal], ['water', f.woodshop && !f.water],
       ['fire', f.woodshop && !f.fire],
+      ['earth', f.metal && f.water && !f.earth],
+      ['shrine', f.fire && !f.shrine],
     ];
     for (const [type, wanted] of candidates) {
       if (wanted && econ.wood >= buildCost(econ, type) + 10) {
-        return { kind: 'build', type, reason: `木材有餘（${Math.floor(econ.wood)}），現在蓋最划算` };
+        const reason = type === 'earth'
+          ? '蓋土木工程解鎖道路升級，道路 Lv2 通橋砍對岸樹'
+          : `木材有餘（${Math.floor(econ.wood)}），現在蓋最划算`;
+        return { kind: 'build', type, reason };
       }
     }
   }

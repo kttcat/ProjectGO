@@ -56,8 +56,19 @@ export function hintLine(econ) {
   if (econ.outcome) return '';
   // Shrine island: no permit/build hints; only the early food warning.
   if (econ.regionId === 'shrine-island') return econ.time < 20 ? '提示：神道島是短程造訪，糧歸零就提前結束——點「淨化祭」、遇神與祭典累積祝福度' : '';
-  if (econ.time < 20) return '提示：先穩住糧食，糧歸零就輸——點「採糧」派村民採糧、「採木」採木，點村民可查看';
-  if (!econ.monumentPermit) return '提示：蓋市集／水井／倉庫能推高開發比例，拿到紀念碑許可；擴張開新地會拉低開發比例' + (facilities(econ).fire && !facilities(econ).shrine ? '；蓋神社可擴大照顧範圍' : '');
+  // Build-feedback ticket: early hint must not fight the primary
+  // button (blind test 3: hint said 穩糧 while button said 採木).
+  // Food emergency agrees with recommendedAction; otherwise point
+  // at the button instead of naming a different action.
+  if (econ.time < 20) return econ.food < 25
+    ? '提示：先穩住糧食，糧歸零就輸——點下方綠色建議鈕派村民採糧'
+    : '提示：跟著下方綠色建議鈕做就好；糧歸零就輸，點村民可查看';
+  if (!econ.monumentPermit) return '提示：蓋市集／水井／倉庫能推高開發比例，拿到紀念碑許可；擴張開新地會拉低開發比例'
+    + (facilities(econ).fire && !facilities(econ).shrine ? '；蓋神社可擴大照顧範圍' : '')
+    // Late-game plain language (blind test 3: trust/road stuck at 0
+    // unexplained). Trust: met needs, build discount max 5 wood.
+    // Road: woodshop -> metal+water -> earth, then upgrade, Lv2 bridge.
+    + '；信任：完成村民需求得信任，蓋東西打折（最多省5木）；道路：木工→鐵工＋水工→土木後可升級，Lv2 通橋';
   if (econ.monument < 50) return (econ.roadLevel || 0) < 2 ? '提示：許可已拿到，點「建造」派村民推進紀念碑；道路升到 Lv2 可通橋砍對岸樹林' : '提示：許可已拿到，點「建造」派村民推進紀念碑';
   return '';
 }
@@ -132,6 +143,9 @@ export function setupConsole(ctx) {
   primaryEl.appendChild(primaryBtn);
   if (consoleEl && residentEl) consoleEl.insertBefore(primaryEl, residentEl);
   let primaryAction = null;
+  // Build completion feedback: seed from current seq so a loaded
+  // save never replays an old completion; load handler re-seeds.
+  let seenBuildSeq = econ.lastBuild?.seq || 0;
   primaryBtn.addEventListener('click', () => {
     if (ctx.frameFailed || !primaryAction) return;
     if (primaryAction.kind === 'build') tryBuild(primaryAction.type);
@@ -180,7 +194,8 @@ export function setupConsole(ctx) {
   };
   const PREREQ_NAMES = { woodshop: '木工', metal: '鐵工', water: '水工', fire: '營火', earth: '土木' };
   function tryBuild(type) {
-    if (orderBuild(econ, type)) { say(`已下令建造${BUILD_LABELS[type] ?? type}（施工中）`); return; }
+    const cost = buildCost(econ, type);
+    if (orderBuild(econ, type)) { say(`已下令建造${BUILD_LABELS[type] ?? type}（扣 ${cost} 木，施工中，蓋好會通知）`); return; }
     const reason = buildReason(type);
     say(reason ? `${BUILD_LABELS[type] ?? type}：${reason}` : `${BUILD_LABELS[type] ?? type}：現在無法建造`);
   }
@@ -276,6 +291,11 @@ export function setupConsole(ctx) {
   }
   function refreshConsole() {
     if (!consoleEl) return;
+    if (econ.lastBuild && econ.lastBuild.seq > seenBuildSeq) {
+      seenBuildSeq = econ.lastBuild.seq;
+      const t = econ.lastBuild.type;
+      say(`✅ ${BUILD_LABELS[t] ?? t}蓋好了：${BUILD_DESCS[t] ?? '完工'}`);
+    }
     // P0-1 resident row: 採糧／採木／建造／暫停 (island: 淨化祭／暫停).
     // The island has no building gameplay (draft §3.2): orders, builds,
     // expansion, roads and commissions stay on the main island.
@@ -333,7 +353,7 @@ export function setupConsole(ctx) {
     }, groupSystemEl);
     setButton('save', '存檔', '', () => { if (storageSet(serializeGame(effectiveSeed, island, econ, villagers), saveKey)) say('已存檔'); else { ctx.selected = '存檔失敗'; say('存檔失敗'); } }, groupSystemEl);
     const savedRaw = storageGet(saveKey);
-    setButton('load', '讀檔', savedRaw ? '' : '無存檔', () => { try { const raw = storageGet(saveKey); if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, effectiveSeed)) { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } else { say('已讀檔'); villagers.forEach((v, i) => { const doll = ctx.doll(); doll.dollSaves[i] = v.doll; if (doll.villagerMeshes[i]) doll.rebuildVillager(i); else doll.addVillagerMesh(i); }); } } catch { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } }, groupSystemEl);
+    setButton('load', '讀檔', savedRaw ? '' : '無存檔', () => { try { const raw = storageGet(saveKey); if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, effectiveSeed)) { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } else { seenBuildSeq = econ.lastBuild?.seq || 0; say('已讀檔'); villagers.forEach((v, i) => { const doll = ctx.doll(); doll.dollSaves[i] = v.doll; if (doll.villagerMeshes[i]) doll.rebuildVillager(i); else doll.addVillagerMesh(i); }); } } catch { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } }, groupSystemEl);
     // Feedback entry (subtraction: one button, no form system): opens a
     // prefilled GitHub issue; the player edits before submitting, so
     // device/perf lines below are theirs to keep or delete.

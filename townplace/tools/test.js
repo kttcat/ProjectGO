@@ -371,7 +371,7 @@ let wins = 0, losses = 0, timeouts = 0;
   // rides the extra slot in hudText (wired by 40-gfx).
   const { hintLine, hudText } = await import('../src/60-ui.js');
   const e = createEcon(5, createIsland(1));
-  if (!hintLine(e).includes('先穩住糧食')) { console.log('FAIL: hint early game'); failures++; }
+  if (!hintLine(e).includes('建議鈕')) { console.log('FAIL: hint early game'); failures++; } // build-feedback: hint agrees with primary button
   e.time = 30;
   if (!hintLine(e).includes('市集')) { console.log('FAIL: hint permit'); failures++; }
   e.monumentPermit = true; e.monument = 60;
@@ -738,6 +738,31 @@ for (let seed = 1; seed <= 20; seed++) {
   if (rec?.kind !== 'build') { console.log('FAIL: recommend build with surplus', rec); failures++; }
   const poor = createEcon(5, island); poor.food = 60; poor.wood = 0;
   if (recommendedAction(poor)?.order !== 'wood') { console.log('FAIL: recommend wood restock'); failures++; }
+}
+{
+  // Build-feedback ticket: completion record, hint/button agreement,
+  // late-game trust/road explanation, earth recommendation path.
+  const { recommendedAction } = await import('../src/20-econ.js');
+  const { hintLine } = await import('../src/60-ui.js');
+  const island = createIsland(1);
+  const e = createEcon(5, island); e.food = 60; e.wood = 60;
+  if (!orderBuild(e, 'shed')) { console.log('FAIL: buildfb order shed'); failures++; }
+  e.buildOrder.progress = 29; buildPass(e);
+  if (e.lastBuild?.type !== 'shed' || e.lastBuild.seq !== 1) { console.log('FAIL: buildfb lastBuild', e.lastBuild); failures++; }
+  const early = createEcon(5, island); early.time = 5; early.food = 60;
+  if (hintLine(early).includes('先穩住糧食')) { console.log('FAIL: buildfb hint fights button'); failures++; }
+  if (!hintLine(early).includes('建議鈕')) { console.log('FAIL: buildfb hint points at button'); failures++; }
+  const hungry = createEcon(5, island); hungry.time = 5; hungry.food = 10;
+  if (!hintLine(hungry).includes('先穩住糧食')) { console.log('FAIL: buildfb hungry hint'); failures++; }
+  const late = createEcon(5, island); late.time = 100;
+  if (!hintLine(late).includes('信任') || !hintLine(late).includes('道路')) { console.log('FAIL: buildfb trust/road hint'); failures++; }
+  const chain = createEcon(5, island); chain.food = 60; chain.wood = 200;
+  chain.built = { woodshop: true, metal: true, water: true, fire: true, shrine: true };
+  chain.farms = 3; chain.houses = 99;
+  // shed/market/well may come first; mark content built via warehouse path is
+  // not direct, so only assert a build is recommended with wood surplus.
+  const rec = recommendedAction(chain);
+  if (rec?.kind !== 'build') { console.log('FAIL: buildfb surplus build rec', rec); failures++; }
 }
 console.log(`\nwins=${wins} losses=${losses} timeouts=${timeouts} failures=${failures}`);
 if (failures > 0 || wins === 0 || timeouts > 0) process.exit(1);
