@@ -2,14 +2,12 @@
 
 [繁體中文](#繁體中文)
 
-**ProjectGO** is a forkable city base plus systems: a runnable, modifiable 3D city foundation others can take and build their own city on. Tsim Sha Tsui is the first demonstration city proving the pipeline — not the product itself. This repository holds two playable web prototypes that share the same Three.js stack:
+Play in your browser, no install:
 
-- **ProjectGO (Tsim Sha Tsui)** — the demonstration city. Walk around Tsim Sha Tsui in your browser, built from real Hong Kong 3D map data.
-- **Townplace** — the game. A papercraft, healing, all-ages settlement-management prototype. Its role is a **gameplay-rules validator**: prove the rules are fun and playable here first, then decide the shape of the full game. It is not a miniature of the full game.
+- 🏡 **Townplace** — a papercraft, healing, all-ages village builder. Lead villagers to gather, build, and grow a settlement through the seasons. Mobile-first, one-handed. → https://kttcat.github.io/ProjectGO/townplace/
+- 🏙️ **Tsim Sha Tsui 3D walk** — walk, drive, or fly across 460 real Hong Kong buildings. → https://kttcat.github.io/ProjectGO/tst/
 
-Play:
-- ProjectGO: https://kttcat.github.io/ProjectGO/tst/
-- Townplace: https://kttcat.github.io/ProjectGO/townplace/ (mobile-first: drag to orbit, bottom drawer buttons to play)
+**Want a city of your own?** Tsim Sha Tsui is the first demo of a forkable city base plus systems — a runnable, modifiable 3D city foundation others can take and build their own city on. Jump to [Fork it: your city in three steps](#fork-it-your-city-in-three-steps). Townplace's role is a **gameplay-rules validator**: prove the rules are fun and playable there first, then decide the shape of the full game.
 
 ## ProjectGO (Tsim Sha Tsui)
 
@@ -76,14 +74,12 @@ Questions, bug reports, and city-pack ideas: open a [GitHub Issue](https://githu
 
 # 繁體中文
 
-**ProjectGO** 是可 fork 的城市底圖＋系統：一套能跑、能改的 3D 城市基礎，別人可以拿去做自己的城市。尖沙咀是第一個示範城市，證明管線跑得通——它不是產品本身。這個 repo 裡有兩個可玩的網頁原型，共用同一套 Three.js 技術，兩邊不合併成一個遊戲：
+打開瀏覽器就能玩，不用安裝：
 
-- **ProjectGO（尖沙咀）**——示範城市。用真實香港 3D 地圖資料，在瀏覽器裡逛尖沙咀。
-- **Townplace**——遊戲名。紙雕風、治療系、全年齡向的據點經營原型。它的定位是**玩法規則驗證器**：先用它把規則驗證到好玩、可玩，再決定完整遊戲的形狀；它不是完整遊戲的縮小版。
+- 🏡 **Townplace**——紙雕風、治療系、全年齡的小鎮經營。帶村民採集、蓋房，看村子一季一季長大。手機單手可玩。→ https://kttcat.github.io/ProjectGO/townplace/
+- 🏙️ **尖沙咀 3D 漫遊**——在 460 棟真實香港建築之間走路、開車、飛行。→ https://kttcat.github.io/ProjectGO/tst/
 
-試玩：
-- ProjectGO：https://kttcat.github.io/ProjectGO/tst/
-- Townplace：https://kttcat.github.io/ProjectGO/townplace/（手機優先：手指拖曳旋轉視角，畫面下方抽屜按鈕操作）
+**想做你自己的城市？** 尖沙咀是「可 fork 城市底圖＋系統」的第一個示範：一套能跑、能改的 3D 城市基礎，別人可以拿去做自己的城市。請看下方「Fork 換你的城市：三步驟」。Townplace 的定位是**玩法規則驗證器**：先用它把規則驗證到好玩、可玩，再決定完整遊戲的形狀。
 
 ## ProjectGO（尖沙咀）
 
