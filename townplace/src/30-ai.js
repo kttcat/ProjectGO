@@ -196,16 +196,21 @@ export function maybeJoinVillager(island, econ, villagers) {
   econ.nextJoinAt = (econ.nextJoinAt ?? 180) + 180;
   if (econ.food < 45 || villagers.length >= populationCap(econ)) return false;
   const n = villagers.length;
+  const name = (RESIDENTS[n] || { name: '村民' + (n + 1) }).name;
+  const role = (RESIDENTS[n] || { role: '村民' }).role;
   villagers.push({
-    id: 'v' + n,
-    name: (RESIDENTS[n] || { name: '村民' + (n + 1) }).name,
-    role: (RESIDENTS[n] || { role: '村民' }).role,
-    x: island.center.x + (n % 3 - 1) * 0.8,
-    z: island.center.z + Math.floor(n / 3) * 0.8,
+    id: 'v' + n, name, role,
+    // Walk-in spawn (join-feedback ticket): north shore, 11 units from
+    // centre (island top radius 13.5, river is south). Normal task AI
+    // walks them into the village; no special arrival state.
+    x: island.center.x, z: island.center.z - 11,
     state: 'idle', task: null, target: null, carry: 0, timer: 0, xp: 0,
   });
   econ.villagerCount = villagers.length;
   econ.stats.joins = (econ.stats.joins || 0) + 1;
+  // Visible-feedback record, same shape family as econ.lastEvent:
+  // banner shows name/role once per seq; loading a save never replays.
+  econ.lastJoin = { seq: econ.stats.joins, name, role, at: econ.time, count: villagers.length };
   return true;
 }
 
