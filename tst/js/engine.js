@@ -33,6 +33,7 @@ import {
   createPierDeck, pierDeck,
 } from './world.js';
 import { createPlaceProps } from './props.js';
+import { buildProcBuildings } from './proc-buildings.js';
 import { getManifest } from './manifest.js';
 import { markMilestone, markFunnel } from './diag.js';
 import {
@@ -69,6 +70,10 @@ const dropHint = document.getElementById('drop-hint');
 // development, not players: hidden unless ?debug=1 (subtraction
 // ticket 1, 2026-12-12). The settings .glb button hides with them.
 const DEBUG = new URLSearchParams(location.search).get('debug') === '1';
+// ?proc=1: procedural-buildings experiment — skip the atlas GLB and
+// generate massing from buildings-aabb.json instead (proc-buildings.js).
+// Default load unchanged; any proc failure falls back to the atlas.
+const PROC_BUILDINGS = new URLSearchParams(location.search).get('proc') === '1';
 if (!DEBUG) {
   document.getElementById('statsToggle').style.display = 'none';
   document.getElementById('set-pick').style.display = 'none';
@@ -302,6 +307,9 @@ let pinnedCenter = null; // set by loadDual(); null = original single-file behav
 let dualLoadInFlight = false; // terrain done != dual load done: atlas still coming
 let atlasModel = null;
 let atlasLoaded = false;
+let procGroup = null; // ?proc=1 generated buildings (replaces atlas)
+let procBoxes = null; // scene-coords AABBs behind procGroup (groundHeight)
+let procMats = []; // facade/podium materials (night emissive)
 let silhouetteModel = null;
 let silhouetteLoaded = false;
 let silhouetteMats = []; // tinted by applyLighting (day/night)
@@ -316,12 +324,73 @@ window.__pgDual = {
   get roadCollisionState() { return roadCollisionState; },
   get camCollisionState() { return camCollisionState; },
   get atlasLoaded() { return atlasLoaded; },
+  get procLoaded() { return !!procGroup; },
   get silhouetteLoaded() { return silhouetteLoaded; },
   get bryceLoaded() { return !!getBryce(); },
   // fixed camera for measurement views (spawn is the default walk view).
   // camOverride freezes the walk camera until spawn/G/reset clears it.
   setView(x, y, z, tx, ty, tz) { setCamOverride(true); camera.position.set(x, y, z); camera.lookAt(tx, ty, tz); },
 };
+
+// Shared tail of the buildings half of dual-load (atlas or proc):
+// clear the OOM flag, report loaded, start the silhouette layer.
+function finishBuildingsLoad() {
+  dualLoadInFlight = false;
+  lsDel('projectgo_oom_pending');
+  setStatus(isMobile ? '載入完成，左搖桿移動、拖曳轉鏡頭' : '載入完成，拖曳旋轉、WASD 移動');
+  barWrap.style.display = 'none';
+  if (params.get('silhouette') !== '0') {
+    loader.load(dualSilhouetteUrl(), onSilhouetteLoaded, undefined, (err) => {
+      console.warn('distant silhouette failed to load, continuing without it', err);
+    });
+  }
+}
+
+// ?proc=1 buildings half: fetch the AABB data (same file camera
+// collision uses), transform raw -> scene exactly like
+// tryActivateCamBoxes, generate. Any failure (fetch, centre
+// mismatch, build throw) falls back to the atlas GLB — the
+// experiment must never brick the demo. Returns via callbacks so
+// loadDual keeps one gen/watchdog flow.
+function loadProcBuildings(gen, onFallback) {
+  fetch('./buildings-aabb.json')
+    .then((r) => { if (!r.ok) throw new Error('buildings-aabb.json ' + r.status); return r.json(); })
+    .then((j) => {
+      if (gen !== loadGeneration) return;
+      const dx = modelCenter.x - j.modelCenter.x;
+      const dz = modelCenter.z - j.modelCenter.z;
+      const dy = model.position.y + j.modelMinY;
+      if (Math.abs(dx) > 2 || Math.abs(dz) > 2 || Math.abs(dy) > 2) {
+        throw new Error('aabb centre mismatch');
+      }
+      const raw = j.boxes;
+      const out = new Float32Array(raw.length * 6);
+      for (let i = 0; i < raw.length; i++) {
+        const b = raw[i], o = i * 6;
+        out[o] = b[0] - modelCenter.x;
+        out[o + 1] = b[1] + model.position.y;
+        out[o + 2] = b[2] - modelCenter.z;
+        out[o + 3] = b[3] - modelCenter.x;
+        out[o + 4] = b[4] + model.position.y;
+        out[o + 5] = b[5] - modelCenter.z;
+      }
+      const built = buildProcBuildings(out);
+      procGroup = built.group;
+      procBoxes = out;
+      procMats = built.materials;
+      scene.add(procGroup);
+      applyLighting(lastDayness); // night windows for current time
+      disarmLoadWatchdog();
+      console.log('proc buildings loaded:', JSON.stringify(built.stats));
+      finishBuildingsLoad();
+    })
+    .catch((err) => {
+      if (gen !== loadGeneration) return;
+      console.warn('proc buildings failed, falling back to atlas', err);
+      showToast('程序化建築載入失敗，改用原建築模型', 4000);
+      onFallback();
+    });
+}
 
 function onAtlasLoaded(gltf) {
   atlasModel = gltf.scene;
@@ -362,19 +431,9 @@ function onAtlasLoaded(gltf) {
   atlasLoaded = true;
   // B: both dual halves are in — the load the 'dual' OOM flag was
   // guarding finished, so it is no longer a crash suspect.
-  dualLoadInFlight = false;
-  lsDel('projectgo_oom_pending');
-  setStatus(isMobile ? '載入完成，左搖桿移動、拖曳轉鏡頭' : '載入完成，拖曳旋轉、WASD 移動');
-  barWrap.style.display = 'none';
   console.log('atlas buildings loaded: meshes =',
     (() => { let n = 0; atlasModel.traverse((o) => { if (o.isMesh) n++; }); return n; })());
-  // L1: distant silhouettes load last; scenery only — no shadows, no
-  // collision, no raycast targets. ?silhouette=0 skips it.
-  if (params.get('silhouette') !== '0') {
-    loader.load(dualSilhouetteUrl(), onSilhouetteLoaded, undefined, (err) => {
-      console.warn('distant silhouette failed to load, continuing without it', err);
-    });
-  }
+  finishBuildingsLoad();
 }
 
 function onSilhouetteLoaded(gltf) {
@@ -446,9 +505,9 @@ function loadDual() {
     onLoaded(g, 'terrain-only.glb');
     // Atlas loads after the terrain pass; it must NOT re-run onLoaded
     // (no second frameModel / spawn / Bryce / collision reload).
-    setStatus('下載建築貼圖…');
-    showProgress(0.6);
-    loader.load(dualAtlasUrl(), (g2) => {
+    // ?proc=1 swaps this half for generated buildings (no atlas
+    // download at all); failure falls back into the atlas load below.
+    const loadAtlas = () => loader.load(dualAtlasUrl(), (g2) => {
       if (gen !== loadGeneration) return;
       disarmLoadWatchdog();
       onAtlasLoaded(g2);
@@ -459,6 +518,15 @@ function loadDual() {
         setStatus('下載建築貼圖… ' + Math.round(e.loaded / e.total * 100) + '%');
       }
     }, (err) => { if (gen === loadGeneration) onError(err); });
+    if (PROC_BUILDINGS) {
+      setStatus('生成程序化建築…');
+      showProgress(0.6);
+      loadProcBuildings(gen, loadAtlas);
+    } else {
+      setStatus('下載建築貼圖…');
+      showProgress(0.6);
+      loadAtlas();
+    }
   }, (e) => {
     noteLoadProgress(e.loaded);
     if (e.total > 0) {
@@ -756,6 +824,20 @@ function buildRaycastTargets() {
 
 export function groundHeight(x, z, refY) {
   let h = terrainHeight(x, z);
+  // ?proc=1: podium stepping without raycasting the merged city
+  // mesh (one 16k-tri mesh whose XZ bounds cover the whole map
+  // would be raycast every frame). The AABB tops are the same
+  // solids the visual boxes draw, so the analytic test matches:
+  // highest box top at/below refY+2.5 containing the point.
+  if (procBoxes) {
+    for (let i = 0; i + 5 < procBoxes.length; i += 6) {
+      const top = procBoxes[i + 4];
+      if (top > refY + 2.5 || top <= h) continue;
+      if (x < procBoxes[i] || x > procBoxes[i + 3]
+          || z < procBoxes[i + 2] || z > procBoxes[i + 5]) continue;
+      h = top;
+    }
+  }
   // highest building hit near/below the character: lets the character
   // step onto podiums, but not pop up onto footbridges overhead.
   downRay.set(new THREE.Vector3(x, refY + 50, z), new THREE.Vector3(0, -1, 0));
@@ -1351,6 +1433,8 @@ export function applyLighting(dayness) {
   // plaza street lamps: on at night, off by day
   for (const l of lampLights) l.intensity = n > 0.5 ? 30 : 0;
   for (const h of lampHeads) h.material = n > 0.5 ? lampHeadLitMat : lampHeadDimMat;
+  // ?proc=1 night windows: emissive tiles fade in with darkness.
+  for (const mt of procMats) mt.emissiveIntensity = n * 1.15;
 }
 
 // Manual toggle: switches off auto lighting (the user asked for this
@@ -1449,6 +1533,7 @@ function onLoaded(gltf, name) {
   if (model) { scene.remove(model); disposeModel(model); }
   // DUAL-LOAD: a reload must also drop the atlas half.
   if (atlasModel) { scene.remove(atlasModel); disposeModel(atlasModel); atlasModel = null; atlasLoaded = false; }
+  if (procGroup) { scene.remove(procGroup); disposeModel(procGroup); procGroup = null; procBoxes = null; procMats = []; }
   setModel(gltf.scene);
   model.userData.name = name;
   window.__pg.loadedGlb = name;
