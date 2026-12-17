@@ -77,9 +77,11 @@ const DEBUG = new URLSearchParams(location.search).get('debug') === '1';
 // generate massing from buildings-aabb.json instead (proc-buildings.js).
 // Default load unchanged; any proc failure falls back to the atlas.
 const PROC_BUILDINGS = new URLSearchParams(location.search).get('proc') === '1';
-// ?trees=1: procedural street-tree experiment (trees.js) — placed
-// from the road/footprint/AABB data already loaded. Default off.
-const STREET_TREES = new URLSearchParams(location.search).get('trees') === '1';
+// Street trees (trees.js): on by default since 2026-12-17 after a
+// placement audit of all 689 spots (0 on road cells, 0 on footprint
+// wall cells, 0 inside ground-level AABBs). ?trees=0 rolls back.
+// No collision — trunks are pass-through by design.
+const STREET_TREES = new URLSearchParams(location.search).get('trees') !== '0';
 // Street life-trace props (street-props.js): on by default,
 // ?props=0 rolls back. Placed from road/footprint/AABB data.
 const STREET_PROPS = new URLSearchParams(location.search).get('props') !== '0';
@@ -932,7 +934,7 @@ function tryActivateRoadData() {
   maybeBuildGrounding();
 }
 
-// ?trees=1: build once road grid + AABB boxes are both active.
+// Street trees: build once road grid + AABB boxes are both active.
 // Failure leaves the scene treeless, never blocks loading.
 let treesBuilt = false;
 function maybeBuildTrees() {
