@@ -1,0 +1,70 @@
+name: Bug Report
+description: 回報錯誤（白畫面、卡住、穿牆、數值不對）
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        UI/UX 問題（遮擋、提示、層級）請用 UI Review 範本。
+        這裡回報功能錯誤。裝置、畫質、重現步驟寫齊，我們才重現得到。
+  - type: dropdown
+    id: surface
+    attributes:
+      label: 哪個 demo
+      options:
+        - Townplace（紙雕小鎮）
+        - TST（尖沙咀 3D）
+        - 首頁
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 裝置
+      description: 型號與螢幕尺寸（例：iPhone 15 / 390×844、桌面 1920×1080）
+      placeholder: 例：iPhone 15，390×844
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: 瀏覽器
+      description: 瀏覽器與版本（例：Safari 18、Chrome 131）
+      placeholder: 例：Safari 18
+    validations:
+      required: true
+  - type: dropdown
+    id: quality
+    attributes:
+      label: 畫質檔位
+      description: TST 設定裡的畫質；Townplace／首頁選「不適用」
+      options:
+        - Lite
+        - Full
+        - 不適用／不知道
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 重現步驟
+      description: 從冷啟動開始，一步一步寫到問題出現；有網址參數（?trees=1 等）一併寫
+      placeholder: |
+        1. 開啟 …
+        2. 按 …
+        3. 看到 …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 預期 vs 實際
+      description: 本來應該怎樣、實際怎樣
+    validations:
+      required: true
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: 截圖／診斷
+      description: 貼上截圖（拖放上傳）；TST 可附診斷 JSON；沒有請說明原因
