@@ -1,6 +1,6 @@
 // 60-ui: HUD text + bottom drawer console (split cut 2: drawer moved
 // out of 40-gfx; closure state arrives via ctx, logic verbatim).
-import { contentBuildings, needProgress, facilities, populationCap, canUpgradeStage, purifyNote, orderBuild, unlockExpansion, upgradeRoad, acceptCommission, commissionReady, buildCost, recommendedAction, milestoneProgress, ROAD_COSTS, MAX_FARMS, MAX_HOUSES, FACILITY_PREREQS } from './20-econ.js';
+import { contentBuildings, needProgress, facilities, populationCap, canUpgradeStage, purifyNote, orderBuild, unlockExpansion, upgradeRoad, acceptCommission, commissionReady, buildCost, recommendedAction, milestoneProgress, woodCapFor, ROAD_COSTS, MAX_FARMS, MAX_HOUSES, FACILITY_PREREQS } from './20-econ.js';
 import { purificationRite } from './15-region.js';
 import { serializeGame, applySave, storageGet, storageSet, healthGet, exportSaveText, importSaveText } from './55-save.js';
 import { parseHealthInput, applyHealth, isHealthActive } from './25-health.js';
@@ -101,7 +101,7 @@ export function hintLine(econ) {
   return '';
 }
 export function resourceLine(econ) {
-  return `糧 ${econ.food.toFixed(0)}/${econ.foodCap}｜木 ${econ.wood.toFixed(0)}｜信任 ${econ.trust || 0}｜道路 Lv${econ.roadLevel || 0}｜紀念碑 ${econ.monument.toFixed(0)}%`;
+  return `糧 ${econ.food.toFixed(0)}/${econ.foodCap}｜木 ${econ.wood.toFixed(0)}/${woodCapFor(econ)}｜信任 ${econ.trust || 0}｜道路 Lv${econ.roadLevel || 0}｜紀念碑 ${econ.monument.toFixed(0)}%`;
 }
 export function detailsLine(seed, econ) {
   const purify = purifyNote(econ);
