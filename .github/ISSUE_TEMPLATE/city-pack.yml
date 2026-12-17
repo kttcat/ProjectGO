@@ -1,0 +1,44 @@
+name: City Pack
+description: 想做自己的城市（fork 底圖換城市）
+title: "[City] "
+labels: ["city-pack"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ProjectGO 是可 fork 的城市底圖＋系統，尖沙咀是第一個示範。
+        目前沒有一鍵匯入，換城市是手動資料工作。先講清下面三項，我們再談可行性。
+  - type: input
+    id: city
+    attributes:
+      label: 城市
+      description: 哪座城市、哪個範圍（例：台北市信義區、溫哥華市中心）
+      placeholder: 例：台北市信義區
+    validations:
+      required: true
+  - type: textarea
+    id: data-source
+    attributes:
+      label: 資料來源
+      description: 3D 建築／地形資料從哪來、授權是什麼、能否再分發（例：官方開放資料 CC BY 4.0）；不知道就寫「不知道」
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: 想做什麼
+      description: 換上城市之後想做什麼（漫遊、任務、經營、教學……），預計自己做多少、需要什麼協助
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: 目前階段
+      description: 你走到哪一步了
+      options:
+        - 只有想法
+        - 已 fork，在試
+        - 已有資料，卡在轉換
+        - 已跑起來，想加系統
+    validations:
+      required: true
