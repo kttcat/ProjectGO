@@ -1,6 +1,6 @@
 // Headless acceptance: seeds 1-20. Run: node tools/test.js
 import { createIsland } from '../src/10-island.js';
-import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCoverageFor, milestonePass, demandPass, contentBuildings, applyContentEvent, orderBuild, BUILD_COSTS, acceptCommission, issueNeed, checkNeed, needProgress, buildCost, unlockExpansion, EXPANSION_COST, facilities, upgradeRoad, deliverWood, deliverFood, chainMultipliers, rawChainMultipliers, purifyNote } from '../src/20-econ.js';
+import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCoverageFor, milestonePass, demandPass, contentBuildings, applyContentEvent, orderBuild, BUILD_COSTS, acceptCommission, issueNeed, checkNeed, needProgress, buildCost, unlockExpansion, EXPANSION_COST, facilities, upgradeRoad, deliverWood, deliverFood, woodCapFor, recommendedAction, chainMultipliers, rawChainMultipliers, purifyNote } from '../src/20-econ.js';
 import { createVillagers, stepWorld, maybeJoinVillager, skillLevel, residentLine } from '../src/30-ai.js';
 import { nearRiver } from '../src/10-island.js';
 import { defaultSave, serializeSave, parseSave, resolveDoll, validateSave, cyclePart, cycleColor } from '../src/35-doll.js';
@@ -160,9 +160,11 @@ let wins = 0, losses = 0, timeouts = 0;
   if (orderBuild(e, 'metal') !== false) { console.log('FAIL: metal needs woodshop'); failures++; }
   const build = (type) => { if (!orderBuild(e, type)) return false; for (let i = 0; i < 30 && e.buildOrder; i++) buildPass(e); return facilities(e)[type]; };
   if (!build('woodshop')) { console.log('FAIL: build woodshop'); failures++; }
+  e.wood = 10; // below cap: bonus applies in full (cap checks below)
   const woodBefore = e.wood;
   deliverWood(e, 10);
   if (Math.abs(e.wood - woodBefore - 12) > 0.01) { console.log('FAIL: woodshop bonus'); failures++; }
+  e.wood = 500; // restore fixture stock for build chain
   if (!build('metal') || !build('water')) { console.log('FAIL: build metal/water'); failures++; }
   const foodBefore = e.food;
   deliverFood(e, 10);
@@ -661,6 +663,23 @@ let wins = 0, losses = 0, timeouts = 0;
   if (!goalLine(e4).includes('祝福度 0/100')) { console.log('FAIL: island goal line'); failures++; }
   if (!hudText(1, e4).includes('神道島 | 祝福度 0/100')) { console.log('FAIL: island hud region'); failures++; }
   if (hintLine(e4) !== '') { console.log('FAIL: island hint after early game'); failures++; }
+}
+{
+  // Wood-balance ticket: cap mirrors food (80, warehouse/shed 200),
+  // derived so old saves need no migration; over-cap stock from an old
+  // save is kept, deliveries just stop adding.
+  const e = createEcon(5, createIsland(1));
+  if (woodCapFor(e) !== 80) { console.log('FAIL: wood cap base 80'); failures++; }
+  e.wood = 79; deliverWood(e, 10);
+  if (e.wood !== 80) { console.log('FAIL: deliverWood clamps at cap'); failures++; }
+  e.warehouse = true;
+  if (woodCapFor(e) !== 200) { console.log('FAIL: wood cap warehouse 200'); failures++; }
+  e.wood = 318; deliverWood(e, 10);
+  if (e.wood !== 318) { console.log('FAIL: over-cap old stock kept, no addition'); failures++; }
+  e.warehouse = false; e.wood = 80;
+  e.need = { kind: 'wood', metric: 'woodGathered', target: 30, baseline: 0, deadline: 999 };
+  const rec = recommendedAction(e);
+  if (!(rec && rec.order === 'food' && rec.reason.includes('木倉已滿'))) { console.log('FAIL: full storehouse recommends food'); failures++; }
 }
 for (let seed = 1; seed <= 20; seed++) {
   const island = createIsland(seed);

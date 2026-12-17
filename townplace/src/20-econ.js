@@ -159,7 +159,7 @@ export function applyContentEvent(econ, roll) {
     econ.food = Math.min(econ.foodCap, econ.food + (b.market ? 8 : 6) + (econ.commission === 'harbor' ? 4 : 0));
   } else if (roll === 2 && econ.growthStage >= 1) {
     econ.event = 'workshop';
-    econ.wood += 4;
+    econ.wood = Math.min(Math.max(econ.wood, woodCapFor(econ)), econ.wood + 4);
   }
   if (econ.event !== 'none') {
     econ.stats.events++;
@@ -269,7 +269,7 @@ export function createEcon(villagerCount, island) {
   return {
     food: 45,
     foodCap: 80,
-    wood: 0, // stockpile; converted to monument by build passes after permit
+    wood: 0, // stockpile; capped like food (woodCapFor), converted to monument after permit
     monument: 0,
     villagerCount,
     houses: 1, // housing cluster: each house supports 2 villagers
@@ -319,6 +319,17 @@ export function createEcon(villagerCount, island) {
   };
 }
 
+
+// Wood-balance ticket (blind test 5: wood piled to 318-437): food was
+// capped (80, warehouse 200) but wood had no cap, while lifetime sinks
+// (builds ~214 + monument 100) are one-time and gathering is ~1.1/s
+// forever. Mirror the food cap exactly: 80, raised to 200 by the same
+// warehouse unlocks (M1 warehouse / player shed). Derived, not stored,
+// so old saves need no migration; stock above cap is never confiscated,
+// deliveries just stop adding until it is spent below cap.
+export function woodCapFor(econ) {
+  return (econ.warehouse || (econ.built && econ.built.shed)) ? 200 : 80;
+}
 
 // Demand pass: 30s boundary only. D feeds the Gap build share (what grows next),
 // never task assignment. D above D_MAX zeroes out; weights are not renormalized.
@@ -494,7 +505,7 @@ export function orderFocus(econ, kind) {
 export function deliverWood(econ, amount) {
   // Shrine-island spirit bonus: one-time +1 wood on the next delivery.
   if (econ.spiritBonus && econ.spiritBonus.kind === 'wood') { amount += econ.spiritBonus.amount; econ.spiritBonus = null; }
-  econ.wood += amount * chainMultipliers(econ).wood * (facilities(econ).woodshop ? 1.2 : 1) * orderFocus(econ, 'wood');
+  econ.wood = Math.min(Math.max(econ.wood, woodCapFor(econ)), econ.wood + amount * chainMultipliers(econ).wood * (facilities(econ).woodshop ? 1.2 : 1) * orderFocus(econ, 'wood'));
   econ.stats.deliveries++;
 }
 
@@ -514,6 +525,8 @@ export function recommendedAction(econ) {
   if (econ.outcome || econ.regionId === 'shrine-island') return null;
   if (econ.food < 25) return { kind: 'order', order: 'food', reason: `糧食只剩 ${Math.floor(econ.food)}，先穩住` };
   if (econ.need) {
+    // Wood cap: never recommend chopping into a full storehouse.
+    if (econ.need.kind === 'wood' && econ.wood >= woodCapFor(econ)) return { kind: 'order', order: 'food', reason: `木倉已滿（${Math.floor(econ.wood)}/${woodCapFor(econ)}），先補糧` };
     const order = econ.need.kind === 'wood' ? 'wood' : econ.need.kind === 'food' ? 'food' : (econ.food < 40 ? 'food' : 'wood');
     return { kind: 'order', order, reason: '村民需求進行中，完成有信任獎勵' };
   }
