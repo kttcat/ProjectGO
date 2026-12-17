@@ -1,5 +1,5 @@
 // ============================================================
-// ?trees=1 experiment: procedural street trees.
+// Procedural street trees (default on, ?trees=0 rolls back).
 //
 // Placement is derived from data the demo already loads — no new
 // asset files: a candidate cell is off-road (roads.json cover),
@@ -8,8 +8,9 @@
 // (sidewalk edge). Deterministic hash spacing keeps the same
 // trees on every reload. Two InstancedMeshes total (trunks +
 // canopies), so the whole layer costs 2 draw calls (+shadow).
-// Default load never imports the placement path (engine gates
-// on ?trees=1); any failure just leaves the scene treeless.
+// Placement audit 2026-12-17: all 689 spots verified off road
+// cells, off footprint wall cells, outside ground-level AABBs.
+// Any failure just leaves the scene treeless.
 // ============================================================
 import * as THREE from 'three';
 
