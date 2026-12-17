@@ -362,7 +362,7 @@ let wins = 0, losses = 0, timeouts = 0;
   g.food = 10;
   if (!goalLine(g).includes('穩住糧食')) { console.log('FAIL: goal low food'); failures++; }
   g.food = 60;
-  if (!goalLine(g).includes('開發到 75%') || !goalLine(g).includes('紀念碑的許可')) { console.log('FAIL: goal permit'); failures++; }
+  if (!goalLine(g).includes('開發 75%') || !goalLine(g).includes('拿許可')) { console.log('FAIL: goal permit'); failures++; }
   g.monumentPermit = true; g.wood = 50;
   if (!goalLine(g).includes('道路容量') && !goalLine(g).includes('推進紀念碑')) { console.log('FAIL: goal monument'); failures++; }
 }
@@ -389,7 +389,7 @@ let wins = 0, losses = 0, timeouts = 0;
   const { goalLine, hintLine, hudText } = await import('../src/60-ui.js');
   const e = createEcon(5, createIsland(1));
   e.time = 30; e.food = 60;
-  if (!hintLine(e).includes('擴張')) { console.log('FAIL: hint expansion tradeoff'); failures++; }
+  if (!hintLine(e).includes('推開發')) { console.log('FAIL: hint expansion tradeoff'); failures++; }
   e.monumentPermit = true; e.roadCapacity = 0;
   if (!goalLine(e).includes('通橋')) { console.log('FAIL: goal bridge note'); failures++; }
   e.roadCapacity = 4;
@@ -768,7 +768,7 @@ for (let seed = 1; seed <= 20; seed++) {
   if (hintLine(early).includes('先穩住糧食')) { console.log('FAIL: buildfb hint fights button'); failures++; }
   if (!hintLine(early).includes('建議鈕')) { console.log('FAIL: buildfb hint points at button'); failures++; }
   const hungry = createEcon(5, island); hungry.time = 5; hungry.food = 10;
-  if (!hintLine(hungry).includes('先穩住糧食')) { console.log('FAIL: buildfb hungry hint'); failures++; }
+  if (!hintLine(hungry).includes('採糧')) { console.log('FAIL: buildfb hungry hint'); failures++; }
   const late = createEcon(5, island); late.time = 100;
   if (!hintLine(late).includes('信任') || !hintLine(late).includes('道路')) { console.log('FAIL: buildfb trust/road hint'); failures++; }
   const chain = createEcon(5, island); chain.food = 60; chain.wood = 200;
