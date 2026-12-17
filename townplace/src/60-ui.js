@@ -1,6 +1,6 @@
 // 60-ui: HUD text + bottom drawer console (split cut 2: drawer moved
 // out of 40-gfx; closure state arrives via ctx, logic verbatim).
-import { contentBuildings, needProgress, facilities, populationCap, canUpgradeStage, purifyNote, orderBuild, unlockExpansion, upgradeRoad, acceptCommission, commissionReady, buildCost, recommendedAction, ROAD_COSTS, MAX_FARMS, MAX_HOUSES, FACILITY_PREREQS } from './20-econ.js';
+import { contentBuildings, needProgress, facilities, populationCap, canUpgradeStage, purifyNote, orderBuild, unlockExpansion, upgradeRoad, acceptCommission, commissionReady, buildCost, recommendedAction, milestoneProgress, ROAD_COSTS, MAX_FARMS, MAX_HOUSES, FACILITY_PREREQS } from './20-econ.js';
 import { purificationRite } from './15-region.js';
 import { serializeGame, applySave, storageGet, storageSet, healthGet, exportSaveText, importSaveText } from './55-save.js';
 import { parseHealthInput, applyHealth, isHealthActive } from './25-health.js';
@@ -71,6 +71,8 @@ export function goalLine(econ) {
   if (!econ.monumentPermit) {
     const mature = Math.round((econ.developed / econ.totalPlots) * 100);
     const cov = Math.round((econ.publicCoverage || 0) * 100);
+    const mp = milestoneProgress(econ);
+    if (mp.met) return `目標：已達標，確認 ${mp.streak}/2，${mp.secsToNext} 秒後${mp.streak >= 1 ? '拿許可' : '第一次確認'}（保持開發 ${mature}%＋照顧 ${cov}%）`;
     return `目標：開發 75%（現 ${mature}%）＋照顧 25%（現 ${cov}%），連兩季達標拿許可`;
   }
   const stage = econ.monument < 50 ? 0 : 1;
