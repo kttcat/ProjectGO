@@ -88,7 +88,7 @@ function animate() {
     frames = 0; fpsTime = 0;
     updateFpsThrottle(fps, fpsWindow);
     statsEl.textContent = model
-      ? 'FPS ' + fps + ' · 三角面 ' + renderer.info.render.triangles.toLocaleString() + ' · Draw Calls ' + renderer.info.render.calls.toLocaleString() + ' · 幾何 ' + renderer.info.memory.geometries.toLocaleString() + ' · 貼圖 ' + renderer.info.memory.textures.toLocaleString() + '\nQA frameMs ' + frameMs.toFixed(1) + ' · GLB ' + (window.__pg.loadedGlb || '-') + ' · 碰撞 路 ' + roadCollisionState.status + '/相機 ' + camCollisionState.status + ' · 陰影 ' + (shadowsOn ? '開' : '關') + ' · DPR ' + renderer.getPixelRatio().toFixed(2) + '\n顯示卡：' + gpuName + '\n版本 ' + BUILD_VERSION
+      ? 'FPS ' + fps + ' · 三角面 ' + renderer.info.render.triangles.toLocaleString() + ' · Draw Calls ' + renderer.info.render.calls.toLocaleString() + ' · 幾何 ' + renderer.info.memory.geometries.toLocaleString() + ' · 貼圖 ' + renderer.info.memory.textures.toLocaleString() + '\nQA frameMs ' + frameMs.toFixed(1) + ' · GLB ' + ((window.__pg && window.__pg.loadedGlb) || '-') + ' · 碰撞 路 ' + roadCollisionState.status + '/相機 ' + camCollisionState.status + ' · 陰影 ' + (shadowsOn ? '開' : '關') + ' · DPR ' + renderer.getPixelRatio().toFixed(2) + '\n顯示卡：' + gpuName + '\n版本 ' + BUILD_VERSION
       : '顯示卡：' + gpuName + '\n版本 ' + BUILD_VERSION;
   }
 }
@@ -188,33 +188,36 @@ window.addEventListener('resize', () => {
   }
 });
 
-// MEASURE-ONLY test hook (not in push files)
+// Measurement test hook: mounts only with ?debug=1 (see engine.js).
+// Measurement tooling must add ?debug=1 to the URL.
 import { charPos, carState, bikeState } from './state.js';
 import { sitState } from './vehicles.js';
 import { dressupOpen } from './room.js';
 import { pauseOpen, settingsOpen, uiCollapsed, eventCardOpen } from './ui.js';
 import { _prevCharPos } from './player.js';
-window.__test = {
-  get flying() { return flying; },
-  get pauseOpen() { return pauseOpen; },
-  get settingsOpen() { return settingsOpen; },
-  get uiCollapsed() { return uiCollapsed; },
-  get eventCardOpen() { return eventCardOpen; },
-  pos: () => charPos.toArray(),
-  teleport(x, z, y) { charPos.x = x; charPos.z = z; if (y !== undefined) charPos.y = y;
-    charGroup.position.copy(charPos); if (bryce) bryce.group.position.copy(charPos);
-    _prevPos.copy(charPos); _prevCharPos.copy(charPos); },
-  prompt: () => document.getElementById('prompt-bar').textContent,
-  totals() { let meshes = 0, tris = 0;
-    scene.traverse((o) => { if (o.isMesh) { meshes++;
-      const g = o.geometry;
-      let t = (g.index ? g.index.count : g.attributes.position.count) / 3;
-      if (o.isInstancedMesh) t *= o.count;
-      tris += t; } }); return { meshes, tris: Math.round(tris) }; },
-  call: { showToast, setPauseMenu, syncSettingsUI },
-};
+if (new URLSearchParams(location.search).get('debug') === '1') {
+  window.__test = {
+    get flying() { return flying; },
+    get pauseOpen() { return pauseOpen; },
+    get settingsOpen() { return settingsOpen; },
+    get uiCollapsed() { return uiCollapsed; },
+    get eventCardOpen() { return eventCardOpen; },
+    pos: () => charPos.toArray(),
+    teleport(x, z, y) { charPos.x = x; charPos.z = z; if (y !== undefined) charPos.y = y;
+      charGroup.position.copy(charPos); if (bryce) bryce.group.position.copy(charPos);
+      _prevPos.copy(charPos); _prevCharPos.copy(charPos); },
+    prompt: () => document.getElementById('prompt-bar').textContent,
+    totals() { let meshes = 0, tris = 0;
+      scene.traverse((o) => { if (o.isMesh) { meshes++;
+        const g = o.geometry;
+        let t = (g.index ? g.index.count : g.attributes.position.count) / 3;
+        if (o.isInstancedMesh) t *= o.count;
+        tris += t; } }); return { meshes, tris: Math.round(tris) }; },
+    call: { showToast, setPauseMenu, syncSettingsUI },
+  };
 
-// MEASURE-ONLY extra state (split 7 full-flow)
-window.__test.states = () => ({ carState, bikeState, sitState, sleepState,
-  inRoom, dressupOpen, flying });
-window.__test.call.openDressUp = openDressUp;
+  // MEASURE-ONLY extra state (split 7 full-flow)
+  window.__test.states = () => ({ carState, bikeState, sitState, sleepState,
+    inRoom, dressupOpen, flying });
+  window.__test.call.openDressUp = openDressUp;
+}

@@ -39,6 +39,12 @@ function lsJson(k, fallback) {
 const startedAt = new Date().toISOString();
 const milestones = {};
 let providers = {}; // { version, quality: () => str, render: () => ({calls, triangles}) }
+// Declared here, not beside the overlay code below: markMilestone('three')
+// runs at module eval and calls renderDebugOverlay(), which reads
+// overlayEl — declaring it later was a TDZ crash under ?debug=1.
+let overlayEl = null;
+let lastFps = null;
+let fpsSamples = []; // fpsAverage() is reachable from renderDebugOverlay() at eval
 let historySaved = false;
 
 export function setDiagProviders(p) { providers = p || {}; }
@@ -83,7 +89,6 @@ export function markFunnel(name) {
 }
 
 // ---------- FPS average (fed by main.js every 0.5s window) ----------
-let fpsSamples = [];
 export function noteFps(fps) {
   if (!Number.isFinite(fps) || fps <= 0) return;
   fpsSamples.push(fps);
@@ -149,8 +154,6 @@ export async function copyDiagnostics() {
 // ---------- ?debug=1 overlay: FPS / draw calls / tris / milestones ----------
 // The HUD stats line already exists behind the same flag; this
 // overlay is the always-visible version for measurement runs.
-let overlayEl = null;
-let lastFps = null;
 export function updateDebugOverlay(fps) {
   if (!DEBUG) return;
   lastFps = fps;
