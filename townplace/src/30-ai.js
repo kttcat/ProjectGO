@@ -1,5 +1,5 @@
 // 30-ai: scoring-based villager task assignment (pure logic).
-import { deliverFood, deliverWood, populationCap, facilities } from './20-econ.js';
+import { deliverFood, deliverWood, populationCap, facilities, woodCapFor } from './20-econ.js';
 import { healthSpeedBonus, healthWorkBonus, healthBondUnlocked } from './25-health.js';
 import { nearRiver } from './10-island.js';
 
@@ -66,7 +66,15 @@ function nearest(list, v, ok) {
 // enters task assignment; it only feeds the Gap build share in 20-econ.
 export function pickTask(v, island, econ) {
   const bush = nearest(island.bushes, v, (b) => b.food > 0 && !b.locked);
-  const tree = nearest(island.trees, v, (t) => t.alive && !t.locked);
+  // Wood cap (#208 follow-up): a full storehouse clamps deliveries to
+  // nothing, so re-chopping an already-developed tree only kills it
+  // (180s regrow) and wastes the trip. But first harvest of a plot is
+  // milestone progression (developed ratio gates warehouse/permit),
+  // so a hard stop at cap deadlocks the village -- measured wins
+  // 20 -> 3. Full storehouse therefore only dispatches to trees whose
+  // plot is not yet developed; otherwise gather food, or rest (null).
+  const woodFull = econ.wood >= woodCapFor(econ);
+  const tree = nearest(island.trees, v, (t) => t.alive && !t.locked && (!woodFull || !econ.developedPlots.has(t.id)));
   const dist = (e) => (e ? Math.hypot(e.x - v.x, e.z - v.z) : 999);
   let foodScore = bush ? 40 - dist(bush) * 1.5 : -Infinity;
   let woodScore = tree ? 40 - dist(tree) * 1.5 : -Infinity;
