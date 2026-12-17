@@ -32,6 +32,7 @@ function run(seed, route) {
   return { outcome: econ.outcome ?? 'timeout', time: econ.time, acceptAt, minFood, trust: econ.trust || 0, prefabLeft: econ.prefabCharges || 0 };
 }
 
+let failures = 0;
 for (const route of ['none', 'harbor', 'workshop', 'farm']) {
   let wins = 0, losses = 0, timeouts = 0, winTime = 0, endTime = 0, accepts = 0, acceptTime = 0, minFoodSum = 0;
   for (let seed = 1; seed <= 20; seed++) {
@@ -43,5 +44,9 @@ for (const route of ['none', 'harbor', 'workshop', 'farm']) {
     if (r.acceptAt !== null) { accepts++; acceptTime += r.acceptAt; }
     console.log(`${route} seed ${seed}: ${r.outcome} t=${r.time.toFixed(0)} accept=${r.acceptAt === null ? '-' : r.acceptAt.toFixed(0)} minFood=${r.minFood.toFixed(1)} prefabLeft=${r.prefabLeft}`);
   }
+  if (losses > 0 || timeouts > 0) failures++;
   console.log(`== ${route}: wins=${wins} losses=${losses} timeouts=${timeouts} avgWinT=${wins ? (winTime / wins).toFixed(0) : '-'} avgEndT=${(endTime / 20).toFixed(0)} accepts=${accepts} avgAcceptT=${accepts ? (acceptTime / accepts).toFixed(0) : '-'} avgMinFood=${(minFoodSum / 20).toFixed(1)}`);
 }
+
+if (failures > 0) { console.error(`route-validation: ${failures} route(s) with losses/timeouts`); process.exit(1); }
+console.log('route-validation: PASS');
