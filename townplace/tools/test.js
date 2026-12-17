@@ -680,6 +680,33 @@ let wins = 0, losses = 0, timeouts = 0;
   e.need = { kind: 'wood', metric: 'woodGathered', target: 30, baseline: 0, deadline: 999 };
   const rec = recommendedAction(e);
   if (!(rec && rec.order === 'food' && rec.reason.includes('木倉已滿'))) { console.log('FAIL: full storehouse recommends food'); failures++; }
+  // Dispatch follow-up: auto-assignment must not re-chop developed
+  // trees into a full storehouse (delivery clamps to nothing, tree
+  // still dies). Post-permit and player wood order included; no
+  // bushes means rest (null). First harvest of an undeveloped plot
+  // stays dispatchable: it is milestone progression, and a hard
+  // stop at cap measured wins 20 -> 3 (permit never unlocks).
+  const { pickTask } = await import('../src/30-ai.js');
+  const island = createIsland(1);
+  const tree = island.trees.find((t) => t.alive && !t.locked);
+  const v = { x: tree.x, z: tree.z };
+  const d = createEcon(5, island);
+  for (const t of island.trees) d.developedPlots.add(t.id);
+  d.wood = 80; d.monumentPermit = true;
+  if (pickTask(v, island, d)?.task === 'wood') { console.log('FAIL: full storehouse dispatch re-chops (post-permit)'); failures++; }
+  d.order = 'wood';
+  if (pickTask(v, island, d)?.task === 'wood') { console.log('FAIL: wood order overrides full storehouse'); failures++; }
+  d.order = 'none';
+  for (const b of island.bushes) b.food = 0;
+  if (pickTask(v, island, d) !== null) { console.log('FAIL: full storehouse no bushes should rest'); failures++; }
+  d.wood = 79;
+  if (pickTask(v, island, d)?.task !== 'wood') { console.log('FAIL: below cap chopping blocked'); failures++; }
+  const island2 = createIsland(1);
+  const tree2 = island2.trees.find((t) => t.alive && !t.locked);
+  const d2 = createEcon(5, island2);
+  d2.wood = 80;
+  for (const b of island2.bushes) b.food = 0;
+  if (pickTask({ x: tree2.x, z: tree2.z }, island2, d2)?.task !== 'wood') { console.log('FAIL: full storehouse blocks undeveloped plot'); failures++; }
 }
 for (let seed = 1; seed <= 20; seed++) {
   const island = createIsland(seed);
