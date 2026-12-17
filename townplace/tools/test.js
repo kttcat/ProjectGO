@@ -363,6 +363,9 @@ let wins = 0, losses = 0, timeouts = 0;
   if (!goalLine(g).includes('穩住糧食')) { console.log('FAIL: goal low food'); failures++; }
   g.food = 60;
   if (!goalLine(g).includes('開發 75%') || !goalLine(g).includes('拿許可')) { console.log('FAIL: goal permit'); failures++; }
+  // Milestone-gap: conditions met -> goal shows streak + countdown.
+  g.developed = g.totalPlots; g.publicCoverage = 0.5; g.m2Streak = 1; g.time = 300; g.nextMilestoneAt = 360;
+  if (!goalLine(g).includes('確認 1/2') || !goalLine(g).includes('60 秒後拿許可')) { console.log('FAIL: goal milestone progress'); failures++; }
   g.monumentPermit = true; g.wood = 50;
   if (!goalLine(g).includes('道路容量') && !goalLine(g).includes('推進紀念碑')) { console.log('FAIL: goal monument'); failures++; }
 }

@@ -348,6 +348,19 @@ export function milestonePass(econ) {
   }
   if (econ.m2Streak >= 2) econ.monumentPermit = true;
 }
+// Milestone-gap ticket: conditions are typically met ~130s in but the
+// permit only lands at the second 180s boundary (360s), and nothing on
+// screen changed in between. Pure read for the goal line: whether the
+// M2 conditions hold right now, the confirmed streak, and seconds to
+// the next boundary. No timing change, headless balance untouched.
+export function milestoneProgress(econ) {
+  const mature = econ.totalPlots ? econ.developed / econ.totalPlots : 0;
+  return {
+    met: mature >= M2_RATIO && (econ.island ? publicCoverageFor(econ.island, econ) : econ.publicCoverage || 0) >= COVERAGE_THETA,
+    streak: Math.min(econ.m2Streak || 0, 2),
+    secsToNext: Math.max(0, Math.ceil((econ.nextMilestoneAt ?? MILESTONE_PERIOD) - econ.time)),
+  };
+}
 
 // Growth pass (ticket 4): growth stage advances only on the 180s cycle
 // boundary, at most one stage per boundary, and each stage lasts at least
