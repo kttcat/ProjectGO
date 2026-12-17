@@ -417,6 +417,21 @@ let wins = 0, losses = 0, timeouts = 0;
   const broken = JSON.parse(raw); broken.econ.wood = 999; delete broken.trees;
   if (applySave(broken, island2, e2, vs2, 3) !== false || e2.wood !== 33) { console.log('FAIL: save atomic reject'); failures++; }
   if (applySave(JSON.parse(raw), island2, e2, vs2, 99) !== false || e2.wood !== 33) { console.log('FAIL: save cross-seed reject'); failures++; }
+  // v1 fixture: pre-starving save migrates instead of being rejected.
+  const { migrateSave, exportSaveText, importSaveText, SAVE_VERSION } = await import('../src/55-save.js');
+  const v1 = JSON.parse(raw); v1.version = 1; delete v1.econ.starving; if (v1.econ.stats) delete v1.econ.stats.starvingTime;
+  const migrated = migrateSave(JSON.parse(JSON.stringify(v1)));
+  if (!(migrated && migrated.version === SAVE_VERSION && migrated.econ.starving === false && migrated.econ.stats.starvingTime === 0)) { console.log('FAIL: v1 migration defaults'); failures++; }
+  const e3 = createEcon(5, island2); const vs3 = createVillagers(5, island2.center);
+  if (!applySave(JSON.parse(JSON.stringify(v1)), island2, e3, vs3, 3)) { console.log('FAIL: v1 save apply'); failures++; }
+  if (!(e3.food === 42 && e3.starving === false)) { console.log('FAIL: v1 save values'); failures++; }
+  if (migrateSave({ version: 99 }) !== null || migrateSave({}) !== null || migrateSave(null) !== null) { console.log('FAIL: migration guard'); failures++; }
+  // Export/import roundtrip + broken import is atomic.
+  const exported = exportSaveText(3, island, e, vs);
+  const e4 = createEcon(5, island2); const vs4 = createVillagers(5, island2.center);
+  if (!importSaveText(exported, island2, e4, vs4, 3) || e4.food !== 42) { console.log('FAIL: export/import roundtrip'); failures++; }
+  if (importSaveText('{broken json', island2, e4, vs4, 3) !== false || e4.food !== 42) { console.log('FAIL: broken import atomic'); failures++; }
+  if (!importSaveText(JSON.stringify(v1), island2, e4, vs4, 3)) { console.log('FAIL: import v1 migrates'); failures++; }
 }
 {
   const island = createIsland(1);

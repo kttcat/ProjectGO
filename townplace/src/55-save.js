@@ -13,7 +13,29 @@ export function storageSet(v, key = SAVE_KEY) { try { localStorage.setItem(key, 
 // Health input storage (local only, same wrapper; see 25-health).
 export function healthGet() { try { return localStorage.getItem(HEALTH_STORAGE_KEY); } catch { return null; } }
 export function healthSet(v) { try { localStorage.setItem(HEALTH_STORAGE_KEY, JSON.stringify(v)); return true; } catch { return false; } }
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
+// Migration table: each step upgrades one version. v1 saves predate
+// starving (#198); fill defaults instead of rejecting the save, so a
+// version bump never throws away player progress. Unknown/future
+// versions still reject (no guessing at a format we have not seen).
+export const SAVE_MIGRATIONS = {
+  1: (save) => {
+    const econ = { ...(save.econ || {}) };
+    if (econ.starving === undefined) econ.starving = false;
+    econ.stats = { starvingTime: 0, ...(econ.stats || {}) };
+    return { ...save, version: 2, econ };
+  },
+};
+export function migrateSave(save) {
+  if (!save || typeof save !== 'object' || !Number.isInteger(save.version)) return null;
+  let cur = save;
+  while (cur.version < SAVE_VERSION) {
+    const step = SAVE_MIGRATIONS[cur.version];
+    if (!step) return null;
+    cur = step(cur);
+  }
+  return cur.version === SAVE_VERSION ? cur : null;
+}
 export function serializeGame(seed, island, econ, villagers) {
   // econ.island is a live reference for coverage recompute; it must not
   // enter the save (the island is rebuilt from the seed on load).
@@ -31,7 +53,8 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 export function applySave(save, island, econ, villagers, expectedSeed) {
   // Validate everything before mutating: a malformed save must leave
   // the current game untouched (no half-applied state).
-  if (!save || typeof save !== 'object' || save.version !== SAVE_VERSION) return false;
+  save = migrateSave(save);
+  if (!save) return false;
   if (expectedSeed !== undefined && save.seed !== expectedSeed) return false;
   const se = save.econ;
   if (!se || typeof se !== 'object') return false;
@@ -56,4 +79,14 @@ export function applySave(save, island, econ, villagers, expectedSeed) {
     v.doll = validateSave(sv.doll) ? sv.doll : defaultSave(villagers.indexOf(v));
   }
   return true;
+}
+
+// Export/import: same JSON as localStorage, portable across devices.
+export function exportSaveText(seed, island, econ, villagers) {
+  return serializeGame(seed, island, econ, villagers);
+}
+export function importSaveText(text, island, econ, villagers, expectedSeed) {
+  let parsed;
+  try { parsed = JSON.parse(text); } catch { return false; }
+  return applySave(parsed, island, econ, villagers, expectedSeed);
 }
