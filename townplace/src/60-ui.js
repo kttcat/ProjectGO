@@ -66,15 +66,15 @@ export function goalLine(econ) {
     return `目標：神道島 祝福度 ${econ.blessing || 0}/100（遇神／點淨化祭／祭典累積）`;
   }
   if (econ.outcome === 'win') return '目標：紀念碑完工，村莊勝利';
-  if (econ.starving) return '目標：糧食耗盡，村民效率減半——先採糧穩住，不會判輸';
+  if (econ.starving) return '目標：糧耗盡效率減半，先採糧（不判輸）';
   if (econ.food < 25) return '目標：穩住糧食（採糧，糧歸零效率減半）';
   if (!econ.monumentPermit) {
     const mature = Math.round((econ.developed / econ.totalPlots) * 100);
     const cov = Math.round((econ.publicCoverage || 0) * 100);
-    return `目標：把地塊開發到 75%（現 ${mature}%）、設施照顧範圍到 25%（現 ${cov}%），連續兩季（每季 3 分鐘）達標，拿到蓋紀念碑的許可`;
+    return `目標：開發 75%（現 ${mature}%）＋照顧 25%（現 ${cov}%），連兩季達標拿許可`;
   }
   const stage = econ.monument < 50 ? 0 : 1;
-  if (!canUpgradeStage(econ, stage + 1)) return '目標：提升道路容量（土木工程→道路升級；升到 Lv2 通橋，可砍對岸樹林）';
+  if (!canUpgradeStage(econ, stage + 1)) return '目標：升級道路（Lv2 通橋砍對岸樹）';
   if (econ.wood < 10) return '目標：採集木材推進紀念碑';
   return '目標：推進紀念碑（村民建造中）';
 }
@@ -84,21 +84,18 @@ export function goalLine(econ) {
 export function hintLine(econ) {
   if (econ.outcome) return '';
   // Shrine island: no permit/build hints; only the early food warning.
-  if (econ.regionId === 'shrine-island') return econ.time < 20 ? '提示：神道島是短程造訪，糧歸零就提前結束——點「淨化祭」、遇神與祭典累積祝福度' : '';
+  if (econ.regionId === 'shrine-island') return econ.time < 20 ? '提示：點淨化祭累積祝福，糧歸零提前結束' : '';
   // Build-feedback ticket: early hint must not fight the primary
   // button (blind test 3: hint said 穩糧 while button said 採木).
   // Food emergency agrees with recommendedAction; otherwise point
   // at the button instead of naming a different action.
   if (econ.time < 20) return econ.food < 25
-    ? '提示：先穩住糧食，糧歸零村民效率減半——點下方綠色建議鈕派村民採糧'
-    : '提示：跟著下方綠色建議鈕做就好；糧歸零效率減半，點村民可查看';
-  if (!econ.monumentPermit) return '提示：蓋市集／水井／倉庫能推高開發比例，拿到紀念碑許可；擴張開新地會拉低開發比例'
-    + (facilities(econ).fire && !facilities(econ).shrine ? '；蓋神社可擴大照顧範圍' : '')
-    // Late-game plain language (blind test 3: trust/road stuck at 0
-    // unexplained). Trust: met needs, build discount max 5 wood.
-    // Road: woodshop -> metal+water -> earth, then upgrade, Lv2 bridge.
-    + '；信任：完成村民需求得信任，蓋東西打折（最多省5木）；道路：木工→鐵工＋水工→土木後可升級，Lv2 通橋';
-  if (econ.monument < 50) return (econ.roadLevel || 0) < 2 ? '提示：許可已拿到，點下方綠色建議鈕「建造」派村民推進紀念碑；道路升到 Lv2 可通橋砍對岸樹林' : '提示：許可已拿到，點下方綠色建議鈕「建造」派村民推進紀念碑';
+    ? '提示：點綠色建議鈕採糧，糧歸零效率減半'
+    : '提示：跟著綠色建議鈕做就好';
+  if (!econ.monumentPermit) return '提示：蓋市集／水井／倉庫推開發'
+    + (facilities(econ).fire && !facilities(econ).shrine ? '；神社擴照顧範圍' : '')
+    + '；完成需求得信任省木，道路 Lv2 通橋';
+  if (econ.monument < 50) return (econ.roadLevel || 0) < 2 ? '提示：點建議鈕推進紀念碑；道路 Lv2 通橋' : '提示：點建議鈕推進紀念碑';
   return '';
 }
 export function resourceLine(econ) {
@@ -178,6 +175,8 @@ export function setupConsole(ctx) {
   primaryBtn.addEventListener('click', () => {
     if (ctx.frameFailed || !primaryAction) return;
     if (primaryAction.kind === 'build') tryBuild(primaryAction.type);
+    else if (primaryAction.kind === 'road') tryRoad();
+    else if (primaryAction.kind === 'commission') tryCommission(primaryAction.type);
     else tryOrder(primaryAction.order);
   });
   const CONSOLE_BUILDS = [['market', '市集'], ['well', '水井'], ['shed', '倉庫'], ['farm', '農田'], ['house', '住宅'], ['woodshop', '木工'], ['metal', '鐵工'], ['water', '水工'], ['fire', '營火'], ['earth', '土木'], ['shrine', '神社']];
@@ -323,7 +322,11 @@ export function setupConsole(ctx) {
     if (primaryAction) {
       const label = primaryAction.kind === 'build'
         ? `建議：蓋${BUILD_LABELS[primaryAction.type] ?? primaryAction.type}（${buildCost(econ, primaryAction.type)}木）`
-        : `建議：${{ food: '採糧', wood: '採木', build: '建造' }[primaryAction.order]}`;
+        : primaryAction.kind === 'road'
+          ? `建議：道路升級 Lv${(econ.roadLevel || 0) + 1}（${ROAD_COSTS[econ.roadLevel || 0]}木）`
+          : primaryAction.kind === 'commission'
+            ? `建議：${primaryAction.type === 'harbor' ? '港邊早市委託（15木）' : '山腳木工坊委託（5木）'}`
+            : `建議：${{ food: '採糧', wood: '採木', build: '建造' }[primaryAction.order]}`;
       // Construction is otherwise invisible for ~40s (no scaffold):
       // name it and its progress on the primary button.
       const building = econ.buildOrder

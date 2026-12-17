@@ -541,6 +541,27 @@ export function recommendedAction(econ) {
       }
     }
   }
+  // P2 ticket (blind test 5: wood piled to 437, recommendation spun
+  // between house and 採木): a surplus pile needs a named sink, and
+  // 採木 must never be recommended into a pile. Sinks the primary
+  // button can execute directly: road upgrade, then commission.
+  // Expansion is not recommended here (needs island state and lowers
+  // the maturity ratio); it stays a drawer choice.
+  if (econ.wood >= 60) {
+    const level = econ.roadLevel || 0;
+    if (facilities(econ).earth && level < ROAD_COSTS.length && econ.wood >= ROAD_COSTS[level]) {
+      return { kind: 'road', reason: `木堆 ${Math.floor(econ.wood)}，升級道路花掉${level === 1 ? '，Lv2 通橋' : ''}` };
+    }
+    for (const type of ['harbor', 'workshop']) {
+      if (!commissionReady(econ, type)) {
+        return { kind: 'commission', type, reason: `木堆 ${Math.floor(econ.wood)}，選委託把木換成${type === 'harbor' ? '糧食' : '紀念碑木效'}` };
+      }
+    }
+    if (econ.monumentPermit && econ.monument < MONUMENT_GOAL) {
+      return { kind: 'order', order: 'build', reason: `木堆 ${Math.floor(econ.wood)}，推進紀念碑消耗` };
+    }
+    return { kind: 'order', order: 'food', reason: `木已堆 ${Math.floor(econ.wood)}，留待許可後蓋紀念碑，先補糧` };
+  }
   if (econ.monumentPermit && econ.monument < MONUMENT_GOAL && econ.wood >= 10) {
     return { kind: 'order', order: 'build', reason: '許可已拿到，推進紀念碑' };
   }
