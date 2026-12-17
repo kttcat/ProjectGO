@@ -153,8 +153,11 @@ renderer.domElement.addEventListener('webglcontextlost', (e) => {
 export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9fb4c6);
 // Debug hook for the C-2 measurement baseline (draw calls + FPS) and
-// diagnostics: expose renderer/scene to the console. Read-only, no gameplay effect.
-window.__pg = { renderer, scene };
+// diagnostics: expose renderer/scene to the console. Read-only, no
+// gameplay effect. Measurement hooks (__pg/__pgDual/__pgEvent/__test)
+// mount only with ?debug=1 — production players get none of them.
+// Measurement tooling must add ?debug=1 to the URL.
+if (DEBUG) window.__pg = { renderer, scene };
 // A1: image-based lighting — without any environment the photo-textured
 // buildings read near-black in daylight (their materials get only the
 // hemisphere + sun). A RoomEnvironment PMREM gives every standard
@@ -330,21 +333,23 @@ let silhouetteMats = []; // tinted by applyLighting (day/night)
 let terrainMats = []; // terrain brightening, lerped day/night
 let lastDayness = 1;
 
-// Debug hook: dual-load state for measurement / troubleshooting.
-window.__pgDual = {
-  get modelCenter() { return { x: modelCenter.x, y: modelCenter.y, z: modelCenter.z }; },
-  get modelPosition() { return model ? { x: model.position.x, y: model.position.y, z: model.position.z } : null; },
-  get atlasPosition() { return atlasModel ? { x: atlasModel.position.x, y: atlasModel.position.y, z: atlasModel.position.z } : null; },
-  get roadCollisionState() { return roadCollisionState; },
-  get camCollisionState() { return camCollisionState; },
-  get atlasLoaded() { return atlasLoaded; },
-  get procLoaded() { return !!procGroup; },
-  get silhouetteLoaded() { return silhouetteLoaded; },
-  get bryceLoaded() { return !!getBryce(); },
-  // fixed camera for measurement views (spawn is the default walk view).
-  // camOverride freezes the walk camera until spawn/G/reset clears it.
-  setView(x, y, z, tx, ty, tz) { setCamOverride(true); camera.position.set(x, y, z); camera.lookAt(tx, ty, tz); },
-};
+if (DEBUG) {
+  // Debug hook: dual-load state for measurement / troubleshooting.
+  window.__pgDual = {
+    get modelCenter() { return { x: modelCenter.x, y: modelCenter.y, z: modelCenter.z }; },
+    get modelPosition() { return model ? { x: model.position.x, y: model.position.y, z: model.position.z } : null; },
+    get atlasPosition() { return atlasModel ? { x: atlasModel.position.x, y: atlasModel.position.y, z: atlasModel.position.z } : null; },
+    get roadCollisionState() { return roadCollisionState; },
+    get camCollisionState() { return camCollisionState; },
+    get atlasLoaded() { return atlasLoaded; },
+    get procLoaded() { return !!procGroup; },
+    get silhouetteLoaded() { return silhouetteLoaded; },
+    get bryceLoaded() { return !!getBryce(); },
+    // fixed camera for measurement views (spawn is the default walk view).
+    // camOverride freezes the walk camera until spawn/G/reset clears it.
+    setView(x, y, z, tx, ty, tz) { setCamOverride(true); camera.position.set(x, y, z); camera.lookAt(tx, ty, tz); },
+  };
+}
 
 // Shared tail of the buildings half of dual-load (atlas or proc):
 // clear the OOM flag, report loaded, start the silhouette layer.
@@ -1659,7 +1664,7 @@ function onLoaded(gltf, name) {
   if (procGroup) { scene.remove(procGroup); disposeModel(procGroup); procGroup = null; procBoxes = null; procMats = []; }
   setModel(gltf.scene);
   model.userData.name = name;
-  window.__pg.loadedGlb = name;
+  if (window.__pg) window.__pg.loadedGlb = name; // debug hook only (?debug=1)
   model.traverse((o) => {
     if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
   });
@@ -1941,73 +1946,75 @@ export function updateFpsThrottle(fps, windowSeconds) {
     lowFpsTime = 0;
   }
 }
-window.__pg.throttleState = () => ({ level: throttleLevel, lowFpsTime, cooldown: throttleCooldown, active: throttleActive() });
+if (DEBUG) {
+  window.__pg.throttleState = () => ({ level: throttleLevel, lowFpsTime, cooldown: throttleCooldown, active: throttleActive() });
 
-// PERF-01 measurement hook: one snapshot for baseline runs (fixed camera,
-// record calls/triangles/geometries/textures, frame time, DPR, loaded glb,
-// collision activation). Read-only; no visual change.
-window.__pg.collisionState = () => ({
-  road: !!roadGrid, footprint: !!footGrid, camBoxes: !!camBoxes,
-  roadTried: roadDataTried, camTried: camBoxesTried,
-  roadState: roadCollisionState, camState: camCollisionState,
-});
-window.__pg.perfSnapshot = () => ({
-  build: BUILD_VERSION,
-  fps: lastFps,
-  frameMs: lastFrameMs,
-  fpsWindowMs: lastFpsWindowMs,
-  calls: renderer.info.render.calls,
-  triangles: renderer.info.render.triangles,
-  geometries: renderer.info.memory.geometries,
-  textures: renderer.info.memory.textures,
-  pixelRatio: renderer.getPixelRatio(),
-  shadowsOn,
-  shadow: {
-    mapSize: sun.shadow.mapSize.x,
-    normalBias: sun.shadow.normalBias,
-    cameraHalf: sun.shadow.camera.right,
-    cameraFar: sun.shadow.camera.far,
-  },
-  loadedGlb: window.__pg.loadedGlb || null,
-  collision: window.__pg.collisionState(),
-  camera: camera ? camera.position.toArray() : null,
-});
-
-// PERF-03: same-viewpoint shadow A/B. Holds the camera still, samples
-// shadows off then on over N frames each, restores the prior setting.
-// Compare frameMs/calls between the two halves only — a culled viewpoint
-// says nothing about the whole map.
-window.__pg.measureShadowCost = async (frames = 120) => {
-  const waitFrames = (n) => new Promise((res) => {
-    let i = 0;
-    const step = () => (++i >= n ? res() : requestAnimationFrame(step));
-    requestAnimationFrame(step);
+  // PERF-01 measurement hook: one snapshot for baseline runs (fixed camera,
+  // record calls/triangles/geometries/textures, frame time, DPR, loaded glb,
+  // collision activation). Read-only; no visual change.
+  window.__pg.collisionState = () => ({
+    road: !!roadGrid, footprint: !!footGrid, camBoxes: !!camBoxes,
+    roadTried: roadDataTried, camTried: camBoxesTried,
+    roadState: roadCollisionState, camState: camCollisionState,
   });
-  const sample = async (on) => {
-    setShadows(on);
-    await waitFrames(15); // let shader recompile / shadow map settle
-    let calls = 0, tris = 0;
-    const t0 = performance.now();
-    for (let i = 0; i < frames; i++) {
-      await waitFrames(1);
-      calls += renderer.info.render.calls;
-      tris += renderer.info.render.triangles;
-    }
-    const ms = performance.now() - t0;
-    return { frameMs: ms / frames, calls: calls / frames, triangles: tris / frames };
+  window.__pg.perfSnapshot = () => ({
+    build: BUILD_VERSION,
+    fps: lastFps,
+    frameMs: lastFrameMs,
+    fpsWindowMs: lastFpsWindowMs,
+    calls: renderer.info.render.calls,
+    triangles: renderer.info.render.triangles,
+    geometries: renderer.info.memory.geometries,
+    textures: renderer.info.memory.textures,
+    pixelRatio: renderer.getPixelRatio(),
+    shadowsOn,
+    shadow: {
+      mapSize: sun.shadow.mapSize.x,
+      normalBias: sun.shadow.normalBias,
+      cameraHalf: sun.shadow.camera.right,
+      cameraFar: sun.shadow.camera.far,
+    },
+    loadedGlb: window.__pg.loadedGlb || null,
+    collision: window.__pg.collisionState(),
+    camera: camera ? camera.position.toArray() : null,
+  });
+
+  // PERF-03: same-viewpoint shadow A/B. Holds the camera still, samples
+  // shadows off then on over N frames each, restores the prior setting.
+  // Compare frameMs/calls between the two halves only — a culled viewpoint
+  // says nothing about the whole map.
+  window.__pg.measureShadowCost = async (frames = 120) => {
+    const waitFrames = (n) => new Promise((res) => {
+      let i = 0;
+      const step = () => (++i >= n ? res() : requestAnimationFrame(step));
+      requestAnimationFrame(step);
+    });
+    const sample = async (on) => {
+      setShadows(on);
+      await waitFrames(15); // let shader recompile / shadow map settle
+      let calls = 0, tris = 0;
+      const t0 = performance.now();
+      for (let i = 0; i < frames; i++) {
+        await waitFrames(1);
+        calls += renderer.info.render.calls;
+        tris += renderer.info.render.triangles;
+      }
+      const ms = performance.now() - t0;
+      return { frameMs: ms / frames, calls: calls / frames, triangles: tris / frames };
+    };
+    const original = shadowsOn;
+    const off = await sample(false);
+    const on = await sample(true);
+    setShadows(original);
+    syncSettingsUI();
+    return {
+      viewpoint: camera ? camera.position.toArray() : null,
+      off, on,
+      deltaFrameMs: on.frameMs - off.frameMs,
+      deltaCalls: on.calls - off.calls,
+    };
   };
-  const original = shadowsOn;
-  const off = await sample(false);
-  const on = await sample(true);
-  setShadows(original);
-  syncSettingsUI();
-  return {
-    viewpoint: camera ? camera.position.toArray() : null,
-    off, on,
-    deltaFrameMs: on.frameMs - off.frameMs,
-    deltaCalls: on.calls - off.calls,
-  };
-};
+}
 
 // which GPU is the browser actually using? (dual-GPU laptops often run
 // Chrome on the integrated GPU, which is the #1 cause of low FPS here)

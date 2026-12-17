@@ -828,20 +828,22 @@ export function updateEvent() {
   openEventMessage();
 }
 
-// Measurement / debug hook.
-window.__pgEvent = {
-  get stage() { return eventStage; },
-  get done() { return eventDone; },
-  get cardOpen() { return eventCardOpen; },
-  get stored() { return lsGet(EVENT_KEY); },
-  get centre() { return eventTriggerCentre(); },
-  get marker() { return pierDeck ? eventMarkerPos() : null; },
-  reset() {
-    lsDel(EVENT_KEY);
-    eventDone = false;
-    eventStage = 'idle';
-    eventSuppressed = false;
-    hideEventCard();
-    removeEventMarker();
-  },
-};
+if (new URLSearchParams(location.search).get('debug') === '1') {
+  // Measurement / debug hook: ?debug=1 only (see engine.js).
+  window.__pgEvent = {
+    get stage() { return eventStage; },
+    get done() { return eventDone; },
+    get cardOpen() { return eventCardOpen; },
+    get stored() { return lsGet(EVENT_KEY); },
+    get centre() { return eventTriggerCentre(); },
+    get marker() { return pierDeck ? eventMarkerPos() : null; },
+    reset() {
+      lsDel(EVENT_KEY);
+      eventDone = false;
+      eventStage = 'idle';
+      eventSuppressed = false;
+      hideEventCard();
+      removeEventMarker();
+    },
+  };
+}
