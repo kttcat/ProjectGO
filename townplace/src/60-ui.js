@@ -2,7 +2,7 @@
 // out of 40-gfx; closure state arrives via ctx, logic verbatim).
 import { contentBuildings, needProgress, facilities, populationCap, canUpgradeStage, purifyNote, orderBuild, unlockExpansion, upgradeRoad, acceptCommission, commissionReady, buildCost, recommendedAction, ROAD_COSTS, MAX_FARMS, MAX_HOUSES, FACILITY_PREREQS } from './20-econ.js';
 import { purificationRite } from './15-region.js';
-import { serializeGame, applySave, storageGet, storageSet, healthGet } from './55-save.js';
+import { serializeGame, applySave, storageGet, storageSet, healthGet, exportSaveText, importSaveText } from './55-save.js';
 import { parseHealthInput, applyHealth, isHealthActive } from './25-health.js';
 import { cyclePart, cycleColor } from './35-doll.js';
 import { healthLine } from './25-health.js';
@@ -384,6 +384,30 @@ export function setupConsole(ctx) {
     // Feedback entry (subtraction: one button, no form system): opens a
     // prefilled GitHub issue; the player edits before submitting, so
     // device/perf lines below are theirs to keep or delete.
+    // Export/import save JSON (cross-device; import migrates old versions).
+    setButton('export-save', '匯出存檔', '', () => {
+      try {
+        const blob = new Blob([exportSaveText(effectiveSeed, island, econ, villagers)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = 'townplace-save.json'; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        say('已匯出存檔');
+      } catch { say('匯出失敗'); }
+    }, groupSystemEl);
+    setButton('import-save', '匯入存檔', '', () => {
+      const input = document.createElement('input');
+      input.type = 'file'; input.accept = 'application/json,.json';
+      input.onchange = async () => {
+        try {
+          const text = await input.files[0].text();
+          if (!importSaveText(text, island, econ, villagers, effectiveSeed)) { say('匯入失敗：存檔格式不對'); return; }
+          seenBuildSeq = econ.lastBuild?.seq || 0;
+          villagers.forEach((v, i) => { const doll = ctx.doll(); doll.dollSaves[i] = v.doll; if (doll.villagerMeshes[i]) doll.rebuildVillager(i); else doll.addVillagerMesh(i); });
+          say('已匯入存檔');
+        } catch { say('匯入失敗：存檔格式不對'); }
+      };
+      input.click();
+    }, groupSystemEl);
     setButton('feedback', '意見回饋', '', () => { window.open(feedbackUrl(), '_blank', 'noopener'); }, groupSystemEl);
     // Doll outfit: cycle the selected villager's part or color.
     // (P2-2 floating bar is out of scope; the group is hidden when no
