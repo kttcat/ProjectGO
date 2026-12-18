@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
 import { createWorld } from './05-state.js';
+import { mulberry32 } from './00-util.js';
 import { createIsland } from './10-island.js';
 import { createEcon } from './20-econ.js';
 import { createVillagers } from './30-ai.js';
@@ -250,8 +251,8 @@ export function start(seed, regionId = 'main') {
   // 0x6f859c, sun 0xffe8c0. Season tints below shift within these roles,
   // never across them.
   const PALETTE = {
-    sky: 0xfdf3e3, fog: 0xfdf3e3, sea: 0x93cfe6, ripple: 0x7fbfe0,
-    ground: 0x9ccc7e, groundIsland: 0xadd79b, rim: 0xf2e3c6,
+    sky: 0xfdf3e3, fog: 0xfdf3e3, sea: 0x6fc7d9, ripple: 0x54b3cc,
+    ground: 0x7fc95e, groundIsland: 0x93d973, rim: 0xf7e7bd,
     wall: 0xf7ead1, roof: 0xf28482, accent: 0xef476f, wood: 0xc9a17a,
   };
   scene.background = new THREE.Color(PALETTE.sky);
@@ -323,27 +324,62 @@ export function start(seed, regionId = 'main') {
     }
     if (env <= 0) return 0;
     const k = (Math.PI * 2) / UND.wave;
+    if (new URLSearchParams(location.search).get('ridged') === '1') {
+      const r1 = 1 - Math.abs(Math.sin(k * (x * 0.8 + z * 0.6) + 1.3));
+      const r2 = 1 - Math.abs(Math.sin(k * 1.7 * (x * -0.45 + z * 0.89) + 4.1));
+      return UND.amp * env * Math.pow(0.65 * r1 + 0.35 * r2, 2);
+    }
     const w1 = 0.5 + 0.5 * Math.sin(k * (x * 0.8 + z * 0.6) + 1.3);
     const w2 = 0.5 + 0.5 * Math.sin(k * 1.7 * (x * -0.45 + z * 0.89) + 4.1);
     return UND.amp * env * (0.65 * w1 + 0.35 * w2);
   }
+  // Radial falloff prototype (2026-12-18): smoothstep profile
+  // (derivative 0 at rim and waterline, reaches seaY exactly, no
+  // 0.05 step) + angular shoreline warp so the coast is not a
+  // perfect circle. Top (r<=topR-0.6) untouched: gameplay landings
+  // unchanged. Rollback: ?nofalloff=1 (linear profile, round coast).
+  const noFalloff = new URLSearchParams(location.search).get('nofalloff') === '1';
+  const shoreWarp = (x, z) => {
+    const th = Math.atan2(z, x);
+    const lobe = (c, a) => a * Math.pow(Math.max(0, Math.cos(th - c)), 6);
+    return 0.34 * Math.sin(3 * th + 1.7) + 0.2 * Math.sin(5 * th + 0.4) + 0.11 * Math.sin(8 * th + 2.9)
+      + lobe(0.7, 0.85) + lobe(3.6, 0.6); // headlands SE + NW
+  };
   function heightAt(x, z) {
     const r = Math.hypot(x, z);
-    if (r <= TERRAIN.topR) return TERRAIN.topY + undulation(x, z);
-    if (r >= TERRAIN.baseR) return TERRAIN.seaY;
-    const t = (r - TERRAIN.topR) / (TERRAIN.baseR - TERRAIN.topR);
-    return TERRAIN.topY + t * (-TERRAIN.depth - TERRAIN.topY);
+    if (noFalloff) {
+      if (r <= TERRAIN.topR) return TERRAIN.topY + undulation(x, z);
+      if (r >= TERRAIN.baseR) return TERRAIN.seaY;
+      const t = (r - TERRAIN.topR) / (TERRAIN.baseR - TERRAIN.topR);
+      return TERRAIN.topY + t * (-TERRAIN.depth - TERRAIN.topY);
+    }
+    const re = r - shoreWarp(x, z) * smooth01((r - 11) / 2.5);
+    if (re <= TERRAIN.topR) return TERRAIN.topY + undulation(x, z);
+    if (re >= TERRAIN.baseR) return TERRAIN.seaY;
+    const t = (re - TERRAIN.topR) / (TERRAIN.baseR - TERRAIN.topR);
+    return TERRAIN.topY + (TERRAIN.seaY - TERRAIN.topY) * smooth01(t);
   }
   const groundY = (x, z, lift = 0) => heightAt(x, z) + lift;
 
-  const ground = new THREE.Mesh(
-    new THREE.CylinderGeometry(TERRAIN.topR, TERRAIN.baseR, TERRAIN.depth, 40),
-    paper(isIsland ? PALETTE.groundIsland : PALETTE.ground) // shrine island: paler green ground
-  );
-  // Skirt cylinder sits 0.02 low: its flat cap must not poke through
-  // undulation dips; the displaced top disc below is the real surface.
-  ground.position.y = TERRAIN.topY - TERRAIN.depth / 2 - 0.02;
-  scene.add(ground);
+  // Skirt ring displaced by heightAt itself (falloff prototype):
+  // the old linear cone could not follow the smooth warped profile.
+  const skirtGeo = new THREE.RingGeometry(TERRAIN.topR - 0.7, TERRAIN.baseR + 0.9, 96, 7);
+  skirtGeo.rotateX(-Math.PI / 2);
+  {
+    const sp = skirtGeo.attributes.position, scol2 = [];
+    const gCol = new THREE.Color(isIsland ? PALETTE.groundIsland : PALETTE.ground);
+    const sCol = new THREE.Color(0xf2e3c6);
+    for (let i = 0; i < sp.count; i++) {
+      const x = sp.getX(i), z = sp.getZ(i);
+      const y = heightAt(x, z);
+      sp.setY(i, y - 0.02);
+      const c = gCol.clone().lerp(sCol, smooth01((-y - 0.75) / 0.45)); // green holds longer down the slope
+      scol2.push(c.r, c.g, c.b);
+    }
+    skirtGeo.setAttribute('color', new THREE.Float32BufferAttribute(scol2, 3));
+  }
+  const skirtMat = paper(0xffffff); skirtMat.vertexColors = true;
+  scene.add(new THREE.Mesh(skirtGeo, skirtMat));
   // Island top surface: ring-segmented disc displaced by heightAt
   // itself (same source as every landing point). flatShading derives
   // facet normals in-shader, so the rises read as paper facets.
@@ -382,8 +418,8 @@ export function start(seed, regionId = 'main') {
       const x = pos.getX(i), z = pos.getZ(i);
       pos.setY(i, heightAt(x, z));
       const r = Math.hypot(x, z);
-      const t = Math.min(1, Math.max(0, (r - 10.8) / (TERRAIN.topR - 10.8)));
-      sandAmt[i] = noShore ? 0 : t * t * (3 - 2 * t) * 0.6;
+      const t = Math.min(1, Math.max(0, (r - 11.4) / (TERRAIN.topR - 11.4))); // sand blend starts later (fix: tan apron too wide)
+      sandAmt[i] = noShore ? 0 : t * t * (3 - 2 * t) * 0.55;
       const n = noNoise ? 0.5 : fbm(x * 0.28, z * 0.28);
       const m = 0.85 + 0.17 * n;
       noiseCol[i * 3] = Math.min(1, m * (1 + 0.05 * (n - 0.5)));
@@ -406,7 +442,9 @@ export function start(seed, regionId = 'main') {
   const groundTopMat = paper(isIsland ? PALETTE.groundIsland : PALETTE.ground);
   groundTopMat.vertexColors = true;
   const groundTop = new THREE.Mesh(topGeo, groundTopMat);
+  const waveTimePin = (() => { const v = new URLSearchParams(location.search).get('wavetime'); return v === null ? null : parseFloat(v); })();
   scene.add(groundTop);
+  const seaTime = { value: 0 };
   // Shore band (uyu 2026-12-18 岸邊優化): the old cream rim cylinder
   // sat inside the green skirt slope and was invisible — grass ran
   // straight into the sea with a hard waterline. Replace it with a
@@ -416,24 +454,68 @@ export function start(seed, regionId = 'main') {
   // just offshore. Paper() materials, so planet bend applies and the
   // shore hugs the dome. Rollback: ?noshore=1 restores the bare slope.
   if (new URLSearchParams(location.search).get('noshore') !== '1') {
-    const shoreGeo = new THREE.RingGeometry(14.15, 15.3, 72, 5);
+    const shoreGeo = new THREE.RingGeometry(14.8, 15.5, 96, 6); // narrowed from 14.05-15.75
     shoreGeo.rotateX(-Math.PI / 2);
     const dry = new THREE.Color(PALETTE.rim), wet = new THREE.Color(0xd6bd92);
     const spos = shoreGeo.attributes.position, scol = [];
     for (let i = 0; i < spos.count; i++) {
       const x = spos.getX(i), z = spos.getZ(i), r = Math.hypot(x, z);
       spos.setY(i, Math.max(heightAt(x, z), TERRAIN.seaY) + 0.02);
-      const c = dry.clone().lerp(wet, Math.min(1, Math.max(0, (r - 14.15) / 1.15)));
+      const c = dry.clone().lerp(wet, smooth01((-heightAt(x, z) - 0.55) / 0.65));
       scol.push(c.r, c.g, c.b);
     }
     shoreGeo.setAttribute('color', new THREE.Float32BufferAttribute(scol, 3));
     shoreGeo.computeVertexNormals();
     const shoreMat = paper(0xffffff); shoreMat.vertexColors = true;
     scene.add(new THREE.Mesh(shoreGeo, shoreMat));
-    const foam = new THREE.Mesh(new THREE.RingGeometry(15.28, 15.62, 72), paper(0xfdf6e9));
-    foam.rotation.x = -Math.PI / 2;
-    foam.position.y = TERRAIN.seaY + 0.03;
-    scene.add(foam);
+    // Animated shoreline foam (2026-12-18): two lapping bands with
+    // angular breakup, shared seaTime uniform, planet bend replicated.
+    // ?nofoam=1 restores the static foam ring.
+    if (new URLSearchParams(location.search).get('nofoam') === '1') {
+      const foam = new THREE.Mesh(new THREE.RingGeometry(15.28, 15.62, 72), paper(0xfdf6e9));
+      foam.rotation.x = -Math.PI / 2;
+      foam.position.y = TERRAIN.seaY + 0.03;
+      scene.add(foam);
+    } else {
+      const foamMat = new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false,
+        uniforms: { uTime: seaTime, uPlanetBend: planetUniform },
+        vertexShader: `
+          uniform float uPlanetBend;
+          varying vec3 vW;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            float d2 = dot(wp.xz, wp.xz);
+            wp.y -= uPlanetBend * 9.0 * (1.0 - exp(-d2 / 512.0));
+            vW = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }`,
+        fragmentShader: `
+          uniform float uTime;
+          varying vec3 vW;
+          float warp(float th) {
+            return 0.34 * sin(3.0 * th + 1.7) + 0.2 * sin(5.0 * th + 0.4) + 0.11 * sin(8.0 * th + 2.9)
+              + 0.85 * pow(max(0.0, cos(th - 0.7)), 6.0) + 0.6 * pow(max(0.0, cos(th - 3.6)), 6.0);
+          }
+          void main() {
+            float r = length(vW.xz);
+            float th = atan(vW.z, vW.x);
+            float d = r - warp(th) - 15.0; // signed distance past waterline
+            float lap = sin(uTime * 0.9 + sin(th * 3.0) * 1.2) * 0.16;
+            float band1 = smoothstep(0.42, 0.05, abs(d - 0.12 - lap));
+            float band2 = smoothstep(0.3, 0.04, abs(d - 0.75 - lap * 1.6)) * 0.55;
+            float breakup = 0.55 + 0.45 * sin(th * 23.0 + sin(th * 7.0) * 3.0 + uTime * 0.35);
+            float a = clamp((band1 + band2) * breakup, 0.0, 1.0) * 0.85;
+            a *= smoothstep(-0.55, -0.1, d) * (1.0 - smoothstep(1.1, 1.6, d));
+            gl_FragColor = vec4(vec3(1.0, 0.99, 0.95), a);
+          }`,
+      });
+      const foam = new THREE.Mesh(new THREE.RingGeometry(14.3, 16.8, 96, 4), foamMat);
+      foam.rotation.x = -Math.PI / 2;
+      foam.position.y = TERRAIN.seaY + 0.045;
+      foam.renderOrder = 3;
+      scene.add(foam);
+    }
   }
   // RingGeometry with radial segments (not a centre-fan circle) so the
   // planet bend curves the sea smoothly and the shore ripples stay on
@@ -441,7 +523,6 @@ export function start(seed, regionId = 'main') {
   // Beer-Lambert water depth (2026-12-18): shallow shore bright,
   // deep water absorbs red first. Coefficient halved vs prototype.
   // Rollback: ?nobeer=1.
-  const seaTime = { value: 0 };
   const seaMat = paper(PALETTE.sea);
   if (new URLSearchParams(location.search).get('nobeer') !== '1') {
     const prevBeer = seaMat.onBeforeCompile;
@@ -459,8 +540,48 @@ export function start(seed, regionId = 'main') {
     };
     seaMat.customProgramCacheKey = () => 'planet-bend-beer';
   }
+  // Gerstner vertex-displaced ocean (2026-12-18 prototype): 3 waves,
+  // horizontal+vertical displacement in the vertex shader, amplitude
+  // faded at the shore (foam ring stays put) and into the far calm.
+  // Flat-shading derivative normals facet the crests = paper-cut water.
+  // Crest tint in fragment. ?nogerstner=1 rollback (orig geometry too),
+  // ?waveamp=N amplitude scale, ?wavetime=T pins seaTime for shots.
+  const gerstnerOn = new URLSearchParams(location.search).get('nogerstner') !== '1';
+  const waveAmp = parseFloat(new URLSearchParams(location.search).get('waveamp') ?? '1.8') || 1.8; // amp 1.8 default (2026-12-18: amp 1 too subtle for +12% tris)
+  if (gerstnerOn) {
+    const prevG = seaMat.onBeforeCompile;
+    seaMat.onBeforeCompile = (shader) => {
+      prevG(shader);
+      shader.uniforms.uSeaTime = seaTime;
+      shader.uniforms.uWaveAmp = { value: waveAmp };
+      shader.vertexShader = 'uniform float uSeaTime; uniform float uWaveAmp; varying float vCrest;\n'
+        + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          vec2 wp = vec2(position.x, -position.y); // local ring -> world xz
+          float rr = length(wp);
+          float fade = smoothstep(15.8, 21.0, rr) * (1.0 - smoothstep(42.0, 58.0, rr));
+          vec2 disp = vec2(0.0); float h = 0.0;
+          // 3 Gerstner waves: dir, steepness Q, wavelength, speed, amp
+          #define GWAVE(dx, dy, q, lam, spd, a) { vec2 d = normalize(vec2(dx, dy)); float k = 6.28318 / lam; float f = k * (dot(d, wp) - spd * uSeaTime); disp += q * a * d * cos(f); h += a * sin(f); }
+          GWAVE(1.0, 0.35, 0.55, 9.0, 1.15, 0.075)
+          GWAVE(-0.6, 1.0, 0.45, 5.2, 1.5, 0.045)
+          GWAVE(0.8, -0.9, 0.35, 2.9, 1.9, 0.022)
+          float amp = fade * uWaveAmp;
+          transformed.x += disp.x * amp;
+          transformed.y -= disp.y * amp; // world z -> local -y
+          transformed.z += h * amp;
+          vCrest = clamp(h / 0.142, -1.0, 1.0) * fade;
+        }`);
+      shader.fragmentShader = 'varying float vCrest;\n' + shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.99, 1.0), smoothstep(0.55, 1.0, vCrest) * 0.35);`);
+    };
+    seaMat.customProgramCacheKey = () => 'planet-bend-beer-gerstner';
+  }
   const sea = new THREE.Mesh(
-    new THREE.RingGeometry(0.01, 60, 48, 20),
+    gerstnerOn ? new THREE.RingGeometry(0.01, 60, 128, 36)
+               : new THREE.RingGeometry(0.01, 60, 48, 20),
     seaMat
   );
   sea.rotation.x = -Math.PI / 2;
@@ -523,6 +644,139 @@ export function start(seed, regionId = 'main') {
     const wfc = createWfcDecor({ THREE, paper, groundY, island, seed });
     scene.add(wfc.group);
     if (window.__townplace) window.__townplace.wfc = wfc.stats;
+  }
+
+  // Tropical grass tufts (2026-12-18): instanced paper blades on the
+  // outer ring, deterministic scatter, +1 draw call. ?nograss=1.
+  if (!isIsland && new URLSearchParams(location.search).get('nograss') !== '1') {
+    const blade = new THREE.ConeGeometry(0.09, 0.55, 4);
+    blade.translate(0, 0.27, 0);
+    const tuftMat = paper(0x5dbb4a);
+    const N = 420;
+    const tufts = new THREE.InstancedMesh(blade, tuftMat, N);
+    const dummy = new THREE.Object3D();
+    let placed = 0, guard = 0;
+    const trand = mulberry32(effectiveSeed * 7919 + 13);
+    while (placed < N && guard++ < N * 30) {
+      const th = trand() * Math.PI * 2;
+      const rr = 6.5 + trand() * 6.2;
+      const x = Math.cos(th) * rr, z = Math.sin(th) * rr;
+      if (Array.isArray(island.river) && Math.abs(z - 7.2) < 1.4) continue;
+      if (Math.abs(z) < 0.9 && Math.abs(x) < 9.5) continue; // road arms
+      if (Math.abs(x - 3.5) < 0.9 && z > 3.5) continue; // approach
+      dummy.position.set(x, heightAt(x, z), z);
+      dummy.rotation.set((trand() - 0.5) * 0.5, trand() * Math.PI, (trand() - 0.5) * 0.5);
+      const sc = 0.7 + trand() * 0.9;
+      dummy.scale.set(sc, sc * (0.8 + trand() * 0.7), sc);
+      dummy.updateMatrix();
+      tufts.setMatrixAt(placed++, dummy.matrix);
+    }
+    tufts.count = placed;
+    tufts.instanceMatrix.needsUpdate = true;
+    scene.add(tufts);
+  }
+
+  // Volcanic rock coast cliff (2026-12-18 prototype): dark basalt
+  // strata blocks along the west/northwest arc, following the warped
+  // shoreline, paper layers. One InstancedMesh, +1 draw call.
+  // ?nocliff=1 rollback.
+  if (!isIsland && new URLSearchParams(location.search).get('nocliff') !== '1') {
+    const block = new THREE.BoxGeometry(1, 1, 1);
+    const cliffMat = paper(0xffffff); // instance colours carry the basalt tone (dark mat x dark instance = black)
+    const layers = 4, segs = 26;
+    const cliff = new THREE.InstancedMesh(block, cliffMat, layers * segs);
+    const dummy = new THREE.Object3D();
+    const crand = mulberry32(effectiveSeed * 104729 + 7);
+    const col = new THREE.Color();
+    let ci = 0;
+    for (let i = 0; i < segs; i++) {
+      const th = Math.PI * 0.52 + (i / (segs - 1)) * Math.PI * 0.66; // S..SW..W..NW arc
+      const warp = shoreWarp(Math.cos(th), Math.sin(th));
+      const baseR = 14.55 + warp;
+      const hgt = 1.5 + Math.sin((i / (segs - 1)) * Math.PI) * 1.7 + crand() * 0.5;
+      const pocket = (i >= 7 && i <= 9) || (i >= 17 && i <= 18); // pocket beaches between cliffs
+      for (let l = 0; l < layers; l++) {
+        if (pocket) { dummy.position.set(0, -50, 0); dummy.scale.set(0.001, 0.001, 0.001); dummy.rotation.set(0,0,0); dummy.updateMatrix(); cliff.setMatrixAt(ci, dummy.matrix); col.setHSL(0.75,0.1,0.34); cliff.setColorAt(ci, col); ci++; continue; }
+        const f = l / layers;
+        const rr = baseR - f * 0.85;
+        dummy.position.set(Math.cos(th) * rr, TERRAIN.seaY + (hgt * (l + 0.5)) / layers, Math.sin(th) * rr);
+        dummy.rotation.set(0, -th + Math.PI / 2 + (crand() - 0.5) * 0.14, 0);
+        dummy.scale.set(1.45 + crand() * 0.7, hgt / layers + 0.04, 1.15 - f * 0.35); // varied segment width
+        dummy.updateMatrix();
+        cliff.setMatrixAt(ci, dummy.matrix);
+        col.setHSL(0.75, 0.1, 0.34 + f * 0.1 + crand() * 0.04); // lifted one step from near-black
+        cliff.setColorAt(ci, col);
+        ci++;
+      }
+    }
+    cliff.instanceMatrix.needsUpdate = true;
+    if (cliff.instanceColor) cliff.instanceColor.needsUpdate = true;
+    scene.add(cliff);
+  }
+
+  // Shore/cliff shrubs + miscanthus 芒草 (2026-12-18): instanced,
+  // chunk-seeded scatter (scatterVegetationOnChunk pattern: per-chunk
+  // deterministic hash, single InstancedMesh so calls stay flat).
+  // Miscanthus sways via onBeforeCompile vertex shader (mc-sway
+  // concept), phase from instance position, one shared uniform.
+  if (!isIsland && new URLSearchParams(location.search).get('noshrub') !== '1') {
+    const shrubGeo = new THREE.IcosahedronGeometry(0.34, 0);
+    shrubGeo.scale(1, 0.72, 1); shrubGeo.translate(0, 0.22, 0);
+    const shrubs = new THREE.InstancedMesh(shrubGeo, paper(0x4e9e57), 160);
+    const dummy = new THREE.Object3D(); const col = new THREE.Color();
+    let placed = 0;
+    for (let cx = -2; cx <= 2 && placed < 160; cx++) for (let cz = -2; cz <= 2 && placed < 160; cz++) {
+      const rand = mulberry32((effectiveSeed * 31 + (cx + 8) * 131 + (cz + 8) * 17) | 0);
+      for (let i = 0; i < 14 && placed < 160; i++) {
+        const x = cx * 6 + (rand() * 2 - 1) * 3, z = cz * 6 + (rand() * 2 - 1) * 3;
+        const r = Math.hypot(x, z);
+        if (r < 8 || r > 13.1) continue;
+        if (Math.abs(z - 7.2) < 1.5 || (Math.abs(z) < 0.9 && Math.abs(x) < 9.5)) continue;
+        dummy.position.set(x, heightAt(x, z), z);
+        dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+        const sc = 0.7 + rand() * 0.9; dummy.scale.set(sc, sc, sc);
+        dummy.updateMatrix(); shrubs.setMatrixAt(placed, dummy.matrix);
+        col.setHSL(0.33 + rand() * 0.05, 0.42, 0.3 + rand() * 0.14);
+        shrubs.setColorAt(placed, col); placed++;
+      }
+    }
+    shrubs.count = placed; shrubs.instanceMatrix.needsUpdate = true;
+    if (shrubs.instanceColor) shrubs.instanceColor.needsUpdate = true;
+    scene.add(shrubs);
+    // Miscanthus: pale plumes on thin stems, outer ring + cliff top edge
+    const plume = new THREE.ConeGeometry(0.05, 0.62, 5); // smaller (fix: read as wooden stakes)
+    plume.translate(0, 0.52, 0);
+    const miscMat = paper(0xd8c9a3);
+    const prevMisc = miscMat.onBeforeCompile;
+    miscMat.onBeforeCompile = (shader) => {
+      prevMisc(shader);
+      shader.uniforms.uSwayTime = seaTime;
+      shader.vertexShader = 'uniform float uSwayTime;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         #ifdef USE_INSTANCING
+           vec2 ipos = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
+           float swayPh = ipos.x * 1.7 + ipos.y * 2.3;
+           float swayW = pow(clamp(position.y / 1.15, 0.0, 1.0), 2.0);
+           transformed.x += sin(uSwayTime * 1.6 + swayPh) * 0.09 * swayW;
+           transformed.z += cos(uSwayTime * 1.25 + swayPh * 1.3) * 0.06 * swayW;
+         #endif`);
+    };
+    miscMat.customProgramCacheKey = () => 'planet-bend-miscanthus';
+    const misc = new THREE.InstancedMesh(plume, miscMat, 150); // halved from 300 (too dense)
+    let mp = 0; const mrand = mulberry32(effectiveSeed * 31337 + 5);
+    let guard = 0;
+    while (mp < 150 && guard++ < 9000) {
+      const th = mrand() * Math.PI * 2, rr = 9 + mrand() * 4.1;
+      const x = Math.cos(th) * rr, z = Math.sin(th) * rr;
+      if (Math.abs(z - 7.2) < 1.4 || (Math.abs(z) < 0.9 && Math.abs(x) < 9.5)) continue;
+      dummy.position.set(x, heightAt(x, z), z);
+      dummy.rotation.set((mrand() - 0.5) * 0.35, mrand() * Math.PI, (mrand() - 0.5) * 0.35);
+      const sc = 0.65 + mrand() * 0.55; dummy.scale.set(sc, sc, sc);
+      dummy.updateMatrix(); misc.setMatrixAt(mp++, dummy.matrix);
+    }
+    misc.count = mp; misc.instanceMatrix.needsUpdate = true;
+    scene.add(misc);
   }
 
   // Reef rocks (dual contouring) + metaball clouds (46-reef-cloud):
@@ -1359,9 +1613,16 @@ export function start(seed, regionId = 'main') {
   const noNight = nightParams.get('nonight') === '1';
   const nightPin = nightParams.has('night')
     ? Math.min(1, Math.max(0, parseFloat(nightParams.get('night')) || 0)) : null;
+  // Golden hour (uyu 2026-12-18): warm low sun before sunset and
+  // after sunrise, bell peaks at dusk start (264s) and dawn mid
+  // (456s) on the same 480s cycle. ?golden=0..1 pins, ?nogolden=1
+  // rollback. Long-shadow feel: sun drops toward the bay horizon.
+  const noGolden = nightParams.get('nogolden') === '1';
+  const goldenPin = nightParams.has('golden')
+    ? Math.min(1, Math.max(0, parseFloat(nightParams.get('golden')) || 0)) : null;
   const night = noNight ? null
-    : createNight({ houseMeshes: isIsland ? [] : houseMeshes, applyPlanetBend });
-  if (night) scene.add(night.group);
+    : createNight({ houseMeshes: isIsland ? [] : houseMeshes, applyPlanetBend, villageLights: !isIsland });
+  if (night) { scene.add(night.group); scene.add(night.lights); } // lights resident: constant light count, no dusk program recompile
   const NIGHT_ROLES = { // role: [night hex, blend strength]
     sky: [0x14263f, 1], fog: [0x1b3049, 1], sea: [0x1d4e68, 0.9],
     ripple: [0x2e6b8a, 0.9], ripple2: [0x3a7ca0, 0.9],
@@ -1374,7 +1635,24 @@ export function start(seed, regionId = 'main') {
     .map(([r, [hex, k]]) => [r, { color: new THREE.Color(hex), k }]));
   const LIGHT_DAY = { hemiSky: new THREE.Color(0xfff4dc), hemiGround: new THREE.Color(0x6f859c), sun: new THREE.Color(0xffe8c0) };
   const LIGHT_NIGHT = { hemiSky: new THREE.Color(0x9db8e8), hemiGround: new THREE.Color(0x33455c), sun: new THREE.Color(0xbdd2ff) };
-  let nightFactor = 0, nightManual = null, dayColors = null;
+  const GOLDEN_ROLES = {
+    sky: [0xffd9a3, 0.85], fog: [0xf7c489, 0.8], sea: [0x4fa8b5, 0.45],
+    ripple: [0x7fc4bd, 0.5], ripple2: [0xa8d8c8, 0.5],
+    ground: [0x9db86a, 0.45], groundIsland: [0x9db86a, 0.45],
+    crown: [0x7fae56, 0.4], crownTop: [0xa8c46a, 0.4],
+    crownIsland: [0x7fae56, 0.4], crownTopIsland: [0xa8c46a, 0.4],
+    bush: [0xc47a8a, 0.4], crop: [0xa8c46a, 0.4], grove: [0x6f9e52, 0.4],
+  };
+  const GOLDEN_DEST = Object.fromEntries(Object.entries(GOLDEN_ROLES)
+    .map(([r, [hex, k]]) => [r, { color: new THREE.Color(hex), k }]));
+  const LIGHT_GOLDEN = { hemiSky: new THREE.Color(0xffe3b3), hemiGround: new THREE.Color(0x8a7a5c), sun: new THREE.Color(0xffb347) };
+  let nightFactor = 0, goldenFactor = 0, nightManual = null, goldenManual = null, dayColors = null;
+  const bell = (ph, a, peak, b) => ph < a || ph > b ? 0
+    : ph < peak ? smooth01((ph - a) / (peak - a)) : 1 - smooth01((ph - peak) / (b - peak));
+  const goldenCycle = (time) => {
+    const ph = ((time % 480) + 480) % 480;
+    return Math.max(bell(ph, 216, 264, 312), bell(ph, 408, 456, 504), bell(ph + 480, 408, 456, 504));
+  };
   const nightCycle = (time) => {
     const ph = ((time % 480) + 480) % 480;
     if (ph < 264) return 0;
@@ -1382,22 +1660,28 @@ export function start(seed, regionId = 'main') {
     if (ph < 432) return 1;
     return 1 - smooth01((ph - 432) / 48);
   };
-  function applyNight(n) {
-    nightFactor = n;
+  function applyNight(n, g = goldenFactor) {
+    nightFactor = n; goldenFactor = g;
     if (dayColors) {
       for (const [role, targets] of Object.entries(seasonTargets)) {
-        const dest = NIGHT_DEST[role], from = dayColors[role];
-        if (!dest || !from || !targets.length) continue;
-        for (const c of targets) c.copy(from).lerp(dest.color, n * dest.k);
+        const dest = NIGHT_DEST[role], gold = GOLDEN_DEST[role], from = dayColors[role];
+        if (!from || !targets.length) continue;
+        for (const c of targets) {
+          c.copy(from);
+          if (gold) c.lerp(gold.color, g * gold.k);
+          if (dest) c.lerp(dest.color, n * dest.k);
+        }
       }
     }
-    hemi.intensity = 1.05 - 0.45 * n;
-    hemi.color.copy(LIGHT_DAY.hemiSky).lerp(LIGHT_NIGHT.hemiSky, n);
-    hemi.groundColor.copy(LIGHT_DAY.hemiGround).lerp(LIGHT_NIGHT.hemiGround, n);
-    sun.color.copy(LIGHT_DAY.sun).lerp(LIGHT_NIGHT.sun, n);
+    hemi.intensity = 1.05 - 0.45 * n + 0.08 * g * (1 - n);
+    hemi.color.copy(LIGHT_DAY.hemiSky).lerp(LIGHT_GOLDEN.hemiSky, g).lerp(LIGHT_NIGHT.hemiSky, n);
+    hemi.groundColor.copy(LIGHT_DAY.hemiGround).lerp(LIGHT_GOLDEN.hemiGround, g).lerp(LIGHT_NIGHT.hemiGround, n);
+    sun.color.copy(LIGHT_DAY.sun).lerp(LIGHT_GOLDEN.sun, g).lerp(LIGHT_NIGHT.sun, n);
+    // Low sun toward the bay (-z): longer shading falloff at golden.
+    sun.position.set(12 - 24 * g, 20 - 11 * g, 8 - 2 * g);
     const weatherSun = econ.weather === 1 ? 1.0 : econ.weather === 2 ? 1.2 : 1.4;
-    sun.intensity = weatherSun * (1 - 0.45 * n);
-    if (night) night.setFactor(n, econ.houses ?? 1);
+    sun.intensity = weatherSun * (1 - 0.45 * n) * (1 + 0.22 * g * (1 - n));
+    if (night) night.setFactor(n, econ.houses ?? 1, g);
     if (bridgeTraffic) bridgeTraffic.setNight(n);
   }
   // Season transition (assembly-timeline shape, teaching #11 applied
@@ -1465,8 +1749,8 @@ export function start(seed, regionId = 'main') {
   const seasonTargets = {
     sky: [scene.background], fog: [scene.fog.color],
     sea: [sea.material.color], ripple: [ripple1.material.color], ripple2: [ripple2.material.color],
-    ground: isIsland ? [] : [ground.material.color, groundTop.material.color],
-    groundIsland: isIsland ? [ground.material.color, groundTop.material.color] : [],
+    ground: isIsland ? [] : [groundTop.material.color], // skirt vertex colours carry sand, not season-tinted
+    groundIsland: isIsland ? [groundTop.material.color] : [],
   };
   for (const { mat, role } of seasonVegMats) (seasonTargets[role] ??= []).push(mat.color);
   let seasonFrom = {}; // role -> THREE.Color snapshot at transition start
@@ -1508,7 +1792,7 @@ export function start(seed, regionId = 'main') {
       + (seasonToIdx === 3 ? 1 : 0) * groundLocal;
     updateSandColors(1 - winterness);
     dayColors = snapshotSeason(); // season day colours, pre-night
-    if (nightFactor > 0) applyNight(nightFactor);
+    if (nightFactor > 0 || goldenFactor > 0) applyNight(nightFactor, goldenFactor);
   }
   function startSeasonTransition(toIdx, now) {
     seasonFromIdx = seasonToIdx;
@@ -1546,7 +1830,9 @@ export function start(seed, regionId = 'main') {
       get factor() { return nightFactor; },
       mode: noNight ? 'off' : nightPin !== null ? 'pin' : 'auto-480s',
       cycleAt: nightCycle,
-      setFactor: (n) => { nightManual = Math.min(1, Math.max(0, n)); applyNight(nightManual); },
+      goldenCycleAt: goldenCycle,
+      get golden() { return goldenFactor; },
+      setFactor: (n, g) => { nightManual = Math.min(1, Math.max(0, n)); if (g !== undefined) goldenManual = Math.min(1, Math.max(0, g)); applyNight(nightManual, goldenManual ?? goldenFactor); },
       stats: night ? night.stats : null,
     };
   }
@@ -1991,10 +2277,13 @@ export function start(seed, regionId = 'main') {
     const nTarget = noNight ? 0
       : nightManual !== null ? nightManual
       : nightPin !== null ? nightPin : nightCycle(econ.time);
-    if (Math.abs(nTarget - nightFactor) > 0.0005 || !dayColors) applyNight(nTarget);
+    const gTarget = noGolden || noNight ? 0
+      : goldenManual !== null ? goldenManual
+      : goldenPin !== null ? goldenPin : goldenCycle(econ.time);
+    if (Math.abs(nTarget - nightFactor) > 0.0005 || Math.abs(gTarget - goldenFactor) > 0.0005 || !dayColors) applyNight(nTarget, gTarget);
     else { // weather can change under a steady night factor
       const weatherSun = econ.weather === 1 ? 1.0 : econ.weather === 2 ? 1.2 : 1.4;
-      sun.intensity = weatherSun * (1 - 0.45 * nightFactor);
+      sun.intensity = weatherSun * (1 - 0.45 * nightFactor) * (1 + 0.22 * goldenFactor * (1 - nightFactor));
     }
     houseMeshes.forEach((hm, i) => { hm.visible = !isIsland && i < (econ.houses ?? 1); });
     bridgeMesh.visible = hasBridge(econ);
@@ -2099,7 +2388,7 @@ export function start(seed, regionId = 'main') {
         ? Math.min(planetTarget, planetBend + step)
         : Math.max(planetTarget, planetBend - step);
     }
-    planetUniform.value = planetBend * planetBend * (3 - 2 * planetBend); seaTime.value = performance.now() / 1000;
+    planetUniform.value = planetBend * planetBend * (3 - 2 * planetBend); seaTime.value = window.__waveTimePin ?? waveTimePin ?? performance.now() / 1000;
     updateLod();
     processGeoJobs();
     renderer.render(scene, camera);
