@@ -1433,10 +1433,14 @@ export function start(seed, regionId = 'main') {
     };
   }
   // River: paper ribbon segments across the south; bridge at road Lv2.
+  // Length segments (~1m) are load-bearing in planet mode: the bend is
+  // per-vertex, so an unsegmented 8m box is a chord that sinks up to
+  // 0.25m below the curved terrain mid-segment and the river vanishes
+  // under the ground (uyu 2026-12-18). Segmented, it rides the dome.
   for (let i = 0; i + 1 < island.river.length; i++) {
     const a = island.river[i], b = island.river[i + 1];
     const len = Math.hypot(b.x - a.x, b.z - a.z);
-    const seg = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 1.1), paper(0x7fc8e8));
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 1.1, Math.ceil(len), 1, 1), paper(0x7fc8e8));
     seg.position.set((a.x + b.x) / 2, groundY((a.x + b.x) / 2, (a.z + b.z) / 2, LIFT.river), (a.z + b.z) / 2);
     seg.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
     scene.add(seg);
@@ -1451,7 +1455,7 @@ export function start(seed, regionId = 'main') {
   scene.add(plazaMesh);
   const roadMeshes = [];
   const mkRoad = (x, z, len, rot) => {
-    const r = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, len), paper(0xd8c9a3));
+    const r = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, len, 1, 1, Math.ceil(len)), paper(0xd8c9a3)); // segmented: planet bend, see river
     r.position.set(x, groundY(x, z, LIFT.road), z);
     r.rotation.y = rot;
     r.visible = false;
@@ -1471,11 +1475,11 @@ export function start(seed, regionId = 'main') {
   // Rollback: delete this block (the corridor in 10-island.js /
   // 15-region.js is independent and stays useful on its own).
   if (!isIsland) {
-    const approach = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 6.6), paper(0xe8dcc3));
+    const approach = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 6.6, 1, 1, 7), paper(0xe8dcc3)); // segmented: planet bend, see river
     approach.position.set(3.5, groundY(3.5, 8.2, LIFT.approach), 8.2);
     scene.add(approach);
   } else {
-    const approach = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 8.5), paper(0xe8dcc3));
+    const approach = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 8.5, 1, 1, 9), paper(0xe8dcc3)); // segmented: planet bend, see river
     approach.position.set(0, groundY(0, 3.25, LIFT.road), 3.25);
     scene.add(approach);
   }
