@@ -9,7 +9,7 @@ Play in your browser, no install:
 
 **Want your own city?** Fork the base, swap in your data: [three steps](#fork-it-your-city-in-three-steps). Tsim Sha Tsui is just the demo. Townplace is where the rules get tested first.
 
-## ProjectGO (Tsim Sha Tsui)
+## PJGO:TST (Tsim Sha Tsui)
 
 750 x 1200 m, 460 real buildings, start at the Star Ferry Pier plaza. Web prototype first; Unreal Engine 5.8 / stable 6.0 later ("UE6" in old notes = that target, not a current engine).
 
