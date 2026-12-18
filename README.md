@@ -1,4 +1,4 @@
-# ProjectGO / Townplace
+# PJGO:TST / Townplace
 
 [繁體中文](#繁體中文)
 
