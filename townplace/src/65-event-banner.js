@@ -17,10 +17,10 @@
 export const EVENT_BANNER_MS = 6000;
 
 const EVENT_TEXT = {
-  festival: (e) => `🎉 豐收節！${e.food > 0 ? `糧食 +${e.food}` : '全村慶祝'}`,
-  merchant: (e) => `🧺 商人來了：木材 ${e.wood}，糧食 +${e.food}`,
-  workshop: (e) => `🔨 工坊趕工：木材 +${e.wood}`,
-  spirit: () => '👻 遇神了！祝福度提升',
+  festival: (e) => `🎉 豐收節！${e.food > 0 ? `🌾 +${e.food}` : '全村慶祝'}`,
+  merchant: (e) => `🧺 商人到：🪵 ${e.wood}，🌾 +${e.food}`,
+  workshop: (e) => `🔨 工坊趕工：🪵 +${e.wood}`,
+  spirit: () => '👻 遇神！祝福度升',
 };
 
 export function eventBannerText(e) {

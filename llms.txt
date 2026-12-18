@@ -1,35 +1,29 @@
 # ProjectGO / Townplace
 
-> ProjectGO is a forkable 3D city base plus systems, demonstrated with a
-> Tsim Sha Tsui (Hong Kong) walkable demo. Townplace is its gameplay-rules
-> validator: a papercraft village builder where the single core verb is
-> giving orders （下令） to villagers. Both run in the browser, no install,
-> no account. Townplace is a prototype validator, not a finished game;
-> promotion waits until the build reaches the maintainer's threshold.
+> ProjectGO: forkable 3D city base + systems. Demo city: Tsim Sha Tsui,
+> Hong Kong. Townplace: papercraft village prototype, one verb — give
+> orders （下令）. Browser only, no install, no account. Prototype, not a
+> finished game; no promotion until it hits the maintainer's bar.
 
 ## Play
 
-- [Townplace](https://kttcat.github.io/ProjectGO/townplace/): papercraft
-  village builder. Lead villagers to gather, build, and grow a settlement
-  through the seasons. Mobile-first, one-handed.
+- [Townplace](https://kttcat.github.io/ProjectGO/townplace/): 🏡 papercraft
+  village. 📣 Orders only: 🌾 food, 🪵 wood, 🔨 build. 📱 One-handed.
 - [Townplace guide](https://kttcat.github.io/ProjectGO/townplace/guide.html):
-  how to play — the single verb, the first 15 minutes, seasons and winter.
-- [Tsim Sha Tsui 3D walk](https://kttcat.github.io/ProjectGO/tst/): walk,
-  drive, or fly across 460 real Hong Kong buildings (750 x 1200 m).
+  how to play, first 15 minutes, ❄️ winter.
+- [Tsim Sha Tsui 3D](https://kttcat.github.io/ProjectGO/tst/): 🏙 460 real
+  buildings, 750 x 1200 m. 🚶🚗✈️
 - [Home](https://kttcat.github.io/ProjectGO/): entry page for both demos.
 
 ## How Townplace plays
 
-- One verb: 下令 (give an order). The main button always recommends one
-  next step — gather food, gather wood, or build — one at a time.
-- First buildings in order: farm （農田）, house （住宅）, warehouse （倉庫）.
-  A second house raises the population cap so new villagers can join.
-- Food and wood have storage caps (80, raised to 200 by the warehouse);
-  the HUD shows current amount over cap.
-- Seasons turn; winter raises food consumption. Running out of food does
-  not end the game: villagers work at half efficiency until food returns.
-- Theme: Hong Kong's Northern Metropolis — a Yuen Long farming village in
-  the foreground, the Shenzhen Bay skyline across the water.
+- 📣 One verb: 下令. Main button recommends one step at a time.
+- Build order: 🌾 farm → 🏠 house → 📦 warehouse. Second house = more
+  villagers can join.
+- 🌾🪵 Caps: 80, warehouse raises to 200. HUD shows current/cap.
+- ❄️ Winter: food drains faster. Food at zero ≠ game over; villagers
+  work at half speed until food is back.
+- 📍 Yuen Long farmland, Shenzhen Bay across the water.
 
 ## Fork / build your own city
 
@@ -48,6 +42,5 @@
 
 ## Contact
 
-- Questions, bug reports, city-pack ideas:
-  [GitHub Issues](https://github.com/kttcat/ProjectGO/issues) or
+- Bugs / ideas: [Issues](https://github.com/kttcat/ProjectGO/issues),
   [Discussions](https://github.com/kttcat/ProjectGO/discussions).
