@@ -36,13 +36,17 @@ export function migrateSave(save) {
   }
   return cur.version === SAVE_VERSION ? cur : null;
 }
-export function serializeGame(seed, island, econ, villagers) {
+export function serializeGame(seed, island, econ, villagers, seedLabel) {
   // econ.island is a live reference for coverage recompute; it must not
   // enter the save (the island is rebuilt from the seed on load).
+  // seed stays the numeric root; seedLabel keeps a string seed's
+  // original text (?seed=元朗) for sharing. Old saves have no label
+  // and load unchanged (applySave matches on the numeric seed).
   const { island: _dropIsland, ...econRest } = econ;
   return JSON.stringify({
     version: SAVE_VERSION,
     seed,
+    ...(seedLabel !== undefined && String(seedLabel) !== String(seed) ? { seedLabel: String(seedLabel) } : {}),
     econ: { ...econRest, developedPlots: [...(econ.developedPlots || [])] },
     trees: island.trees.map((t) => ({ id: t.id, alive: t.alive, locked: !!t.locked })),
     bushes: island.bushes.map((b) => ({ id: b.id, food: b.food, locked: !!b.locked, regrowAt: b.regrowAt === Infinity ? null : b.regrowAt })),
@@ -82,8 +86,8 @@ export function applySave(save, island, econ, villagers, expectedSeed) {
 }
 
 // Export/import: same JSON as localStorage, portable across devices.
-export function exportSaveText(seed, island, econ, villagers) {
-  return serializeGame(seed, island, econ, villagers);
+export function exportSaveText(seed, island, econ, villagers, seedLabel) {
+  return serializeGame(seed, island, econ, villagers, seedLabel);
 }
 export function importSaveText(text, island, econ, villagers, expectedSeed) {
   let parsed;
