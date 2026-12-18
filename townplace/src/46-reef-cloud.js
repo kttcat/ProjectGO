@@ -148,7 +148,7 @@ function dualContour(f, min, max, n) {
   return { verts, indices };
 }
 
-export function createReefCloud({ THREE, paper, seaY, shoreR = 15, seedOff = 0 }) {
+export function createReefCloud({ THREE, paper, seaY, shoreR = 15, seedOff = 0, clouds = true }) {
   SEED_OFF = seedOff | 0;
   const group = new THREE.Group();
   // Reef geometry (dual contouring), vertex-coloured: wet dark base,
@@ -181,18 +181,23 @@ export function createReefCloud({ THREE, paper, seaY, shoreR = 15, seedOff = 0 }
   }
   group.add(reefMesh);
 
+  // Metaball clouds are superseded by 58-sky cumulus; clouds:false
+  // (sky on) skips this mesh entirely. ?nosky=1 restores it.
+  const CLOUDS = 5;
+  let cloudMesh = null, cloudSeeds = [], cloudTris = 0;
+  if (clouds) {
   // Cloud geometry (metaball SDF, dual contouring), basic white so
   // warm light does not read as stone (marching2 audit).
   const cloud = dualContour(cloudSDF, [-2, -0.7, -1.2], [2, 1.3, 1.2], 13);
   const cloudGeo = new THREE.BufferGeometry();
   cloudGeo.setAttribute('position', new THREE.Float32BufferAttribute(cloud.verts.flat(), 3));
   cloudGeo.setIndex(cloud.indices);
-  const cpos = cloud.indices; // for stats below (tris = length/3)
+  cloudTris = cloud.indices.length / 3;
   const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92 });
   const CLOUDS = 5;
-  const cloudMesh = new THREE.InstancedMesh(cloudGeo, cloudMat, CLOUDS);
+  cloudMesh = new THREE.InstancedMesh(cloudGeo, cloudMat, CLOUDS);
   cloudMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const cloudSeeds = [];
+  cloudSeeds = [];
   for (let i = 0; i < CLOUDS; i++) {
     cloudSeeds.push({
       // North backdrop only (big-island ticket): full-circle orbit
@@ -207,7 +212,9 @@ export function createReefCloud({ THREE, paper, seaY, shoreR = 15, seedOff = 0 }
     });
   }
   group.add(cloudMesh);
+  }
   const update = (nowMs) => {
+    if (!cloudMesh) return;
     for (let i = 0; i < CLOUDS; i++) {
       const c = cloudSeeds[i];
       const a = c.a + Math.sin(nowMs * 0.001 * c.speed * 6) * 0.35; // sway, stay north
@@ -222,6 +229,6 @@ export function createReefCloud({ THREE, paper, seaY, shoreR = 15, seedOff = 0 }
   update(0);
   return {
     group, update,
-    stats: { reefTris: reef.indices.length / 3, cloudTris: cpos.length / 3, reefs: REEFS, clouds: CLOUDS },
+    stats: { reefTris: reef.indices.length / 3, cloudTris, reefs: REEFS, clouds: cloudMesh ? CLOUDS : 0 },
   };
 }

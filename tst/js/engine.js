@@ -33,6 +33,7 @@ import {
   createPierDeck, pierDeck,
 } from './world.js';
 import { createPlaceProps } from './props.js';
+import { disposeGroup } from './dispose.js';
 import { buildProcBuildings } from './proc-buildings.js';
 import { prewarmMergeWorker, mergeBuildings } from './merge-client.js';
 import { buildStreetTrees } from './trees.js';
@@ -589,12 +590,16 @@ function finishAtlasLoad() {
 }
 
 function onSilhouetteLoaded(gltf) {
+  // Reload (quality switch) loads a fresh silhouette: drop the old
+  // one instead of stacking duplicates in the scene (dispose audit).
+  if (silhouetteModel) { scene.remove(silhouetteModel); disposeGroup(silhouetteModel); }
   silhouetteModel = gltf.scene;
   silhouetteModel.userData.name = 'distant-silhouette.glb';
   // Same recenter offset as terrain/atlas — the file is authored in raw
   // map coords; never recompute from its bbox.
   silhouetteModel.position.copy(model.position);
-  silhouetteMats = [];
+  // Keep the distant-bands material registered across the reset.
+  silhouetteMats = distantBandMat ? [distantBandMat] : [];
   silhouetteModel.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = false; o.receiveShadow = false;
@@ -624,6 +629,7 @@ function onSilhouetteLoaded(gltf) {
     if (nor) ng.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
     ng.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
     o.geometry = ng;
+    g.dispose(); // original GLB geometry never renders; free it
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     for (const mt of mats) { mt.vertexColors = true; silhouetteMats.push(mt); }
   });
@@ -1521,7 +1527,9 @@ let fogWallMat = null;
 
 function buildFogWalls() {
   for (const w of fogWalls) scene.remove(w);
+  disposeGroup(fogWalls); // shared mist material/texture deduped
   fogWalls = [];
+  fogWallMat = null; // recreated below; never tint a disposed mat
   if (!heightGrid) return;
   const g = heightGrid;
   const margin = 15;
@@ -1598,8 +1606,17 @@ function buildFogWalls() {
 // tinted day/night via silhouetteMats. South (harbour + ridges)
 // untouched. ?distant=0 skips (rollback / A-B).
 let distantBands = null;
+let distantBandMat = null;
 function buildDistantBands() {
-  if (distantBands) { scene.remove(distantBands); distantBands = null; }
+  if (distantBands) {
+    scene.remove(distantBands);
+    // Unregister before disposing: applyLighting tints silhouetteMats
+    // and the registry must not grow (or point at a disposed mat).
+    const i = silhouetteMats.indexOf(distantBandMat);
+    if (i >= 0) silhouetteMats.splice(i, 1);
+    disposeGroup(distantBands);
+    distantBands = null; distantBandMat = null;
+  }
   if (!bounds || params.get('distant') === '0') return;
   const P = [], C = [];
   const near = [0.48, 0.55, 0.63], far = [0.78, 0.84, 0.90];
@@ -1648,6 +1665,7 @@ function buildDistantBands() {
   g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: true });
   silhouetteMats.push(mat); // day/night tint with the south ridges
+  distantBandMat = mat;
   distantBands = new THREE.Mesh(g, mat);
   distantBands.name = 'distant-bands-new';
   scene.add(distantBands);
@@ -1802,23 +1820,11 @@ let hudAutoCollapsed = false; // mobile info HUD auto-collapses after first load
 
 // PERF-05: release GPU resources of a replaced model (quality switches
 // reload the map; scene.remove alone leaks geometries/textures).
-function disposeModel(root) {
-  const seenTex = new Set();
-  const seenMat = new Set();
-  root.traverse((o) => {
-    if (o.geometry) o.geometry.dispose();
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    for (const m of mats) {
-      if (!m || seenMat.has(m)) continue;
-      seenMat.add(m);
-      for (const key of Object.keys(m)) {
-        const v = m[key];
-        if (v && v.isTexture && !seenTex.has(v)) { seenTex.add(v); v.dispose(); }
-      }
-      m.dispose();
-    }
-  });
-}
+// Shared implementation lives in dispose.js so the leaf create*
+// systems (vehicles/room/world/props) dispose their rebuilds the
+// same way without importing engine (circular). disposeGroup also
+// covers InstancedMesh buffers, skeletons and shader uniforms.
+const disposeModel = disposeGroup;
 
 function onLoaded(gltf, name) {
   markMilestone('model'); // GLB downloaded + parsed (cold-start record)

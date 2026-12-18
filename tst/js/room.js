@@ -20,6 +20,7 @@ import {
   model, modelCenter, charPos, charYaw, setCharYaw, carState, bikeState,
 } from './state.js';
 import { sitState, sleepState } from './vehicles.js';
+import { disposeGroup } from './dispose.js';
 
 // Injected by main.js (see initRoom call there, before animate();
 // createRoom happens later, on map load).
@@ -181,7 +182,7 @@ export const WARDROBE_RANGE = 2.5;
 let savedCam = null; // D3: camera saved on enterRoom, restored on exitRoom
 
 export function createRoom() {
-  if (roomGroup) { scene.remove(roomGroup); roomGroup = null; roomCenter = null; roomBed = null; roomWardrobe = null; }
+  if (roomGroup) { scene.remove(roomGroup); disposeGroup(roomGroup); roomGroup = null; roomCenter = null; roomBed = null; roomWardrobe = null; }
   if (!model) return;
   const sx = SPAWN_RAW.x - modelCenter.x;
   const sz = SPAWN_RAW.z - modelCenter.z;

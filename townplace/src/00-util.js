@@ -56,6 +56,10 @@ export class WorldSeedManager {
       combineSeed(hashString(name), (Math.imul(cx | 0, 374761393) + Math.imul(cz | 0, 668265263)) | 0)));
   }
   noise2d(name = 'noise') { return makeNoise2d(combineSeed(this.root, hashString(name))); }
+  // Simplex option for new systems (2026-12-18 simplex audit):
+  // isotropic, continuous gradient; legacy value streams above are
+  // untouched bit-for-bit, so ground mottling/saves do not move.
+  simplex2d(name = 'simplex') { return makeSimplex2d(combineSeed(this.root, hashString(name))); }
   noise3d(name = 'noise3') { return makeNoise3d(combineSeed(this.root, hashString(name))); }
 }
 export function makeNoise2d(seed) {
@@ -100,4 +104,40 @@ export function makeNoise3d(seed) {
         (dx ? sx : 1 - sx) * (dy ? sy : 1 - sy) * (dz ? sz : 1 - sz);
     return r;
   };
+}
+
+// Seeded 2D simplex noise (Gustavson): permutation table shuffled by
+// mulberry32(seed) Fisher-Yates, so the field is a pure function of
+// the seed. Returns noise(x, z) in ~[-1, 1] with .fbm01(x, z) in
+// ~[0, 1] using the same octave weights/offsets as makeNoise2d.fbm.
+// Feature scale is finer than value noise at the same frequency:
+// multiply frequency by ~0.6 to match existing patch sizes.
+export function makeSimplex2d(seed) {
+  const rand = mulberry32(seed);
+  const p = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) p[i] = i;
+  for (let i = 255; i > 0; i--) { const j = (rand() * (i + 1)) | 0; [p[i], p[j]] = [p[j], p[i]]; }
+  const perm = new Uint8Array(512), permMod12 = new Uint8Array(512);
+  for (let i = 0; i < 512; i++) { perm[i] = p[i & 255]; permMod12[i] = perm[i] % 12; }
+  const grad = [[1, 1], [-1, 1], [1, -1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+  const F2 = 0.5 * (Math.sqrt(3) - 1), G2 = (3 - Math.sqrt(3)) / 6;
+  const noise = (xin, yin) => {
+    let n0 = 0, n1 = 0, n2 = 0;
+    const s = (xin + yin) * F2, i = Math.floor(xin + s), j = Math.floor(yin + s);
+    const t = (i + j) * G2, x0 = xin - (i - t), y0 = yin - (j - t);
+    const i1 = x0 > y0 ? 1 : 0, j1 = x0 > y0 ? 0 : 1;
+    const x1 = x0 - i1 + G2, y1 = y0 - j1 + G2, x2 = x0 - 1 + 2 * G2, y2 = y0 - 1 + 2 * G2;
+    const ii = i & 255, jj = j & 255;
+    let t0 = 0.5 - x0 * x0 - y0 * y0;
+    if (t0 >= 0) { const g = grad[permMod12[ii + perm[jj]]]; t0 *= t0; n0 = t0 * t0 * (g[0] * x0 + g[1] * y0); }
+    let t1 = 0.5 - x1 * x1 - y1 * y1;
+    if (t1 >= 0) { const g = grad[permMod12[ii + i1 + perm[jj + j1]]]; t1 *= t1; n1 = t1 * t1 * (g[0] * x1 + g[1] * y1); }
+    let t2 = 0.5 - x2 * x2 - y2 * y2;
+    if (t2 >= 0) { const g = grad[permMod12[ii + 1 + perm[jj + 1]]]; t2 *= t2; n2 = t2 * t2 * (g[0] * x2 + g[1] * y2); }
+    return 70 * (n0 + n1 + n2); // ~[-1, 1]
+  };
+  noise.fbm01 = (x, z) => 0.5 + 0.5 * (0.55 * noise(x, z)
+    + 0.30 * noise(x * 2.1 + 13.7, z * 2.1 + 7.3)
+    + 0.15 * noise(x * 4.3 + 31.1, z * 4.3 + 17.9));
+  return noise;
 }

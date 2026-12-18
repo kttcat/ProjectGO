@@ -9,7 +9,7 @@
 // layer is invisible so the day scene is unchanged.
 import * as THREE from 'three';
 
-export function createNight({ houseMeshes = [], applyPlanetBend = null, villageLights = false } = {}) {
+export function createNight({ houseMeshes = [], applyPlanetBend = null, villageLights = false, externalSky = false } = {}) {
   const group = new THREE.Group();
   group.name = 'night';
 
@@ -28,19 +28,30 @@ export function createNight({ houseMeshes = [], applyPlanetBend = null, villageL
       uDuskGlow: { value: new THREE.Color(0xd98a5a) },
       uMoonDir: { value: new THREE.Vector3(0.30, 0.16, -0.94).normalize() },
       uMoon: { value: new THREE.Color(0xf4ecd8) },
+      uInvProj: { value: new THREE.Matrix4() },
+      uCamWorld: { value: new THREE.Matrix4() },
+      uResolution: { value: new THREE.Vector2(1, 1) },
     },
+    // Per-fragment view ray + camera-following dome, same as
+    // 58-sky: dome radius 170 centred on the origin plus camera
+    // offset can exceed camera.far (200), and the far-clipped cap
+    // showed the flat background as a hard-edged semicircle at
+    // low angles; a vDir varying across behind-camera triangles
+    // interpolates into giant facets, so the ray comes from
+    // gl_FragCoord instead.
     vertexShader: `
-      varying vec3 vDir;
       void main() {
-        vDir = normalize(position);
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        gl_Position = projectionMatrix * mv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: `
-      varying vec3 vDir;
+      uniform mat4 uInvProj, uCamWorld;
+      uniform vec2 uResolution;
       uniform float uNight, uDusk, uGolden;
       uniform vec3 uZenith, uHorizon, uDuskGlow, uMoonDir, uMoon;
       void main() {
+        vec2 ndc = gl_FragCoord.xy / uResolution * 2.0 - 1.0;
+        vec4 vpos = uInvProj * vec4(ndc, 1.0, 1.0);
+        vec3 vDir = normalize(mat3(uCamWorld) * (vpos.xyz / vpos.w));
         float h = clamp(vDir.y, -0.08, 1.0);
         vec3 col = mix(uHorizon, uZenith, pow(max(h, 0.0), 0.62));
         // Warm band hugging the horizon while crossing dusk/dawn.
@@ -58,10 +69,19 @@ export function createNight({ houseMeshes = [], applyPlanetBend = null, villageL
         #include <colorspace_fragment>
       }`,
   });
+  // externalSky (58-sky on): the multi-stop dome owns gradient +
+  // moon; this dome stays hidden and only stars/windows/lights run.
   const dome = new THREE.Mesh(new THREE.SphereGeometry(170, 24, 14), domeMat);
+  dome.visible = !externalSky;
   dome.name = 'night-dome';
   dome.renderOrder = -2;
   dome.frustumCulled = false;
+  dome.onBeforeRender = (renderer, scene, camera) => {
+    dome.position.copy(camera.position);
+    domeMat.uniforms.uInvProj.value.copy(camera.projectionMatrixInverse);
+    domeMat.uniforms.uCamWorld.value.copy(camera.matrixWorld);
+    renderer.getDrawingBufferSize(domeMat.uniforms.uResolution.value);
+  };
   group.add(dome);
 
   // Stars: deterministic LCG hemisphere shell, no RNG state shared

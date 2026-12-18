@@ -23,6 +23,7 @@ import { createLandforms, geomorphH } from './54-landforms.js';
 import { createValley } from './55-valley.js';
 import { createFish } from './56-fish.js';
 import { createHumangeo } from './57-humangeo.js';
+import { createSky } from './58-sky.js';
 import { stepWorld } from './30-ai.js';
 import { defaultSave, resolveDoll } from './35-doll.js';
 import { applyPost } from './45-post.js';
@@ -954,15 +955,22 @@ export function start(seedInput, regionId = 'main') {
     scene.add(misc);
   }
 
+  // Sky + cloudscape (58-sky, 2026-12-18): multi-stop dome +
+  // cumulus/cumulonimbus replace the flat day background, the
+  // 48-night dome and the metaball clouds. Main island only (shrine
+  // island sky unchanged). Rollback: ?nosky=1 restores all three.
+  const skyOn = !isIsland && urlParams.get('nosky') !== '1';
   // Reef rocks (dual contouring) + metaball clouds (46-reef-cloud):
   // iso-surface ambient props, +2 draw calls. ?noreefcloud=1 rollback.
+  // With sky on, only the reef half builds (clouds:false).
   let reefCloud = null;
   if (!isIsland && new URLSearchParams(location.search).get('noreefcloud') !== '1') {
     reefCloud = createReefCloud({ THREE, paper, seaY: TERRAIN.seaY, shoreR: TERRAIN.baseR,
       // Seed ticket: reef/cloud noise follows the world seed now
       // (was unseeded, same shapes every world). ?noseednoise=1.
       seedOff: urlParams.get('noseednoise') === '1' ? 0
-        : combineSeed(effectiveSeed, hashString('reef-cloud')) | 0 });
+        : combineSeed(effectiveSeed, hashString('reef-cloud')) | 0,
+      clouds: !skyOn });
     scene.add(reefCloud.group);
   }
 
@@ -1966,7 +1974,12 @@ export function start(seedInput, regionId = 'main') {
   const goldenPin = nightParams.has('golden')
     ? Math.min(1, Math.max(0, parseFloat(nightParams.get('golden')) || 0)) : null;
   const night = noNight ? null
-    : createNight({ houseMeshes: isIsland ? [] : houseMeshes, applyPlanetBend, villageLights: !isIsland });
+    : createNight({ houseMeshes: isIsland ? [] : houseMeshes, applyPlanetBend, villageLights: !isIsland, externalSky: skyOn });
+  // Sky dome + clouds read the same night/golden factors in
+  // applyNight; cloud scatter is a named seed stream (legacy
+  // streams untouched). ?nonight=1 still gets the day/dusk dome.
+  const sky = skyOn ? createSky({ rand: seedMgr.stream('sky-clouds') }) : null;
+  if (sky) scene.add(sky.group);
   if (night) { scene.add(night.group); scene.add(night.lights); } // lights resident: constant light count, no dusk program recompile
   const NIGHT_ROLES = { // role: [night hex, blend strength]
     sky: [0x14263f, 1], fog: [0x1b3049, 1], sea: [0x1d4e68, 0.9],
@@ -2027,6 +2040,7 @@ export function start(seedInput, regionId = 'main') {
     const weatherSun = econ.weather === 1 ? 1.0 : econ.weather === 2 ? 1.2 : 1.4;
     sun.intensity = weatherSun * (1 - 0.45 * n) * (1 + 0.22 * g * (1 - n));
     if (night) night.setFactor(n, econ.houses ?? 1, g);
+    if (sky) sky.setPhase(n, g);
     if (bridgeTraffic) bridgeTraffic.setNight(n);
   }
   // Season transition (assembly-timeline shape, teaching #11 applied
@@ -2180,6 +2194,7 @@ export function start(seedInput, regionId = 'main') {
       setFactor: (n, g) => { nightManual = Math.min(1, Math.max(0, n)); if (g !== undefined) goldenManual = Math.min(1, Math.max(0, g)); applyNight(nightManual, goldenManual ?? goldenFactor); },
       stats: night ? night.stats : null,
     };
+    window.__townplace.sky = sky ? sky.stats : null;
   }
   // River: paper ribbon segments across the south; bridge is an extra build.
   // Length segments (~1m) are load-bearing in planet mode: the bend is
@@ -2732,6 +2747,7 @@ export function start(seedInput, regionId = 'main') {
     });
     updateVillagerInstances(eventActive);
     if (reefCloud && !paused) reefCloud.update(now);
+    if (sky && !paused) sky.update(now);
     if (bridgeTraffic && !paused) bridgeTraffic.update(now);
     if (doves && !paused) {
       for (const s of doveHouseSpots) s.active = s.house.visible;
