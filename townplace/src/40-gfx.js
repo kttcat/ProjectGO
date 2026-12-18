@@ -13,6 +13,7 @@ import { buildBuildings, weldPosColor } from './41-buildings.js';
 import { createDoves } from './43-doves.js';
 import { createWfcDecor } from './44-wfc.js';
 import { createReefCloud } from './46-reef-cloud.js';
+import { createBridgeTraffic } from './47-bridge-traffic.js';
 import { stepWorld } from './30-ai.js';
 import { defaultSave, resolveDoll } from './35-doll.js';
 import { applyPost } from './45-post.js';
@@ -546,6 +547,7 @@ export function start(seed, regionId = 'main') {
   // landscape-l3-fogfar and landscape-shenzhen.
   const noDistant = new URLSearchParams(location.search).get('nodistant') === '1';
   let distantGroup = null;
+  let bridgeTraffic = null;
   if (!noDistant) {
     distantGroup = new THREE.Group();
     distantGroup.name = 'distant-view';
@@ -581,6 +583,43 @@ export function start(seed, regionId = 'main') {
       peak.rotation.y = yaw;
       peak.position.set(px, h / 2, pz);
       mountains.add(peak);
+    }
+    // Mountain ring (uyu 2026-12-18): Townplace is an offshore
+    // exploration point sunk in the sea, ringed at a distance by
+    // mountains across the water — not attached to land. Two paper
+    // layers (near deeper blue-green, far pale fog-washed) wrap the
+    // east/south/west; the north sector stays open as the bay mouth
+    // toward the Shenzhen Bay bridge/skyline above, shoulders tapering
+    // down at the gap edges so the opening reads. Peaks are flattened
+    // tangentially (paper-cut), feet sunk 1.5m below sea level so the
+    // ring sits in the water. Added to the mountains group so the
+    // static merge below keeps draw calls unchanged.
+    // Rollback: ?nomountains=1 skips the ring only.
+    if (new URLSearchParams(location.search).get('nomountains') !== '1') {
+      const GAP = 0.66; // half-angle of the north bay opening (rad)
+      const layers = [
+        // radius, step, baseH, varH, coneR, colors
+        { r: 58, step: 0.235, h: 10.5, vh: 4.5, cr: 14, cols: [0x7fa38f, 0x8cae97, 0x74957f] },
+        { r: 88, step: 0.30, h: 18, vh: 7, cr: 23, cols: [0xb9cdd2, 0xc7d6da, 0xaec4cc] },
+      ];
+      for (const [li, L] of layers.entries()) {
+        let i = 0;
+        for (let th = GAP + li * 0.13; th <= Math.PI * 2 - GAP; th += L.step, i++) {
+          const edge = Math.min(th - GAP, Math.PI * 2 - GAP - th);
+          const taper = Math.min(1, 0.35 + edge / 0.55); // shoulders
+          const v = 0.5 + 0.5 * Math.sin(i * 12.9898 + li * 78.233);
+          const h = (L.h + v * L.vh) * taper;
+          const wx = L.r * Math.sin(th), wz = -L.r * Math.cos(th);
+          const peak = new THREE.Mesh(
+            new THREE.ConeGeometry(L.cr * (0.85 + v * 0.4), h, 5),
+            paper(L.cols[i % L.cols.length]));
+          peak.scale.set(1.65, 1, 0.55);
+          peak.rotation.y = -th;
+          // mountains group sits at (0, seaY, -74): convert to local.
+          peak.position.set(wx, h / 2 - 1.5, wz + 74);
+          mountains.add(peak);
+        }
+      }
     }
     distantGroup.add(mountains);
     // SZ2: Houhai / Shenzhen Bay far-shore skyline (z=-62) — slim pale
@@ -701,6 +740,16 @@ export function start(seed, regionId = 'main') {
       mergeStaticGroup(bridge);
       mergeStaticGroup(ship);
     }
+    // Decorative traffic on the Shenzhen Bay Bridge deck (uyu
+    // 2026-12-18): InstancedMesh paper cars, both directions, lamp
+    // dots, 20 Hz matrix writes (+2 draw calls). Added after the
+    // static merge so mergeStaticGroup never bakes the instances.
+    // Rollback: ?notraffic=1 (or ?nodistant=1 for the whole view).
+    if (new URLSearchParams(location.search).get('notraffic') !== '1') {
+      bridgeTraffic = createBridgeTraffic({ paper });
+      bridgeTraffic.group.position.set(0, TERRAIN.seaY, -46);
+      distantGroup.add(bridgeTraffic.group);
+    }
     scene.add(distantGroup);
   }
   // Debug/measure handle (read-only, for the L3 harness): renderer info,
@@ -711,6 +760,7 @@ export function start(seed, regionId = 'main') {
     heightAt, terrain: TERRAIN, lift: LIFT, undulation: UND, proof,
     eventBanner: eventBanner.state, econ,
     reefCloud: reefCloud ? reefCloud.stats : null,
+    bridgeTraffic: bridgeTraffic ? bridgeTraffic.stats : null,
     planet: { toggle: togglePlanet, get on() { return planetOn; }, get bend() { return planetBend; } },
     distant: distantGroup ? {
       group: distantGroup,
@@ -1939,6 +1989,7 @@ export function start(seed, regionId = 'main') {
     });
     updateVillagerInstances(eventActive);
     if (reefCloud && !paused) reefCloud.update(now);
+    if (bridgeTraffic && !paused) bridgeTraffic.update(now);
     if (doves && !paused) {
       for (const s of doveHouseSpots) s.active = s.house.visible;
       doves.update(now);
