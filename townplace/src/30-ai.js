@@ -65,7 +65,14 @@ function nearest(list, v, ok) {
 // Scoring uses local state only (distance + food emergency). Demand D never
 // enters task assignment; it only feeds the Gap build share in 20-econ.
 export function pickTask(v, island, econ) {
-  const bush = nearest(island.bushes, v, (b) => b.food > 0 && !b.locked);
+  // Food cap symmetric (#209 follow-up): same clamp waste on the food
+  // side -- a full granary discards the delivery while the bush is
+  // stripped and regrows only after 90s. First harvest of a bush plot
+  // is milestone progression too, so full granary only dispatches to
+  // undeveloped bush plots; otherwise chop wood, or rest (null).
+  // Food emergency (food < 14) can never coincide with a full granary.
+  const foodFull = econ.food >= econ.foodCap;
+  const bush = nearest(island.bushes, v, (b) => b.food > 0 && !b.locked && (!foodFull || !econ.developedPlots.has(b.id)));
   // Wood cap (#208 follow-up): a full storehouse clamps deliveries to
   // nothing, so re-chopping an already-developed tree only kills it
   // (180s regrow) and wastes the trip. But first harvest of a plot is
