@@ -20,7 +20,7 @@ import { createClimate, createHabitat, LAKE, lakeRadiusAt } from './49-habitat.j
 import { createHydro } from './52-hydro.js';
 import { createMangrove } from './53-mangrove.js';
 import { createLandforms, geomorphH } from './54-landforms.js';
-import { createValley } from './55-valley.js';
+import { createValley } from './63-valley.js';
 import { createFish } from './56-fish.js';
 import { createHumangeo } from './57-humangeo.js';
 import { createSky } from './58-sky.js';
@@ -382,6 +382,9 @@ export function start(seedInput, regionId = 'main') {
   // Rollback: ?noundulation=1 (amplitude 0, flat top as before).
   const UND = { amp: 0.18, wave: 9, innerR: 6, innerFade: 8.5, outerFade: BIG_ISLAND ? 15.5 : 11.5 };
   const noUndulation = new URLSearchParams(location.search).get('noundulation') === '1';
+  // Hoisted (external review 2026-12-18): undulation() runs per
+  // heightAt call; parsing location.search inside it was pure waste.
+  const ridgedOn = new URLSearchParams(location.search).get('ridged') === '1';
   const smooth01 = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
   function undulation(x, z) {
     if (noUndulation) return 0;
@@ -408,7 +411,7 @@ export function start(seedInput, regionId = 'main') {
     }
     if (env <= 0) return 0;
     const k = (Math.PI * 2) / UND.wave;
-    if (new URLSearchParams(location.search).get('ridged') === '1') {
+    if (ridgedOn) {
       const r1 = 1 - Math.abs(Math.sin(k * (x * 0.8 + z * 0.6) + 1.3));
       const r2 = 1 - Math.abs(Math.sin(k * 1.7 * (x * -0.45 + z * 0.89) + 4.1));
       return UND.amp * env * Math.pow(0.65 * r1 + 0.35 * r2, 2);

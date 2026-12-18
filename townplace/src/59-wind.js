@@ -93,7 +93,7 @@ export function createWind({ rand, heightAt, seaY, baseR, planetUniform, applyPl
   }
   // Terrain shelter from heightAt: march upwind, obstruction angle
   // minus local windward slope (facing the wind = exposed).
-  function shelterAt(x, z) {
+  function shelterRaw(x, z) {
     const h0 = heightAt(x, z);
     let block = 0;
     for (const d of [3, 6, 10]) {
@@ -103,6 +103,26 @@ export function createWind({ rand, heightAt, seaY, baseR, planetUniform, applyPl
     const grad = (heightAt(x - DIR.x * 2, z - DIR.y * 2) - heightAt(x + DIR.x * 2, z + DIR.y * 2)) / 4;
     block = Math.max(0, block - Math.max(0, grad) * 0.95);
     return Math.min(1, Math.max(0.15, 1 - block * 3.4));
+  }
+  // Shelter prebaked to a 0.5m grid (external review 2026-12-18):
+  // terrain is static, but updateTrails called shelterAt 180x17
+  // times per 50ms tick, each 6 heightAt = ~18.5k heightAt/tick.
+  // 0.5m grid over [-32,32]^2 (trails spawn +-26, advect a few
+  // m); outside falls back to the raw march. Bilinear lookup.
+  const SHELTER_EXT = 32, SHELTER_STEP = 0.5;
+  const SHELTER_N = Math.round(SHELTER_EXT * 2 / SHELTER_STEP) + 1;
+  const shelterGrid = new Float32Array(SHELTER_N * SHELTER_N);
+  for (let j = 0; j < SHELTER_N; j++)
+    for (let i = 0; i < SHELTER_N; i++)
+      shelterGrid[j * SHELTER_N + i] = shelterRaw(i * SHELTER_STEP - SHELTER_EXT, j * SHELTER_STEP - SHELTER_EXT);
+  function shelterAt(x, z) {
+    if (x < -SHELTER_EXT || x > SHELTER_EXT || z < -SHELTER_EXT || z > SHELTER_EXT)
+      return shelterRaw(x, z);
+    const fx = (x + SHELTER_EXT) / SHELTER_STEP, fz = (z + SHELTER_EXT) / SHELTER_STEP;
+    const ix = Math.min(SHELTER_N - 2, Math.floor(fx)), iz = Math.min(SHELTER_N - 2, Math.floor(fz));
+    const tx = fx - ix, tz = fz - iz, o = iz * SHELTER_N + ix;
+    return shelterGrid[o] * (1 - tx) * (1 - tz) + shelterGrid[o + 1] * tx * (1 - tz)
+      + shelterGrid[o + SHELTER_N] * (1 - tx) * tz + shelterGrid[o + SHELTER_N + 1] * tx * tz;
   }
   const windAt = (x, z, t) => (BASE + gustAt(x, z, t)) * shelterAt(x, z);
 

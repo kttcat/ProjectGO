@@ -14,6 +14,15 @@ export function storageSet(v, key = SAVE_KEY) { try { localStorage.setItem(key, 
 export function healthGet() { try { return localStorage.getItem(HEALTH_STORAGE_KEY); } catch { return null; } }
 export function healthSet(v) { try { localStorage.setItem(HEALTH_STORAGE_KEY, JSON.stringify(v)); return true; } catch { return false; } }
 export const SAVE_VERSION = 2;
+// Layout version (external review 2026-12-18): tree/bush ids only
+// mean something against the placement algorithm that produced
+// them. 2026-12-18 placement changed wholesale (river avoidance,
+// spacing, nudge, coverage relocation); saves from before carry
+// no layoutVersion. On mismatch applySave restores economy only
+// (uyu chose a) and skips tree/bush/villager state rather than
+// stamping it onto different positions. Bump when placement
+// changes again.
+export const LAYOUT_VERSION = 1;
 // Migration table: each step upgrades one version. v1 saves predate
 // starving (#198); fill defaults instead of rejecting the save, so a
 // version bump never throws away player progress. Unknown/future
@@ -45,6 +54,7 @@ export function serializeGame(seed, island, econ, villagers, seedLabel) {
   const { island: _dropIsland, ...econRest } = econ;
   return JSON.stringify({
     version: SAVE_VERSION,
+    layoutVersion: LAYOUT_VERSION,
     seed,
     ...(seedLabel !== undefined && String(seedLabel) !== String(seed) ? { seedLabel: String(seedLabel) } : {}),
     econ: { ...econRest, developedPlots: [...(econ.developedPlots || [])] },
@@ -63,17 +73,28 @@ export function applySave(save, island, econ, villagers, expectedSeed) {
   const se = save.econ;
   if (!se || typeof se !== 'object') return false;
   if (!isNum(se.food) || !isNum(se.wood) || !isNum(se.time)) return false;
+  // Import tightening (external review 2026-12-18): reject absurd
+  // hand-edited values instead of Object.assign-ing them blind.
+  if (se.food < 0 || se.wood < 0 || se.time < 0) return false;
+  for (const k of ['villagerCount', 'houses', 'farms', 'roadLevel', 'growthStage'])
+    if (se[k] !== undefined && !(Number.isInteger(se[k]) && se[k] >= 0 && se[k] <= 64)) return false;
+  if (se.built !== undefined && (typeof se.built !== 'object' || se.built === null || Array.isArray(se.built))) return false;
+  if (se.stats !== undefined && (typeof se.stats !== 'object' || se.stats === null || Array.isArray(se.stats))) return false;
   // season/weather index SEASONS/WEATHERS directly; an out-of-range
   // hand-edited save would crash chainMultipliers on undefined.
   if (se.season !== undefined && !(Number.isInteger(se.season) && se.season >= 0 && se.season < 4)) return false;
   if (se.weather !== undefined && !(Number.isInteger(se.weather) && se.weather >= 0 && se.weather < 3)) return false;
-  if (se.developedPlots !== undefined && !Array.isArray(se.developedPlots)) return false;
+  if (se.developedPlots !== undefined && (!Array.isArray(se.developedPlots) || se.developedPlots.some((p) => typeof p !== 'string'))) return false;
   if (!Array.isArray(save.trees) || !Array.isArray(save.bushes) || !Array.isArray(save.villagers)) return false;
   for (const st of save.trees) if (!st || typeof st.id !== 'string') return false;
   for (const sb of save.bushes) if (!sb || typeof sb.id !== 'string' || !isNum(sb.food)) return false;
   for (const sv of save.villagers) if (!sv || typeof sv.id !== 'string' || !isNum(sv.x) || !isNum(sv.z)) return false;
-  Object.assign(econ, se);
-  econ.developedPlots = new Set(se.developedPlots || []);
+  const { island: _foreignIsland, ...seClean } = se; // never import a foreign island ref
+  Object.assign(econ, seClean);
+  const layoutOk = save.layoutVersion === LAYOUT_VERSION;
+  // developedPlots ids are layout-bound too; drop on mismatch.
+  econ.developedPlots = new Set(layoutOk ? (se.developedPlots || []) : []);
+  if (!layoutOk) return true; // economy only; island rebuilt from seed stands
   for (const st of save.trees) { const t = island.trees.find((x) => x.id === st.id); if (t) { t.alive = st.alive; t.locked = st.locked; } }
   for (const sb of save.bushes) { const b = island.bushes.find((x) => x.id === sb.id); if (b) { b.food = sb.food; b.locked = sb.locked; b.regrowAt = sb.regrowAt === null ? Infinity : sb.regrowAt; } }
   for (const sv of save.villagers) {

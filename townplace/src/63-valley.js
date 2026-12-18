@@ -1,4 +1,4 @@
-// 55-valley: valley mist + stepped stream + leading lines
+// 63-valley (renamed from 55-valley 2026-12-18, 55 collided with 55-save): valley mist + stepped stream + leading lines
 // (2026-12-18 valleymist + leading prototypes integrated).
 //  - Local valley mist: soft noise-drifted bands over the lake/west
 //    valley and east valley only (full-field height fog stays

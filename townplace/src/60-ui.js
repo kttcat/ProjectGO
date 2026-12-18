@@ -232,13 +232,17 @@ export function setupConsole(ctx) {
     say(reason ? `${BUILD_LABELS[type] ?? type}：${reason}` : `${BUILD_LABELS[type] ?? type}：現在無法建造`);
   }
   function expansionsLeft() { return (island.expansions || []).some((e) => e.items.some((i) => i.locked)); }
-  let expandWarned = false;
+  let expandWarned = false, expandWarnedAt = 0;
   function tryExpand() {
     // Expansion fix A (uyu 2026-12-18): warn before unlocking, not
     // after. First press before the permit states the trade-off and
     // arms; second press executes. After the permit, no warning.
+    // Warning arm expires after 30s (external review 2026-12-18):
+    // pressing expand long after the warning must warn again, not
+    // execute on a stale arm.
+    if (expandWarned && performance.now() - expandWarnedAt > 30000) expandWarned = false;
     if (!econ.monumentPermit && expansionsLeft() && econ.wood >= 25 && !expandWarned) {
-      expandWarned = true;
+      expandWarned = true; expandWarnedAt = performance.now();
       say('擴張前先講明：+6樹3灌木，開發比例分母 +9，紀念碑許可可能慢一格（180秒）。再按一次確定擴張');
       return;
     }
