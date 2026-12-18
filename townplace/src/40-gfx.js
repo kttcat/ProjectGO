@@ -10,6 +10,7 @@ import { stepEcon, contentBuildings, facilities, MAX_HOUSES } from './20-econ.js
 import { SAVE_KEY, SHRINE_SAVE_KEY, storageGet, healthGet, healthSet } from './55-save.js';
 import { setupProof } from './42-proof.js';
 import { buildBuildings } from './41-buildings.js';
+import { createDoves } from './43-doves.js';
 import { stepWorld } from './30-ai.js';
 import { defaultSave, resolveDoll } from './35-doll.js';
 import { applyPost } from './45-post.js';
@@ -952,6 +953,29 @@ export function start(seed, regionId = 'main') {
     scene, paper, applyPlanetBend, heightAt, island, isIsland,
     seasonVegMats, buildBaseModel, groundY, LIFT,
   });
+  // Spotted doves (43-doves): ambient life, ground pecking + roof/tree
+  // perches + short flights. Main island only; ?nodoves=1 rollback.
+  let doves = null;
+  let doveHouseSpots = [];
+  if (!isIsland && new URLSearchParams(location.search).get('nodoves') !== '1') {
+    const spots = [];
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + 0.5, r = 1.7 + (i % 3) * 0.8;
+      const gx = island.center.x + Math.cos(ang) * r, gz = island.center.z + Math.sin(ang) * r;
+      spots.push({ x: gx, y: heightAt(gx, gz), z: gz, kind: 'ground' });
+    }
+    for (const h of houseMeshes) {
+      const spot = { x: h.position.x, y: h.position.y + 1.18, z: h.position.z, kind: 'perch', active: false };
+      spot.house = h;
+      spots.push(spot);
+    }
+    doveHouseSpots = spots.filter((s) => s.house);
+    for (const t of island.trees.slice(0, 4)) {
+      spots.push({ x: t.x, y: heightAt(t.x, t.z) + 1.35, z: t.z, kind: 'perch' });
+    }
+    doves = createDoves({ paper, spots, count: 9, scale: 0.8 });
+    scene.add(doves.group);
+  }
   // Season transition (assembly-timeline shape, teaching #11 applied
   // to colour): ONE 0..1 progress drives every channel; each channel
   // has start/duration like an assembly stage — sky/fog turn first,
@@ -1433,6 +1457,10 @@ export function start(seed, regionId = 'main') {
       }
     });
     updateVillagerInstances();
+    if (doves && !paused) {
+      for (const s of doveHouseSpots) s.active = s.house.visible;
+      doves.update(now);
+    }
     consoleTimer -= dt;
     if (consoleTimer <= 0) { consoleTimer = 0.25; refreshConsole(); applyConsoleOffset(); }
     // Shrine island: miko idle bob, and the fulfilled-visit reward.
