@@ -18,9 +18,9 @@ export function buildBuildings(ctx) {
   const bakeParts = (parts) => {
     const pos = [], nor = [], col = [];
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-    for (const [geo0, hex, x, y, z, ry] of parts) {
+    for (const [geo0, hex, x, y, z, ry, rz = 0] of parts) {
       const geo = geo0.index ? geo0.toNonIndexed() : geo0;
-      e.set(0, ry, 0); q.setFromEuler(e);
+      e.set(0, ry, rz); q.setFromEuler(e);
       m4.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1));
       geo.applyMatrix4(m4);
       const pp = geo.attributes.position, nn = geo.attributes.normal;
@@ -30,6 +30,8 @@ export function buildBuildings(ctx) {
         nor.push(nn.getX(i), nn.getY(i), nn.getZ(i));
         col.push(c.r, c.g, c.b);
       }
+      geo.dispose(); // temp copy; merged geometry below owns the data
+      if (geo !== geo0) geo0.dispose();
     }
     const merged = new THREE.BufferGeometry();
     merged.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -38,6 +40,10 @@ export function buildBuildings(ctx) {
     merged.computeBoundingSphere();
     return merged;
   };
+  // One shared vertex-colour material for every baked building
+  // (houses/shed/market/well/facilities): fewer material switches.
+  const bakedPaperMat = paper(0xffffff);
+  bakedPaperMat.vertexColors = true;
   const houseGeo = bakeParts([
       // [geometry, colour, x, y, z, rotY]
       [new THREE.BoxGeometry(0.98, 0.1, 0.98), 0xc9a17a, 0, 0.05, 0, 0], // plinth
@@ -53,11 +59,9 @@ export function buildBuildings(ctx) {
       [new THREE.BoxGeometry(0.14, 0.3, 0.14), 0xa08b76, 0.24, 1.08, -0.18, 0], // chimney
       [new THREE.BoxGeometry(0.2, 0.05, 0.2), 0x8a6d4b, 0.24, 1.24, -0.18, 0], // chimney cap
   ]);
-  const houseMat = paper(0xffffff);
-  houseMat.vertexColors = true;
   const houseMeshes = [];
   for (let i = 0; i < 6; i++) {
-    const h = new THREE.Mesh(houseGeo, houseMat);
+    const h = new THREE.Mesh(houseGeo, bakedPaperMat);
     const ang = (i / 6) * Math.PI * 2;
     const hx = island.center.x + Math.cos(ang) * 3.2, hz = island.center.z + Math.sin(ang) * 3.2;
     h.position.set(hx, heightAt(hx, hz), hz);
@@ -69,22 +73,46 @@ export function buildBuildings(ctx) {
 
   // Content batch 2 buildings: market (stage 1), well (stage 2), shed
   // (warehouse milestone). Visibility mirrors contentBuildings(econ).
-  const marketMesh = new THREE.Group();
-  const stall = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 0.8), paper(0xf2c14e));
-  stall.position.y = 0.25;
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 1.0), paper(0xef476f));
-  canopy.position.y = 0.85;
-  marketMesh.add(stall, canopy);
+  // Market detail pass (same bake method): plinth, counter + top slab,
+  // four canopy posts, striped canopy, goods crates and a sign board
+  // baked into ONE mesh (2 -> 1), counter front (+z) faces the centre.
+  const marketMesh = new THREE.Mesh(bakeParts([
+    [new THREE.BoxGeometry(1.2, 0.08, 0.9), 0x9a7b5a, 0, 0.04, 0, 0], // plinth
+    [new THREE.BoxGeometry(1.1, 0.42, 0.75), 0xf2c14e, 0, 0.29, 0, 0], // counter
+    [new THREE.BoxGeometry(1.18, 0.06, 0.84), 0xf7ead1, 0, 0.53, 0, 0], // counter top
+    [new THREE.BoxGeometry(0.07, 0.34, 0.07), 0x8a5a33, -0.54, 0.7, -0.4, 0], // post
+    [new THREE.BoxGeometry(0.07, 0.34, 0.07), 0x8a5a33, 0.54, 0.7, -0.4, 0], // post
+    [new THREE.BoxGeometry(0.07, 0.34, 0.07), 0x8a5a33, -0.54, 0.7, 0.4, 0], // post
+    [new THREE.BoxGeometry(0.07, 0.34, 0.07), 0x8a5a33, 0.54, 0.7, 0.4, 0], // post
+    [new THREE.BoxGeometry(1.3, 0.1, 1.0), 0xef476f, 0, 0.9, 0, 0], // canopy
+    [new THREE.BoxGeometry(1.3, 0.12, 0.18), 0xf7ead1, 0, 0.9, -0.26, 0], // canopy stripe
+    [new THREE.BoxGeometry(1.3, 0.12, 0.18), 0xf7ead1, 0, 0.9, 0.26, 0], // canopy stripe
+    [new THREE.BoxGeometry(0.24, 0.16, 0.24), 0x7fb069, -0.36, 0.64, 0.12, 0.2], // goods crate
+    [new THREE.BoxGeometry(0.24, 0.16, 0.24), 0xf2844d, 0, 0.64, 0.16, -0.15], // goods crate
+    [new THREE.BoxGeometry(0.24, 0.16, 0.24), 0xd94f3d, 0.36, 0.64, 0.12, 0.3], // goods crate
+    [new THREE.BoxGeometry(0.52, 0.16, 0.04), 0xf7ead1, 0, 0.72, 0.44, 0], // sign board
+  ]), bakedPaperMat);
   marketMesh.position.set(2.0, heightAt(2.0, 1.4), 1.4);
+  marketMesh.rotation.y = Math.atan2(-2.0, -1.4); // front (+z) faces centre
   scene.add(marketMesh);
-  const wellMesh = new THREE.Group();
-  const wellRing = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.35, 8), paper(0x9db4c0));
-  wellRing.position.y = 0.18;
-  const wellRoof = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.35, 4), paper(0x6a8eae));
-  wellRoof.rotation.y = Math.PI / 4;
-  wellRoof.position.y = 0.85;
-  wellMesh.add(wellRing, wellRoof);
+  // Well detail pass: plinth, stone ring + rim, water surface, two
+  // roof posts (the old roof floated), crossbar, rope and bucket
+  // baked into ONE mesh (2 -> 1).
+  const wellMesh = new THREE.Mesh(bakeParts([
+    [new THREE.CylinderGeometry(0.54, 0.58, 0.08, 8), 0x8a9ba8, 0, 0.04, 0, 0], // plinth
+    [new THREE.CylinderGeometry(0.42, 0.46, 0.35, 8), 0x9db4c0, 0, 0.24, 0, 0], // stone ring
+    [new THREE.CylinderGeometry(0.34, 0.34, 0.04, 8), 0x4a90c4, 0, 0.4, 0, 0], // water
+    [new THREE.CylinderGeometry(0.48, 0.48, 0.07, 8), 0xb8c8d4, 0, 0.44, 0, 0], // rim
+    [new THREE.BoxGeometry(0.08, 0.5, 0.08), 0x8a5a33, -0.4, 0.68, 0, 0], // post
+    [new THREE.BoxGeometry(0.08, 0.5, 0.08), 0x8a5a33, 0.4, 0.68, 0, 0], // post
+    [new THREE.BoxGeometry(0.92, 0.08, 0.1), 0x7a4f2a, 0, 0.92, 0, 0], // crossbar
+    [new THREE.ConeGeometry(0.58, 0.35, 4), 0x6a8eae, 0, 1.12, 0, Math.PI / 4], // roof
+    [new THREE.BoxGeometry(0.03, 0.24, 0.03), 0x5d3d20, 0, 0.76, 0, 0], // rope
+    [new THREE.BoxGeometry(0.18, 0.16, 0.18), 0xb08954, 0, 0.58, 0, 0.3], // bucket
+    [new THREE.BoxGeometry(0.16, 0.05, 0.05), 0x5d3d20, 0.52, 0.92, 0, 0], // crank
+  ]), bakedPaperMat);
   wellMesh.position.set(-2.0, heightAt(-2.0, 1.2), 1.2);
+  wellMesh.rotation.y = Math.atan2(2.0, -1.2); // bucket side faces centre
   scene.add(wellMesh);
   // Shed detail pass (same bake method as houses): plinth, eave trim,
   // double door + crossbar, ramp, side windows and stacked crates
@@ -104,31 +132,75 @@ export function buildBuildings(ctx) {
     [new THREE.BoxGeometry(0.28, 0.28, 0.28), 0xb08954, 0.68, 0.14, 0.32, 0], // crate
     [new THREE.BoxGeometry(0.22, 0.22, 0.22), 0xc9a17a, 0.68, 0.39, 0.32, 0.4], // crate top
   ]);
-  const shedMat = paper(0xffffff);
-  shedMat.vertexColors = true;
-  const shedMesh = new THREE.Mesh(shedGeo, shedMat);
+  const shedMesh = new THREE.Mesh(shedGeo, bakedPaperMat);
   shedMesh.position.set(-2.0, heightAt(-2.0, -1.6), -1.6);
   shedMesh.rotation.y = Math.atan2(2.0, 1.6); // door (+z) faces centre
   scene.add(shedMesh);
   // Five-element facilities + plaza/roads (road level from the earth
   // skill). Simple paper shapes in element colours around the centre.
+  // Facility detail pass: shared plinth + element-colour base + trim,
+  // then element props, all baked into ONE mesh per facility (2 -> 1),
+  // front (+z) facing the village centre like the houses.
   const facilityMeshes = {};
-  const facilityDefs = [
-    ['woodshop', 0xb07d4f, (g) => { const log = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.9, 6), paper(0x8a5a33)); log.rotation.z = Math.PI / 2; log.position.y = 0.2; g.add(log); }],
-    ['metal', 0x9aa5b1, (g) => { const anvil = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.3, 0.35), paper(0x5d6d7e)); anvil.position.y = 0.3; g.add(anvil); }],
-    ['water', 0x6ab0d8, (g) => { const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.7, 8), paper(0x4a90c4)); tank.position.y = 0.35; g.add(tank); }],
-    ['fire', 0xf28482, (g) => { const flame = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.7, 6), paper(0xf28482)); flame.position.y = 0.45; g.add(flame); }],
-    ['earth', 0xd9b380, (g) => { const mound = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.45, 6), paper(0xb08954)); mound.position.y = 0.22; g.add(mound); }],
+  const facilityBase = (color, trim) => [
+    [new THREE.BoxGeometry(0.98, 0.08, 0.98), 0x9a7b5a, 0, 0.04, 0, 0], // plinth
+    [new THREE.BoxGeometry(0.9, 0.22, 0.9), color, 0, 0.19, 0, 0], // base
+    [new THREE.BoxGeometry(0.96, 0.05, 0.96), trim, 0, 0.32, 0, 0], // trim
   ];
-  facilityDefs.forEach(([name, color, build], i) => {
-    const g = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.25, 0.9), paper(color));
-    base.position.y = 0.12;
-    g.add(base);
-    build(g);
+  const facilityDefs = [
+    ['woodshop', 0xb07d4f, 0x8a5a33, [
+      [new THREE.CylinderGeometry(0.13, 0.13, 0.8, 6), 0x8a5a33, -0.08, 0.48, -0.15, 0, Math.PI / 2], // log
+      [new THREE.CylinderGeometry(0.13, 0.13, 0.8, 6), 0x9a6a3d, -0.08, 0.48, 0.13, 0, Math.PI / 2], // log
+      [new THREE.CylinderGeometry(0.13, 0.13, 0.8, 6), 0x8a5a33, -0.08, 0.69, -0.01, 0, Math.PI / 2], // log top
+      [new THREE.CylinderGeometry(0.17, 0.19, 0.26, 6), 0xc9a17a, 0.32, 0.48, 0.28, 0], // stump
+      [new THREE.BoxGeometry(0.05, 0.42, 0.05), 0x7a4f2a, 0.32, 0.78, 0.28, 0, 0.5], // axe handle
+      [new THREE.BoxGeometry(0.16, 0.12, 0.04), 0x9aa5b1, 0.42, 0.94, 0.28, 0], // axe head
+    ]],
+    ['metal', 0x9aa5b1, 0x5d6d7e, [
+      [new THREE.BoxGeometry(0.34, 0.3, 0.34), 0x6b7a89, -0.22, 0.5, 0.1, 0], // forge
+      [new THREE.CylinderGeometry(0.09, 0.11, 0.4, 6), 0x5d6d7e, -0.22, 0.85, 0.1, 0], // chimney
+      [new THREE.BoxGeometry(0.2, 0.08, 0.2), 0xf2844d, -0.22, 0.68, 0.1, 0.3], // embers
+      [new THREE.BoxGeometry(0.3, 0.14, 0.3), 0x7a4f2a, 0.24, 0.42, 0.05, 0], // anvil stump
+      [new THREE.BoxGeometry(0.18, 0.16, 0.2), 0x5d6d7e, 0.24, 0.57, 0.05, 0], // anvil waist
+      [new THREE.BoxGeometry(0.52, 0.12, 0.22), 0x8a9ba8, 0.24, 0.71, 0.05, 0], // anvil top
+      [new THREE.ConeGeometry(0.1, 0.28, 6), 0x8a9ba8, 0.62, 0.71, 0.05, 0, -Math.PI / 2], // anvil horn
+    ]],
+    ['water', 0x6ab0d8, 0x4a90c4, [
+      [new THREE.CylinderGeometry(0.34, 0.34, 0.62, 8), 0x4a90c4, -0.1, 0.66, -0.05, 0], // tank
+      [new THREE.CylinderGeometry(0.36, 0.36, 0.07, 8), 0x2f6da3, -0.1, 0.5, -0.05, 0], // tank band
+      [new THREE.CylinderGeometry(0.36, 0.36, 0.07, 8), 0x2f6da3, -0.1, 0.82, -0.05, 0], // tank band
+      [new THREE.ConeGeometry(0.42, 0.26, 8), 0x6a8eae, -0.1, 1.1, -0.05, 0], // tank lid
+      [new THREE.BoxGeometry(0.08, 0.4, 0.08), 0x8a9ba8, 0.28, 0.55, 0.18, 0], // pipe
+      [new THREE.BoxGeometry(0.2, 0.06, 0.06), 0x8a9ba8, 0.2, 0.74, 0.18, 0], // tap arm
+      [new THREE.BoxGeometry(0.2, 0.18, 0.2), 0xb08954, 0.28, 0.44, 0.18, 0.2], // bucket
+    ]],
+    ['fire', 0xf28482, 0xd94f3d, [
+      [new THREE.CylinderGeometry(0.36, 0.4, 0.08, 8), 0x5d3d20, 0, 0.39, 0, 0], // ember bed
+      [new THREE.BoxGeometry(0.16, 0.14, 0.16), 0x9aa5b1, -0.38, 0.42, 0.2, 0.4], // stone
+      [new THREE.BoxGeometry(0.16, 0.14, 0.16), 0x8a9ba8, 0.38, 0.42, 0.2, -0.3], // stone
+      [new THREE.BoxGeometry(0.16, 0.14, 0.16), 0x9aa5b1, -0.38, 0.42, -0.22, -0.5], // stone
+      [new THREE.BoxGeometry(0.16, 0.14, 0.16), 0x8a9ba8, 0.38, 0.42, -0.22, 0.3], // stone
+      [new THREE.CylinderGeometry(0.07, 0.07, 0.55, 6), 0x7a4f2a, 0, 0.47, 0, 0.5, Math.PI / 2], // log
+      [new THREE.CylinderGeometry(0.07, 0.07, 0.55, 6), 0x8a5a33, 0, 0.47, 0, -0.6, Math.PI / 2], // log
+      [new THREE.ConeGeometry(0.3, 0.72, 6), 0xf2844d, 0, 0.82, 0, 0], // flame
+      [new THREE.ConeGeometry(0.17, 0.48, 6), 0xf2c14e, 0.05, 0.74, 0.04, 0.4], // flame core
+    ]],
+    ['earth', 0xd9b380, 0xb08954, [
+      [new THREE.ConeGeometry(0.46, 0.5, 6), 0xb08954, -0.14, 0.6, -0.1, 0], // mound
+      [new THREE.BoxGeometry(0.5, 0.1, 0.34), 0xc9a17a, 0.2, 0.4, 0.26, 0.15], // terrace step
+      [new THREE.BoxGeometry(0.38, 0.1, 0.28), 0xd9b380, 0.2, 0.5, 0.26, 0.15], // terrace step
+      [new THREE.BoxGeometry(0.05, 0.55, 0.05), 0x7a4f2a, 0.34, 0.68, -0.24, 0, -0.45], // shovel handle
+      [new THREE.BoxGeometry(0.16, 0.2, 0.04), 0x9aa5b1, 0.46, 0.44, -0.24, 0], // shovel blade
+      [new THREE.BoxGeometry(0.05, 0.62, 0.05), 0xf7ead1, -0.38, 0.66, 0.3, 0], // survey pole
+      [new THREE.BoxGeometry(0.24, 0.14, 0.03), 0xef476f, -0.27, 0.9, 0.3, 0], // survey flag
+    ]],
+  ];
+  facilityDefs.forEach(([name, color, trim, props], i) => {
+    const g = new THREE.Mesh(bakeParts([...facilityBase(color, trim), ...props]), bakedPaperMat);
     const ang = (i / 5) * Math.PI * 2 + 0.4;
     const gx = island.center.x + Math.cos(ang) * 4.8, gz = island.center.z + Math.sin(ang) * 4.8;
     g.position.set(gx, heightAt(gx, gz), gz);
+    g.rotation.y = Math.atan2(-Math.cos(ang), -Math.sin(ang)); // front faces centre
     g.visible = false;
     scene.add(g);
     facilityMeshes[name] = g;
