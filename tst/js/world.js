@@ -15,6 +15,7 @@ import {
   carState, bikeState, nightMode, lightingAuto, sunTimes, raycastTargets,
 } from './state.js';
 import { Baker, BAKER_ENABLED } from './baker.js';
+import { disposeGroup } from './dispose.js';
 
 // Injected by main.js (see initWorld call there, before animate()).
 let scene, clock, SPAWN_RAW, lampHeadDimMat;
@@ -39,8 +40,8 @@ export let lampHeads = [];
 let ferry = null;
 
 export function createFerry() {
-  if (ferry) scene.remove(ferry.group);
-  if (ferry && ferry.wake) scene.remove(ferry.wake);
+  if (ferry) { scene.remove(ferry.group); disposeGroup(ferry.group); }
+  if (ferry && ferry.wake) { scene.remove(ferry.wake); disposeGroup(ferry.wake); }
   const g = new THREE.Group();
   const mat = (c, r = 0.6) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
   const green = mat(0x1f6b3a), white = mat(0xe8e8e8), dark = mat(0x1c2733, 0.3), black = mat(0x1a1a1a);
@@ -164,7 +165,7 @@ let _petPrevPlayer = new THREE.Vector3(); // for estimating player speed
 let _petPlayerSpeed = 0; // smoothed player horizontal speed, m/s
 
 export function createPet() {
-  if (pet) { scene.remove(pet.group); pet = null; }
+  if (pet) { scene.remove(pet.group); disposeGroup(pet.group); pet = null; }
   if (!model) return;
   // spawn beside the player (offset so it is not on top of the spawn)
   const sx = SPAWN_RAW.x - modelCenter.x;
@@ -304,7 +305,13 @@ function animatePet(dt) {
 // (uyu 2026-11-23: night mode is fully black — add light sources)
 let lampGroup = null;
 export function createLamps() {
-  if (lampGroup) { scene.remove(lampGroup); lampGroup = null; }
+  if (lampGroup) {
+    scene.remove(lampGroup);
+    // lampHeadDimMat is engine-owned (injected, night preset swaps
+    // head materials) -- keep it; everything else is local.
+    disposeGroup(lampGroup, { keepMaterials: new Set([lampHeadDimMat]) });
+    lampGroup = null;
+  }
   lampLights = [];
   lampHeads = [];
   if (!model) return;
@@ -419,6 +426,7 @@ export let pierDeck = null; // { mesh, entry }
 export function createPierDeck() {
   if (pierDeck) {
     scene.remove(pierDeck.mesh);
+    disposeGroup(pierDeck.mesh);
     const i = raycastTargets.indexOf(pierDeck.entry);
     if (i >= 0) raycastTargets.splice(i, 1);
     pierDeck = null;

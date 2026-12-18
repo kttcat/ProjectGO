@@ -18,6 +18,7 @@ import {
   carState, setCarState, bikeState, setBikeState,
 } from './state.js';
 import { sfx } from './sound.js';
+import { disposeGroup } from './dispose.js';
 
 // Injected by main.js (see initVehicles call there, before animate();
 // create* calls happen later, on map load).
@@ -55,7 +56,7 @@ export let sitState = 'stand';
 export const SIT_RANGE = 2.5;
 
 export function createBench() {
-  if (bench) { scene.remove(bench.group); bench = null; }
+  if (bench) { scene.remove(bench.group); disposeGroup(bench.group); bench = null; }
   if (!model) return;
   // bench 6m south of the spawn, on the open plaza (17m+ clear of
   // buildings), seat facing the harbour (+Z) — same view as the spawn.
@@ -205,7 +206,7 @@ function carLocalToWorld(local) {
 }
 
 export function createCar() {
-  if (car) { scene.remove(car.group); car = null; }
+  if (car) { scene.remove(car.group); disposeGroup(car.group); car = null; }
   if (!model) return;
   // 9m north of the spawn on the open plaza (17m+ clear of buildings)
   const sx = SPAWN_RAW.x - modelCenter.x;
@@ -330,7 +331,7 @@ const EAT_COOLDOWN = 3; // seconds between meals (anti-spam; matches the Eating 
 let lastEatAt = -EAT_COOLDOWN;
 
 export function createStall() {
-  if (stall) { scene.remove(stall.group); stall = null; }
+  if (stall) { scene.remove(stall.group); disposeGroup(stall.group); stall = null; }
   if (!model) return;
   // stall 8m east of the spawn, on the open plaza; front faces the
   // spawn (world -X), so the group yaw is -PI/2 (local +Z -> -X).
@@ -481,7 +482,7 @@ const SLEEP_BLACK_MS = 1500; // how long the screen stays black (no-clip fallbac
 export const SLEEP_Y_OFFSET = -0.38;
 
 export function createBed() {
-  if (bed) { scene.remove(bed.group); bed = null; }
+  if (bed) { scene.remove(bed.group); disposeGroup(bed.group); bed = null; }
   if (!model) return;
   // bed 8m west of the spawn, on the open plaza; long axis along X,
   // headboard at the west end. The sleeper faces east (+X, toward the
@@ -839,7 +840,7 @@ function bikeLocalToWorld(local) {
 
 const EH98_BIKE_URL = R2_BASE + '/cafe_racer.glb';
 export function createBike() {
-  if (bike) { scene.remove(bike.group); bike = null; }
+  if (bike) { scene.remove(bike.group); disposeGroup(bike.group); bike = null; }
   if (!model) return;
   // 10m south-east of the spawn on the open plaza (17m+ clear of
   // buildings): 8m east, 10m south of the spawn point
@@ -860,7 +861,7 @@ export function createBike() {
   // The bike object exists immediately (tryBike/prompt don't wait for
   // the 321KB download); the callbacks guard against a stale load.
   loader.load(EH98_BIKE_URL, (gl) => {
-    if (!bike || bike.group !== g) return;
+    if (!bike || bike.group !== g) { disposeGroup(gl.scene); return; } // stale load: free it
     const m = gl.scene;
     m.rotation.y = Math.PI;
     m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });

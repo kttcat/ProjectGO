@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { model, modelCenter } from './state.js';
 import { Baker, BAKER_ENABLED } from './baker.js';
+import { disposeGroup } from './dispose.js';
 
 let scene, groundHeight;
 export function initProps(deps) {
@@ -168,7 +169,7 @@ function createNavBand() {
 
 let group = null;
 export function createPlaceProps() {
-  if (group) { scene.remove(group); group = null; }
+  if (group) { scene.remove(group); disposeGroup(group); group = null; } // sign textures + pole InstancedMesh
   if (!model) return;
   const g = new THREE.Group();
   g.name = 'place-props';
