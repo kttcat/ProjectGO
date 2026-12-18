@@ -435,9 +435,30 @@ export function start(seed, regionId = 'main') {
   // RingGeometry with radial segments (not a centre-fan circle) so the
   // planet bend curves the sea smoothly and the shore ripples stay on
   // its surface instead of sinking under a linear fan interpolation.
+  // Beer-Lambert water depth (2026-12-18): shallow shore bright,
+  // deep water absorbs red first. Coefficient halved vs prototype.
+  // Rollback: ?nobeer=1.
+  const seaTime = { value: 0 };
+  const seaMat = paper(PALETTE.sea);
+  if (new URLSearchParams(location.search).get('nobeer') !== '1') {
+    const prevBeer = seaMat.onBeforeCompile;
+    seaMat.onBeforeCompile = (shader) => {
+      prevBeer(shader);
+      shader.vertexShader = 'varying vec3 vBeerW;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvBeerW = (modelMatrix * vec4(position,1.0)).xyz;');
+      shader.fragmentShader = 'varying vec3 vBeerW;\n' + shader.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+         float beerDepth = clamp((length(vBeerW.xz) - 14.5) / 20.0, 0.0, 1.0);
+         vec3 beerAbsorb = exp(-vec3(1.5, 0.55, 0.28) * beerDepth * 0.85);
+         diffuseColor.rgb *= mix(vec3(1.07, 1.045, 1.01), beerAbsorb * 1.09, beerDepth);`);
+    };
+    seaMat.customProgramCacheKey = () => 'planet-bend-beer';
+  }
   const sea = new THREE.Mesh(
     new THREE.RingGeometry(0.01, 60, 48, 20),
-    paper(PALETTE.sea)
+    seaMat
   );
   sea.rotation.x = -Math.PI / 2;
   sea.position.y = TERRAIN.seaY;
@@ -452,6 +473,47 @@ export function start(seed, regionId = 'main') {
   ripple2.rotation.x = -Math.PI / 2;
   ripple2.position.y = TERRAIN.seaY + 0.05;
   scene.add(ripple2);
+  // Sine-interference caustics on the shallow ring (2026-12-18):
+  // subtle light web, planet bend replicated, one shared time
+  // uniform. Voronoi variant rejected (read as ice). ?nocaustics=1.
+  if (new URLSearchParams(location.search).get('nocaustics') !== '1') {
+    const causticsMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { uTime: seaTime, uPlanetBend: planetUniform },
+      vertexShader: `
+        uniform float uPlanetBend;
+        varying vec3 vW;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          float d2 = dot(wp.xz, wp.xz);
+          wp.y -= uPlanetBend * 9.0 * (1.0 - exp(-d2 / 512.0));
+          vW = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }`,
+      fragmentShader: `
+        uniform float uTime;
+        varying vec3 vW;
+        float web(vec2 p, float t) {
+          float n = sin(p.x * 3.1 + t * 0.9) * sin(p.y * 2.7 - t * 0.7)
+                  + sin((p.x + p.y) * 2.3 - t * 1.15)
+                  + sin(length(p - vec2(sin(t * 0.31), cos(t * 0.23)) * 2.0) * 4.0 - t * 0.8);
+          return pow(clamp(1.0 - abs(n) * 0.34, 0.0, 1.0), 7.0);
+        }
+        void main() {
+          float r = length(vW.xz);
+          float fade = smoothstep(15.1, 16.4, r) * (1.0 - smoothstep(19.5, 24.0, r));
+          vec2 p = vW.xz * 0.55;
+          vec2 warp = vec2(sin(p.y * 1.8 + uTime * 0.5), cos(p.x * 1.6 - uTime * 0.4)) * 0.35;
+          float c = web(p + warp, uTime) * 0.75 + web(p * 1.9 - warp, uTime * 1.3) * 0.45;
+          gl_FragColor = vec4(vec3(1.0, 0.97, 0.88), clamp(c, 0.0, 1.0) * fade * 0.45);
+        }`,
+    });
+    const caustics = new THREE.Mesh(new THREE.RingGeometry(15.1, 24, 72, 12), causticsMat);
+    caustics.rotation.x = -Math.PI / 2;
+    caustics.position.y = TERRAIN.seaY + 0.07;
+    caustics.renderOrder = 2;
+    scene.add(caustics);
+  }
   // WFC ground decor prototype (44-wfc): outer-ring flower/stone/grass
   // scatter by adjacency rules, decor only. ?nowfc=1 rollback.
   if (!isIsland && new URLSearchParams(location.search).get('nowfc') !== '1') {
@@ -1110,9 +1172,15 @@ export function start(seed, regionId = 'main') {
       }
     }
   }
-  function updateVillagerInstances() {
+  let villagerInstN = -1;
+  function updateVillagerInstances(eventActive = false) {
     if (!villagerParts) return;
     const n = Math.min(villagers.length, VILLAGER_CAP);
+    // Paused: positions/limbs frozen, skip the full matrix rewrite +
+    // ~30KB instanceMatrix re-upload per frame (bench 2026-12-18).
+    // Event hop still animates via `now`, so it forces the update.
+    if (paused && !eventActive && n === villagerInstN) return;
+    villagerInstN = n;
     for (let i = 0; i < n; i++) {
       const proxy = villagerMeshes[i];
       if (!proxy || !villagerDolls[i]) continue;
@@ -1132,8 +1200,13 @@ export function start(seed, regionId = 'main') {
     }
     for (const part of villagerParts) for (const inst of part.sets) {
       inst.count = n * part.per; // unused capacity slots are not drawn
-      inst.computeBoundingSphere();
-      if (inst.boundingSphere) inst.boundingSphere.radius += 0.05 + 2.5 * planetBend; // planet-bend drop margin
+      // Static island-wide sphere set once: per-frame
+      // computeBoundingSphere over 24 sets cost ~49us/frame and the
+      // radius grew every frame it was re-added to a cached sphere.
+      if (!inst.userData.staticSphere) {
+        inst.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 18);
+        inst.userData.staticSphere = true;
+      }
       inst.instanceMatrix.needsUpdate = true;
     }
   }
@@ -1510,16 +1583,22 @@ export function start(seed, regionId = 'main') {
   const shadowDummy = new THREE.Object3D();
   function updateShadows() {
     if (!shadowMesh) return;
+    // Dirty check: entries are static buildings/trees; only fall or
+    // visibility changes move a disc. Unchanged frame skips the
+    // 79-entry rewrite + 5KB re-upload.
+    let dirty = false;
     shadowEntries.forEach((e, i) => {
       const fall = e.obj.userData.fall ?? 0;
       const s = e.obj.visible ? Math.max(0, 1 - fall) * (e.obj.userData.shadowScale ?? 1) : 0;
       const sx = e.obj.position.x + e.dx, sz = e.obj.position.z + e.dz;
+      if (e._rs === s && e._rx === sx && e._rz === sz) return;
+      e._rs = s; e._rx = sx; e._rz = sz; dirty = true;
       shadowDummy.position.set(sx, groundY(sx, sz, LIFT.shadow), sz);
       shadowDummy.scale.set(e.rx * s, 1, e.rz * s);
       shadowDummy.updateMatrix();
       shadowMesh.setMatrixAt(i, shadowDummy.matrix);
     });
-    shadowMesh.instanceMatrix.needsUpdate = true;
+    if (dirty) shadowMesh.instanceMatrix.needsUpdate = true;
   }
   if (!noShadow) {
     const discGeo = new THREE.CircleGeometry(1, 16);
@@ -1554,7 +1633,20 @@ export function start(seed, regionId = 'main') {
   renderer.domElement.addEventListener('pointerdown', (e) => {
     pointer.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects(scene.children, true);
+    // Coarse filter: only objects the handler below can select. The old
+    // whole-scene recursive raycast tested every mesh/instance (terrain,
+    // water, shadows, decor) on each click; non-selectable hits were
+    // skipped by the loop anyway, so filtering preserves the result.
+    const pickTargets = [];
+    for (const [g] of buildingMeshes) if (g) pickTargets.push(g);
+    if (monumentMesh) pickTargets.push(monumentMesh);
+    if (mikoMesh) pickTargets.push(mikoMesh);
+    for (const g of villagerMeshes) pickTargets.push(g);
+    if (villagerParts) for (const part of villagerParts) for (const inst of part.sets) pickTargets.push(inst);
+    if (vegParts) for (const part of vegParts) for (const inst of part.sets) pickTargets.push(inst);
+    for (const g of treeMeshes.values()) pickTargets.push(g);
+    for (const g of bushMeshes.values()) pickTargets.push(g);
+    const hits = raycaster.intersectObjects(pickTargets, true);
     selected = '';
     selectedVi = -1;
     // Miko click (shrine island only): her line, not a villager inspect.
@@ -1620,8 +1712,11 @@ export function start(seed, regionId = 'main') {
   // geometry when the camera is far. Spec (written down, not tuned by
   // feel): eligible = Sphere radius<=0.7, Cylinder/Cone max radius
   // <=0.55 and height<=1.6, segment count >=6; low = sphere 4x3,
-  // cylinder/cone radial 4. Switch far at camera distance >=34,
-  // back near at <=28 (hysteresis, no flicker on the boundary).
+  // cylinder/cone radial 4. Switch far at camera distance >=42,
+  // back near at <=36 (default camera dist 34.1 stays high; hysteresis,
+  // no flicker on the boundary). Threshold raised 34/28 -> 42/36
+  // (2026-12-18): default camera sat just past 34, opening frame was
+  // the low-segment version.
   // Planet bend lives in the material shader, so geometry swaps are
   // bend-compatible. InstancedMesh (fake-shadow discs) excluded.
   // Rollback: ?nolod=1.
@@ -1642,27 +1737,49 @@ export function start(seed, regionId = 'main') {
     }
     return null;
   }
+  // Frame-budget geometry queue (uyu 2026-12-18: don't build many
+  // geometries in one frame). Jobs run in frameBody, max 3 or 2ms
+  // per frame; a 60-geo LOD burst (~0.88ms bench) spreads over ~20
+  // frames at ~27us each instead of one peak frame.
+  const geoJobs = [];
+  function processGeoJobs() {
+    const t0 = performance.now();
+    let done = 0;
+    while (geoJobs.length && done < 3 && performance.now() - t0 < 2) {
+      geoJobs.shift()(); done++;
+    }
+  }
+  function lodEligible(geo) {
+    const prm = geo.parameters || {};
+    return (geo.type === 'SphereGeometry' && prm.radius <= 0.7 && prm.widthSegments >= 6)
+      || (geo.type === 'CylinderGeometry' && Math.max(prm.radiusTop, prm.radiusBottom) <= 0.55 && prm.height <= 1.6 && prm.radialSegments >= 6)
+      || (geo.type === 'ConeGeometry' && prm.radius <= 0.55 && prm.height <= 1.6 && prm.radialSegments >= 6);
+  }
   function lodScan() {
     scene.traverse((o) => {
       if (!o.isMesh || o.isInstancedMesh || lodRegistry.has(o)) return;
-      const low = lodLowGeometry(o.geometry);
-      if (low) {
+      if (!lodEligible(o.geometry)) return;
+      const pair = { high: o.geometry, low: null };
+      lodRegistry.set(o, pair); // reserve now, build via queue
+      geoJobs.push(() => {
+        const low = lodLowGeometry(pair.high);
+        if (!low) return;
         pruneGeometryAttributes(o); // high geo, in case it was dynamic
         if (!keepAttrs) { low.deleteAttribute('normal'); low.deleteAttribute('uv'); }
-        lodRegistry.set(o, { high: o.geometry, low });
+        pair.low = low;
         if (lodFar) o.geometry = low;
-      }
+      });
     });
   }
   function updateLod() {
     if (noLod) return;
     lodFrame++;
     const dist = camera.position.length();
-    const wantFar = lodFar ? dist > 28 : dist >= 34;
+    const wantFar = lodFar ? dist > 36 : dist >= 42;
     if (wantFar !== lodFar) {
       lodFar = wantFar;
       lodScan();
-      for (const [mesh, pair] of lodRegistry) mesh.geometry = lodFar ? pair.low : pair.high;
+      for (const [mesh, pair] of lodRegistry) if (pair.low) mesh.geometry = lodFar ? pair.low : pair.high;
       // Instanced vegetation: same near/far switch, whole-set toggle.
       if (vegParts) for (const part of vegParts) {
         part.sets[0].visible = !lodFar;
@@ -1820,7 +1937,7 @@ export function start(seed, regionId = 'main') {
         }
       }
     });
-    updateVillagerInstances();
+    updateVillagerInstances(eventActive);
     if (reefCloud && !paused) reefCloud.update(now);
     if (doves && !paused) {
       for (const s of doveHouseSpots) s.active = s.house.visible;
@@ -1857,8 +1974,9 @@ export function start(seed, regionId = 'main') {
         ? Math.min(planetTarget, planetBend + step)
         : Math.max(planetTarget, planetBend - step);
     }
-    planetUniform.value = planetBend * planetBend * (3 - 2 * planetBend);
+    planetUniform.value = planetBend * planetBend * (3 - 2 * planetBend); seaTime.value = performance.now() / 1000;
     updateLod();
+    processGeoJobs();
     renderer.render(scene, camera);
     proofFrame(now);
   }
