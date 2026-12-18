@@ -57,6 +57,23 @@ export function summaryText(econ) {
 }
 
 
+// Narrative stage line (stage-card ticket): persistent 元朗→海港 arc
+// above the goal, so progression is visible between one-time cards.
+// Pure read of growthStage/monument; primary button (single verb
+// 下令) untouched. Shrine island keeps its own goal, no arc.
+const STAGE_NAMES = ['🌾 元朗農村', '🛣 修路連村', '🌊 海港對望'];
+export function stageLine(econ) {
+  if (econ.regionId === 'shrine-island') return '';
+  if (econ.monument >= 100) return '✓ 元朗農村 → ✓ 修路連村 → ✓ 海港對望｜🏛 據點落成';
+  const cur = Math.min(2, Math.max(0, econ.growthStage || 0));
+  const marks = STAGE_NAMES.map((n, i) => `${i < cur ? '✓' : i === cur ? '●' : '○'} ${n}`).join(' → ');
+  const mature = econ.totalPlots ? Math.round((econ.developed / econ.totalPlots) * 100) : 0;
+  const next = cur === 0 ? `下一階段：開發 50%（現 ${mature}%）`
+    : cur === 1 ? `下一階段：開發 75%（現 ${mature}%）`
+    : `紀念碑 ${Math.floor(econ.monument || 0)}%`;
+  return `${marks}｜${next}`;
+}
+
 export function goalLine(econ) {
   // Shrine island: a visit ends fulfilled at blessing 100 or ended early
   // on food zero; it never plays the main-island monument game.
@@ -122,7 +139,7 @@ export function hudParts(seed, econ, extra = {}) {
   const hint = extra.hint ?? hintLine(econ);
   const feedback = extra.feedback ?? '';
   return {
-    goal: goalLine(econ),
+    goal: [stageLine(econ), goalLine(econ)].filter(Boolean).join('\n'),
     res: resourceLine(econ),
     feed: [hint, feedback].filter(Boolean).join('\n'),
     details: detailsLine(seed, econ),
