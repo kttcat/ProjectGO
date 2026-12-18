@@ -72,14 +72,14 @@ Bug or idea: [Issues](https://github.com/kttcat/ProjectGO/issues) / [Discussions
 
 # 繁體中文
 
-打開瀏覽器就能玩，不用安裝：
+打開瀏覽器不用安裝：
 
 - 🏡 **Townplace**——紙雕村落。📣 只做一件事：下令（🌾採糧、🪵採木、🔨建造）。📱 手機單手玩。→ https://kttcat.github.io/ProjectGO/townplace/
 - 🏙️ **尖沙咀 3D**——460 棟真建築，🚶行、🚗揸車、✈️飛。→ https://kttcat.github.io/ProjectGO/tst/
 
 **想做自己城市？** Fork 底圖、換你嘅數據：[三步驟](#fork-換你的城市三步驟)。尖沙咀只係示範。Townplace 係試玩法嘅地方。
 
-## ProjectGO（尖沙咀）
+## PJGO:TST（尖沙咀）
 
 750 × 1200 米、460 棟真建築，由天星碼頭廣場出發。先做網頁版，之後 Unreal Engine 5.8／穩定 6.0（舊文件「UE6」指呢個目標，唔係現行引擎）。
 
