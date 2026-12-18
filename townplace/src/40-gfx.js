@@ -24,6 +24,7 @@ import { createValley } from './55-valley.js';
 import { createFish } from './56-fish.js';
 import { createHumangeo } from './57-humangeo.js';
 import { createSky } from './58-sky.js';
+import { createWind } from './59-wind.js';
 import { stepWorld } from './30-ai.js';
 import { defaultSave, resolveDoll } from './35-doll.js';
 import { applyPost } from './45-post.js';
@@ -483,6 +484,17 @@ export function start(seedInput, regionId = 'main') {
   // tint below + habitat scatter. Always built (scatter needs c.h
   // even under ?noclimate=1); tint/scatter zoning gate on the flag.
   const climateField = createClimate({ heightAt, topR: TERRAIN.topR });
+  // Shared wind field + dapple/glitter (59-wind, 2026-12-18):
+  // one scrolling gust map drives grass/miscanthus/crown bend,
+  // wind trails and (CPU mirror) trail advection; shelter baked
+  // per instance from heightAt. Main island only. Rollbacks:
+  // ?nowind=1 (field+trails+consumers off), ?nodapple=1.
+  const wind = (!isIsland && urlParams.get('nowind') !== '1')
+    ? createWind({ rand: seedMgr.stream('wind'), heightAt, seaY: TERRAIN.seaY,
+        baseR: TERRAIN.baseR, planetUniform, applyPlanetBend,
+        dappleOn: urlParams.get('nodapple') !== '1' })
+    : null;
+  if (wind) scene.add(wind.group);
 
   // Skirt ring displaced by heightAt itself (falloff prototype):
   // the old linear cone could not follow the smooth warped profile.
@@ -828,6 +840,8 @@ export function start(seedInput, regionId = 'main') {
     const blade = new THREE.ConeGeometry(0.09, 0.55, 4);
     blade.translate(0, 0.27, 0);
     const tuftMat = paper(0x5dbb4a);
+    if (wind) wind.inject(tuftMat, { bend: 0.16, height: 0.55, waveTint: 0.34, key: 'wind-grass' });
+    const tuftPts = [];
     const N = 420;
     const tufts = new THREE.InstancedMesh(blade, tuftMat, N);
     const dummy = new THREE.Object3D();
@@ -845,8 +859,10 @@ export function start(seedInput, regionId = 'main') {
       const sc = 0.7 + trand() * 0.9;
       dummy.scale.set(sc, sc * (0.8 + trand() * 0.7), sc);
       dummy.updateMatrix();
+      tuftPts.push({ x, z });
       tufts.setMatrixAt(placed++, dummy.matrix);
     }
+    if (wind) wind.bakeShelter(blade, tuftPts);
     tufts.count = placed;
     tufts.instanceMatrix.needsUpdate = true;
     scene.add(tufts);
@@ -898,7 +914,10 @@ export function start(seedInput, regionId = 'main') {
   if (!isIsland && new URLSearchParams(location.search).get('noshrub') !== '1') {
     const shrubGeo = new THREE.IcosahedronGeometry(0.34, 0);
     shrubGeo.scale(1, 0.72, 1); shrubGeo.translate(0, 0.22, 0);
-    const shrubs = new THREE.InstancedMesh(shrubGeo, paper(0x4e9e57), 160);
+    const shrubMat = paper(0x4e9e57);
+    if (wind) wind.inject(shrubMat, { bend: 0.05, height: 0.46, waveTint: 0.15, key: 'wind-shrub' });
+    const shrubs = new THREE.InstancedMesh(shrubGeo, shrubMat, 160);
+    const shrubPts = [];
     const dummy = new THREE.Object3D(); const col = new THREE.Color();
     let placed = 0;
     for (let cx = -2; cx <= 2 && placed < 160; cx++) for (let cz = -2; cz <= 2 && placed < 160; cz++) {
@@ -911,11 +930,12 @@ export function start(seedInput, regionId = 'main') {
         dummy.position.set(x, heightAt(x, z), z);
         dummy.rotation.set(0, rand() * Math.PI * 2, 0);
         const sc = 0.7 + rand() * 0.9; dummy.scale.set(sc, sc, sc);
-        dummy.updateMatrix(); shrubs.setMatrixAt(placed, dummy.matrix);
+        dummy.updateMatrix(); shrubs.setMatrixAt(placed, dummy.matrix); shrubPts.push({ x, z });
         col.setHSL(0.33 + rand() * 0.05, 0.42, 0.3 + rand() * 0.14);
         shrubs.setColorAt(placed, col); placed++;
       }
     }
+    if (wind) wind.bakeShelter(shrubGeo, shrubPts);
     shrubs.count = placed; shrubs.instanceMatrix.needsUpdate = true;
     if (shrubs.instanceColor) shrubs.instanceColor.needsUpdate = true;
     scene.add(shrubs);
@@ -923,8 +943,9 @@ export function start(seedInput, regionId = 'main') {
     const plume = new THREE.ConeGeometry(0.05, 0.62, 5); // smaller (fix: read as wooden stakes)
     plume.translate(0, 0.52, 0);
     const miscMat = paper(0xd8c9a3);
-    const prevMisc = miscMat.onBeforeCompile;
-    miscMat.onBeforeCompile = (shader) => {
+    if (wind) wind.inject(miscMat, { bend: 0.18, height: 0.83, waveTint: 0.22, key: 'wind-miscanthus' });
+    const prevMisc = wind ? null : miscMat.onBeforeCompile;
+    if (!wind) miscMat.onBeforeCompile = (shader) => {
       prevMisc(shader);
       shader.uniforms.uSwayTime = seaTime;
       shader.vertexShader = 'uniform float uSwayTime;\n' + shader.vertexShader.replace(
@@ -938,7 +959,8 @@ export function start(seedInput, regionId = 'main') {
            transformed.z += cos(uSwayTime * 1.25 + swayPh * 1.3) * 0.06 * swayW;
          #endif`);
     };
-    miscMat.customProgramCacheKey = () => 'planet-bend-miscanthus';
+    if (!wind) miscMat.customProgramCacheKey = () => 'planet-bend-miscanthus';
+    const miscPts = [];
     const misc = new THREE.InstancedMesh(plume, miscMat, 150); // halved from 300 (too dense)
     let mp = 0; const mrand = mulberry32(effectiveSeed * 31337 + 5);
     let guard = 0;
@@ -949,8 +971,10 @@ export function start(seedInput, regionId = 'main') {
       dummy.position.set(x, heightAt(x, z), z);
       dummy.rotation.set((mrand() - 0.5) * 0.35, mrand() * Math.PI, (mrand() - 0.5) * 0.35);
       const sc = 0.65 + mrand() * 0.55; dummy.scale.set(sc, sc, sc);
+      miscPts.push({ x, z });
       dummy.updateMatrix(); misc.setMatrixAt(mp++, dummy.matrix);
     }
+    if (wind) wind.bakeShelter(plume, miscPts);
     misc.count = mp; misc.instanceMatrix.needsUpdate = true;
     scene.add(misc);
   }
@@ -1494,6 +1518,20 @@ export function start(seedInput, regionId = 'main') {
     seasonVegMats.push({ mat: vegParts[1].mat, role: isIsland ? 'crownIsland' : 'crown' });
     seasonVegMats.push({ mat: vegParts[2].mat, role: isIsland ? 'crownTopIsland' : 'crownTop' });
     seasonVegMats.push({ mat: vegParts[3].mat, role: 'bush' });
+    if (wind) {
+      // Crown sway + grass-wave tint from the shared gust field;
+      // shelter baked per tree/bush from heightAt (59-wind).
+      wind.inject(vegParts[1].mat, { bend: 0.07, height: 0.62, waveTint: 0.18, key: 'wind-crown' });
+      wind.inject(vegParts[2].mat, { bend: 0.09, height: 0.4, waveTint: 0.18, key: 'wind-crowntop' });
+      wind.inject(vegParts[3].mat, { bend: 0.04, height: 0.42, waveTint: 0.15, key: 'wind-bush' });
+      for (const part of [vegParts[1], vegParts[2]]) {
+        wind.bakeShelter(part.high, treeList);
+        wind.bakeShelter(part.low, treeList);
+      }
+      wind.bakeShelter(vegParts[3].high, bushList);
+      wind.bakeShelter(vegParts[3].low, bushList);
+      wind.buildDapple(treeList);
+    }
     const vegTints = [[1, 1, 1], [0.9, 1.04, 0.88], [1.06, 0.97, 0.84], [0.95, 1, 1.05]];
     for (const part of vegParts) {
       const count = part.kind === 'tree' ? treeList.length : bushList.length;
@@ -2195,6 +2233,7 @@ export function start(seedInput, regionId = 'main') {
       stats: night ? night.stats : null,
     };
     window.__townplace.sky = sky ? sky.stats : null;
+    window.__townplace.wind = wind ? wind.stats : null;
   }
   // River: paper ribbon segments across the south; bridge is an extra build.
   // Length segments (~1m) are load-bearing in planet mode: the bend is
@@ -2748,6 +2787,7 @@ export function start(seedInput, regionId = 'main') {
     updateVillagerInstances(eventActive);
     if (reefCloud && !paused) reefCloud.update(now);
     if (sky && !paused) sky.update(now);
+    if (wind && !paused) wind.update(now, nightFactor, goldenFactor);
     if (bridgeTraffic && !paused) bridgeTraffic.update(now);
     if (doves && !paused) {
       for (const s of doveHouseSpots) s.active = s.house.visible;
