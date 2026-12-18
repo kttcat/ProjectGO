@@ -707,6 +707,26 @@ let wins = 0, losses = 0, timeouts = 0;
   d2.wood = 80;
   for (const b of island2.bushes) b.food = 0;
   if (pickTask({ x: tree2.x, z: tree2.z }, island2, d2)?.task !== 'wood') { console.log('FAIL: full storehouse blocks undeveloped plot'); failures++; }
+  const island3 = createIsland(1);
+  const bush3 = island3.bushes.find((b) => b.food > 0 && !b.locked);
+  const v3 = { x: bush3.x, z: bush3.z };
+  const d3 = createEcon(5, island3);
+  for (const b of island3.bushes) d3.developedPlots.add(b.id);
+  d3.food = d3.foodCap;
+  if (pickTask(v3, island3, d3)?.task === 'food') { console.log('FAIL: full granary dispatch re-harvests'); failures++; }
+  d3.order = 'food';
+  if (pickTask(v3, island3, d3)?.task === 'food') { console.log('FAIL: food order overrides full granary'); failures++; }
+  d3.order = 'none';
+  for (const t of island3.trees) t.alive = false;
+  if (pickTask(v3, island3, d3) !== null) { console.log('FAIL: full granary no trees should rest'); failures++; }
+  d3.food = d3.foodCap - 1;
+  if (pickTask(v3, island3, d3)?.task !== 'food') { console.log('FAIL: below cap gathering blocked'); failures++; }
+  const island4 = createIsland(1);
+  const bush4 = island4.bushes.find((b) => b.food > 0 && !b.locked);
+  const d4 = createEcon(5, island4);
+  d4.food = d4.foodCap;
+  for (const t of island4.trees) t.alive = false;
+  if (pickTask({ x: bush4.x, z: bush4.z }, island4, d4)?.task !== 'food') { console.log('FAIL: full granary blocks undeveloped bush plot'); failures++; }
 }
 for (let seed = 1; seed <= 20; seed++) {
   const island = createIsland(seed);
