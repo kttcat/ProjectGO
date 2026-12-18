@@ -9,7 +9,7 @@
 // layer is invisible so the day scene is unchanged.
 import * as THREE from 'three';
 
-export function createNight({ houseMeshes = [], applyPlanetBend = null } = {}) {
+export function createNight({ houseMeshes = [], applyPlanetBend = null, villageLights = false } = {}) {
   const group = new THREE.Group();
   group.name = 'night';
 
@@ -22,6 +22,7 @@ export function createNight({ houseMeshes = [], applyPlanetBend = null } = {}) {
     uniforms: {
       uNight: { value: 0 },
       uDusk: { value: 0 },
+      uGolden: { value: 0 },
       uZenith: { value: new THREE.Color(0x0d1d33) },
       uHorizon: { value: new THREE.Color(0x2a4a66) },
       uDuskGlow: { value: new THREE.Color(0xd98a5a) },
@@ -37,17 +38,23 @@ export function createNight({ houseMeshes = [], applyPlanetBend = null } = {}) {
       }`,
     fragmentShader: `
       varying vec3 vDir;
-      uniform float uNight, uDusk;
+      uniform float uNight, uDusk, uGolden;
       uniform vec3 uZenith, uHorizon, uDuskGlow, uMoonDir, uMoon;
       void main() {
         float h = clamp(vDir.y, -0.08, 1.0);
         vec3 col = mix(uHorizon, uZenith, pow(max(h, 0.0), 0.62));
         // Warm band hugging the horizon while crossing dusk/dawn.
         col = mix(col, uDuskGlow, uDusk * pow(1.0 - abs(vDir.y), 10.0) * 0.38);
+        // Golden hour: warm peach horizon band + soft sun glow
+        // toward the bay opening (-z), alpha driven below.
+        vec3 goldSky = mix(vec3(1.0, 0.62, 0.30), vec3(1.0, 0.88, 0.66), pow(max(h, 0.0), 0.5));
+        float sunAmt = pow(max(dot(normalize(vec3(vDir.x, 0.0, vDir.z)), normalize(vec3(-0.8, 0.0, -0.6))), 0.0), 3.0);
+        goldSky += vec3(1.0, 0.55, 0.2) * sunAmt * pow(1.0 - abs(vDir.y), 6.0) * 0.55;
+        col = mix(col, goldSky, uGolden * (1.0 - uNight));
         float md = max(dot(normalize(vDir), uMoonDir), 0.0);
         col += uMoon * (smoothstep(0.9994, 0.99975, md) * 0.95
                       + pow(md, 90.0) * 0.18); // disc + halo
-        gl_FragColor = vec4(col, uNight);
+        gl_FragColor = vec4(col, max(uNight, uGolden * 0.55));
         #include <colorspace_fragment>
       }`,
   });
@@ -116,20 +123,43 @@ export function createNight({ houseMeshes = [], applyPlanetBend = null } = {}) {
   layoutWindows(0);
   group.add(windows);
 
+  // Village-centre warm point lights (2026-12-18): 3 PointLights,
+  // intensity follows the night factor. Resident in their own
+  // always-visible group (NOT the toggling night group) so the
+  // scene light count never changes at dusk -- no program
+  // recompile hitch; daytime cost is the fragment light loop at
+  // intensity 0. Flashlight/AO variants were evaluated and
+  // rejected (no player avatar; cavity AO read as stains).
+  // Rollback: ?nopointlights=1 (decided at load, count constant).
+  const lights = new THREE.Group();
+  lights.name = 'village-lights';
+  const pointLights = [];
+  if (villageLights && new URLSearchParams(location.search).get('nopointlights') !== '1') {
+    [[0, 2.2, 0], [-4, 1.8, 3], [4, 1.8, -3]].forEach(([x, y, z]) => {
+      const L = new THREE.PointLight(0xffb45e, 0, 9, 1.6);
+      L.position.set(x, y, z);
+      pointLights.push(L); lights.add(L);
+    });
+  }
+
   group.visible = false; // day: zero draw calls until dusk
   let factor = 0;
   return {
     group,
-    setFactor(n, houses = 0) {
+    lights,
+    setFactor(n, houses = 0, g = 0) {
       factor = n;
       domeMat.uniforms.uNight.value = Math.min(1, n * 1.6); // gradient leads the cross-fade
       // Dusk glow peaks mid-crossing, gone at full day/night.
       domeMat.uniforms.uDusk.value = Math.sin(Math.PI * Math.min(1, Math.max(0, n)));
       starMat.opacity = n;
       winMat.opacity = n;
-      group.visible = n > 0.001;
+      domeMat.uniforms.uGolden.value = g;
+      stars.visible = windows.visible = n > 0.001;
+      group.visible = n > 0.001 || g > 0.001;
+      pointLights.forEach((L) => { L.intensity = 14 * n; });
       layoutWindows(houses);
     },
-    stats: { get factor() { return factor; }, stars: STAR_N, windows: houseMeshes.length * per },
+    stats: { get factor() { return factor; }, stars: STAR_N, windows: houseMeshes.length * per, pointLights: pointLights.length },
   };
 }

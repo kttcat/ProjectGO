@@ -34,6 +34,7 @@ import {
 } from './world.js';
 import { createPlaceProps } from './props.js';
 import { buildProcBuildings } from './proc-buildings.js';
+import { prewarmMergeWorker, mergeBuildings } from './merge-client.js';
 import { buildStreetTrees } from './trees.js';
 import { buildStreetProps } from './street-props.js';
 import { buildGrounding } from './grounding.js';
@@ -88,6 +89,14 @@ const STREET_PROPS = new URLSearchParams(location.search).get('props') !== '0';
 // Grounding layer (grounding.js): wall-foot contact darkening +
 // curb strips, on by default, ?ground=0 rolls back.
 const GROUNDING = new URLSearchParams(location.search).get('ground') !== '0';
+// Building grid merge (2026-12-18): atlas buildings merge per grid
+// cell (shared atlas material, UVs kept) so ~460 per-building draw
+// calls collapse to one per occupied cell. ?chunk=60/120 A/B,
+// ?chunk=0 rolls back to per-building meshes. Default 120.
+const CHUNK_M = (() => {
+  const v = new URLSearchParams(location.search).get('chunk');
+  return v === '0' ? 0 : v === '60' ? 60 : 120;
+})();
 if (!DEBUG) {
   document.getElementById('statsToggle').style.display = 'none';
   document.getElementById('set-pick').style.display = 'none';
@@ -323,10 +332,13 @@ const dualSilhouetteUrl = () => dualUrl('silhouette', 'distant-silhouette.glb');
 let pinnedCenter = null; // set by loadDual(); null = original single-file behaviour
 let dualLoadInFlight = false; // terrain done != dual load done: atlas still coming
 let atlasModel = null;
+let atlasDisplay = null; // mergedGroup or atlasModel, whichever is in scene
 let atlasLoaded = false;
 let procGroup = null; // ?proc=1 generated buildings (replaces atlas)
 let procBoxes = null; // scene-coords AABBs behind procGroup (groundHeight)
 let procMats = []; // facade/podium materials (night emissive)
+let atlasBoxes = null; // scene AABBs behind merged atlas (groundHeight)
+let chunkStats = null; // merge outcome for debug/measurement
 let silhouetteModel = null;
 let silhouetteLoaded = false;
 let silhouetteMats = []; // tinted by applyLighting (day/night)
@@ -343,6 +355,7 @@ if (DEBUG) {
     get camCollisionState() { return camCollisionState; },
     get atlasLoaded() { return atlasLoaded; },
     get procLoaded() { return !!procGroup; },
+    get chunkStats() { return chunkStats; },
     get silhouetteLoaded() { return silhouetteLoaded; },
     get bryceLoaded() { return !!getBryce(); },
     // fixed camera for measurement views (spawn is the default walk view).
@@ -411,6 +424,103 @@ function loadProcBuildings(gen, onFallback) {
     });
 }
 
+// Grid-merge atlas buildings: group eligible meshes by
+// (cell, material, hasUv), bake each mesh's atlas-local transform
+// into copied pos/nor/uv/idx buffers, concat per cell in the merge
+// worker (sync inline if no worker). Ineligible meshes (multi-
+// material, extra attributes, morphs) stay as originals in the
+// merged group. Podium stepping switches to per-building AABB tops
+// (atlasBoxes, same analytic test as ?proc=1) because merged cell
+// meshes are too big to raycast per frame. Resolves the merged
+// group, or null to keep per-building meshes.
+async function mergeAtlasBuildings(root) {
+  const t0 = performance.now();
+  const meshes = [];
+  root.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const chunks = [];
+  const chunkMats = new Map(); // cell key -> material
+  const kept = [];
+  const boxes = [];
+  const box = new THREE.Box3();
+  let trisIn = 0;
+  for (const m of meshes) {
+    box.setFromObject(m);
+    boxes.push(box.min.x, box.min.y, box.min.z,
+      box.max.x, box.max.y, box.max.z);
+    const g = m.geometry;
+    const attrs = Object.keys(g.attributes);
+    const eligible = !Array.isArray(m.material)
+      && g.attributes.position && g.attributes.normal
+      && attrs.every((a) => a === 'position' || a === 'normal' || a === 'uv')
+      && !g.morphAttributes.position
+      && (!g.groups || g.groups.length <= 1);
+    if (!eligible) { kept.push(m); continue; }
+    // Raw copies + matrix go to the worker; the per-vertex
+    // transform happens there, not on the main thread.
+    const rel = new THREE.Matrix4().multiplyMatrices(invRoot, m.matrixWorld);
+    const nm = new THREE.Matrix3().getNormalMatrix(rel);
+    const srcPos = g.attributes.position, srcNor = g.attributes.normal;
+    const srcUv = g.attributes.uv;
+    const n = srcPos.count;
+    const pos = Float32Array.from(srcPos.array);
+    const nor = Float32Array.from(srcNor.array);
+    const uv = srcUv ? Float32Array.from(srcUv.array) : new Float32Array(n * 2);
+    let idx;
+    if (g.index) idx = Uint32Array.from(g.index.array);
+    else { idx = new Uint32Array(n); for (let i = 0; i < n; i++) idx[i] = i; }
+    trisIn += idx.length / 3;
+    const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
+    const cell = Math.floor(cx / CHUNK_M) + ',' + Math.floor(cz / CHUNK_M)
+      + '|' + m.material.uuid + '|' + (srcUv ? 1 : 0);
+    chunkMats.set(cell, m.material);
+    chunks.push({ cell, pos, nor, uv, idx,
+      mat: Array.from(rel.elements), nmat: Array.from(nm.elements) });
+  }
+  const prepMs = performance.now() - t0;
+  let result;
+  try {
+    result = await mergeBuildings(chunks);
+  } catch (err) {
+    console.warn('building merge failed, keeping per-building meshes', err);
+    chunkStats = { chunkM: CHUNK_M, via: 'failed-kept-originals',
+      meshesIn: meshes.length, prepMs };
+    return null;
+  }
+  const group = new THREE.Group();
+  group.position.copy(root.position);
+  let trisOut = 0;
+  for (const c of result.merged) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(c.pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(c.nor, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(c.uv, 2));
+    geo.setIndex(new THREE.BufferAttribute(c.idx, 1));
+    geo.computeBoundingSphere();
+    trisOut += c.idx.length / 3;
+    const mesh = new THREE.Mesh(geo, chunkMats.get(c.cell));
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  for (const m of kept) {
+    m.updateMatrixWorld(true);
+    const rel = new THREE.Matrix4().multiplyMatrices(invRoot, m.matrixWorld);
+    rel.decompose(m.position, m.quaternion, m.scale);
+    group.add(m);
+  }
+  atlasBoxes = Float32Array.from(boxes);
+  chunkStats = { chunkM: CHUNK_M, via: result.via,
+    meshesIn: meshes.length, cellsOut: result.merged.length,
+    keptOriginals: kept.length, trisIn, trisOut,
+    prepMs, totalMs: performance.now() - t0 };
+  console.log('building merge:', JSON.stringify(chunkStats));
+  // Originals are replaced; free their geometries (materials and
+  // textures live on in the merged meshes).
+  const keptSet = new Set(kept);
+  for (const m of meshes) if (!keptSet.has(m)) m.geometry.dispose();
+  return group;
+}
+
 function onAtlasLoaded(gltf) {
   atlasModel = gltf.scene;
   atlasModel.userData.name = 'atlas-full-perbuilding-fixed-draco-ktx2.glb';
@@ -441,13 +551,36 @@ function onAtlasLoaded(gltf) {
       }
     });
   }
+  atlasModel.updateMatrixWorld(true);
+  if (CHUNK_M > 0) {
+    // Merge first, add after: on any merge failure the original
+    // per-building meshes go in untouched (honest fallback — the
+    // worker only ever receives transformed copies).
+    const mergingModel = atlasModel;
+    mergeAtlasBuildings(atlasModel).then((mergedGroup) => {
+      if (atlasModel !== mergingModel) { if (mergedGroup) disposeModel(mergedGroup); return; }
+      atlasDisplay = mergedGroup || atlasModel;
+      scene.add(atlasDisplay);
+      if (!mergedGroup) {
+        atlasModel.traverse((o) => { if (o.isMesh) buildingMeshes.push(o); });
+      }
+      buildRaycastTargets();
+      atlasLoaded = true;
+      finishAtlasLoad();
+    });
+    return;
+  }
+  atlasDisplay = atlasModel;
   scene.add(atlasModel);
   // Podium stepping (groundHeight) raycasts buildingMeshes: the atlas
   // buildings must join them, then rebuild the raycast targets.
-  atlasModel.updateMatrixWorld(true);
   atlasModel.traverse((o) => { if (o.isMesh) buildingMeshes.push(o); });
   buildRaycastTargets();
   atlasLoaded = true;
+  finishAtlasLoad();
+}
+
+function finishAtlasLoad() {
   // B: both dual halves are in — the load the 'dual' OOM flag was
   // guarding finished, so it is no longer a crash suspect.
   console.log('atlas buildings loaded: meshes =',
@@ -516,6 +649,7 @@ function loadDual() {
   lastLoadAttempt = loadDual;
   document.getElementById('retry-row').style.display = 'none';
   const gen = ++loadGeneration;
+  if (CHUNK_M > 0) prewarmMergeWorker(); // spawn hides behind download
   armLoadWatchdog();
   loader.load(dualTerrainUrl(), (g) => {
     if (gen !== loadGeneration) return; // superseded by a retry
@@ -629,6 +763,9 @@ function frameModel() {
 }
 
 let shadowFrame = 0;
+const _shRight = new THREE.Vector3();
+const _shUp = new THREE.Vector3();
+const _shFocus = new THREE.Vector3();
 export function updateShadowFocus() {
   if (!model) return;
   // Shadow map refresh cadence (see autoUpdate note at renderer
@@ -639,8 +776,21 @@ export function updateShadowFocus() {
   if (shadowsOn && (++shadowFrame % 3 === 0 || shadowFrame < 3)) {
     renderer.shadowMap.needsUpdate = true;
   }
-  const focus = charPos;
-  const half = 120;
+  // Texel snapping: round the follow focus to the shadow-map texel
+  // grid in light space so shadow edges do not swim as the player
+  // walks (continuous follow shifts the texel phase every frame).
+  // Adaptive half: 60m on the ground (texel 0.117m at 1024, 2x
+  // sharper), 120m in flight overview; quantised to avoid thrash.
+  const camH = camera.position.y - charPos.y;
+  const half = camH > 90 ? 120 : camH > 45 ? 90 : 60;
+  const texel = (2 * half) / sun.shadow.mapSize.x;
+  const right = _shRight.set(0, 1, 0).cross(sunDir).normalize();
+  const lightUp = _shUp.copy(sunDir).cross(right);
+  const u = Math.round(charPos.dot(right) / texel) * texel;
+  const v = Math.round(charPos.dot(lightUp) / texel) * texel;
+  const focus = _shFocus.copy(right).multiplyScalar(u)
+    .addScaledVector(lightUp, v)
+    .addScaledVector(sunDir, charPos.dot(sunDir));
   sun.position.copy(focus).addScaledVector(sunDir, 500);
   sun.target.position.copy(focus);
   sun.target.updateMatrixWorld();
@@ -648,6 +798,10 @@ export function updateShadowFocus() {
   if (sc.left !== -half) {
     sc.left = -half; sc.right = half;
     sc.top = half; sc.bottom = -half;
+    // Dynamic frustum depth: sun sits 500m from focus; casters that
+    // can shadow the box lie within ~300m of focus along the light
+    // axis, so near/far 200/800 replaces 1/1200 (depth precision).
+    sc.near = 200; sc.far = 800;
     sc.updateProjectionMatrix();
   }
 }
@@ -854,6 +1008,17 @@ export function groundHeight(x, z, refY) {
       if (top > refY + 2.5 || top <= h) continue;
       if (x < procBoxes[i] || x > procBoxes[i + 3]
           || z < procBoxes[i + 2] || z > procBoxes[i + 5]) continue;
+      h = top;
+    }
+  }
+  // Merged atlas: analytic AABB tops (merged cell meshes are too
+  // big to raycast per frame; same test as procBoxes above).
+  if (atlasBoxes) {
+    for (let i = 0; i + 5 < atlasBoxes.length; i += 6) {
+      const top = atlasBoxes[i + 4];
+      if (top > refY + 2.5 || top <= h) continue;
+      if (x < atlasBoxes[i] || x > atlasBoxes[i + 3]
+          || z < atlasBoxes[i + 2] || z > atlasBoxes[i + 5]) continue;
       h = top;
     }
   }
@@ -1660,7 +1825,7 @@ function onLoaded(gltf, name) {
   setStatus('解析建築…');
   if (model) { scene.remove(model); disposeModel(model); }
   // DUAL-LOAD: a reload must also drop the atlas half.
-  if (atlasModel) { scene.remove(atlasModel); disposeModel(atlasModel); atlasModel = null; atlasLoaded = false; }
+  if (atlasModel) { if (atlasDisplay) { scene.remove(atlasDisplay); disposeModel(atlasDisplay); } if (atlasDisplay !== atlasModel) disposeModel(atlasModel); atlasDisplay = null; atlasModel = null; atlasLoaded = false; atlasBoxes = null; chunkStats = null; }
   if (procGroup) { scene.remove(procGroup); disposeModel(procGroup); procGroup = null; procBoxes = null; procMats = []; }
   setModel(gltf.scene);
   model.userData.name = name;
