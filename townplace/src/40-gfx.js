@@ -185,9 +185,25 @@ export function start(seed, regionId = 'main') {
   // Paper-sculpture art direction (Townplace transition layer): flat
   // shading, soft pastels, warm light, layered paper forms. Art only —
   // logic and acceptance untouched.
-  // T2 Toon 3-step: 3px grayscale gradient map, nearest sampling
-  // (r160: LuminanceFormat removed, use RedFormat).
-  const toonMap = new THREE.DataTexture(new Uint8Array([95, 175, 255]), 3, 1, THREE.RedFormat);
+  // T2 Toon 3-step: 3px gradient map, nearest sampling
+  // (r160: LuminanceFormat removed, use RedFormat for grayscale).
+  // Tinted ramp (soft, 2026-12-18): low step cool blue-grey, mid near
+  // neutral, high warm white, so shadow faces shift hue instead of
+  // only darkening (warm-sun/cool-shadow strengthened in the ramp
+  // itself, not only in the lights). Byte values are raw multipliers
+  // (DataTexture is unconverted); Rec.709 luminance matches the old
+  // grayscale steps: low (77,94,138) lum 0.367 vs 95/255=0.373, mid
+  // (171,176,184) lum 0.688 vs 175/255=0.686, high (255,252,242)
+  // lum 0.981 (a tinted step cannot reach 1.0 without clipping a
+  // channel, so lit faces sit ~2% under the old white step).
+  // r160 toon shader reads gradientMap.r only; applyPlanetBend below
+  // patches it to .rgb. Rollback: ?noramp=1 restores grayscale.
+  const noRamp = new URLSearchParams(location.search).get('noramp') === '1';
+  const toonMap = noRamp
+    ? new THREE.DataTexture(new Uint8Array([95, 175, 255]), 3, 1, THREE.RedFormat)
+    : new THREE.DataTexture(new Uint8Array([
+        77, 94, 138, 255, 171, 176, 184, 255, 255, 252, 242, 255,
+      ]), 3, 1, THREE.RGBAFormat);
   toonMap.minFilter = THREE.NearestFilter;
   toonMap.magFilter = THREE.NearestFilter;
   toonMap.needsUpdate = true;
@@ -212,8 +228,15 @@ export function start(seed, regionId = 'main') {
         planetWorld.y -= uPlanetBend * 9.0 * ( 1.0 - exp( -planetD2 / 512.0 ) );
         mvPosition = viewMatrix * planetWorld;
         gl_Position = projectionMatrix * mvPosition;`);
+      // Tinted ramp: only toon materials have the gradientMap line;
+      // basic materials patched for the bend simply do not match.
+      if (!noRamp && shader.fragmentShader.includes('gradientMap')) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          'return vec3( texture2D( gradientMap, coord ).r );',
+          'return texture2D( gradientMap, coord ).rgb;');
+      }
     };
-    material.customProgramCacheKey = () => 'planet-bend';
+    material.customProgramCacheKey = () => (noRamp ? 'planet-bend' : 'planet-bend-ramp');
     return material;
   }
   const paper = (color) => {
@@ -787,6 +810,80 @@ export function start(seed, regionId = 'main') {
     scene.add(reefCloud.group);
   }
 
+  // Sea stacks (2026-12-18, voronoi2d prototype): five hexagonal
+  // columns (Hong Kong columnar-jointing echo) offshore outside the
+  // north bay mouth, west of the bridge axis so the Shenzhen Bay
+  // view stays open. One InstancedMesh (vertex-colour strata, wet
+  // dark base, grey-tuned to the paper palette instead of the
+  // prototype's warm brown) + one instanced grass cap + one merged
+  // foam-ring mesh = +3 draw calls. Main island only, like the
+  // reef rocks. Rollback: ?nostacks=1.
+  let seaStacks = null;
+  if (!isIsland && new URLSearchParams(location.search).get('nostacks') !== '1') {
+    const stackRnd = mulberry32(20261218);
+    // Non-indexed with per-face band colours: indexed vertex colours
+    // interpolate across rows and the strata smear into a gradient.
+    const stackGeo = new THREE.CylinderGeometry(0.68, 1, 1, 6, 6).toNonIndexed();
+    {
+      const pp = stackGeo.attributes.position, col = [];
+      const bands = [[0.3, 0x3a4145], [0.52, 0x64686a], [0.74, 0x8b8d88], [1.01, 0xa8a79b]];
+      for (let i = 0; i < pp.count; i += 3) {
+        const y = (pp.getY(i) + pp.getY(i + 1) + pp.getY(i + 2)) / 3 + 0.5;
+        const c = new THREE.Color(bands.find((b) => y < b[0])[1]);
+        for (let k = 0; k < 3; k++) col.push(c.r, c.g, c.b);
+      }
+      stackGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    }
+    // x, z, height above sea, base radius
+    const STACKS = [
+      [-19, -26, 5.2, 2.0], [-24.5, -20.5, 3.6, 1.5], [-15.5, -31.5, 6.2, 2.4],
+      [-27.5, -28, 2.6, 1.2], [-12, -24, 2.0, 1.0],
+    ];
+    const stackMat = paper(0xffffff);
+    stackMat.vertexColors = true;
+    const stackMesh = new THREE.InstancedMesh(stackGeo, stackMat, STACKS.length);
+    stackMesh.name = 'sea-stacks';
+    const capGeo = new THREE.CylinderGeometry(0.72, 0.8, 0.3, 6);
+    const capMesh = new THREE.InstancedMesh(capGeo, paper(0x7fae5f), STACKS.length);
+    capMesh.name = 'sea-stack-caps';
+    const foamPos = [], foamCol = [];
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    STACKS.forEach(([x, z, h, r], i) => {
+      const totalH = h + 1.6; // sunk below the waterline
+      e.set((stackRnd() - 0.5) * 0.06, stackRnd() * Math.PI, (stackRnd() - 0.5) * 0.06);
+      q.setFromEuler(e);
+      m4.compose(
+        new THREE.Vector3(x, TERRAIN.seaY + h - totalH / 2, z), q,
+        new THREE.Vector3(r, totalH, r));
+      stackMesh.setMatrixAt(i, m4);
+      // Grass cap follows the same tilt, sitting on the column top.
+      const top = new THREE.Vector3(0, totalH / 2 + 0.05, 0).applyQuaternion(q);
+      m4.compose(
+        new THREE.Vector3(x + top.x, TERRAIN.seaY + h - totalH / 2 + top.y, z + top.z),
+        q, new THREE.Vector3(r, 1, r));
+      capMesh.setMatrixAt(i, m4);
+      const ring = new THREE.RingGeometry(r * 0.92, r * 1.3, 28);
+      ring.rotateX(-Math.PI / 2);
+      ring.translate(x, TERRAIN.seaY + 0.04, z);
+      const rp = ring.index ? ring.toNonIndexed() : ring;
+      const rpp = rp.attributes.position;
+      for (let k = 0; k < rpp.count; k++) {
+        foamPos.push(rpp.getX(k), rpp.getY(k), rpp.getZ(k));
+        foamCol.push(1, 1, 1);
+      }
+    });
+    const foamMesh = new THREE.Mesh(
+      weldPosColor(foamPos, foamCol),
+      applyPlanetBend(new THREE.MeshBasicMaterial({
+        color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false,
+      })));
+    foamMesh.name = 'sea-stack-foam';
+    seaStacks = new THREE.Group();
+    seaStacks.name = 'sea-stacks-group';
+    seaStacks.add(stackMesh, capMesh, foamMesh);
+    scene.add(seaStacks);
+  }
+
   // Shenzhen Bay distant view (Townplace 平遠, replaces L3): procedural
   // paper-cut silhouettes beyond the sea — low Nanshan ridge (SZ1),
   // Houhai skyline (SZ2), Shenzhen Bay Bridge (SZ3); the freighter is
@@ -1187,24 +1284,47 @@ export function start(seed, regionId = 'main') {
      [-0.12, 0.42, 0.3], [0.44, 0.1, -0.1]]
       .map(([x, y, z]) => ({ geo: lobe(0.075, low), x, y, z })));
   // part: [highGeo, lowGeo, material, localY, scaleY, count, kind]
+  // Vertical vertex gradient (2026-12-18): canopy/bush geometries get
+  // a neutral dark-base -> full-top vertex-colour factor baked once;
+  // material colour (season tint) and instance tint multiply on top,
+  // so seasons still drive hue. Same-source with the building
+  // gradient in 41-buildings bakeParts and kept mild (base 0.8) so it
+  // does not stack with the fake-shadow discs into black.
+  // Rollback: ?nogradient=1 (no colour attribute, vertexColors off).
+  const noGradient = new URLSearchParams(location.search).get('nogradient') === '1';
+  const paintGradient = (geo, y0, y1, base) => {
+    if (noGradient) return geo;
+    const pp = geo.attributes.position, col = [];
+    for (let i = 0; i < pp.count; i++) {
+      const t = Math.min(1, Math.max(0, (pp.getY(i) - y0) / (y1 - y0)));
+      const f = base + (1 - base) * t * t * (3 - 2 * t);
+      col.push(f, f, f);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return geo;
+  };
   const vegParts = noVegBatch ? null : [
     { name: 'trunk', kind: 'tree', y: 0.35, sy: 1,
       high: trunkGeo(6), low: trunkGeo(4),
       mat: paper(0xc9a17a) },
     { name: 'crown', kind: 'tree', y: 1.15, sy: 0.75,
-      high: crownGeo(6, 4, false), low: crownGeo(4, 3, true),
+      high: paintGradient(crownGeo(6, 4, false), -0.62, 0.62, 0.8),
+      low: paintGradient(crownGeo(4, 3, true), -0.62, 0.62, 0.8),
       mat: paper(isIsland ? 0x6fae6f : 0x8fce8f) },
     { name: 'crownTop', kind: 'tree', y: 1.5, sy: 0.7,
-      high: crownTopGeo(6, 4, false), low: crownTopGeo(4, 3, true),
+      high: paintGradient(crownTopGeo(6, 4, false), -0.4, 0.4, 0.82),
+      low: paintGradient(crownTopGeo(4, 3, true), -0.4, 0.4, 0.82),
       mat: paper(isIsland ? 0x9fd89f : 0xb5e3b0) },
     { name: 'bush', kind: 'bush', y: 0, sy: 1,
-      high: bushGeo(6, 4, false), low: bushGeo(4, 3, true),
+      high: paintGradient(bushGeo(6, 4, false), -0.3, 0.42, 0.82),
+      low: paintGradient(bushGeo(4, 3, true), -0.3, 0.42, 0.82),
       mat: paper(0xf4a9b8) },
     { name: 'fruit', kind: 'fruit', y: 0, sy: 1,
       high: fruitGeo(true), low: fruitGeo(true), // tetra berries: 4 tris each
       mat: paper(0xd94f4f) },
   ];
   if (vegParts) {
+    if (!noGradient) for (const part of vegParts.slice(1, 4)) part.mat.vertexColors = true;
     seasonVegMats.push({ mat: vegParts[1].mat, role: isIsland ? 'crownIsland' : 'crown' });
     seasonVegMats.push({ mat: vegParts[2].mat, role: isIsland ? 'crownTopIsland' : 'crownTop' });
     seasonVegMats.push({ mat: vegParts[3].mat, role: 'bush' });
@@ -2391,8 +2511,131 @@ export function start(seed, regionId = 'main') {
     planetUniform.value = planetBend * planetBend * (3 - 2 * planetBend); seaTime.value = window.__waveTimePin ?? waveTimePin ?? performance.now() / 1000;
     updateLod();
     processGeoJobs();
-    renderer.render(scene, camera);
+    renderFrame();
     proofFrame(now);
+  }
+
+  // Subtle depth of field (2026-12-18, dof prototype): miniature
+  // paper-model softening only — island stays sharp, distant
+  // ridges/bridge and near foreground soften. Focus follows the
+  // camera-to-controls.target distance every frame; aperture/maxblur
+  // ease from the overview values (0.35/0.006, near-invisible in
+  // gameplay view) to the low-camera values (0.55/0.008) as the
+  // polar angle drops toward the horizon. Scene renders into a
+  // full-res WebGL2 target with samples=4 (restores the canvas MSAA
+  // lost by rendering to texture) plus a DepthTexture (no depth
+  // prepass); the 32-tap gather runs at half resolution and a
+  // full-res composite mixes sharp/blurred by circle of confusion,
+  // so in-focus pixels never pass through the half-res buffer.
+  // Cost: +2 draw calls, +1 program (shared by both quad passes via
+  // uMode), RT memory ~2.25x the drawing buffer. Rollback:
+  // ?nodof=1 renders straight to canvas as before.
+  const noDof = new URLSearchParams(location.search).get('nodof') === '1';
+  let dof = null;
+  if (!noDof) {
+    const dbSize = renderer.getDrawingBufferSize(new THREE.Vector2());
+    const colorRT = new THREE.WebGLRenderTarget(dbSize.x, dbSize.y, { samples: 4 });
+    colorRT.depthTexture = new THREE.DepthTexture(dbSize.x, dbSize.y);
+    const blurRT = new THREE.WebGLRenderTarget(
+      Math.max(1, dbSize.x >> 1), Math.max(1, dbSize.y >> 1),
+      { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    const quadScene = new THREE.Scene();
+    const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const dofMat = new THREE.ShaderMaterial({
+      depthTest: false, depthWrite: false,
+      uniforms: {
+        tColor: { value: colorRT.texture },
+        tBlur: { value: blurRT.texture },
+        tDepth: { value: colorRT.depthTexture },
+        uFocus: { value: 34 }, uAperture: { value: 0.35 },
+        uMaxBlur: { value: 0.006 }, uNear: { value: camera.near },
+        uFar: { value: camera.far }, uAspect: { value: dbSize.x / dbSize.y },
+        uMode: { value: 0 },
+      },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `
+        varying vec2 vUv;
+        uniform sampler2D tColor, tBlur, tDepth;
+        uniform float uFocus, uAperture, uMaxBlur, uNear, uFar, uAspect, uMode;
+        float viewZ(float d){ return (uNear * uFar) / ((uFar - uNear) * d - uFar); }
+        float cocAt(vec2 uv){
+          float dist = -viewZ(texture2D(tDepth, uv).x);
+          return clamp(abs(dist - uFocus) / uFocus * uAperture, 0.0, 1.0);
+        }
+        void main(){
+          float coc = cocAt(vUv);
+          if (uMode < 0.5) {
+            // Half-res gather: 32-tap poisson disc scaled by CoC.
+            float r = coc * uMaxBlur;
+            vec3 col = texture2D(tColor, vUv).rgb;
+            if (r > 0.0004) {
+              vec3 acc = col;
+              for (int i = 0; i < 32; i++) {
+                float fi = float(i);
+                float ang = fi * 2.39996;
+                float rad = sqrt((fi + 0.5) / 32.0);
+                vec2 off = vec2(cos(ang), sin(ang) / uAspect) * rad * r;
+                acc += texture2D(tColor, vUv + off).rgb;
+              }
+              col = acc / 33.0;
+            }
+            gl_FragColor = vec4(col, 1.0);
+          } else {
+            // Full-res composite: sharp where in focus.
+            vec3 sharp = texture2D(tColor, vUv).rgb;
+            vec3 blurred = texture2D(tBlur, vUv).rgb;
+            gl_FragColor = vec4(mix(sharp, blurred, smoothstep(0.05, 0.85, coc)), 1.0);
+            #include <colorspace_fragment>
+          }
+        }`,
+    });
+    quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), dofMat));
+    dof = {
+      stats: { on: true, focus: 34, aperture: 0.35, maxblur: 0.006, samples: 4 },
+      resize() {
+        const sz = renderer.getDrawingBufferSize(new THREE.Vector2());
+        colorRT.setSize(sz.x, sz.y);
+        blurRT.setSize(Math.max(1, sz.x >> 1), Math.max(1, sz.y >> 1));
+        dofMat.uniforms.uAspect.value = sz.x / sz.y;
+      },
+      render() {
+        const focus = camera.position.distanceTo(controls.target);
+        const polar = controls.getPolarAngle();
+        const lowT = smooth01((polar - 0.8) / 0.45); // overview -> low cam
+        const aperture = 0.35 + 0.2 * lowT;
+        const maxblur = 0.006 + 0.002 * lowT;
+        dofMat.uniforms.uFocus.value = focus;
+        dofMat.uniforms.uAperture.value = aperture;
+        dofMat.uniforms.uMaxBlur.value = maxblur;
+        dof.stats.focus = focus;
+        dof.stats.aperture = aperture;
+        dof.stats.maxblur = maxblur;
+        renderer.setRenderTarget(colorRT);
+        renderer.render(scene, camera);
+        dofMat.uniforms.uMode.value = 0;
+        // tBlur must not stay bound while blurRT is the framebuffer:
+        // GL feedback loop (draw dropped, blur buffer stays black,
+        // sky composites to black). Point it at the colour texture
+        // for the gather pass; the branch never samples it there.
+        dofMat.uniforms.tBlur.value = colorRT.texture;
+        renderer.setRenderTarget(blurRT);
+        renderer.render(quadScene, quadCam);
+        dofMat.uniforms.tBlur.value = blurRT.texture;
+        dofMat.uniforms.uMode.value = 1;
+        renderer.setRenderTarget(null);
+        renderer.render(quadScene, quadCam);
+      },
+    };
+    if (window.__townplace) window.__townplace.dof = dof.stats;
+  }
+  // info.autoReset off + manual reset per frame: with the DOF passes
+  // the default per-render reset would leave diagnostics/proof
+  // reading only the final composite quad (1 call).
+  renderer.info.autoReset = false;
+  function renderFrame() {
+    renderer.info.reset();
+    if (dof) dof.render();
+    else renderer.render(scene, camera);
   }
   pruneGeometryAttributes(scene); // before first render: no upload
   requestAnimationFrame(frame);
@@ -2401,6 +2644,7 @@ export function start(seed, regionId = 'main') {
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
+    if (dof) dof.resize();
     applyConsoleOffset();
   });
 
