@@ -699,7 +699,7 @@ export function start(seedInput, regionId = 'main') {
             gl_FragColor = vec4(vec3(1.0, 0.99, 0.95), a);
           }`,
       });
-      const foam = new THREE.Mesh(new THREE.RingGeometry(TERRAIN.baseR - 0.7, TERRAIN.baseR + 1.8, 96, 4), foamMat);
+      const foam = new THREE.Mesh(new THREE.RingGeometry(TERRAIN.baseR - 0.7, TERRAIN.baseR + 1.8, 80, 3), foamMat);
       foam.rotation.x = -Math.PI / 2;
       foam.position.y = TERRAIN.seaY + 0.045;
       foam.renderOrder = 3;
@@ -772,7 +772,7 @@ export function start(seedInput, regionId = 'main') {
     seaMat.customProgramCacheKey = () => 'planet-bend-beer-gerstner';
   }
   const sea = new THREE.Mesh(
-    gerstnerOn ? new THREE.RingGeometry(0.01, 60, 128, 36)
+    gerstnerOn ? new THREE.RingGeometry(0.01, 60, 96, 30) /* coast-opt 128x36->96x30 */
                : new THREE.RingGeometry(0.01, 60, 48, 20),
     seaMat
   );
@@ -824,7 +824,7 @@ export function start(seedInput, regionId = 'main') {
           gl_FragColor = vec4(vec3(1.0, 0.97, 0.88), clamp(c, 0.0, 1.0) * fade * 0.45);
         }`,
     });
-    const caustics = new THREE.Mesh(new THREE.RingGeometry(TERRAIN.baseR + 0.1, TERRAIN.baseR + 9, 72, 12), causticsMat);
+    const caustics = new THREE.Mesh(new THREE.RingGeometry(TERRAIN.baseR + 0.1, TERRAIN.baseR + 9, 64, 10) /* coast-opt */, causticsMat);
     caustics.rotation.x = -Math.PI / 2;
     caustics.position.y = TERRAIN.seaY + 0.07;
     caustics.renderOrder = 2;
