@@ -1939,8 +1939,11 @@ export function start(seedInput, regionId = 'main') {
   const noDoveHabit = urlParams.get('nodovehabit') === '1'; // night roost + startle rollback
   if (!isIsland && new URLSearchParams(location.search).get('nodoves') !== '1') {
     const spots = [];
-    for (let i = 0; i < 6; i++) {
-      const ang = (i / 6) * Math.PI * 2 + 0.5, r = 1.7 + (i % 3) * 0.8;
+    // Ground spots spread village-wide (was 6 spots within r<=3.3 of
+    // centre, so all 9 doves clustered at the plaza): 10 spots on a
+    // golden-angle spiral out to r=8.6, 6 doves share them.
+    for (let i = 0; i < 10; i++) {
+      const ang = i * 2.39996 + 0.5, r = 2.2 + (i % 5) * 1.6;
       const gx = island.center.x + Math.cos(ang) * r, gz = island.center.z + Math.sin(ang) * r;
       spots.push({ x: gx, y: heightAt(gx, gz), z: gz, kind: 'ground' });
     }
@@ -1950,10 +1953,14 @@ export function start(seedInput, regionId = 'main') {
       spots.push(spot);
     }
     doveHouseSpots = spots.filter((s) => s.house);
-    for (const t of island.trees.slice(0, 4)) {
+    // Perch trees sampled across the island, not the first 4 (which
+    // sit together); stride keeps it deterministic per seed.
+    const treeStride = Math.max(1, Math.floor(island.trees.length / 6));
+    for (let i = 0; i < island.trees.length; i += treeStride) {
+      const t = island.trees[i];
       spots.push({ x: t.x, y: heightAt(t.x, t.z) + 1.35, z: t.z, kind: 'perch' });
     }
-    doves = createDoves({ paper, spots, count: 9, scale: 1.0 }); // scale up from 0.8 (silhouette report)
+    doves = createDoves({ paper, spots, count: 6, scale: 1.0 }); // scale up from 0.8 (silhouette report)
     scene.add(doves.group);
   }
   // Habitat layer (49-habitat): climate-zone outer-ring vegetation,

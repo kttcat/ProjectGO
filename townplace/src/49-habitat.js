@@ -11,8 +11,8 @@
 //    windward slope, awash shallow-reef coral + seagrass SE offshore
 //    (game sea is opaque paper, so reef heads break the surface
 //    instead of reading through translucent water — design decision).
-//  - seabirds (Hong Kong locals, no gulls): 3 black kites circling
-//    the sea-stack cluster, 7 little egrets (black beak/legs, yellow
+//  - seabirds (Hong Kong locals, no gulls): 2 black kites circling
+//    the sea-stack cluster, 5 little egrets (black beak/legs, yellow
 //    feet) perched on stacks + wading the SE shore. Night: kites
 //    roost on stack tops, egrets stand still. 5 InstancedMesh,
 //    20 Hz matrix writes, same convention as 43-doves.
@@ -442,7 +442,7 @@ export function createHabitat({ paper, heightAt, terrain, climate, seed, stackTo
   // --- seabirds: black kites + little egrets ---
   let updateBirds = null;
   if (flags.seabirds) {
-    const NK = 3, NE = 7, KS = 0.55, ES = 0.45;
+    const NK = 2, NE = 5, KS = 0.55, ES = 0.45;
     const kiteB = new THREE.InstancedMesh(kiteBodyGeo(), vegMat, NK);
     const kiteWL = new THREE.InstancedMesh(kiteWingGeo(), vegMat, NK);
     const kiteWR = new THREE.InstancedMesh(kiteWingGeo(), vegMat, NK);
@@ -485,7 +485,7 @@ export function createHabitat({ paper, heightAt, terrain, climate, seed, stackTo
       const roost = smooth01((night - 0.35) / 0.35); // 0 day .. 1 night
       for (let i = 0; i < NK; i++) {
         const ph = t * (0.24 + i * 0.035) + i * 2.1;
-        const R = 8 + i * 3.2;
+        const R = 9 + i * 5; // wider, separated orbits (was 8/11.2/14.4, three kites one centre)
         const dx = centre.x + Math.cos(ph) * R, dz = centre.z + Math.sin(ph) * R;
         const dy = 10.5 + i * 2.3 + Math.sin(t * 0.5 + i * 2) * 1.4;
         const top = tops[i % tops.length];
@@ -502,15 +502,15 @@ export function createHabitat({ paper, heightAt, terrain, climate, seed, stackTo
         setInst(kiteWL, i, x, y, z, heading, 0, bank - flap, KS, -1);
       }
       for (let i = 0; i < NE; i++) {
-        if (i < 4) { // perched on stack tops (4th shares the tall stack, offset)
+        if (i < 2) { // perched on stack tops, one per stack (was 4 egrets on 3 tops)
           const top = tops[i % tops.length];
-          const off = i === 3 ? 0.9 : 0;
+          const off = 0;
           const sway = Math.sin(t * 1.1 + i * 1.7) * 0.05 * (1 - roost);
           const ry = i * 1.9 + Math.sin(t * 0.07 + i) * 0.3;
           setInst(egB, i, top.x + off, top.y + 1.73 * ES, top.z + off * 0.5, ry, sway, 0, ES);
           setInst(egL, i, top.x + off, top.y + 1.73 * ES, top.z + off * 0.5, ry, 0, 0, ES);
         } else { // wading the SE shore; still at night
-          const w = wade[i - 4];
+          const w = wade[i - 2];
           const drift = Math.sin(t * 0.14 + i) * 0.8 * (1 - roost);
           const th = w.th + drift / baseR;
           const r = baseR - 0.15 + Math.sin(t * 0.3 + i * 2) * 0.5 * (1 - roost);
