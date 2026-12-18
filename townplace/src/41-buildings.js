@@ -259,61 +259,43 @@ export function buildBuildings(ctx) {
   // with a pale ground ring marking the coverage radius (6). Visible
   // once built, like the five-element facility meshes.
   const shrineGroup = new THREE.Group();
-  const vermilion = paper(0xd94f3d);
-  // 高遠 finish: stone platform + steps raise the hall so the approach
-  // reads as an upward axis (參道 → 鳥居 → 本殿), with a stone path and
-  // a lantern pair marking the way in. Visual only, no logic change.
-  const stone = paper(0xb8c0c8);
-  const platform = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.36, 1.5), stone);
-  platform.position.set(0, 0.18, -0.1);
-  shrineGroup.add(platform);
-  for (let i = 0; i < 3; i++) {
-    const step = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 0.28), stone);
-    step.position.set(0, 0.06 + i * 0.12, 0.79 - i * 0.24);
-    shrineGroup.add(step);
-  }
-  for (let i = 0; i < 4; i++) {
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, 0.5), paper(0xd8d2c4));
-    slab.position.set(0, 0.025, 1.35 + i * 0.62);
-    shrineGroup.add(slab);
-  }
+  // Shrine bake (2026-12-18): the 21 loose parts (each with its own
+  // paper() material in the lantern/slab/shide loops) bake into ONE
+  // vertex-colour mesh per assembly stage (6 meshes, shared
+  // bakedPaperMat), so the assembly timeline below still drops the
+  // structure in stage order — foundation -> load-bearing -> walls ->
+  // beams -> roof -> decoration — just without per-part stagger
+  // inside a stage. Colours/positions verbatim, no gradient (the
+  // shrine never had one), so the finished pose is pixel-identical.
+  // 高遠 finish kept: stone platform + steps raise the hall so the
+  // approach reads as an upward axis (參道 → 鳥居 → 本殿), stone path
+  // and lantern pair marking the way in. Visual only, no logic change.
+  const shrineStageParts = [[], [], [], [], [], []];
+  // stage 0 foundation: platform, steps, approach slabs
+  shrineStageParts[0].push([new THREE.BoxGeometry(1.7, 0.36, 1.5), 0xb8c0c8, 0, 0.18, -0.1, 0]);
+  for (let i = 0; i < 3; i++)
+    shrineStageParts[0].push([new THREE.BoxGeometry(0.8, 0.12, 0.28), 0xb8c0c8, 0, 0.06 + i * 0.12, 0.79 - i * 0.24, 0]);
+  for (let i = 0; i < 4; i++)
+    shrineStageParts[0].push([new THREE.BoxGeometry(0.7, 0.05, 0.5), 0xd8d2c4, 0, 0.025, 1.35 + i * 0.62, 0]);
+  // stage 1 load-bearing: lantern posts + torii pillars
   for (const side of [-1, 1]) {
-    const lan = new THREE.Group();
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.62, 0.16), stone);
-    post.position.y = 0.31;
-    lan.add(post);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.27, 0.22, 4), paper(0x6b7a89));
-    cap.rotation.y = Math.PI / 4;
-    cap.position.y = 0.73;
-    lan.add(cap);
-    lan.position.set(side * 0.75, 0, 1.7);
-    shrineGroup.add(lan);
+    shrineStageParts[1].push([new THREE.BoxGeometry(0.16, 0.62, 0.16), 0xb8c0c8, side * 0.75, 0.31, 1.7, 0]);
+    shrineStageParts[1].push([new THREE.CylinderGeometry(0.09, 0.11, 1.5, 6), 0xd94f3d, side * 0.55, 0.75, 0.75, 0]);
   }
-  const pillarGeo = new THREE.CylinderGeometry(0.09, 0.11, 1.5, 6);
-  for (const side of [-1, 1]) {
-    const pillar = new THREE.Mesh(pillarGeo, vermilion);
-    pillar.position.set(side * 0.55, 0.75, 0.75);
-    shrineGroup.add(pillar);
-  }
-  const lintelTop = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 0.14), paper(0x8a2f26));
-  lintelTop.position.set(0, 1.55, 0.75);
-  shrineGroup.add(lintelTop);
-  const lintel2 = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.1, 0.12), vermilion);
-  lintel2.position.set(0, 1.3, 0.75);
-  shrineGroup.add(lintel2);
-  const hall = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.8), paper(0xc9a17a));
-  hall.position.set(0, 0.66, -0.1);
-  shrineGroup.add(hall);
-  const hallRoof = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.45, 4), paper(0x5d6d7e));
-  hallRoof.rotation.y = Math.PI / 4;
-  hallRoof.position.set(0, 1.18, -0.1);
-  shrineGroup.add(hallRoof);
-  for (let i = 0; i < 3; i++) {
-    const shide = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.02), paper(0xffffff));
-    shide.position.set(-0.3 + i * 0.3, 1.16, 0.75);
-    shide.rotation.z = (i - 1) * 0.2;
-    shrineGroup.add(shide);
-  }
+  // stage 2 walls: hall body
+  shrineStageParts[2].push([new THREE.BoxGeometry(0.9, 0.6, 0.8), 0xc9a17a, 0, 0.66, -0.1, 0]);
+  // stage 3 beams: torii lintels
+  shrineStageParts[3].push([new THREE.BoxGeometry(1.6, 0.12, 0.14), 0x8a2f26, 0, 1.55, 0.75, 0]);
+  shrineStageParts[3].push([new THREE.BoxGeometry(1.3, 0.1, 0.12), 0xd94f3d, 0, 1.3, 0.75, 0]);
+  // stage 4 roof: lantern caps + hall roof
+  for (const side of [-1, 1])
+    shrineStageParts[4].push([new THREE.ConeGeometry(0.27, 0.22, 4), 0x6b7a89, side * 0.75, 0.73, 1.7, Math.PI / 4]);
+  shrineStageParts[4].push([new THREE.ConeGeometry(0.85, 0.45, 4), 0x5d6d7e, 0, 1.18, -0.1, Math.PI / 4]);
+  // stage 5 decoration: shide streamers
+  for (let i = 0; i < 3; i++)
+    shrineStageParts[5].push([new THREE.BoxGeometry(0.06, 0.22, 0.02), 0xffffff, -0.3 + i * 0.3, 1.16, 0.75, 0, (i - 1) * 0.2]);
+  for (const parts of shrineStageParts)
+    shrineGroup.add(new THREE.Mesh(bakeParts(parts), bakedPaperMat));
   shrineGroup.position.set(island.shrine.x, heightAt(island.shrine.x, island.shrine.z), island.shrine.z);
   shrineGroup.visible = false;
   scene.add(shrineGroup);
@@ -326,8 +308,8 @@ export function buildBuildings(ctx) {
   // one 0..1 progress drives every part; each part has start/duration/
   // travel. Order IS the structure: foundation -> load-bearing -> walls
   // -> beams/floor -> roof -> decoration; decoration never precedes its
-  // support. Scale cut to the shrine's own 21 parts sharing the paper
-  // materials (no new assets). applyAssembly(p) is a pure function of p,
+  // support. The shrine's 21 loose parts are baked per stage (6
+  // meshes, shared bakedPaperMat; no new assets). applyAssembly(p) is a pure function of p,
   // so rewinding is deterministic: same p, same pose, forwards or back.
   // Shadow sync: the fake-shadow disc scales with the landed fraction,
   // so parts still travelling cast nothing (no shadow before landing).
@@ -342,30 +324,21 @@ export function buildBuildings(ctx) {
   const ASSEMBLY_MS = 2400;
   const assemblyParts = [];
   {
-    const kids = shrineGroup.children;
-    // children order: platform, step x3, slab x4, lantern x2, pillar x2,
-    // lintelTop, lintel2, hall, hallRoof, shide x3
-    const stageOf = new Map();
-    const tag = (obj, stage) => stageOf.set(obj, stage);
-    tag(kids[0], 0); // platform: foundation
-    kids.slice(1, 8).forEach((o) => tag(o, 0)); // steps + approach slabs
-    kids.slice(8, 10).forEach((lan) => { tag(lan.children[0], 1); tag(lan.children[1], 4); }); // post load, cap roof
-    kids.slice(10, 12).forEach((o) => tag(o, 1)); // torii pillars: load-bearing
-    tag(kids[12], 3); tag(kids[13], 3); // lintels: beams/floor layer
-    tag(kids[14], 2); // hall walls
-    tag(kids[15], 4); // hall roof
-    kids.slice(16, 19).forEach((o) => tag(o, 5)); // shide: decoration last
-    const perStage = {};
-    for (const [obj, stage] of stageOf) {
-      const idx = perStage[stage] = (perStage[stage] || 0) + 1;
+    // One baked mesh per stage (see shrine bake above); weight = the
+    // loose-part count it replaced, so the landed fraction driving
+    // the fake shadow matches the pre-bake timeline. Duration keeps
+    // the old per-part stagger span (0.02 per extra part) so each
+    // stage finishes when its last loose part used to land.
+    shrineGroup.children.forEach((obj, stage) => {
+      const count = shrineStageParts[stage].length;
       assemblyParts.push({
-        obj, stage,
-        start: stage * 0.13 + (idx - 1) * 0.02,
-        duration: 0.28,
+        obj, stage, weight: count,
+        start: stage * 0.13,
+        duration: 0.28 + (count - 1) * 0.02,
         travel: 1.1 + stage * 0.35, // drop-in height, later stages fall further
         homeY: obj.position.y,
       });
-    }
+    });
   }
   let assemblyProgress = 1;
   let assemblyStartAt = null;
@@ -378,10 +351,10 @@ export function buildBuildings(ctx) {
       const eased = 1 - Math.pow(1 - local, 3); // easeOutCubic, deterministic
       part.obj.visible = local > 0;
       part.obj.position.y = part.homeY + (1 - eased) * part.travel;
-      landed += eased;
+      landed += eased * part.weight;
     }
     // Shadow only for what has landed: disc grows with landed fraction.
-    shrineGroup.userData.shadowScale = assemblyParts.length ? landed / assemblyParts.length : 1;
+    shrineGroup.userData.shadowScale = assemblyParts.length ? landed / 21 : 1; // 21 = loose parts baked into the 6 stage meshes
     shrineRing.material.opacity = 0.5 * assemblyProgress;
   }
   if (window.__townplace) {
@@ -397,62 +370,47 @@ export function buildBuildings(ctx) {
   let islandTorii = null;
   let mikoMesh = null;
   if (isIsland) {
-    // Torii at the approach south end.
-    const torii = new THREE.Group();
-    for (const side of [-1, 1]) {
-      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 1.3, 6), vermilion);
-      pillar.position.set(side * 0.6, 0.65, 0);
-      torii.add(pillar);
-    }
-    const tTop = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.14, 0.16), paper(0x8a2f26));
-    tTop.position.y = 1.35;
-    torii.add(tTop);
-    const t2 = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.11, 0.14), vermilion);
-    t2.position.y = 1.08;
-    torii.add(t2);
+    // Island set bake (2026-12-18): torii/hall/office each bake to
+    // ONE vertex-colour mesh and each stone lantern to one (was
+    // 4+5+2+6 loose meshes, most with a fresh paper() material per
+    // part). Colours/positions verbatim, shared bakedPaperMat. The
+    // sacred grove below stays loose: crown materials are registered
+    // for season tinting.
+    const torii = new THREE.Mesh(bakeParts([
+      [new THREE.CylinderGeometry(0.1, 0.12, 1.3, 6), 0xd94f3d, -0.6, 0.65, 0, 0],
+      [new THREE.CylinderGeometry(0.1, 0.12, 1.3, 6), 0xd94f3d, 0.6, 0.65, 0, 0],
+      [new THREE.BoxGeometry(1.8, 0.14, 0.16), 0x8a2f26, 0, 1.35, 0, 0],
+      [new THREE.BoxGeometry(1.45, 0.11, 0.14), 0xd94f3d, 0, 1.08, 0, 0],
+    ]), bakedPaperMat);
     torii.position.set(island.torii.x, heightAt(island.torii.x, island.torii.z), island.torii.z);
     scene.add(torii);
     islandTorii = torii;
     // Main hall at the shrine anchor (also the wood drop point).
-    const hall = new THREE.Group();
-    const hallBody = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 0.9), paper(0xc9a17a));
-    hallBody.position.y = 0.35;
-    hall.add(hallBody);
-    const hallRoof = new THREE.Mesh(new THREE.ConeGeometry(1.0, 0.5, 4), paper(0x5d6d7e));
-    hallRoof.rotation.y = Math.PI / 4;
-    hallRoof.position.y = 0.95;
-    hall.add(hallRoof);
-    for (let i = 0; i < 3; i++) {
-      const shide = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.02), paper(0xffffff));
-      shide.position.set(-0.3 + i * 0.3, 0.85, 0.48);
-      shide.rotation.z = (i - 1) * 0.2;
-      hall.add(shide);
-    }
+    const hall = new THREE.Mesh(bakeParts([
+      [new THREE.BoxGeometry(1.1, 0.7, 0.9), 0xc9a17a, 0, 0.35, 0, 0],
+      [new THREE.ConeGeometry(1.0, 0.5, 4), 0x5d6d7e, 0, 0.95, 0, Math.PI / 4],
+      [new THREE.BoxGeometry(0.06, 0.22, 0.02), 0xffffff, -0.3, 0.85, 0.48, 0, -0.2],
+      [new THREE.BoxGeometry(0.06, 0.22, 0.02), 0xffffff, 0, 0.85, 0.48, 0, 0],
+      [new THREE.BoxGeometry(0.06, 0.22, 0.02), 0xffffff, 0.3, 0.85, 0.48, 0, 0.2],
+    ]), bakedPaperMat);
     hall.position.set(island.shrine.x, heightAt(island.shrine.x, island.shrine.z), island.shrine.z);
     scene.add(hall);
     islandHall = hall;
     // Stone lanterns along the approach.
+    const lanternGeo = bakeParts([
+      [new THREE.BoxGeometry(0.18, 0.7, 0.18), 0x9aa5b1, 0, 0.35, 0, 0],
+      [new THREE.ConeGeometry(0.3, 0.25, 4), 0x6b7a89, 0, 0.82, 0, Math.PI / 4],
+    ]);
     for (const [lx, lz] of [[-1, 4], [1, 1], [-1, -0.5]]) {
-      const lan = new THREE.Group();
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.7, 0.18), paper(0x9aa5b1));
-      post.position.y = 0.35;
-      lan.add(post);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.25, 4), paper(0x6b7a89));
-      cap.rotation.y = Math.PI / 4;
-      cap.position.y = 0.82;
-      lan.add(cap);
+      const lan = new THREE.Mesh(lanternGeo, bakedPaperMat);
       lan.position.set(lx, heightAt(lx, lz), lz);
       scene.add(lan);
     }
     // Office hut (miko's house) east side.
-    const office = new THREE.Group();
-    const oBody = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.8), paper(0xf7ead1));
-    oBody.position.y = 0.3;
-    office.add(oBody);
-    const oRoof = new THREE.Mesh(new THREE.ConeGeometry(0.8, 0.4, 4), paper(0x8a6d4b));
-    oRoof.rotation.y = Math.PI / 4;
-    oRoof.position.y = 0.8;
-    office.add(oRoof);
+    const office = new THREE.Mesh(bakeParts([
+      [new THREE.BoxGeometry(0.9, 0.6, 0.8), 0xf7ead1, 0, 0.3, 0, 0],
+      [new THREE.ConeGeometry(0.8, 0.4, 4), 0x8a6d4b, 0, 0.8, 0, Math.PI / 4],
+    ]), bakedPaperMat);
     office.position.set(island.office.x, heightAt(island.office.x, island.office.z), island.office.z);
     scene.add(office);
     // Sacred grove: three oversized dark-green trees west side.
