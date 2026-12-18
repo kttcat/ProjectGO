@@ -523,12 +523,12 @@ export function deliverFood(econ, amount) {
 // monument push > restock the thinner resource.
 export function recommendedAction(econ) {
   if (econ.outcome || econ.regionId === 'shrine-island') return null;
-  if (econ.food < 25) return { kind: 'order', order: 'food', reason: `糧食只剩 ${Math.floor(econ.food)}，先穩住` };
+  if (econ.food < 25) return { kind: 'order', order: 'food', reason: `🌾 得返 ${Math.floor(econ.food)}，先補糧` };
   if (econ.need) {
     // Wood cap: never recommend chopping into a full storehouse.
-    if (econ.need.kind === 'wood' && econ.wood >= woodCapFor(econ)) return { kind: 'order', order: 'food', reason: `木倉已滿（${Math.floor(econ.wood)}/${woodCapFor(econ)}），先補糧` };
+    if (econ.need.kind === 'wood' && econ.wood >= woodCapFor(econ)) return { kind: 'order', order: 'food', reason: `🪵 滿倉（${Math.floor(econ.wood)}/${woodCapFor(econ)}），先補糧` };
     const order = econ.need.kind === 'wood' ? 'wood' : econ.need.kind === 'food' ? 'food' : (econ.food < 40 ? 'food' : 'wood');
-    return { kind: 'order', order, reason: '村民需求進行中，完成有信任獎勵' };
+    return { kind: 'order', order, reason: '✅ 做緊需求，做完有🤝信任' };
   }
   if (!econ.buildOrder) {
     const f = facilities(econ);
@@ -557,12 +557,12 @@ export function recommendedAction(econ) {
       const buffer = type === 'farm' && (econ.farms || 0) < 1 ? 0 : 2;
       if (wanted && econ.wood >= buildCost(econ, type) + buffer) {
         const reason = type === 'earth'
-          ? '蓋土木工程解鎖道路升級，道路 Lv2 通橋砍對岸樹'
+          ? '🏗 土木工程解鎖🛣，Lv2 通橋砍對岸樹'
           : type === 'farm' && (econ.farms || 0) < 1
-            ? '第一棟先開農田：新田立刻有糧、再生快一倍'
+            ? '🌾 第一棟農田：即刻有糧，再生 ×2'
             : type === 'house' && (econ.houses ?? 1) < 2
-              ? '蓋住宅：新村民提早搬入，多一雙手'
-              : `木材有餘（${Math.floor(econ.wood)}），現在蓋最划算`;
+              ? '🏠 住宅：新人早啲入村，多個人幫手'
+              : `🪵 有 ${Math.floor(econ.wood)}，而家蓋抵啲`;
         return { kind: 'build', type, reason };
       }
     }
@@ -576,24 +576,24 @@ export function recommendedAction(econ) {
   if (econ.wood >= 60) {
     const level = econ.roadLevel || 0;
     if (facilities(econ).earth && level < ROAD_COSTS.length && econ.wood >= ROAD_COSTS[level]) {
-      return { kind: 'road', reason: `木堆 ${Math.floor(econ.wood)}，升級道路花掉${level === 1 ? '，Lv2 通橋' : ''}` };
+      return { kind: 'road', reason: `🪵 ${Math.floor(econ.wood)} 太多，升🛣花咗佢${level === 1 ? '，Lv2 通橋' : ''}` };
     }
     for (const type of ['harbor', 'workshop']) {
       if (!commissionReady(econ, type)) {
-        return { kind: 'commission', type, reason: `木堆 ${Math.floor(econ.wood)}，選委託把木換成${type === 'harbor' ? '糧食' : '紀念碑木效'}` };
+        return { kind: 'commission', type, reason: `🪵 ${Math.floor(econ.wood)}，📜 委託換${type === 'harbor' ? '🌾糧' : '🏛木效'}` };
       }
     }
     if (econ.monumentPermit && econ.monument < MONUMENT_GOAL) {
-      return { kind: 'order', order: 'build', reason: `木堆 ${Math.floor(econ.wood)}，推進紀念碑消耗` };
+      return { kind: 'order', order: 'build', reason: `🪵 ${Math.floor(econ.wood)}，推🏛紀念碑花咗佢` };
     }
-    return { kind: 'order', order: 'food', reason: `木已堆 ${Math.floor(econ.wood)}，留待許可後蓋紀念碑，先補糧` };
+    return { kind: 'order', order: 'food', reason: `🪵 ${Math.floor(econ.wood)} 留返起🏛，先補🌾` };
   }
   if (econ.monumentPermit && econ.monument < MONUMENT_GOAL && econ.wood >= 10) {
-    return { kind: 'order', order: 'build', reason: '許可已拿到，推進紀念碑' };
+    return { kind: 'order', order: 'build', reason: '🏛 有許可，推紀念碑' };
   }
-  if (econ.food < 40) return { kind: 'order', order: 'food', reason: '糧食偏低，先補糧' };
-  if (econ.wood < 40) return { kind: 'order', order: 'wood', reason: '木材偏低，蓋東西要木' };
+  if (econ.food < 40) return { kind: 'order', order: 'food', reason: '🌾 糧少，先補' };
+  if (econ.wood < 40) return { kind: 'order', order: 'wood', reason: '🪵 木少，起嘢要木' };
   return econ.food * 2 < econ.wood
-    ? { kind: 'order', order: 'food', reason: '糧比木薄，先補糧' }
-    : { kind: 'order', order: 'wood', reason: '木比糧薄，先採木' };
+    ? { kind: 'order', order: 'food', reason: '🌾 糧少過木，先補糧' }
+    : { kind: 'order', order: 'wood', reason: '🪵 木少過糧，先採木' };
 }

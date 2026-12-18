@@ -6,10 +6,10 @@ import { serializeGame, applySave, storageGet, storageSet, healthGet, exportSave
 import { parseHealthInput, applyHealth, isHealthActive } from './25-health.js';
 import { cyclePart, cycleColor } from './35-doll.js';
 import { healthLine } from './25-health.js';
-const NEED_NAMES = { food: '採集食物', wood: '採集木材', tasks: '完成任務' };
-const BUILDING_NAMES = { market: '市集', well: '水井', shed: '倉庫' };
-const SEASON_NAMES = ['春', '夏', '秋', '冬'];
-const WEATHER_NAMES = ['晴', '雨', '風'];
+const NEED_NAMES = { food: '🌾 採糧', wood: '🪵 採木', tasks: '✅ 做任務' };
+const BUILDING_NAMES = { market: '🏮 市集', well: '💧 水井', shed: '📦 倉庫' };
+const SEASON_NAMES = ['🌸 春', '☀️ 夏', '🍂 秋', '❄️ 冬'];
+const WEATHER_NAMES = ['☀️ 晴', '🌧 雨', '💨 風'];
 
 // Feedback line queue (completion-window ticket): a protected message
 // (building completion) holds its full window; ordinary say() calls
@@ -65,20 +65,20 @@ export function goalLine(econ) {
     if (econ.visitOutcome === 'ended') return '造訪結束：糧食耗盡，無獎勵';
     return `目標：神道島 祝福度 ${econ.blessing || 0}/100（遇神／點淨化祭／祭典累積）`;
   }
-  if (econ.outcome === 'win') return '目標：紀念碑完工，村莊勝利';
-  if (econ.starving) return '目標：糧耗盡效率減半，先採糧（不判輸）';
-  if (econ.food < 25) return '目標：穩住糧食（採糧，糧歸零效率減半）';
+  if (econ.outcome === 'win') return '🎯 紀念碑完工，贏了';
+  if (econ.starving) return '🎯 🌾 冇糧，效率減半（唔判輸）先採糧';
+  if (econ.food < 25) return '🎯 🌾 糧少，先採糧';
   if (!econ.monumentPermit) {
     const mature = Math.round((econ.developed / econ.totalPlots) * 100);
     const cov = Math.round((econ.publicCoverage || 0) * 100);
     const mp = milestoneProgress(econ);
-    if (mp.met) return `目標：已達標，確認 ${mp.streak}/2，${mp.secsToNext} 秒後${mp.streak >= 1 ? '拿許可' : '第一次確認'}（保持開發 ${mature}%＋照顧 ${cov}%）`;
-    return `目標：開發 75%（現 ${mature}%）＋照顧 25%（現 ${cov}%），連兩季達標拿許可`;
+    if (mp.met) return `🎯 已達標，確認 ${mp.streak}/2，${mp.secsToNext} 秒後${mp.streak >= 1 ? '拿許可' : '第一次確認'}（開發 ${mature}%＋照顧 ${cov}%）`;
+    return `🎯 開發 75%（現 ${mature}%）＋照顧 25%（現 ${cov}%），連兩季達標拿許可`;
   }
   const stage = econ.monument < 50 ? 0 : 1;
-  if (!canUpgradeStage(econ, stage + 1)) return '目標：升級道路（Lv2 通橋砍對岸樹）';
-  if (econ.wood < 10) return '目標：採集木材推進紀念碑';
-  return '目標：推進紀念碑（村民建造中）';
+  if (!canUpgradeStage(econ, stage + 1)) return '🎯 🛣 升道路 Lv2，通橋砍對岸樹';
+  if (econ.wood < 10) return '🎯 🪵 採木，推紀念碑';
+  return '🎯 🔨 推紀念碑（建造中）';
 }
 // First-run hints: one line at a time, driven by game state, not a tutorial
 // overlay. Shown while the game is young or the player has not yet reached
@@ -86,22 +86,22 @@ export function goalLine(econ) {
 export function hintLine(econ) {
   if (econ.outcome) return '';
   // Shrine island: no permit/build hints; only the early food warning.
-  if (econ.regionId === 'shrine-island') return econ.time < 20 ? '提示：點淨化祭累積祝福，糧歸零提前結束' : '';
+  if (econ.regionId === 'shrine-island') return econ.time < 20 ? '💡 提示：點淨化祭儲祝福，🌾 歸零就完' : '';
   // Build-feedback ticket: early hint must not fight the primary
   // button (blind test 3: hint said 穩糧 while button said 採木).
   // Food emergency agrees with recommendedAction; otherwise point
   // at the button instead of naming a different action.
   if (econ.time < 20) return econ.food < 25
-    ? '提示：點綠色建議鈕採糧，糧歸零效率減半'
-    : '提示：跟著綠色建議鈕做就好';
-  if (!econ.monumentPermit) return '提示：蓋市集／水井／倉庫推開發'
-    + (facilities(econ).fire && !facilities(econ).shrine ? '；神社擴照顧範圍' : '')
-    + '；完成需求得信任省木，道路 Lv2 通橋';
-  if (econ.monument < 50) return (econ.roadLevel || 0) < 2 ? '提示：點建議鈕推進紀念碑；道路 Lv2 通橋' : '提示：點建議鈕推進紀念碑';
+    ? '💡 提示：按綠色鈕採糧，🌾 歸零效率減半'
+    : '💡 提示：跟綠色鈕做就得';
+  if (!econ.monumentPermit) return '💡 提示：蓋🏮市集／💧水井／📦倉庫推開發'
+    + (facilities(econ).fire && !facilities(econ).shrine ? '；⛩️神社擴照顧' : '')
+    + '；做需求賺信任省🪵，🛣 Lv2 通橋';
+  if (econ.monument < 50) return (econ.roadLevel || 0) < 2 ? '💡 提示：按建議鈕推紀念碑；🛣 Lv2 通橋' : '💡 提示：按建議鈕推紀念碑';
   return '';
 }
 export function resourceLine(econ) {
-  return `糧 ${econ.food.toFixed(0)}/${econ.foodCap}｜木 ${econ.wood.toFixed(0)}/${woodCapFor(econ)}｜信任 ${econ.trust || 0}｜道路 Lv${econ.roadLevel || 0}｜紀念碑 ${econ.monument.toFixed(0)}%`;
+  return `🌾 ${econ.food.toFixed(0)}/${econ.foodCap}｜🪵 ${econ.wood.toFixed(0)}/${woodCapFor(econ)}｜🤝 ${econ.trust || 0}｜🛣 Lv${econ.roadLevel || 0}｜🏛 ${econ.monument.toFixed(0)}%`;
 }
 export function detailsLine(seed, econ) {
   const purify = purifyNote(econ);
@@ -206,26 +206,26 @@ export function setupConsole(ctx) {
     if (econ.wood < ROAD_COSTS[level]) return `木材不足（需${ROAD_COSTS[level]}）`;
     return '';
   }
-  const BUILD_LABELS = { market: '市集', well: '水井', shed: '倉庫', farm: '農田', house: '住宅', woodshop: '木工坊', metal: '鐵工坊', water: '水工坊', fire: '營火', earth: '土木工程', shrine: '神社' };
+  const BUILD_LABELS = { market: '🏮 市集', well: '💧 水井', shed: '📦 倉庫', farm: '🌾 農田', house: '🏠 住宅', woodshop: '🪚 木工坊', metal: '⚒️ 鐵工坊', water: '🚰 水工坊', fire: '🔥 營火', earth: '🏗 土木工程', shrine: '⛩️ 神社' };
   // P1 blind-test fix: one plain-language effect line per building,
   // each checked against code (20-econ/30-ai), none invented.
   const BUILD_DESCS = {
-    market: '事件糧食多 +2；港邊早市前置',
-    well: '全村糧食消耗 -5%',
-    shed: '糧食上限 80→200',
-    farm: '開一塊農田，糧食再生快一倍',
-    house: '每棟多住 2 人；新人提早搬入',
-    woodshop: '交木 +20%；鐵/水/營火前置',
-    metal: '採集工作時間 -20%',
-    water: '交糧 +20%',
-    fire: '完成需求信任 +2；神社前置',
+    market: '🌾 事件糧 +2；早市前置',
+    well: '🌾 全村食糧 -5%',
+    shed: '📦 上限 80→200',
+    farm: '🌾 糧再生 ×2',
+    house: '👥 每棟 +2 人，新人早啲入村',
+    woodshop: '🪵 交木 +20%；前置',
+    metal: '⏱ 採集快 20%',
+    water: '🌾 交糧 +20%',
+    fire: '🤝 做需求信任 +2；神社前置',
     earth: '解鎖道路升級（通橋）',
-    shrine: '壞天氣影響減半；照顧範圍第二錨點',
+    shrine: '⛈ 壞天氣影響減半；照顧第二點',
   };
   const PREREQ_NAMES = { woodshop: '木工', metal: '鐵工', water: '水工', fire: '營火', earth: '土木' };
   function tryBuild(type) {
     const cost = buildCost(econ, type);
-    if (orderBuild(econ, type)) { say(`已下令建造${BUILD_LABELS[type] ?? type}（扣 ${cost} 木，施工中，蓋好會通知）`); return; }
+    if (orderBuild(econ, type)) { say(`🔨 起${BUILD_LABELS[type] ?? type}（-${cost}🪵，起好通知你）`); return; }
     const reason = buildReason(type);
     say(reason ? `${BUILD_LABELS[type] ?? type}：${reason}` : `${BUILD_LABELS[type] ?? type}：現在無法建造`);
   }
@@ -250,7 +250,7 @@ export function setupConsole(ctx) {
     econ.order = order;
     // P0 blind-test fix: immediate visible confirmation, not a bare
     // order echo the player cannot tell apart from nothing happening.
-    say(order === 'food' ? '已派村民採糧' : order === 'wood' ? '已派村民採木' : order === 'build' ? '已派村民建造' : '已取消指令');
+    say(order === 'food' ? '🌾 派咗去採糧' : order === 'wood' ? '🪵 派咗去採木' : order === 'build' ? '🔨 派咗去建造' : '已取消指令');
   }
   function tryRite() {
     if (purificationRite(econ)) { say(econ.visitOutcome === 'fulfilled' ? '淨化祭：滿願！祝福度 100' : '淨化祭：負倍率已拉回，祝福度 +25'); return; }
@@ -323,25 +323,25 @@ export function setupConsole(ctx) {
     primaryEl.hidden = !primaryAction;
     if (primaryAction) {
       const label = primaryAction.kind === 'build'
-        ? `建議：蓋${BUILD_LABELS[primaryAction.type] ?? primaryAction.type}（${buildCost(econ, primaryAction.type)}木）`
+        ? `👉 蓋${BUILD_LABELS[primaryAction.type] ?? primaryAction.type}（${buildCost(econ, primaryAction.type)}🪵）`
         : primaryAction.kind === 'road'
-          ? `建議：道路升級 Lv${(econ.roadLevel || 0) + 1}（${ROAD_COSTS[econ.roadLevel || 0]}木）`
+          ? `👉 🛣 道路 Lv${(econ.roadLevel || 0) + 1}（${ROAD_COSTS[econ.roadLevel || 0]}🪵）`
           : primaryAction.kind === 'commission'
-            ? `建議：${primaryAction.type === 'harbor' ? '港邊早市委託（15木）' : '山腳木工坊委託（5木）'}`
-            : `建議：${{ food: '採糧', wood: '採木', build: '建造' }[primaryAction.order]}`;
+            ? `👉 📜 ${primaryAction.type === 'harbor' ? '港邊早市（15🪵）' : '山腳木工坊（5🪵）'}`
+            : `👉 ${{ food: '🌾 採糧', wood: '🪵 採木', build: '🔨 建造' }[primaryAction.order]}`;
       // Construction is otherwise invisible for ~40s (no scaffold):
       // name it and its progress on the primary button.
       const building = econ.buildOrder
         ? `\n施工中：${BUILD_LABELS[econ.buildOrder.type] ?? econ.buildOrder.type} ${Math.min(99, Math.floor(econ.buildOrder.progress / 30 * 100))}%`
         : '';
-      const text = label + '\n' + primaryAction.reason + '；照指令交貨 +20%' + building;
+      const text = label + '\n' + primaryAction.reason + '；跟指令交貨 +20%' + building;
       if (primaryBtn.textContent !== text) primaryBtn.textContent = text;
     }
     if (!isIsland) {
       // Subtraction (uyu 2026-12-16): no resident 建造 button -- building
       // lives in 更多 > 建造 drawer, and the primary button recommends
       // builds (incl. monument order) when they are the right move.
-      for (const [key, label, order, fn] of [['order-food', '採糧', 'food', () => tryOrder('food', '採糧')], ['order-wood', '採木', 'wood', () => tryOrder('wood', '採木')]]) {
+      for (const [key, label, order, fn] of [['order-food', '🌾 採糧', 'food', () => tryOrder('food', '採糧')], ['order-wood', '🪵 採木', 'wood', () => tryOrder('wood', '採木')]]) {
         const b = setButton(key, label, econ.outcome ? '已結算' : '', fn, residentEl);
         const active = econ.order === order && !econ.outcome;
         if (b.classList.contains('active') !== active) b.classList.toggle('active', active);
@@ -349,11 +349,11 @@ export function setupConsole(ctx) {
     } else {
       setButton('rite', '淨化祭 (G)', econ.outcome ? '已結算' : (econ.riteUsed ? '本週期已舉行' : ''), () => tryRite(), residentEl);
     }
-    setButton('pause', ctx.paused ? '繼續' : '暫停', '', () => { ctx.paused = !ctx.paused; }, residentEl);
+    setButton('pause', ctx.paused ? '▶ 繼續' : '⏸ 暫停', '', () => { ctx.paused = !ctx.paused; }, residentEl);
     // Keep the drawer toggle last in the resident row.
     if (residentEl) residentEl.appendChild(moreBtn);
     // Drawer group 指令：無指令／速度.
-    setButton('speed', `速度 ${ctx.speed}x`, '', () => { ctx.speed = ctx.speed === 1 ? 1.5 : ctx.speed === 1.5 ? 3 : 1; }, groupOrderEl);
+    setButton('speed', `⏩ ${ctx.speed}x`, '', () => { ctx.speed = ctx.speed === 1 ? 1.5 : ctx.speed === 1.5 ? 3 : 1; }, groupOrderEl);
     if (!isIsland) {
       setButton('order-none', '無指令', econ.outcome ? '已結算' : '', () => tryOrder('none', '無指令'), groupOrderEl);
       // Drawer group 建造：11 顆，照現有 CONSOLE_BUILDS 順序.
@@ -383,9 +383,9 @@ export function setupConsole(ctx) {
       if (parsed && applyHealth(econ, parsed)) say('已同步今日健康：' + (healthLine(econ) || '無加成'));
       else say('尚未同步健康：用 iOS 捷徑開 ?health= 連結同步');
     }, groupSystemEl);
-    setButton('save', '存檔', '', () => { if (storageSet(serializeGame(effectiveSeed, island, econ, villagers), saveKey)) say('已存檔'); else { ctx.selected = '存檔失敗'; say('存檔失敗'); } }, groupSystemEl);
+    setButton('save', '💾 存檔', '', () => { if (storageSet(serializeGame(effectiveSeed, island, econ, villagers), saveKey)) say('已存檔'); else { ctx.selected = '存檔失敗'; say('存檔失敗'); } }, groupSystemEl);
     const savedRaw = storageGet(saveKey);
-    setButton('load', '讀檔', savedRaw ? '' : '無存檔', () => { try { const raw = storageGet(saveKey); if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, effectiveSeed)) { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } else { seenBuildSeq = econ.lastBuild?.seq || 0; say('已讀檔'); villagers.forEach((v, i) => { const doll = ctx.doll(); doll.dollSaves[i] = v.doll; if (doll.villagerMeshes[i]) doll.rebuildVillager(i); else doll.addVillagerMesh(i); }); } } catch { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } }, groupSystemEl);
+    setButton('load', '📂 讀檔', savedRaw ? '' : '無存檔', () => { try { const raw = storageGet(saveKey); if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, effectiveSeed)) { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } else { seenBuildSeq = econ.lastBuild?.seq || 0; say('已讀檔'); villagers.forEach((v, i) => { const doll = ctx.doll(); doll.dollSaves[i] = v.doll; if (doll.villagerMeshes[i]) doll.rebuildVillager(i); else doll.addVillagerMesh(i); }); } } catch { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } }, groupSystemEl);
     // Feedback entry (subtraction: one button, no form system): opens a
     // prefilled GitHub issue; the player edits before submitting, so
     // device/perf lines below are theirs to keep or delete.
@@ -413,7 +413,7 @@ export function setupConsole(ctx) {
       };
       input.click();
     }, groupSystemEl);
-    setButton('feedback', '意見回饋', '', () => { window.open(feedbackUrl(), '_blank', 'noopener'); }, groupSystemEl);
+    setButton('feedback', '💬 意見回饋', '', () => { window.open(feedbackUrl(), '_blank', 'noopener'); }, groupSystemEl);
     // Doll outfit: cycle the selected villager's part or color.
     // (P2-2 floating bar is out of scope; the group is hidden when no
     // villager is selected so the drawer stays short.)
