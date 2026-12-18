@@ -27,6 +27,18 @@ export function eventBannerText(e) {
   return EVENT_TEXT[e?.kind]?.(e) ?? '';
 }
 
+const STAGE_CARD_TEXT = {
+  start: '🌾 元朗農村｜下令採集、建造，先讓村子站穩。',
+  stage1: '🛣 修路通橋｜村子長大了，路連起田與屋。',
+  stage2: '🌊 海港對望｜站在岸邊，看得見對岸的燈。',
+  monument50: '🏛 紀念碑過半｜據點有了形狀，村民以它為中心。',
+  monument100: '🎉 據點落成｜從農村到海港，地標完成了。',
+};
+
+export function stageCardText(id) {
+  return STAGE_CARD_TEXT[id] ?? '';
+}
+
 export function joinBannerText(j) {
   return j?.name ? `👋 新村民加入：${j.name}（${j.role || '村民'}）` : '';
 }
@@ -48,6 +60,10 @@ export function setupEventBanner(econ) {
         const text = eventBannerText(e);
         if (text) queue.push({ text, kind: e.kind });
       }
+      while (econ.pendingStageCards?.length) {
+        const text = stageCardText(econ.pendingStageCards.shift());
+        if (text) queue.push({ text, kind: 'stage' });
+      }
       const j = econ.lastJoin;
       if (j && j.seq > seenJoinSeq) {
         seenJoinSeq = j.seq;
@@ -58,6 +74,7 @@ export function setupEventBanner(econ) {
     if (now >= activeUntil && queue.length && el) {
       const next = queue.shift();
       el.textContent = next.text;
+      el.classList.toggle('stage', next.kind === 'stage');
       el.classList.add('show');
       state.shown = next.text;
       state.kind = next.kind;

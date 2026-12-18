@@ -362,21 +362,21 @@ let wins = 0, losses = 0, timeouts = 0;
   const { goalLine } = await import('../src/60-ui.js');
   const g = createEcon(5, island);
   g.food = 10;
-  if (!goalLine(g).includes('穩住糧食')) { console.log('FAIL: goal low food'); failures++; }
+  if (!goalLine(g).includes('食物不足')) { console.log('FAIL: goal low food'); failures++; }
   g.food = 60;
   if (!goalLine(g).includes('開發 75%') || !goalLine(g).includes('拿許可')) { console.log('FAIL: goal permit'); failures++; }
   // Milestone-gap: conditions met -> goal shows streak + countdown.
   g.developed = g.totalPlots; g.publicCoverage = 0.5; g.m2Streak = 1; g.time = 300; g.nextMilestoneAt = 360;
   if (!goalLine(g).includes('確認 1/2') || !goalLine(g).includes('60 秒後拿許可')) { console.log('FAIL: goal milestone progress'); failures++; }
   g.monumentPermit = true; g.wood = 50;
-  if (!goalLine(g).includes('道路容量') && !goalLine(g).includes('推進紀念碑')) { console.log('FAIL: goal monument'); failures++; }
+  if (!goalLine(g).includes('道路容量') && !goalLine(g).includes('推紀念碑')) { console.log('FAIL: goal monument'); failures++; }
 }
 {
   // First-run hints + action feedback: hint follows game state, feedback
   // rides the extra slot in hudText (wired by 40-gfx).
   const { hintLine, hudText } = await import('../src/60-ui.js');
   const e = createEcon(5, createIsland(1));
-  if (!hintLine(e).includes('建議鈕')) { console.log('FAIL: hint early game'); failures++; } // build-feedback: hint agrees with primary button
+  if (!hintLine(e).includes('綠色')) { console.log('FAIL: hint early game'); failures++; } // build-feedback: hint agrees with primary button
   e.time = 30;
   if (!hintLine(e).includes('市集')) { console.log('FAIL: hint permit'); failures++; }
   e.monumentPermit = true; e.monument = 60;
@@ -394,11 +394,11 @@ let wins = 0, losses = 0, timeouts = 0;
   const { goalLine, hintLine, hudText } = await import('../src/60-ui.js');
   const e = createEcon(5, createIsland(1));
   e.time = 30; e.food = 60;
-  if (!hintLine(e).includes('推開發')) { console.log('FAIL: hint expansion tradeoff'); failures++; }
+  if (!hintLine(e).includes('推進開發')) { console.log('FAIL: hint expansion tradeoff'); failures++; }
   e.monumentPermit = true; e.roadCapacity = 0;
   if (!goalLine(e).includes('通橋')) { console.log('FAIL: goal bridge note'); failures++; }
   e.roadCapacity = 4;
-  if (!hudText(1, e).includes('道路 Lv0')) { console.log('FAIL: hud road level'); failures++; }
+  if (!hudText(1, e).includes('🛣 Lv0')) { console.log('FAIL: hud road level'); failures++; }
   if (!hudText(1, e).includes('擴張 0/2 (7：25木，+6樹3灌木）')) { console.log('FAIL: hud expansion note'); failures++; }
 }
 {
@@ -679,7 +679,7 @@ let wins = 0, losses = 0, timeouts = 0;
   e.warehouse = false; e.wood = 80;
   e.need = { kind: 'wood', metric: 'woodGathered', target: 30, baseline: 0, deadline: 999 };
   const rec = recommendedAction(e);
-  if (!(rec && rec.order === 'food' && rec.reason.includes('木倉已滿'))) { console.log('FAIL: full storehouse recommends food'); failures++; }
+  if (!(rec && rec.order === 'food' && rec.reason.includes('滿倉'))) { console.log('FAIL: full storehouse recommends food'); failures++; }
   // Dispatch follow-up: auto-assignment must not re-chop developed
   // trees into a full storehouse (delivery clamps to nothing, tree
   // still dies). Post-permit and player wood order included; no
@@ -835,11 +835,11 @@ for (let seed = 1; seed <= 20; seed++) {
   if (e.lastBuild?.type !== 'shed' || e.lastBuild.seq !== 1) { console.log('FAIL: buildfb lastBuild', e.lastBuild); failures++; }
   const early = createEcon(5, island); early.time = 5; early.food = 60;
   if (hintLine(early).includes('先穩住糧食')) { console.log('FAIL: buildfb hint fights button'); failures++; }
-  if (!hintLine(early).includes('建議鈕')) { console.log('FAIL: buildfb hint points at button'); failures++; }
+  if (!hintLine(early).includes('綠色')) { console.log('FAIL: buildfb hint points at button'); failures++; }
   const hungry = createEcon(5, island); hungry.time = 5; hungry.food = 10;
   if (!hintLine(hungry).includes('採糧')) { console.log('FAIL: buildfb hungry hint'); failures++; }
   const late = createEcon(5, island); late.time = 100;
-  if (!hintLine(late).includes('信任') || !hintLine(late).includes('道路')) { console.log('FAIL: buildfb trust/road hint'); failures++; }
+  if (!hintLine(late).includes('信任') || !hintLine(late).includes('🛣')) { console.log('FAIL: buildfb trust/road hint'); failures++; }
   const chain = createEcon(5, island); chain.food = 60; chain.wood = 200;
   chain.built = { woodshop: true, metal: true, water: true, fire: true, shrine: true };
   chain.farms = 3; chain.houses = 99;
