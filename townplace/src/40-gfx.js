@@ -944,18 +944,57 @@ export function start(seed, regionId = 'main') {
   villagers.forEach((v, i) => addVillagerMesh(i));
 
   // Content volume: paper houses appear as the village growth stage rises.
+  // Detail pass: door, windows, eave trim, plinth and chimney baked into
+  // ONE vertex-colour geometry shared by all six houses (bake method,
+  // same as the distant silhouettes), so detail goes up while draw
+  // calls go down (2 meshes/house -> 1). Door faces the village centre.
+  const houseGeo = (() => {
+    const parts = [
+      // [geometry, colour, x, y, z, rotY]
+      [new THREE.BoxGeometry(0.98, 0.1, 0.98), 0xc9a17a, 0, 0.05, 0, 0], // plinth
+      [new THREE.BoxGeometry(0.9, 0.7, 0.9), 0xf7ead1, 0, 0.35, 0, 0], // walls
+      [new THREE.BoxGeometry(1.06, 0.07, 1.06), 0xc95f5d, 0, 0.72, 0, 0], // eave trim
+      [new THREE.ConeGeometry(0.85, 0.5, 4), 0xf28482, 0, 0.99, 0, Math.PI / 4], // roof
+      [new THREE.BoxGeometry(0.2, 0.38, 0.04), 0x8a5a33, 0, 0.24, 0.46, 0], // door
+      [new THREE.BoxGeometry(0.3, 0.05, 0.14), 0x9db4c0, 0, 0.025, 0.5, 0], // doorstep
+      [new THREE.BoxGeometry(0.16, 0.16, 0.04), 0x8fc1d4, -0.26, 0.45, 0.46, 0], // window L
+      [new THREE.BoxGeometry(0.16, 0.16, 0.04), 0x8fc1d4, 0.26, 0.45, 0.46, 0], // window R
+      [new THREE.BoxGeometry(0.04, 0.16, 0.16), 0x8fc1d4, -0.46, 0.45, 0, 0], // window side
+      [new THREE.BoxGeometry(0.04, 0.16, 0.16), 0x8fc1d4, 0.46, 0.45, 0, 0], // window side
+      [new THREE.BoxGeometry(0.14, 0.3, 0.14), 0xa08b76, 0.24, 1.08, -0.18, 0], // chimney
+      [new THREE.BoxGeometry(0.2, 0.05, 0.2), 0x8a6d4b, 0.24, 1.24, -0.18, 0], // chimney cap
+    ];
+    const pos = [], nor = [], col = [];
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    for (const [geo0, hex, x, y, z, ry] of parts) {
+      const geo = geo0.index ? geo0.toNonIndexed() : geo0;
+      e.set(0, ry, 0); q.setFromEuler(e);
+      m4.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1));
+      geo.applyMatrix4(m4);
+      const p = geo.attributes.position, n = geo.attributes.normal;
+      const c = new THREE.Color(hex);
+      for (let i = 0; i < p.count; i++) {
+        pos.push(p.getX(i), p.getY(i), p.getZ(i));
+        nor.push(n.getX(i), n.getY(i), n.getZ(i));
+        col.push(c.r, c.g, c.b);
+      }
+    }
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    merged.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    merged.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    merged.computeBoundingSphere();
+    return merged;
+  })();
+  const houseMat = paper(0xffffff);
+  houseMat.vertexColors = true;
   const houseMeshes = [];
   for (let i = 0; i < 6; i++) {
-    const h = new THREE.Group();
-    const walls = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.9), paper(0xf7ead1));
-    walls.position.y = 0.35;
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.5, 4), paper(0xf28482));
-    roof.rotation.y = Math.PI / 4;
-    roof.position.y = 0.95;
-    h.add(walls, roof);
+    const h = new THREE.Mesh(houseGeo, houseMat);
     const ang = (i / 6) * Math.PI * 2;
     const hx = island.center.x + Math.cos(ang) * 3.2, hz = island.center.z + Math.sin(ang) * 3.2;
     h.position.set(hx, heightAt(hx, hz), hz);
+    h.rotation.y = Math.atan2(-Math.cos(ang), -Math.sin(ang)); // door (+z) faces centre
     h.visible = false;
     scene.add(h);
     houseMeshes.push(h);
