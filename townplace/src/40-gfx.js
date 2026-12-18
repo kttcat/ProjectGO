@@ -16,6 +16,7 @@ import { createWfcDecor } from './44-wfc.js';
 import { createReefCloud } from './46-reef-cloud.js';
 import { createBridgeTraffic } from './47-bridge-traffic.js';
 import { createNight } from './48-night.js';
+import { createClimate, createHabitat, LAKE, lakeRadiusAt } from './49-habitat.js';
 import { stepWorld } from './30-ai.js';
 import { defaultSave, resolveDoll } from './35-doll.js';
 import { applyPost } from './45-post.js';
@@ -78,8 +79,20 @@ export function start(seed, regionId = 'main') {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x87b5d6);
+  // Big island (2026-12-18 habitat ticket): visual island x1.35
+  // (topR 13.5->18.2, baseR 15->20.25) + E/W coastal range in
+  // heightAt; gameplay grid, generation and saves untouched (plots
+  // stay r<=11, island rebuilds from seed). Default camera pulls
+  // back x1.35 (dist 34.1->46.0) and LOD thresholds scale with it
+  // (42/36 -> 57/49, see updateLod) so the opening frame is not the
+  // low-segment version again. Main island only — the shrine island
+  // keeps its size/camera. Rollback: ?nobigisland=1 (range, camera
+  // and LOD all revert; habitat scatter adapts to the smaller ring).
+  const urlParams = new URLSearchParams(location.search);
+  const BIG_ISLAND = !isIsland && urlParams.get('nobigisland') !== '1';
   const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 200);
-  camera.position.set(0, 26, 22);
+  if (BIG_ISLAND) camera.position.set(0, 35.1, 29.7);
+  else camera.position.set(0, 26, 22);
   camera.lookAt(0, 0, 0);
 
   // Player operation ticket: orbit camera (drag rotate, wheel/pinch zoom,
@@ -305,7 +318,17 @@ export function start(seed, regionId = 'main') {
   // LIFT: anti-z-fight offsets above the surface, one table instead
   // of literals at each call site. Order matters: shadow discs sit
   // lowest so paths draw over them; approach rides over the river.
-  const TERRAIN = { topR: 13.5, baseR: 15, topY: 0, depth: 1.2, seaY: -1.25 };
+  const TERRAIN = BIG_ISLAND
+    ? { topR: 18.2, baseR: 20.25, topY: 0, depth: 1.2, seaY: -1.25 }
+    : { topR: 13.5, baseR: 15, topY: 0, depth: 1.2, seaY: -1.25 };
+  // Habitat layer flags (49-habitat), main island only like doves /
+  // sea stacks. Each piece rolls back independently.
+  const habitatFlags = {
+    climate: !isIsland && urlParams.get('noclimate') !== '1',
+    coastal: !isIsland && urlParams.get('nocoastal') !== '1',
+    seabirds: !isIsland && urlParams.get('noseabirds') !== '1',
+    lake: BIG_ISLAND && urlParams.get('nolake') !== '1',
+  };
   const LIFT = { shadow: 0.015, road: 0.025, plaza: 0.03, river: 0.03, ring: 0.04, approach: 0.055 };
   // Terrain undulation (heightAt step 2): restrained rises on the
   // island top only, same-source through heightAt so terrain mesh,
@@ -319,7 +342,7 @@ export function start(seed, regionId = 'main') {
   // corridors, height forced toward 0): approach path, river band,
   // east/west road arms — flat ribbons must not float or bury.
   // Rollback: ?noundulation=1 (amplitude 0, flat top as before).
-  const UND = { amp: 0.18, wave: 9, innerR: 6, innerFade: 8.5, outerFade: 11.5 };
+  const UND = { amp: 0.18, wave: 9, innerR: 6, innerFade: 8.5, outerFade: BIG_ISLAND ? 15.5 : 11.5 };
   const noUndulation = new URLSearchParams(location.search).get('noundulation') === '1';
   const smooth01 = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
   function undulation(x, z) {
@@ -368,35 +391,88 @@ export function start(seed, regionId = 'main') {
     return 0.34 * Math.sin(3 * th + 1.7) + 0.2 * Math.sin(5 * th + 0.4) + 0.11 * Math.sin(8 * th + 2.9)
       + lobe(0.7, 0.85) + lobe(3.6, 0.6); // headlands SE + NW
   };
+  // Coastal range (big-island prototype): radial band near the rim
+  // x angular envelope, E/W flanks only — south stays low (default
+  // camera looks from the south; a south range would wall off the
+  // village) and north stays open (bay + Shenzhen Bay Bridge).
+  // Design decision, reversible. In heightAt same-source, so
+  // landings/shadows/habitat scatter sit on the ridge for free;
+  // band starts at r=topR-3.6=14.6, beyond the gameplay square
+  // (|x|,|z| <= 11), so plots never move. Max ~4.3. ?norange=1.
+  const noRange = urlParams.get('norange') === '1';
+  function rangeH(x, z) {
+    if (!BIG_ISLAND || noRange) return 0;
+    const r = Math.hypot(x, z), th = Math.atan2(z, x);
+    const band = smooth01((r - (TERRAIN.topR - 3.6)) / 2.0)
+      * (1 - smooth01((r - (TERRAIN.topR - 0.2)) / 1.4));
+    if (band <= 0) return 0;
+    const flank = Math.pow(Math.abs(Math.cos(th)), 1.6);
+    const jag = 0.72 + 0.28 * Math.sin(th * 9 + 1.3) * Math.sin(th * 23 + 4.0);
+    return 4.8 * band * flank * jag;
+  }
+  // Inland lake bowl (49-habitat LAKE spec): smooth depression so
+  // the water disc sits in terrain, not on it. Same-source through
+  // heightAt; gameplay positions unchanged, corner plots near the
+  // NW shore sit a little lower. ?nolake=1 removes bowl + meshes.
+  function lakeH(x, z) {
+    if (!habitatFlags.lake) return 0;
+    const dx = x - LAKE.x, dz = z - LAKE.z;
+    const d = Math.hypot(dx, dz) / lakeRadiusAt(Math.atan2(dz, dx));
+    if (d >= 1.25) return 0;
+    return -0.38 * smooth01((1.25 - d) / 0.55);
+  }
   function heightAt(x, z) {
     const r = Math.hypot(x, z);
     if (noFalloff) {
-      if (r <= TERRAIN.topR) return TERRAIN.topY + undulation(x, z);
+      if (r <= TERRAIN.topR) return TERRAIN.topY + undulation(x, z) + rangeH(x, z) + lakeH(x, z);
       if (r >= TERRAIN.baseR) return TERRAIN.seaY;
       const t = (r - TERRAIN.topR) / (TERRAIN.baseR - TERRAIN.topR);
-      return TERRAIN.topY + t * (-TERRAIN.depth - TERRAIN.topY);
+      return TERRAIN.topY + t * (-TERRAIN.depth - TERRAIN.topY) + rangeH(x, z) * (1 - t);
     }
-    const re = r - shoreWarp(x, z) * smooth01((r - 11) / 2.5);
-    if (re <= TERRAIN.topR) return TERRAIN.topY + undulation(x, z);
+    const re = r - shoreWarp(x, z) * smooth01((r - (TERRAIN.topR - 2.5)) / 2.5);
+    if (re <= TERRAIN.topR) return TERRAIN.topY + undulation(x, z) + rangeH(x, z) + lakeH(x, z);
     if (re >= TERRAIN.baseR) return TERRAIN.seaY;
     const t = (re - TERRAIN.topR) / (TERRAIN.baseR - TERRAIN.topR);
-    return TERRAIN.topY + (TERRAIN.seaY - TERRAIN.topY) * smooth01(t);
+    return TERRAIN.topY + (TERRAIN.seaY - TERRAIN.topY) * smooth01(t) + rangeH(x, z) * (1 - t);
   }
   const groundY = (x, z, lift = 0) => heightAt(x, z) + lift;
+  // Microclimate field (49-habitat): generation-time bake for ground
+  // tint below + habitat scatter. Always built (scatter needs c.h
+  // even under ?noclimate=1); tint/scatter zoning gate on the flag.
+  const climateField = createClimate({ heightAt, topR: TERRAIN.topR });
 
   // Skirt ring displaced by heightAt itself (falloff prototype):
   // the old linear cone could not follow the smooth warped profile.
-  const skirtGeo = new THREE.RingGeometry(TERRAIN.topR - 0.7, TERRAIN.baseR + 0.9, 96, 7);
+  const skirtGeo = new THREE.RingGeometry(TERRAIN.topR - 0.7, TERRAIN.baseR + 0.9, BIG_ISLAND ? 128 : 96, BIG_ISLAND ? 10 : 7);
   skirtGeo.rotateX(-Math.PI / 2);
   {
     const sp = skirtGeo.attributes.position, scol2 = [];
     const gCol = new THREE.Color(isIsland ? PALETTE.groundIsland : PALETTE.ground);
     const sCol = new THREE.Color(0xf2e3c6);
+    // Range height bands + intertidal zonation (coastal prototype):
+    // dry grass -> rock -> pale peak up the ridge; splash-zone
+    // barnacle rock / wet algae / subtidal algae / sand down the
+    // shore. Absolute colours (skirt material is white vertexColour).
+    const dryCol = new THREE.Color(0xa9b96a), rockCol = new THREE.Color(0x8a8d84);
+    const peakCol = new THREE.Color(0xb9bcb2), splashCol = new THREE.Color(0x8a7a5c);
+    const algaeCol = new THREE.Color(0x4a5d43), subtidalCol = new THREE.Color(0x6d7a52);
     for (let i = 0; i < sp.count; i++) {
       const x = sp.getX(i), z = sp.getZ(i);
       const y = heightAt(x, z);
       sp.setY(i, y - 0.02);
-      const c = gCol.clone().lerp(sCol, smooth01((-y - 0.75) / 0.45)); // green holds longer down the slope
+      let c;
+      if (y > 0.5) {
+        c = gCol.clone().lerp(dryCol, smooth01((y - 0.5) / 1.0))
+          .lerp(rockCol, smooth01((y - 1.4) / 1.2));
+        if (y > 2.9) c.lerp(peakCol, smooth01((y - 2.9) / 1.0));
+      } else if (habitatFlags.coastal && y < 0.45) {
+        c = splashCol.clone()
+          .lerp(algaeCol, smooth01((0.12 - y) / 0.3))
+          .lerp(subtidalCol, smooth01((-0.18 - y) / 0.37))
+          .lerp(sCol, smooth01((-0.75 - y) / 0.45));
+      } else {
+        c = gCol.clone().lerp(sCol, smooth01((-y - 0.75) / 0.45)); // green holds longer down the slope
+      }
       scol2.push(c.r, c.g, c.b);
     }
     skirtGeo.setAttribute('color', new THREE.Float32BufferAttribute(scol2, 3));
@@ -407,7 +483,7 @@ export function start(seed, regionId = 'main') {
   // itself (same source as every landing point). flatShading derives
   // facet normals in-shader, so the rises read as paper facets.
   // Planet bend is in paper(), so the disc bends with the dome.
-  const topGeo = new THREE.RingGeometry(0.01, TERRAIN.topR, 72, 28);
+  const topGeo = new THREE.RingGeometry(0.01, TERRAIN.topR, BIG_ISLAND ? 96 : 72, BIG_ISLAND ? 40 : 28); // segment density kept on the bigger disc
   topGeo.rotateX(-Math.PI / 2);
   // Ground vertex colour = noise patches (fBm, ?nonoise=1 rollback)
   // multiplied by slope/height sand blending toward the shore band
@@ -441,13 +517,38 @@ export function start(seed, regionId = 'main') {
       const x = pos.getX(i), z = pos.getZ(i);
       pos.setY(i, heightAt(x, z));
       const r = Math.hypot(x, z);
-      const t = Math.min(1, Math.max(0, (r - 11.4) / (TERRAIN.topR - 11.4))); // sand blend starts later (fix: tan apron too wide)
+      const sandStart = TERRAIN.topR - 2.1; // 11.4 on the old island
+      const t = Math.min(1, Math.max(0, (r - sandStart) / (TERRAIN.topR - sandStart))); // sand blend starts later (fix: tan apron too wide)
       sandAmt[i] = noShore ? 0 : t * t * (3 - 2 * t) * 0.55;
       const n = noNoise ? 0.5 : fbm(x * 0.28, z * 0.28);
       const m = 0.85 + 0.17 * n;
-      noiseCol[i * 3] = Math.min(1, m * (1 + 0.05 * (n - 0.5)));
-      noiseCol[i * 3 + 1] = Math.min(1, m);
-      noiseCol[i * 3 + 2] = Math.min(1, m * (1 - 0.07 * (n - 0.5)));
+      // Microclimate + range tint as a multiplier over the palette
+      // ground colour (season/night roles keep driving the base):
+      // dry leeward gold, lush windward deep green, rock/peak grey
+      // up the ridge. Fades in outside the village core (r>8).
+      let tr = 1, tg = 1, tb = 1;
+      if (habitatFlags.climate) {
+        const c = climateField.climate(x, z);
+        const dryK = smooth01((0.45 - c.moisture) / 0.45);
+        const lushK = smooth01((c.moisture - 0.58) / 0.42);
+        tr *= 1 + 0.10 * dryK - 0.34 * lushK;
+        tg *= 1 - 0.02 * dryK - 0.08 * lushK;
+        tb *= 1 - 0.38 * dryK - 0.36 * lushK;
+        const hh = pos.getY(i);
+        if (hh > 0.5) {
+          const rk = smooth01((hh - 0.5) / 1.6);
+          tr += (0.72 - tr) * rk; tg += (0.74 - tg) * rk; tb += (0.76 - tb) * rk;
+          if (hh > 2.9) {
+            const pk = smooth01((hh - 2.9) / 1.0);
+            tr += (0.95 - tr) * pk; tg += (0.97 - tg) * pk; tb += (1.0 - tb) * pk;
+          }
+        }
+        const fadeK = smooth01((r - 8) / 3);
+        tr = 1 + (tr - 1) * fadeK; tg = 1 + (tg - 1) * fadeK; tb = 1 + (tb - 1) * fadeK;
+      }
+      noiseCol[i * 3] = Math.min(1, m * (1 + 0.05 * (n - 0.5)) * tr);
+      noiseCol[i * 3 + 1] = Math.min(1, m * tg);
+      noiseCol[i * 3 + 2] = Math.min(1, m * (1 - 0.07 * (n - 0.5)) * tb);
     }
     // No computeVertexNormals: flatShading derives facet normals.
   }
@@ -477,14 +578,20 @@ export function start(seed, regionId = 'main') {
   // just offshore. Paper() materials, so planet bend applies and the
   // shore hugs the dome. Rollback: ?noshore=1 restores the bare slope.
   if (new URLSearchParams(location.search).get('noshore') !== '1') {
-    const shoreGeo = new THREE.RingGeometry(14.8, 15.5, 96, 6); // narrowed from 14.05-15.75
+    const shoreGeo = new THREE.RingGeometry(TERRAIN.baseR - 0.2, TERRAIN.baseR + 0.5, 96, 6); // narrowed from 14.05-15.75 on the old island
     shoreGeo.rotateX(-Math.PI / 2);
     const dry = new THREE.Color(PALETTE.rim), wet = new THREE.Color(0xd6bd92);
     const spos = shoreGeo.attributes.position, scol = [];
     for (let i = 0; i < spos.count; i++) {
       const x = spos.getX(i), z = spos.getZ(i), r = Math.hypot(x, z);
-      spos.setY(i, Math.max(heightAt(x, z), TERRAIN.seaY) + 0.02);
-      const c = dry.clone().lerp(wet, smooth01((-heightAt(x, z) - 0.55) / 0.65));
+      const hh = heightAt(x, z);
+      spos.setY(i, Math.max(hh, TERRAIN.seaY) + 0.02);
+      const c = dry.clone().lerp(wet, smooth01((-hh - 0.55) / 0.65));
+      // Intertidal wet-algae band at the waterline (coastal set).
+      if (habitatFlags.coastal) {
+        const band = smooth01((0.15 - hh) / 0.3) * (1 - smooth01((-0.5 - hh) / 0.3));
+        c.lerp(new THREE.Color(0x4a5d43), band * 0.75);
+      }
       scol.push(c.r, c.g, c.b);
     }
     shoreGeo.setAttribute('color', new THREE.Float32BufferAttribute(scol, 3));
@@ -495,7 +602,7 @@ export function start(seed, regionId = 'main') {
     // angular breakup, shared seaTime uniform, planet bend replicated.
     // ?nofoam=1 restores the static foam ring.
     if (new URLSearchParams(location.search).get('nofoam') === '1') {
-      const foam = new THREE.Mesh(new THREE.RingGeometry(15.28, 15.62, 72), paper(0xfdf6e9));
+      const foam = new THREE.Mesh(new THREE.RingGeometry(TERRAIN.baseR + 0.28, TERRAIN.baseR + 0.62, 72), paper(0xfdf6e9));
       foam.rotation.x = -Math.PI / 2;
       foam.position.y = TERRAIN.seaY + 0.03;
       scene.add(foam);
@@ -523,7 +630,7 @@ export function start(seed, regionId = 'main') {
           void main() {
             float r = length(vW.xz);
             float th = atan(vW.z, vW.x);
-            float d = r - warp(th) - 15.0; // signed distance past waterline
+            float d = r - warp(th) - ${TERRAIN.baseR.toFixed(2)}; // signed distance past waterline
             float lap = sin(uTime * 0.9 + sin(th * 3.0) * 1.2) * 0.16;
             float band1 = smoothstep(0.42, 0.05, abs(d - 0.12 - lap));
             float band2 = smoothstep(0.3, 0.04, abs(d - 0.75 - lap * 1.6)) * 0.55;
@@ -533,7 +640,7 @@ export function start(seed, regionId = 'main') {
             gl_FragColor = vec4(vec3(1.0, 0.99, 0.95), a);
           }`,
       });
-      const foam = new THREE.Mesh(new THREE.RingGeometry(14.3, 16.8, 96, 4), foamMat);
+      const foam = new THREE.Mesh(new THREE.RingGeometry(TERRAIN.baseR - 0.7, TERRAIN.baseR + 1.8, 96, 4), foamMat);
       foam.rotation.x = -Math.PI / 2;
       foam.position.y = TERRAIN.seaY + 0.045;
       foam.renderOrder = 3;
@@ -546,8 +653,11 @@ export function start(seed, regionId = 'main') {
   // Beer-Lambert water depth (2026-12-18): shallow shore bright,
   // deep water absorbs red first. Coefficient halved vs prototype.
   // Rollback: ?nobeer=1.
+  // (Lagoon sea band tried 2026-12-18, removed same day per uyu:
+  // #2bb8b0 lives in the inland lake instead, 49-habitat; the sea
+  // keeps this Beer banding unmodified.)
   const seaMat = paper(PALETTE.sea);
-  if (new URLSearchParams(location.search).get('nobeer') !== '1') {
+  if (urlParams.get('nobeer') !== '1') {
     const prevBeer = seaMat.onBeforeCompile;
     seaMat.onBeforeCompile = (shader) => {
       prevBeer(shader);
@@ -557,7 +667,7 @@ export function start(seed, regionId = 'main') {
       shader.fragmentShader = 'varying vec3 vBeerW;\n' + shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-         float beerDepth = clamp((length(vBeerW.xz) - 14.5) / 20.0, 0.0, 1.0);
+         float beerDepth = clamp((length(vBeerW.xz) - ${(TERRAIN.baseR - 0.5).toFixed(2)}) / 20.0, 0.0, 1.0);
          vec3 beerAbsorb = exp(-vec3(1.5, 0.55, 0.28) * beerDepth * 0.85);
          diffuseColor.rgb *= mix(vec3(1.07, 1.045, 1.01), beerAbsorb * 1.09, beerDepth);`);
     };
@@ -582,7 +692,7 @@ export function start(seed, regionId = 'main') {
         {
           vec2 wp = vec2(position.x, -position.y); // local ring -> world xz
           float rr = length(wp);
-          float fade = smoothstep(15.8, 21.0, rr) * (1.0 - smoothstep(42.0, 58.0, rr));
+          float fade = smoothstep(${(TERRAIN.baseR + 0.8).toFixed(2)}, ${(TERRAIN.baseR + 6).toFixed(2)}, rr) * (1.0 - smoothstep(42.0, 58.0, rr));
           vec2 disp = vec2(0.0); float h = 0.0;
           // 3 Gerstner waves: dir, steepness Q, wavelength, speed, amp
           #define GWAVE(dx, dy, q, lam, spd, a) { vec2 d = normalize(vec2(dx, dy)); float k = 6.28318 / lam; float f = k * (dot(d, wp) - spd * uSeaTime); disp += q * a * d * cos(f); h += a * sin(f); }
@@ -612,11 +722,11 @@ export function start(seed, regionId = 'main') {
   scene.add(sea);
   // Gentle shore ripples: two thin flat rings so the near sea reads as
   // water, not empty background. Far water stays calm (遠水無波).
-  const ripple1 = new THREE.Mesh(new THREE.RingGeometry(16.8, 17.8, 48), paper(PALETTE.ripple));
+  const ripple1 = new THREE.Mesh(new THREE.RingGeometry(TERRAIN.baseR + 1.8, TERRAIN.baseR + 2.8, 48), paper(PALETTE.ripple));
   ripple1.rotation.x = -Math.PI / 2;
   ripple1.position.y = TERRAIN.seaY + 0.05;
   scene.add(ripple1);
-  const ripple2 = new THREE.Mesh(new THREE.RingGeometry(20.5, 21.3, 48), paper(0x9fd2e8));
+  const ripple2 = new THREE.Mesh(new THREE.RingGeometry(TERRAIN.baseR + 5.5, TERRAIN.baseR + 6.3, 48), paper(0x9fd2e8));
   ripple2.rotation.x = -Math.PI / 2;
   ripple2.position.y = TERRAIN.seaY + 0.05;
   scene.add(ripple2);
@@ -648,14 +758,14 @@ export function start(seed, regionId = 'main') {
         }
         void main() {
           float r = length(vW.xz);
-          float fade = smoothstep(15.1, 16.4, r) * (1.0 - smoothstep(19.5, 24.0, r));
+          float fade = smoothstep(${(TERRAIN.baseR + 0.1).toFixed(2)}, ${(TERRAIN.baseR + 1.4).toFixed(2)}, r) * (1.0 - smoothstep(${(TERRAIN.baseR + 4.5).toFixed(2)}, ${(TERRAIN.baseR + 9).toFixed(2)}, r));
           vec2 p = vW.xz * 0.55;
           vec2 warp = vec2(sin(p.y * 1.8 + uTime * 0.5), cos(p.x * 1.6 - uTime * 0.4)) * 0.35;
           float c = web(p + warp, uTime) * 0.75 + web(p * 1.9 - warp, uTime * 1.3) * 0.45;
           gl_FragColor = vec4(vec3(1.0, 0.97, 0.88), clamp(c, 0.0, 1.0) * fade * 0.45);
         }`,
     });
-    const caustics = new THREE.Mesh(new THREE.RingGeometry(15.1, 24, 72, 12), causticsMat);
+    const caustics = new THREE.Mesh(new THREE.RingGeometry(TERRAIN.baseR + 0.1, TERRAIN.baseR + 9, 72, 12), causticsMat);
     caustics.rotation.x = -Math.PI / 2;
     caustics.position.y = TERRAIN.seaY + 0.07;
     caustics.renderOrder = 2;
@@ -715,8 +825,8 @@ export function start(seed, regionId = 'main') {
     for (let i = 0; i < segs; i++) {
       const th = Math.PI * 0.52 + (i / (segs - 1)) * Math.PI * 0.66; // S..SW..W..NW arc
       const warp = shoreWarp(Math.cos(th), Math.sin(th));
-      const baseR = 14.55 + warp;
-      const hgt = 1.5 + Math.sin((i / (segs - 1)) * Math.PI) * 1.7 + crand() * 0.5;
+      const baseR = TERRAIN.baseR - 0.45 + warp; // 14.55 on the old island
+      const hgt = (1.5 + Math.sin((i / (segs - 1)) * Math.PI) * 1.7 + crand() * 0.5) * (BIG_ISLAND ? 0.55 : 1); // range rises behind it now; cliff stays a shore step, not a second wall
       const pocket = (i >= 7 && i <= 9) || (i >= 17 && i <= 18); // pocket beaches between cliffs
       for (let l = 0; l < layers; l++) {
         if (pocket) { dummy.position.set(0, -50, 0); dummy.scale.set(0.001, 0.001, 0.001); dummy.rotation.set(0,0,0); dummy.updateMatrix(); cliff.setMatrixAt(ci, dummy.matrix); col.setHSL(0.75,0.1,0.34); cliff.setColorAt(ci, col); ci++; continue; }
@@ -806,7 +916,7 @@ export function start(seed, regionId = 'main') {
   // iso-surface ambient props, +2 draw calls. ?noreefcloud=1 rollback.
   let reefCloud = null;
   if (!isIsland && new URLSearchParams(location.search).get('noreefcloud') !== '1') {
-    reefCloud = createReefCloud({ THREE, paper, seaY: TERRAIN.seaY });
+    reefCloud = createReefCloud({ THREE, paper, seaY: TERRAIN.seaY, shoreR: TERRAIN.baseR });
     scene.add(reefCloud.group);
   }
 
@@ -819,6 +929,7 @@ export function start(seed, regionId = 'main') {
   // foam-ring mesh = +3 draw calls. Main island only, like the
   // reef rocks. Rollback: ?nostacks=1.
   let seaStacks = null;
+  const stackTops = []; // perch points for habitat seabirds (49-habitat)
   if (!isIsland && new URLSearchParams(location.search).get('nostacks') !== '1') {
     const stackRnd = mulberry32(20261218);
     // Non-indexed with per-face band colours: indexed vertex colours
@@ -849,6 +960,7 @@ export function start(seed, regionId = 'main') {
     const foamPos = [], foamCol = [];
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
     STACKS.forEach(([x, z, h, r], i) => {
+      stackTops.push({ x, y: TERRAIN.seaY + h + 0.2, z }); // cap top
       const totalH = h + 1.6; // sunk below the waterline
       e.set((stackRnd() - 0.5) * 0.06, stackRnd() * Math.PI, (stackRnd() - 0.5) * 0.06);
       q.setFromEuler(e);
@@ -1513,17 +1625,24 @@ export function start(seed, regionId = 'main') {
   // model (single, shrine island only). Rollback:
   // ?novillagerbatch=1 restores per-mesh villagers.
   const noVillagerBatch = new URLSearchParams(location.search).get('novillagerbatch') === '1';
+  const noVillagerPose = urlParams.get('novillagerpose') === '1'; // heading + working pose rollback
   const VILLAGER_CAP = 32; // population cap is 15; headroom for loaded saves
   const villagerSkinMat = paper(0xf2c9a4);
+  // Working lean: rotate an upper-body point around the hips pivot
+  // (y=0.34) by ctx.lean. Returns [y', z'].
+  const leanPt = (y, z, lean) => [
+    0.34 + (y - 0.34) * Math.cos(lean),
+    z * Math.cos(lean) + (y - 0.34) * Math.sin(lean),
+  ];
   // place(ctx, k) -> [x, y, z, rotX] relative to the villager origin;
   // k is the per-villager instance index (0 = left, 1 = right).
   const villagerParts = noVillagerBatch ? null : [
     { name: 'top', per: 1, slot: 'top', variant: (d) => d.top.part.id !== 'top-vest',
       high: new THREE.CylinderGeometry(0.16, 0.2, 0.42, 7), low: new THREE.CylinderGeometry(0.16, 0.2, 0.42, 4),
-      place: () => [0, 0.62, 0, 0] },
+      place: (ctx) => { const [y, z] = leanPt(0.62, 0, ctx.lean || 0); return [0, y, z, ctx.lean || 0]; } },
     { name: 'topVest', per: 1, slot: 'top', variant: (d) => d.top.part.id === 'top-vest',
       high: new THREE.CylinderGeometry(0.13, 0.17, 0.3, 7), low: new THREE.CylinderGeometry(0.13, 0.17, 0.3, 4),
-      place: () => [0, 0.62, 0, 0] },
+      place: (ctx) => { const [y, z] = leanPt(0.62, 0, ctx.lean || 0); return [0, y, z, ctx.lean || 0]; } },
     { name: 'bottom', per: 1, slot: 'bottom', variant: (d) => d.bottom.part.id !== 'bottom-pants',
       high: new THREE.CylinderGeometry(0.19, 0.16, 0.2, 7), low: new THREE.CylinderGeometry(0.19, 0.16, 0.2, 4),
       place: () => [0, 0.34, 0, 0] },
@@ -1533,7 +1652,8 @@ export function start(seed, regionId = 'main') {
     { name: 'arm', per: 2, slot: null,
       high: new THREE.CylinderGeometry(0.05, 0.045, 0.34, 6), low: new THREE.CylinderGeometry(0.05, 0.045, 0.34, 4),
       place: (ctx, k) => { const s = k ? 1 : -1; const t = (k ? ctx.limbs.armR : ctx.limbs.armL).rotation.x;
-        return [s * 0.22, 0.78 - 0.17 * Math.cos(t), -0.17 * Math.sin(t), t]; } },
+        const lean = ctx.lean || 0; const [sy, sz] = leanPt(0.78, 0, lean); const a = t + lean;
+        return [s * 0.22, sy - 0.17 * Math.cos(a), sz - 0.17 * Math.sin(a), a]; } },
     { name: 'leg', per: 2, slot: null,
       high: new THREE.CylinderGeometry(0.06, 0.05, 0.24, 6), low: new THREE.CylinderGeometry(0.06, 0.05, 0.24, 4),
       place: (ctx, k) => { const s = k ? 1 : -1; const t = (k ? ctx.limbs.legR : ctx.limbs.legL).rotation.x;
@@ -1546,17 +1666,17 @@ export function start(seed, regionId = 'main') {
       place: (ctx, k) => [(k ? 1 : -1) * 0.09, 0.04, 0.03, 0] },
     { name: 'head', per: 1, slot: null,
       high: new THREE.SphereGeometry(0.17, 7, 5), low: new THREE.SphereGeometry(0.17, 4, 3),
-      place: () => [0, 1.02, 0, 0] },
+      place: (ctx) => { const [y, z] = leanPt(1.02, 0, ctx.lean || 0); return [0, y, z, ctx.lean || 0]; } },
     { name: 'hair', per: 1, slot: 'hair',
       high: new THREE.SphereGeometry(0.185, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.55),
       low: new THREE.SphereGeometry(0.185, 4, 3, 0, Math.PI * 2, 0, Math.PI * 0.55),
-      place: () => [0, 1.05, 0, 0] },
+      place: (ctx) => { const [y, z] = leanPt(1.05, 0, ctx.lean || 0); return [0, y, z, ctx.lean || 0]; } },
     { name: 'bun', per: 1, slot: 'hair', variant: (d) => d.hair.part.id === 'hair-bun',
       high: new THREE.SphereGeometry(0.08, 6, 5), low: new THREE.SphereGeometry(0.08, 4, 3),
-      place: () => [0, 1.18, -0.08, 0] },
+      place: (ctx) => { const [y, z] = leanPt(1.18, -0.08, ctx.lean || 0); return [0, y, z, ctx.lean || 0]; } },
     { name: 'hat', per: 1, slot: 'accessory', variant: (d) => d.accessory.part.id === 'accessory-hat',
       high: new THREE.ConeGeometry(0.16, 0.18, 7), low: new THREE.ConeGeometry(0.16, 0.18, 4),
-      place: () => [0, 1.22, 0, 0] },
+      place: (ctx) => { const [y, z] = leanPt(1.22, 0, ctx.lean || 0); return [0, y, z, ctx.lean || 0]; } },
   ];
   const villagerDolls = [];
   const villagerDummy = new THREE.Object3D();
@@ -1610,13 +1730,21 @@ export function start(seed, regionId = 'main') {
     for (let i = 0; i < n; i++) {
       const proxy = villagerMeshes[i];
       if (!proxy || !villagerDolls[i]) continue;
-      const ctx = { limbs: proxy.userData.limbs };
+      const ctx = { limbs: proxy.userData.limbs, lean: proxy.userData.lean || 0 };
+      const heading = proxy.userData.heading || 0;
+      const cosH = Math.cos(heading), sinH = Math.sin(heading);
       for (const part of villagerParts) {
         const on = !part.variant || part.variant(villagerDolls[i]);
         for (let k = 0; k < part.per; k++) {
           const [x, y, z, rx] = part.place(ctx, k);
-          villagerDummy.position.set(proxy.position.x + x, proxy.position.y + y, proxy.position.z + z);
-          villagerDummy.rotation.set(rx, 0, 0);
+          // Heading yaw: rotate the local offset into world space and
+          // yaw the part itself (YXZ so limb pitch stays local).
+          villagerDummy.position.set(
+            proxy.position.x + x * cosH + z * sinH,
+            proxy.position.y + y,
+            proxy.position.z - x * sinH + z * cosH);
+          villagerDummy.rotation.order = 'YXZ';
+          villagerDummy.rotation.set(rx, heading, 0);
           const s = on ? 1 : 0;
           villagerDummy.scale.set(s, s, s);
           villagerDummy.updateMatrix();
@@ -1701,6 +1829,7 @@ export function start(seed, regionId = 'main') {
   // perches + short flights. Main island only; ?nodoves=1 rollback.
   let doves = null;
   let doveHouseSpots = [];
+  const noDoveHabit = urlParams.get('nodovehabit') === '1'; // night roost + startle rollback
   if (!isIsland && new URLSearchParams(location.search).get('nodoves') !== '1') {
     const spots = [];
     for (let i = 0; i < 6; i++) {
@@ -1717,8 +1846,20 @@ export function start(seed, regionId = 'main') {
     for (const t of island.trees.slice(0, 4)) {
       spots.push({ x: t.x, y: heightAt(t.x, t.z) + 1.35, z: t.z, kind: 'perch' });
     }
-    doves = createDoves({ paper, spots, count: 9, scale: 0.8 });
+    doves = createDoves({ paper, spots, count: 9, scale: 1.0 }); // scale up from 0.8 (silhouette report)
     scene.add(doves.group);
+  }
+  // Habitat layer (49-habitat): climate-zone outer-ring vegetation,
+  // coastal ecology set, black kites + little egrets. Main island
+  // only; flags in habitatFlags. Visual only, seed-deterministic.
+  let habitat = null;
+  if (!isIsland) {
+    habitat = createHabitat({
+      paper, heightAt, terrain: TERRAIN, climate: climateField,
+      seed: effectiveSeed, stackTops, island, flags: habitatFlags,
+    });
+    scene.add(habitat.group);
+    if (window.__townplace) window.__townplace.habitat = habitat.stats;
   }
   // Night mode (uyu 2026-12-18): factor n 0=day..1=night follows
   // econ.time on a 480s cycle (day to 264s, dusk to 312s, night to
@@ -2239,7 +2380,8 @@ export function start(seed, regionId = 'main') {
   // back near at <=36 (default camera dist 34.1 stays high; hysteresis,
   // no flicker on the boundary). Threshold raised 34/28 -> 42/36
   // (2026-12-18): default camera sat just past 34, opening frame was
-  // the low-segment version.
+  // the low-segment version. Big island: camera x1.35 (dist 46.0),
+  // thresholds x1.35 -> 57/49 for the same opening-frame guarantee.
   // Planet bend lives in the material shader, so geometry swaps are
   // bend-compatible. InstancedMesh (fake-shadow discs) excluded.
   // Rollback: ?nolod=1.
@@ -2298,7 +2440,7 @@ export function start(seed, regionId = 'main') {
     if (noLod) return;
     lodFrame++;
     const dist = camera.position.length();
-    const wantFar = lodFar ? dist > 36 : dist >= 42;
+    const wantFar = lodFar ? dist > (BIG_ISLAND ? 49 : 36) : dist >= (BIG_ISLAND ? 57 : 42);
     if (wantFar !== lodFar) {
       lodFar = wantFar;
       lodScan();
@@ -2451,6 +2593,35 @@ export function start(seed, regionId = 'main') {
       const m = villagerMeshes[i];
       m.position.set(v.x, heightAt(v.x, v.z), v.z);
       const limbs = m.userData.limbs;
+      // Heading + working pose (silhouette report): villagers used
+      // to walk sideways/backwards (no facing rotation, mean error
+      // 90deg) and working read as idle standing. Heading lerps
+      // toward velocity direction (k=8/s, <5deg in ~0.4s); working
+      // gets a chop cycle — torso lean 0.15..0.65 rad at 0.8 Hz,
+      // both arms swinging in phase — through the existing limb
+      // pivots + instanced-part lean. Zero new draw calls.
+      // Rollback: ?novillagerpose=1.
+      if (!noVillagerPose) {
+        const ud = m.userData;
+        const dx = v.x - (ud.prevX ?? v.x), dz = v.z - (ud.prevZ ?? v.z);
+        ud.prevX = v.x; ud.prevZ = v.z;
+        if (!paused && dx * dx + dz * dz > 1e-8) {
+          const target = Math.atan2(dx, dz); // model faces +z
+          let d = target - (ud.heading || 0);
+          d = Math.atan2(Math.sin(d), Math.cos(d));
+          ud.heading = (ud.heading || 0) + d * (1 - Math.exp(-8 * dt * speed));
+        }
+        const working = v.state === 'working' && !eventActive;
+        const chop = working ? Math.sin(now / 1000 * Math.PI * 2 * 0.8 + i * 1.7) : 0;
+        const leanTarget = working ? 0.4 + 0.25 * chop : 0;
+        ud.lean = (ud.lean || 0) + (leanTarget - (ud.lean || 0))
+          * (1 - Math.exp(-10 * (paused ? 0 : dt)));
+        ud.chop = working ? chop : null;
+        if (!villagerParts) { // per-mesh rollback path
+          m.rotation.y = ud.heading || 0;
+          m.rotation.x = (ud.lean || 0) * 0.6;
+        }
+      }
       if (limbs && limbs.armL && limbs.armR && limbs.legL && limbs.legR) {
         const moving = v.state === 'toTarget' || v.state === 'toDrop';
         v.walkPhase = (v.walkPhase || 0) + (moving && !paused ? dt * speed * 9 : 0);
@@ -2459,6 +2630,11 @@ export function start(seed, regionId = 'main') {
         limbs.armR.rotation.x = -swing;
         limbs.legL.rotation.x = -swing;
         limbs.legR.rotation.x = swing;
+        if (!noVillagerPose && m.userData.chop !== null && m.userData.chop !== undefined) {
+          const chopArm = -0.7 + 0.65 * m.userData.chop;
+          limbs.armL.rotation.x = chopArm;
+          limbs.armR.rotation.x = chopArm;
+        }
         // Event reaction: arms up + small hop while the banner shows.
         // Join banner: the newcomer (lastJoin.count - 1) hops higher
         // (0.18 vs 0.09) so the eye finds who just walked in.
@@ -2475,8 +2651,9 @@ export function start(seed, regionId = 'main') {
     if (bridgeTraffic && !paused) bridgeTraffic.update(now);
     if (doves && !paused) {
       for (const s of doveHouseSpots) s.active = s.house.visible;
-      doves.update(now);
+      doves.update(now, noDoveHabit ? null : { night: nightFactor, villagers });
     }
+    if (habitat && !paused) habitat.update(now, nightFactor);
     consoleTimer -= dt;
     if (consoleTimer <= 0) { consoleTimer = 0.25; refreshConsole(); applyConsoleOffset(); }
     // Shrine island: miko idle bob, and the fulfilled-visit reward.

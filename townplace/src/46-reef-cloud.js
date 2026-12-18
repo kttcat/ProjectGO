@@ -144,23 +144,18 @@ function dualContour(f, min, max, n) {
   return { verts, indices };
 }
 
-export function createReefCloud({ THREE, paper, seaY }) {
+export function createReefCloud({ THREE, paper, seaY, shoreR = 15 }) {
   const group = new THREE.Group();
-  // Reef geometry (dual contouring), vertex-coloured with a smooth
-  // grounding gradient: sand-tinted wet base (blends into the shore
-  // wet-sand band), warm grey body, mossy top.
+  // Reef geometry (dual contouring), vertex-coloured: wet dark base,
+  // warm grey body, mossy top.
   const reef = dualContour(reefSDF, [-2, -0.9, -1.3], [2, 0.9, 1.3], 14);
   const reefGeo = new THREE.BufferGeometry();
   const rpos = [], rcol = [];
-  const cSand = new THREE.Color(0xc9b18c), cWet = new THREE.Color(0x6e6257), cRock = new THREE.Color(0x9a8d7a), cMoss = new THREE.Color(0x7d9b6a);
-  const cTmp = new THREE.Color();
+  const cWet = new THREE.Color(0x6e6257), cRock = new THREE.Color(0x9a8d7a), cMoss = new THREE.Color(0x7d9b6a);
   for (const v of reef.verts) {
     rpos.push(v[0], v[1], v[2]);
-    // Smooth height gradient, no hard colour bands at the waterline.
-    if (v[1] < -0.15) cTmp.copy(cSand).lerp(cWet, Math.min(1, (v[1] + 0.9) / 0.75));
-    else if (v[1] > 0.28) cTmp.copy(cRock).lerp(cMoss, Math.min(1, (v[1] - 0.28) / 0.5));
-    else cTmp.copy(cWet).lerp(cRock, (v[1] + 0.15) / 0.43);
-    rcol.push(cTmp.r, cTmp.g, cTmp.b);
+    const c = v[1] < -0.15 ? cWet : v[1] > 0.28 ? cMoss : cRock;
+    rcol.push(c.r, c.g, c.b);
   }
   reefGeo.setAttribute('position', new THREE.Float32BufferAttribute(rpos, 3));
   reefGeo.setAttribute('color', new THREE.Float32BufferAttribute(rcol, 3));
@@ -171,11 +166,8 @@ export function createReefCloud({ THREE, paper, seaY }) {
   const dummy = new THREE.Object3D();
   for (let i = 0; i < REEFS; i++) {
     const a = (i / REEFS) * Math.PI * 2 + (hash3(i, 7, 1) - 0.5) * 0.5;
-    // Grounded on the shoreline: radius hugs the wet-sand band /
-    // foam line (r ~15.3) and the body sinks well below sea level,
-    // so reefs read as part of the island edge, not floating offshore.
-    const r = 14.2 + hash3(i, 3, 9) * 0.9;
-    dummy.position.set(Math.cos(a) * r, seaY - 0.06, Math.sin(a) * r);
+    const r = shoreR + 0.9 + hash3(i, 3, 9) * 1.6; // offshore of the waterline (big-island shoreR)
+    dummy.position.set(Math.cos(a) * r, seaY + 0.32, Math.sin(a) * r);
     dummy.rotation.set(0, hash3(i, 5, 2) * Math.PI * 2, 0);
     const s = 0.55 + hash3(i, 11, 4) * 0.6;
     dummy.scale.set(s, s * (0.7 + hash3(i, 13, 6) * 0.5), s);
@@ -198,10 +190,14 @@ export function createReefCloud({ THREE, paper, seaY }) {
   const cloudSeeds = [];
   for (let i = 0; i < CLOUDS; i++) {
     cloudSeeds.push({
-      a: (i / CLOUDS) * Math.PI * 2 + hash3(i, 21, 3),
-      r: 17 + hash3(i, 23, 5) * 9,
-      y: 15 + hash3(i, 29, 7) * 4.5,
-      s: 0.95 + hash3(i, 31, 9) * 0.8,
+      // North backdrop only (big-island ticket): full-circle orbit
+      // put clouds in the south foreground of the pulled-back
+      // default camera, DOF-blurring a white/pink wash over the
+      // whole island. Oscillate over the bay instead.
+      a: -Math.PI / 2 + (hash3(i, 21, 3) - 0.5) * 1.9,
+      r: 26 + hash3(i, 23, 5) * 14,
+      y: 18 + hash3(i, 29, 7) * 6,
+      s: 0.8 + hash3(i, 31, 9) * 0.55,
       speed: 0.004 + hash3(i, 37, 11) * 0.004,
     });
   }
@@ -209,7 +205,7 @@ export function createReefCloud({ THREE, paper, seaY }) {
   const update = (nowMs) => {
     for (let i = 0; i < CLOUDS; i++) {
       const c = cloudSeeds[i];
-      const a = c.a + nowMs * 0.001 * c.speed;
+      const a = c.a + Math.sin(nowMs * 0.001 * c.speed * 6) * 0.35; // sway, stay north
       dummy.position.set(Math.cos(a) * c.r, c.y, Math.sin(a) * c.r);
       dummy.rotation.set(0, -a, 0);
       dummy.scale.set(c.s, c.s * 0.72, c.s);

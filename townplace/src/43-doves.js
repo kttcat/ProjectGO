@@ -47,11 +47,11 @@ function doveBodyGeo() {
     [new THREE.SphereGeometry(0.085, 7, 5), 0xb3a294, 0, 0.31, 0.2], // head
     [new THREE.ConeGeometry(0.028, 0.09, 5), 0x5a4a3f, 0, 0.3, 0.31, Math.PI / 2], // beak
     [new THREE.BoxGeometry(0.13, 0.025, 0.26), 0x8d7d6e, 0, 0.16, -0.3, -0.18], // tail
-    [new THREE.BoxGeometry(0.13, 0.028, 0.07), 0x6e6053, 0, 0.185, -0.41, -0.18], // tail band
+    [new THREE.BoxGeometry(0.13, 0.028, 0.07), 0x574a3e, 0, 0.185, -0.41, -0.18], // tail band
   ];
   for (const s of [-1, 1]) {
     // Neck patch + white spots, both sides.
-    parts.push([new THREE.SphereGeometry(1, 6, 4), 0x33302e, s * 0.085, 0.26, 0.13, 0, 0, 0, 0.035, 0.07, 0.08]);
+    parts.push([new THREE.SphereGeometry(1, 6, 4), 0x232120, s * 0.085, 0.26, 0.13, 0, 0, 0, 0.035, 0.07, 0.08]);
     for (let k = 0; k < 3; k++) {
       parts.push([new THREE.SphereGeometry(0.016, 4, 3), 0xffffff,
         s * 0.115, 0.23 + k * 0.035, 0.1 + (k % 2) * 0.05]);
@@ -97,6 +97,8 @@ export function createDoves({ paper, spots, count = 9, scale = 1 }) {
       b: perch[(i * 2 + 1) % perch.length],
       cycle: 15 + (i % 4) * 2.3, // seconds, deterministic spread
       phase: i * 0.37,
+      phaseShift: 0, // startle jump (below), in cycle fractions
+      startleCoolUntil: 0,
       heading: (i * 2.39) % (Math.PI * 2),
     });
   }
@@ -122,17 +124,31 @@ export function createDoves({ paper, spots, count = 9, scale = 1 }) {
     }
   }
 
-  function update(nowMs) {
+  // env (optional): { night: 0..1, villagers: [{x,z}] } — night
+  // roost + startle (silhouette report). Caller omits env (or passes
+  // null) for the old fixed-cycle behaviour (?nodovehabit=1).
+  function update(nowMs, env = null) {
     if (nowMs - lastWrite < 50) return; // 20 Hz matrix writes
     lastWrite = nowMs;
     const t = nowMs / 1000;
+    const roosting = !!(env && env.night > 0.6);
     doves.forEach((d, i) => {
-      let p = ((t / d.cycle + d.phase) % 1 + 1) % 1;
-      if (d.b.active === false && p >= 0.42) p = 0.2; // perch not built yet: stay pecking
+      let p = ((t / d.cycle + d.phase + d.phaseShift) % 1 + 1) % 1;
+      // Startle: a villager within 1.2m of a ground-pecking dove
+      // jumps its phase into the flight segment; one-cycle cooldown
+      // stops chain startles. Deterministic given villager paths.
+      if (env && !roosting && p < 0.42 && t >= d.startleCoolUntil
+        && env.villagers && env.villagers.some((v) => Math.hypot(v.x - d.a.x, v.z - d.a.z) < 1.2)) {
+        d.phaseShift += 0.42 - p;
+        d.startleCoolUntil = t + d.cycle;
+        p = 0.42;
+      }
+      if (roosting) p = 0.7; // night: all perched, no pecking/flight
+      if (d.b.active === false && p >= 0.42) p = 0.2; // perch not built yet: stay on ground (roosting = still, no peck)
       if (p < 0.42) {
         // Ground: peck in bursts, small heading shuffles between pecks.
         const burst = Math.max(0, Math.sin(t * 2.1 + i * 1.7));
-        const peck = Math.pow(Math.max(0, Math.sin(t * 7 + i)), 3) * burst;
+        const peck = roosting ? 0 : Math.pow(Math.max(0, Math.sin(t * 7 + i)), 3) * burst;
         const heading = d.heading + Math.sin(t * 0.35 + i * 2.1) * 0.7;
         place(i, d.a.x, d.a.y, d.a.z, heading, peck * 0.55, -0.18, 1.15);
       } else if (p < 0.52 || p >= 0.92) {

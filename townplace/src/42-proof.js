@@ -12,7 +12,7 @@ export function setupProof({ camera, controls, renderer, island }) {
   // Pair with ?seed=1 for a fixed world; screenshot file name is
   // proof-<cam>-<yyyymmdd>.png. No proof param = zero behaviour change.
   const PROOF_CAMS = {
-    overview: { pos: [0, 26, 22], target: [0, 0, 0], fov: 50 },
+    overview: { pos: [0, 35.1, 29.7], target: [0, 0, 0], fov: 50 }, // big-island default cam x1.35 (baseline reset 2026-12-18)
     street: { pos: [-7, 1.6, 9], target: [0, 1.2, 0], fov: 50 },
     landmark: { pos: null, target: null, fov: 50 }, // monument-relative, below
     hud: { pos: [0, 18, 26], target: [0, 0, 0], fov: 50 },
