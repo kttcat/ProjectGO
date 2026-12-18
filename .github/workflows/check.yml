@@ -73,6 +73,14 @@ jobs:
           sys.exit(1 if bad else 0)
           PYEOF
       - name: Manifest validate
-        run: python3 tools/validate_pack.py tst/manifest.yaml
+        run: python3 tools/validate_pack.py tst/manifest.yaml tst/quest.yaml
       - name: Validate pack mutation tests
         run: python3 tools/test_validate_pack.py
+      - name: Collision mask consistency
+        run: node tools/collision/check_collision.mjs tst/buildings-collision.json
+      - name: Townplace balance test
+        working-directory: townplace
+        run: node tools/test.js
+      - name: Townplace route validation
+        working-directory: townplace
+        run: node tools/route-validation.js
