@@ -28,7 +28,7 @@ import { createWind } from './59-wind.js';
 import { createDiamond, inDiamondClearing } from './62-diamond.js';
 import { stepWorld } from './30-ai.js';
 import { defaultSave, resolveDoll } from './35-doll.js';
-import { applyPost } from './45-post.js';
+import { applyPost, createDynamicResolution } from './45-post.js';
 import { hudParts, setupConsole, createFeedback } from './60-ui.js';
 import { setupHotkeys } from './50-input.js';
 import { setupEventBanner } from './65-event-banner.js';
@@ -92,6 +92,11 @@ export function start(seedInput, regionId = 'main') {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   applyPost(renderer);
   renderer.setSize(innerWidth, innerHeight);
+  // Dynamic resolution + DOF eco (45-post): tier changes resize the
+  // drawing buffer, so DOF targets and the console offset follow.
+  const dynRes = createDynamicResolution(renderer, {
+    onChange: (st) => { if (dof) { dof.setEco(st.dofEco); dof.resize(); } applyConsoleOffset(); },
+  });
   document.body.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -2852,6 +2857,7 @@ export function start(seedInput, regionId = 'main') {
     planetUniform.value = planetBend * planetBend * (3 - 2 * planetBend); seaTime.value = window.__waveTimePin ?? waveTimePin ?? performance.now() / 1000;
     updateLod();
     processGeoJobs();
+    if (!proof) dynRes.frame(now);
     renderFrame();
     proofFrame(now);
   }
@@ -2875,7 +2881,7 @@ export function start(seedInput, regionId = 'main') {
   let dof = null;
   if (!noDof) {
     const dbSize = renderer.getDrawingBufferSize(new THREE.Vector2());
-    const colorRT = new THREE.WebGLRenderTarget(dbSize.x, dbSize.y, { samples: 4 });
+    const colorRT = new THREE.WebGLRenderTarget(dbSize.x, dbSize.y, { samples: dynRes.stats.dofEco ? 2 : 4 });
     colorRT.depthTexture = new THREE.DepthTexture(dbSize.x, dbSize.y);
     const blurRT = new THREE.WebGLRenderTarget(
       Math.max(1, dbSize.x >> 1), Math.max(1, dbSize.y >> 1),
@@ -2889,7 +2895,7 @@ export function start(seedInput, regionId = 'main') {
         tBlur: { value: blurRT.texture },
         tDepth: { value: colorRT.depthTexture },
         uFocus: { value: 34 }, uAperture: { value: 0.35 },
-        uMaxBlur: { value: 0.006 }, uNear: { value: camera.near },
+        uMaxBlur: { value: 0.006 }, uTaps: { value: dynRes.stats.dofEco ? 16 : 32 }, uNear: { value: camera.near },
         uFar: { value: camera.far }, uAspect: { value: dbSize.x / dbSize.y },
         uMode: { value: 0 },
       },
@@ -2897,7 +2903,7 @@ export function start(seedInput, regionId = 'main') {
       fragmentShader: `
         varying vec2 vUv;
         uniform sampler2D tColor, tBlur, tDepth;
-        uniform float uFocus, uAperture, uMaxBlur, uNear, uFar, uAspect, uMode;
+        uniform float uFocus, uAperture, uMaxBlur, uTaps, uNear, uFar, uAspect, uMode;
         float viewZ(float d){ return (uNear * uFar) / ((uFar - uNear) * d - uFar); }
         float cocAt(vec2 uv){
           float dist = -viewZ(texture2D(tDepth, uv).x);
@@ -2906,19 +2912,21 @@ export function start(seedInput, regionId = 'main') {
         void main(){
           float coc = cocAt(vUv);
           if (uMode < 0.5) {
-            // Half-res gather: 32-tap poisson disc scaled by CoC.
+            // Half-res gather: poisson disc scaled by CoC (32 taps,
+            // 16 in DOF eco tier).
             float r = coc * uMaxBlur;
             vec3 col = texture2D(tColor, vUv).rgb;
             if (r > 0.0004) {
               vec3 acc = col;
               for (int i = 0; i < 32; i++) {
                 float fi = float(i);
+                if (fi >= uTaps) break;
                 float ang = fi * 2.39996;
-                float rad = sqrt((fi + 0.5) / 32.0);
+                float rad = sqrt((fi + 0.5) / uTaps);
                 vec2 off = vec2(cos(ang), sin(ang) / uAspect) * rad * r;
                 acc += texture2D(tColor, vUv + off).rgb;
               }
-              col = acc / 33.0;
+              col = acc / (uTaps + 1.0);
             }
             gl_FragColor = vec4(col, 1.0);
           } else {
@@ -2932,7 +2940,16 @@ export function start(seedInput, regionId = 'main') {
     });
     quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), dofMat));
     dof = {
-      stats: { on: true, focus: 34, aperture: 0.35, maxblur: 0.006, samples: 4 },
+      stats: { on: true, focus: 34, aperture: 0.35, maxblur: 0.006,
+        samples: dynRes.stats.dofEco ? 2 : 4, eco: dynRes.stats.dofEco },
+      setEco(eco) {
+        if (dof.stats.eco === eco) return;
+        dof.stats.eco = eco;
+        dof.stats.samples = eco ? 2 : 4;
+        colorRT.samples = dof.stats.samples;
+        colorRT.dispose(); // reallocates at the new sample count
+        dofMat.uniforms.uTaps.value = eco ? 16 : 32;
+      },
       resize() {
         const sz = renderer.getDrawingBufferSize(new THREE.Vector2());
         colorRT.setSize(sz.x, sz.y);
@@ -2967,7 +2984,7 @@ export function start(seedInput, regionId = 'main') {
         renderer.render(quadScene, quadCam);
       },
     };
-    if (window.__townplace) window.__townplace.dof = dof.stats;
+    if (window.__townplace) { window.__townplace.dof = dof.stats; window.__townplace.dynRes = dynRes.stats; }
   }
   // info.autoReset off + manual reset per frame: with the DOF passes
   // the default per-render reset would leave diagnostics/proof
