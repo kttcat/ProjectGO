@@ -170,6 +170,26 @@ export function setupConsole(ctx) {
   const groupDollWrapEl = document.getElementById('console-group-doll-wrap');
   const groupDollEl = document.getElementById('console-group-doll');
   // Drawer open state: session only, never saved (proposal P0-1).
+  // UI-collapse ticket: top HUD folds to a slim toggle bar so the
+  // scene is unobstructed; state persists across visits. The primary
+  // action button and resident row are never hidden.
+  const hudEl = document.getElementById('hud');
+  const hudCollapseBtn = document.getElementById('hud-collapse');
+  const HUD_COLLAPSED_KEY = 'townplace-hud-collapsed';
+  let hudCollapsed = storageGet(HUD_COLLAPSED_KEY) === '1';
+  const applyHudCollapsed = () => {
+    if (hudEl) hudEl.classList.toggle('collapsed', hudCollapsed);
+    if (hudCollapseBtn) {
+      hudCollapseBtn.textContent = hudCollapsed ? '展開 ▸' : '收起 ▾';
+      hudCollapseBtn.setAttribute('aria-expanded', String(!hudCollapsed));
+    }
+  };
+  applyHudCollapsed();
+  if (hudCollapseBtn) hudCollapseBtn.addEventListener('click', () => {
+    hudCollapsed = !hudCollapsed;
+    storageSet(hudCollapsed ? '1' : '0', HUD_COLLAPSED_KEY);
+    applyHudCollapsed();
+  });
   let drawerOpen = false;
   const moreBtn = document.createElement('button');
   moreBtn.textContent = '更多 ▸';
