@@ -36,7 +36,15 @@ export function buildBuildings(ctx) {
   // silhouettes), so detail goes up while draw calls go down
   // (2 meshes/house -> 1). Door faces the village centre.
   // Bake helper (Muse bake method): parts -> one vertex-colour geometry.
-  const bakeParts = (parts) => {
+  // Optional vertical gradient (2026-12-18): grad = { y0, y1, base }
+  // bakes a dark-base -> full-top factor into the vertex colours
+  // (smoothstep over local y; colour interpolates per fragment, so
+  // no extra height segments are needed). Kept mild (base ~0.84) and
+  // same-source with the canopy gradient in 40-gfx: it grounds walls
+  // together with the plinth/fake-shadow discs instead of stacking a
+  // second darkening into black. Rollback: ?nogradient=1.
+  const noGradient = new URLSearchParams(location.search).get('nogradient') === '1';
+  const bakeParts = (parts, grad = null) => {
     const pos = [], col = [];
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
     for (const [geo0, hex, x, y, z, ry, rz = 0] of parts) {
@@ -47,8 +55,14 @@ export function buildBuildings(ctx) {
       const pp = geo.attributes.position;
       const c = new THREE.Color(hex);
       for (let i = 0; i < pp.count; i++) {
-        pos.push(pp.getX(i), pp.getY(i), pp.getZ(i));
-        col.push(c.r, c.g, c.b);
+        const y = pp.getY(i);
+        pos.push(pp.getX(i), y, pp.getZ(i));
+        let f = 1;
+        if (grad && !noGradient) {
+          const t = Math.min(1, Math.max(0, (y - grad.y0) / (grad.y1 - grad.y0)));
+          f = grad.base + (1 - grad.base) * t * t * (3 - 2 * t);
+        }
+        col.push(c.r * f, c.g * f, c.b * f);
       }
       geo.dispose(); // temp copy; merged geometry below owns the data
       if (geo !== geo0) geo0.dispose();
@@ -94,7 +108,7 @@ export function buildBuildings(ctx) {
       [new THREE.BoxGeometry(0.24, 0.08, 0.1), 0xef476f, 0.26, 0.32, 0.48, 0], // flower box
       [new THREE.CylinderGeometry(0.09, 0.07, 0.16, 8), 0xc95f5d, 0.36, 0.08, 0.52, 0], // pot
     ] },
-  ].map((v) => bakeParts(houseParts(v)));
+  ].map((v) => bakeParts(houseParts(v), { y0: 0, y1: 1.25, base: 0.84 }));
   const houseMeshes = [];
   for (let i = 0; i < 6; i++) {
     const h = new THREE.Mesh(houseGeos[i % houseGeos.length], bakedPaperMat);
@@ -127,7 +141,7 @@ export function buildBuildings(ctx) {
     [new THREE.BoxGeometry(0.24, 0.16, 0.24), 0xf2844d, 0, 0.64, 0.16, -0.15], // goods crate
     [new THREE.BoxGeometry(0.24, 0.16, 0.24), 0xd94f3d, 0.36, 0.64, 0.12, 0.3], // goods crate
     [new THREE.BoxGeometry(0.52, 0.16, 0.04), 0xf7ead1, 0, 0.72, 0.44, 0], // sign board
-  ]), bakedPaperMat);
+  ], { y0: 0, y1: 1.15, base: 0.85 }), bakedPaperMat);
   marketMesh.position.set(2.0, heightAt(2.0, 1.4), 1.4);
   marketMesh.rotation.y = Math.atan2(-2.0, -1.4); // front (+z) faces centre
   scene.add(marketMesh);
@@ -146,7 +160,7 @@ export function buildBuildings(ctx) {
     [new THREE.BoxGeometry(0.03, 0.24, 0.03), 0x5d3d20, 0, 0.76, 0, 0], // rope
     [new THREE.BoxGeometry(0.18, 0.16, 0.18), 0xb08954, 0, 0.58, 0, 0.3], // bucket
     [new THREE.BoxGeometry(0.16, 0.05, 0.05), 0x5d3d20, 0.52, 0.92, 0, 0], // crank
-  ]), bakedPaperMat);
+  ], { y0: 0, y1: 1.15, base: 0.85 }), bakedPaperMat);
   wellMesh.position.set(-2.0, heightAt(-2.0, 1.2), 1.2);
   wellMesh.rotation.y = Math.atan2(2.0, -1.2); // bucket side faces centre
   scene.add(wellMesh);
@@ -167,7 +181,7 @@ export function buildBuildings(ctx) {
     [new THREE.BoxGeometry(0.04, 0.18, 0.18), 0x8fc1d4, 0.51, 0.55, 0, 0], // window side
     [new THREE.BoxGeometry(0.28, 0.28, 0.28), 0xb08954, 0.68, 0.14, 0.32, 0], // crate
     [new THREE.BoxGeometry(0.22, 0.22, 0.22), 0xc9a17a, 0.68, 0.39, 0.32, 0.4], // crate top
-  ]);
+  ], { y0: 0, y1: 1.25, base: 0.84 });
   const shedMesh = new THREE.Mesh(shedGeo, bakedPaperMat);
   shedMesh.position.set(-2.0, heightAt(-2.0, -1.6), -1.6);
   shedMesh.rotation.y = Math.atan2(2.0, 1.6); // door (+z) faces centre
@@ -232,7 +246,7 @@ export function buildBuildings(ctx) {
     ]],
   ];
   facilityDefs.forEach(([name, color, trim, props], i) => {
-    const g = new THREE.Mesh(bakeParts([...facilityBase(color, trim), ...props]), bakedPaperMat);
+    const g = new THREE.Mesh(bakeParts([...facilityBase(color, trim), ...props], { y0: 0, y1: 1.2, base: 0.85 }), bakedPaperMat);
     const ang = (i / 5) * Math.PI * 2 + 0.4;
     const gx = island.center.x + Math.cos(ang) * 4.8, gz = island.center.z + Math.sin(ang) * 4.8;
     g.position.set(gx, heightAt(gx, gz), gz);
@@ -524,7 +538,7 @@ export function buildBuildings(ctx) {
       parts.push([new THREE.ConeGeometry(0.09, 0.3, 5), 0xdceccb, x + 0.09, 0.32, z + 0.05, i, -lean]);
       parts.push([new THREE.ConeGeometry(0.055, 0.16, 5), 0xfff0b8, x, 0.62, z, 0, lean]); // grain head
     }
-    return bakeParts(parts);
+    return bakeParts(parts, { y0: 0.15, y1: 0.7, base: 0.8 });
   };
   const cropGeoShared = farmCropGeo();
   farmPlots.forEach((b, idx) => {
