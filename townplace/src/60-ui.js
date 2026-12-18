@@ -73,7 +73,7 @@ export function goalLine(econ) {
     const cov = Math.round((econ.publicCoverage || 0) * 100);
     const mp = milestoneProgress(econ);
     if (mp.met) return `🎯 已達標，確認 ${mp.streak}/2，${mp.secsToNext} 秒後${mp.streak >= 1 ? '拿許可' : '第一次確認'}（開發 ${mature}%＋照顧 ${cov}%）`;
-    return `🎯 開發 75%（現 ${mature}%）＋照顧 25%（現 ${cov}%），連兩季達標拿許可`;
+    return `🎯 開發 75%（現 ${mature}%）· 照顧 25%（現 ${cov}%）· 連兩季拿許可`;
   }
   const stage = econ.monument < 50 ? 0 : 1;
   if (!canUpgradeStage(econ, stage + 1)) return '🎯 🛣 升道路 Lv2，通橋砍對岸樹';
