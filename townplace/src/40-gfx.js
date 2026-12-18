@@ -14,6 +14,7 @@ import { createDoves } from './43-doves.js';
 import { createWfcDecor } from './44-wfc.js';
 import { createReefCloud } from './46-reef-cloud.js';
 import { createBridgeTraffic } from './47-bridge-traffic.js';
+import { createNight } from './48-night.js';
 import { stepWorld } from './30-ai.js';
 import { defaultSave, resolveDoll } from './35-doll.js';
 import { applyPost } from './45-post.js';
@@ -259,7 +260,8 @@ export function start(seed, regionId = 'main') {
   // colours are driven by applySeason(p), never edited per-mesh.
   const seasonVegMats = [];
   scene.fog = new THREE.Fog(PALETTE.fog, 45, 180);
-  scene.add(new THREE.HemisphereLight(0xfff4dc, 0x6f859c, 1.05));
+  const hemi = new THREE.HemisphereLight(0xfff4dc, 0x6f859c, 1.05);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffe8c0, 1.4);
   sun.position.set(12, 20, 8);
   scene.add(sun);
@@ -1344,6 +1346,60 @@ export function start(seed, regionId = 'main') {
     doves = createDoves({ paper, spots, count: 9, scale: 0.8 });
     scene.add(doves.group);
   }
+  // Night mode (uyu 2026-12-18): factor n 0=day..1=night follows
+  // econ.time on a 480s cycle (day to 264s, dusk to 312s, night to
+  // 432s, dawn to 480s) — design decision, reversible: ?night=0..1
+  // pins the factor, ?nonight=1 is the rollback (no layer at all,
+  // day scene byte-identical). Palette/lights blend from the season
+  // day colours (snapshot in applySeason) toward night roles; the
+  // 48-night dome/stars/windows and bridge lamps read the same n.
+  // Paper style stays readable: hemi floor 0.6, sun->moonlight at
+  // 55% cool, never a black screen.
+  const nightParams = new URLSearchParams(location.search);
+  const noNight = nightParams.get('nonight') === '1';
+  const nightPin = nightParams.has('night')
+    ? Math.min(1, Math.max(0, parseFloat(nightParams.get('night')) || 0)) : null;
+  const night = noNight ? null
+    : createNight({ houseMeshes: isIsland ? [] : houseMeshes, applyPlanetBend });
+  if (night) scene.add(night.group);
+  const NIGHT_ROLES = { // role: [night hex, blend strength]
+    sky: [0x14263f, 1], fog: [0x1b3049, 1], sea: [0x1d4e68, 0.9],
+    ripple: [0x2e6b8a, 0.9], ripple2: [0x3a7ca0, 0.9],
+    ground: [0x47755c, 0.8], groundIsland: [0x47755c, 0.8],
+    crown: [0x2f5d46, 0.8], crownTop: [0x47755c, 0.8],
+    crownIsland: [0x2a5440, 0.8], crownTopIsland: [0x3f6b52, 0.8],
+    bush: [0x6b4a63, 0.8], crop: [0x3f6b4a, 0.8], grove: [0x274435, 0.8],
+  };
+  const NIGHT_DEST = Object.fromEntries(Object.entries(NIGHT_ROLES)
+    .map(([r, [hex, k]]) => [r, { color: new THREE.Color(hex), k }]));
+  const LIGHT_DAY = { hemiSky: new THREE.Color(0xfff4dc), hemiGround: new THREE.Color(0x6f859c), sun: new THREE.Color(0xffe8c0) };
+  const LIGHT_NIGHT = { hemiSky: new THREE.Color(0x9db8e8), hemiGround: new THREE.Color(0x33455c), sun: new THREE.Color(0xbdd2ff) };
+  let nightFactor = 0, nightManual = null, dayColors = null;
+  const nightCycle = (time) => {
+    const ph = ((time % 480) + 480) % 480;
+    if (ph < 264) return 0;
+    if (ph < 312) return smooth01((ph - 264) / 48);
+    if (ph < 432) return 1;
+    return 1 - smooth01((ph - 432) / 48);
+  };
+  function applyNight(n) {
+    nightFactor = n;
+    if (dayColors) {
+      for (const [role, targets] of Object.entries(seasonTargets)) {
+        const dest = NIGHT_DEST[role], from = dayColors[role];
+        if (!dest || !from || !targets.length) continue;
+        for (const c of targets) c.copy(from).lerp(dest.color, n * dest.k);
+      }
+    }
+    hemi.intensity = 1.05 - 0.45 * n;
+    hemi.color.copy(LIGHT_DAY.hemiSky).lerp(LIGHT_NIGHT.hemiSky, n);
+    hemi.groundColor.copy(LIGHT_DAY.hemiGround).lerp(LIGHT_NIGHT.hemiGround, n);
+    sun.color.copy(LIGHT_DAY.sun).lerp(LIGHT_NIGHT.sun, n);
+    const weatherSun = econ.weather === 1 ? 1.0 : econ.weather === 2 ? 1.2 : 1.4;
+    sun.intensity = weatherSun * (1 - 0.45 * n);
+    if (night) night.setFactor(n, econ.houses ?? 1);
+    if (bridgeTraffic) bridgeTraffic.setNight(n);
+  }
   // Season transition (assembly-timeline shape, teaching #11 applied
   // to colour): ONE 0..1 progress drives every channel; each channel
   // has start/duration like an assembly stage — sky/fog turn first,
@@ -1451,6 +1507,8 @@ export function start(seed, regionId = 'main') {
     const winterness = (seasonFromIdx === 3 ? 1 : 0) * (1 - groundLocal)
       + (seasonToIdx === 3 ? 1 : 0) * groundLocal;
     updateSandColors(1 - winterness);
+    dayColors = snapshotSeason(); // season day colours, pre-night
+    if (nightFactor > 0) applyNight(nightFactor);
   }
   function startSeasonTransition(toIdx, now) {
     seasonFromIdx = seasonToIdx;
@@ -1481,6 +1539,15 @@ export function start(seed, regionId = 'main') {
       transitionTo: (i) => startSeasonTransition(seasonIdx(i, seasonToIdx), performance.now()),
       colors: () => Object.fromEntries(Object.entries(seasonTargets)
         .filter(([, t]) => t.length).map(([r, t]) => [r, '#' + t[0].getHexString()])),
+    };
+  }
+  if (window.__townplace) {
+    window.__townplace.night = {
+      get factor() { return nightFactor; },
+      mode: noNight ? 'off' : nightPin !== null ? 'pin' : 'auto-480s',
+      cycleAt: nightCycle,
+      setFactor: (n) => { nightManual = Math.min(1, Math.max(0, n)); applyNight(nightManual); },
+      stats: night ? night.stats : null,
     };
   }
   // River: paper ribbon segments across the south; bridge is an extra build.
@@ -1921,7 +1988,14 @@ export function start(seed, regionId = 'main') {
       applySeason(p);
       if (p >= 1) seasonStartAt = null;
     }
-    sun.intensity = econ.weather === 1 ? 1.0 : econ.weather === 2 ? 1.2 : 1.4;
+    const nTarget = noNight ? 0
+      : nightManual !== null ? nightManual
+      : nightPin !== null ? nightPin : nightCycle(econ.time);
+    if (Math.abs(nTarget - nightFactor) > 0.0005 || !dayColors) applyNight(nTarget);
+    else { // weather can change under a steady night factor
+      const weatherSun = econ.weather === 1 ? 1.0 : econ.weather === 2 ? 1.2 : 1.4;
+      sun.intensity = weatherSun * (1 - 0.45 * nightFactor);
+    }
     houseMeshes.forEach((hm, i) => { hm.visible = !isIsland && i < (econ.houses ?? 1); });
     bridgeMesh.visible = hasBridge(econ);
     const buildings = contentBuildings(econ);
