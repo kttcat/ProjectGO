@@ -6,11 +6,13 @@ import { createIsland } from './10-island.js';
 import { createEcon } from './20-econ.js';
 import { createVillagers } from './30-ai.js';
 import { SHRINE_ISLAND_CARD, createRegionIsland, regionSeedFor, initVisit, claimShrineReward, shrineReward, mikoLine, SHRINE_REWARD_KEY } from './15-region.js';
-import { stepEcon, contentBuildings, facilities, MAX_HOUSES } from './20-econ.js';
+import { stepEcon, contentBuildings, facilities, MAX_HOUSES, hasBridge } from './20-econ.js';
 import { SAVE_KEY, SHRINE_SAVE_KEY, storageGet, healthGet, healthSet } from './55-save.js';
 import { setupProof } from './42-proof.js';
-import { buildBuildings } from './41-buildings.js';
+import { buildBuildings, weldPosColor } from './41-buildings.js';
 import { createDoves } from './43-doves.js';
+import { createWfcDecor } from './44-wfc.js';
+import { createReefCloud } from './46-reef-cloud.js';
 import { stepWorld } from './30-ai.js';
 import { defaultSave, resolveDoll } from './35-doll.js';
 import { applyPost } from './45-post.js';
@@ -211,7 +213,32 @@ export function start(seed, regionId = 'main') {
     material.customProgramCacheKey = () => 'planet-bend';
     return material;
   }
-  const paper = (color) => applyPlanetBend(new THREE.MeshToonMaterial({ color, gradientMap: toonMap, flatShading: true }));
+  const paper = (color) => {
+    const m = new THREE.MeshToonMaterial({ color, gradientMap: toonMap });
+    // MeshToonMaterial has no flatShading constructor property in
+    // r160 (setValues warns and drops it, shading stayed smooth);
+    // assign after construction so FLAT_SHADED actually compiles.
+    m.flatShading = true;
+    return applyPlanetBend(m);
+  };
+  // BufferGeometry prune: every material here is flatShading toon
+  // (normals derived from screen-space derivatives in-shader) or
+  // unlit basic, and none samples a map — so the normal and uv
+  // attributes primitives carry are never read. Measured on main
+  // #222 they were 178,356 + 52,376 of 559,364 geometry bytes
+  // (41%). Delete before first render so they never upload.
+  // Rollback: ?keepattrs=1.
+  const keepAttrs = new URLSearchParams(location.search).get('keepattrs') === '1';
+  function pruneGeometryAttributes(root) {
+    if (keepAttrs) return;
+    root.traverse((o) => {
+      if (!o.isMesh || !o.geometry) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      if (!mats.every((m) => m && (m.flatShading || m.isMeshBasicMaterial) && !m.map)) return;
+      o.geometry.deleteAttribute('normal');
+      o.geometry.deleteAttribute('uv');
+    });
+  }
   // 60-30-10 palette (stylization queue, final item). Roles by screen
   // area at the overview viewpoint, measured by screenshot pixels:
   //   60 dominant cool sea + warm-cream sky/fog (calm ground plane)
@@ -320,32 +347,55 @@ export function start(seed, regionId = 'main') {
   // Planet bend is in paper(), so the disc bends with the dome.
   const topGeo = new THREE.RingGeometry(0.01, TERRAIN.topR, 72, 28);
   topGeo.rotateX(-Math.PI / 2);
-  // Slope/height sand blending (fbm audit 2026-12-18): outer ring of
-  // the top disc warms toward sand as it approaches the shore band.
-  // Vertex colour is a multiplier on the season ground tint, so the
-  // sand amount is season-aware: updateSandColors(k) fades it out in
-  // winter (k=0) so snow is not dyed yellow. Rollback: ?noshore=1.
+  // Ground vertex colour = noise patches (fBm, ?nonoise=1 rollback)
+  // multiplied by slope/height sand blending toward the shore band
+  // (?noshore=1 rollback, season-aware: sand fades out in winter so
+  // snow is not dyed yellow). One colour attribute, heightAt and
+  // collision untouched.
+  const noNoise = new URLSearchParams(location.search).get('nonoise') === '1';
+  const noShore = new URLSearchParams(location.search).get('noshore') === '1';
+  const hash2 = (ix, iz) => {
+    let h = (ix * 374761393 + iz * 668265263 + effectiveSeed * 1442695041) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  const valueNoise = (x, z) => {
+    const ix = Math.floor(x), iz = Math.floor(z);
+    const fx = x - ix, fz = z - iz;
+    const sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);
+    const a = hash2(ix, iz), b = hash2(ix + 1, iz);
+    const c = hash2(ix, iz + 1), d = hash2(ix + 1, iz + 1);
+    return a + (b - a) * sx + (c - a) * sz + (a - b - c + d) * sx * sz;
+  };
+  const fbm = (x, z) => 0.55 * valueNoise(x, z)
+    + 0.30 * valueNoise(x * 2.1 + 13.7, z * 2.1 + 7.3)
+    + 0.15 * valueNoise(x * 4.3 + 31.1, z * 4.3 + 17.9);
   const sandAmt = new Float32Array(topGeo.attributes.position.count);
-  const sandCol = new Float32Array(topGeo.attributes.position.count * 3).fill(1);
+  const noiseCol = new Float32Array(topGeo.attributes.position.count * 3);
+  const sandCol = new Float32Array(topGeo.attributes.position.count * 3);
   {
     const pos = topGeo.attributes.position;
-    const noShore = new URLSearchParams(location.search).get('noshore') === '1';
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       pos.setY(i, heightAt(x, z));
       const r = Math.hypot(x, z);
       const t = Math.min(1, Math.max(0, (r - 10.8) / (TERRAIN.topR - 10.8)));
       sandAmt[i] = noShore ? 0 : t * t * (3 - 2 * t) * 0.6;
+      const n = noNoise ? 0.5 : fbm(x * 0.28, z * 0.28);
+      const m = 0.85 + 0.17 * n;
+      noiseCol[i * 3] = Math.min(1, m * (1 + 0.05 * (n - 0.5)));
+      noiseCol[i * 3 + 1] = Math.min(1, m);
+      noiseCol[i * 3 + 2] = Math.min(1, m * (1 - 0.07 * (n - 0.5)));
     }
-    topGeo.computeVertexNormals();
+    // No computeVertexNormals: flatShading derives facet normals.
   }
   topGeo.setAttribute('color', new THREE.BufferAttribute(sandCol, 3));
   function updateSandColors(k) {
     for (let i = 0; i < sandAmt.length; i++) {
       const a = sandAmt[i] * k;
-      sandCol[i * 3] = 1 + 0.45 * a;
-      sandCol[i * 3 + 1] = 1 + 0.22 * a;
-      sandCol[i * 3 + 2] = 1 - 0.38 * a;
+      sandCol[i * 3] = noiseCol[i * 3] * (1 + 0.45 * a);
+      sandCol[i * 3 + 1] = noiseCol[i * 3 + 1] * (1 + 0.22 * a);
+      sandCol[i * 3 + 2] = noiseCol[i * 3 + 2] * (1 - 0.38 * a);
     }
     topGeo.attributes.color.needsUpdate = true;
   }
@@ -402,6 +452,21 @@ export function start(seed, regionId = 'main') {
   ripple2.rotation.x = -Math.PI / 2;
   ripple2.position.y = TERRAIN.seaY + 0.05;
   scene.add(ripple2);
+  // WFC ground decor prototype (44-wfc): outer-ring flower/stone/grass
+  // scatter by adjacency rules, decor only. ?nowfc=1 rollback.
+  if (!isIsland && new URLSearchParams(location.search).get('nowfc') !== '1') {
+    const wfc = createWfcDecor({ THREE, paper, groundY, island, seed });
+    scene.add(wfc.group);
+    if (window.__townplace) window.__townplace.wfc = wfc.stats;
+  }
+
+  // Reef rocks (dual contouring) + metaball clouds (46-reef-cloud):
+  // iso-surface ambient props, +2 draw calls. ?noreefcloud=1 rollback.
+  let reefCloud = null;
+  if (!isIsland && new URLSearchParams(location.search).get('noreefcloud') !== '1') {
+    reefCloud = createReefCloud({ THREE, paper, seaY: TERRAIN.seaY });
+    scene.add(reefCloud.group);
+  }
 
   // Shenzhen Bay distant view (Townplace 平遠, replaces L3): procedural
   // paper-cut silhouettes beyond the sea — low Nanshan ridge (SZ1),
@@ -548,26 +613,21 @@ export function start(seed, regionId = 'main') {
     const noDistantBatch = new URLSearchParams(location.search).get('nodistantbatch') === '1';
     if (!noDistantBatch) {
       const mergeStaticGroup = (group) => {
-        const pos = [], nor = [], col = [];
+        const pos = [], col = [];
         for (const mesh of [...group.children]) {
           if (!mesh.isMesh) continue;
           mesh.updateMatrix();
           const geo = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
           geo.applyMatrix4(mesh.matrix);
-          const p = geo.attributes.position, n = geo.attributes.normal;
+          const p = geo.attributes.position;
           const c = mesh.material.color;
           for (let i = 0; i < p.count; i++) {
             pos.push(p.getX(i), p.getY(i), p.getZ(i));
-            nor.push(n.getX(i), n.getY(i), n.getZ(i));
             col.push(c.r, c.g, c.b);
           }
           group.remove(mesh);
         }
-        const merged = new THREE.BufferGeometry();
-        merged.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        merged.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-        merged.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-        merged.computeBoundingSphere();
+        const merged = weldPosColor(pos, col);
         const mat = paper(0xffffff);
         mat.vertexColors = true;
         const mesh = new THREE.Mesh(merged, mat);
@@ -588,6 +648,7 @@ export function start(seed, regionId = 'main') {
     renderer, scene, camera, controls,
     heightAt, terrain: TERRAIN, lift: LIFT, undulation: UND, proof,
     eventBanner: eventBanner.state, econ,
+    reefCloud: reefCloud ? reefCloud.stats : null,
     planet: { toggle: togglePlanet, get on() { return planetOn; }, get bend() { return planetBend; } },
     distant: distantGroup ? {
       group: distantGroup,
@@ -642,29 +703,144 @@ export function start(seed, regionId = 'main') {
     scene.add(m);
     bushMeshes.set(b.id, m);
   }
+  // Detailed vegetation (uyu 2026-12-18): same instanced parts,
+  // richer merged geometry per part — branched trunk with root
+  // flare, layered crown lobes, clustered bush — plus per-instance
+  // tint/rotation/scale variants, so draw calls do not rise for
+  // the detail. Fruit is one extra InstancedMesh (+1 call): red
+  // berries on the food bushes, visible only while bush.food > 0
+  // and shrinking away as the harvested bush shrinks, back when
+  // it regrows — harvest state readable at a glance, not decor.
+  // (Trees yield wood, bushes yield food, so fruit sits on bushes.)
+  const mergeGeos = (list) => {
+    let total = 0;
+    const baked = list.map(({ geo, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1 }) => {
+      const g = geo.index ? geo.toNonIndexed() : geo;
+      const m = new THREE.Matrix4()
+        .makeRotationFromEuler(new THREE.Euler(rx, ry, rz))
+        .premultiply(new THREE.Matrix4().makeTranslation(x, y, z))
+        .multiply(new THREE.Matrix4().makeScale(s, s, s));
+      g.applyMatrix4(m);
+      total += g.attributes.position.count;
+      return g;
+    });
+    const pos = new Float32Array(total * 3);
+    const nor = new Float32Array(total * 3);
+    let off = 0;
+    for (const g of baked) {
+      pos.set(g.attributes.position.array, off * 3);
+      nor.set(g.attributes.normal.array, off * 3);
+      off += g.attributes.position.count;
+      g.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    return out;
+  };
+  // L-system fractal branches, deterministic, baked once into the
+  // shared trunk geometry: depth 2 (1+2+4 segments), 3-sided open
+  // prisms (6 tris each) so the fractal costs ~18 tris/tree over
+  // the old single cylinder. Crown lobes sit at branch-tip height;
+  // lobes are icosahedra (20 tris), main spheres drop a segment
+  // ring to pay for them. Depth 3 was rejected: 15 segments and
+  // tip lobes would roughly double vegetation tris for detail
+  // hidden inside the crown.
+  // Turtle stepper: explicit state stack (position/heading/length/
+  // radius/depth) emitting tapered-prism vertices directly in the
+  // turtle frame. Same segment tree, vertex order and normals as
+  // the previous CylinderGeometry+Matrix4 merge, but no temporary
+  // geometries, Euler or Matrix4 allocations per segment.
+  const trunkGeo = (seg) => {
+    const pos = [], nor = [];
+    const emit = (x, y, angle, len, rBot, rTop, sides) => {
+      const dx = Math.sin(angle), dy = Math.cos(angle);
+      const ux = Math.cos(angle), uy = -Math.sin(angle);
+      const slope = (rBot - rTop) / len;
+      const ring = (t, r, th) => {
+        const s = Math.sin(th), c = Math.cos(th);
+        const inv = 1 / Math.hypot(s, slope, c);
+        return [
+          x + dx * len * t + r * s * ux,
+          y + dy * len * t + r * s * uy,
+          r * c,
+          (s * ux + slope * dx) * inv,
+          (s * uy + slope * dy) * inv,
+          c * inv,
+        ];
+      };
+      for (let i = 0; i < sides; i++) {
+        const th0 = i / sides * Math.PI * 2;
+        const th1 = (i + 1) / sides * Math.PI * 2;
+        const a = ring(1, rTop, th0), b = ring(0, rBot, th0);
+        const c = ring(0, rBot, th1), d = ring(1, rTop, th1);
+        for (const v of [a, b, d, b, c, d]) {
+          pos.push(v[0], v[1], v[2]);
+          nor.push(v[3], v[4], v[5]);
+        }
+      }
+    };
+    emit(0, -0.41, 0, 0.14, 0.22, 0.16, seg); // root flare
+    const stack = [{ x: 0, y: -0.39, angle: 0, len: 0.55, radius: 0.12, depth: 2 }];
+    while (stack.length) {
+      const s = stack.pop();
+      emit(s.x, s.y, s.angle, s.len, s.radius, s.radius * 0.72, 3);
+      if (s.depth === 0) continue;
+      const tx = s.x + Math.sin(s.angle) * s.len;
+      const ty = s.y + Math.cos(s.angle) * s.len;
+      // Push right first so left pops first: same preorder as before.
+      stack.push({ x: tx, y: ty, angle: s.angle + 0.52, len: s.len * 0.62, radius: s.radius * 0.64, depth: s.depth - 1 });
+      stack.push({ x: tx, y: ty, angle: s.angle - 0.58, len: s.len * 0.66, radius: s.radius * 0.68, depth: s.depth - 1 });
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    return out;
+  };
+  const lobe = (r, low) => low
+    ? new THREE.TetrahedronGeometry(r * 1.25)
+    : new THREE.IcosahedronGeometry(r, 0);
+  const crownGeo = (w, h, low) => mergeGeos([
+    { geo: new THREE.SphereGeometry(0.62, w, h) },
+    { geo: lobe(0.4, low), x: 0.44, y: -0.24, z: 0.12 },
+    { geo: lobe(0.36, low), x: -0.42, y: -0.2, z: -0.14 },
+  ]);
+  const crownTopGeo = (w, h, low) => mergeGeos([
+    { geo: new THREE.SphereGeometry(0.4, w, h) },
+    { geo: lobe(0.26, true), x: 0.3, y: -0.14, z: -0.08 },
+  ]);
+  const bushGeo = (w, h, low) => mergeGeos([
+    { geo: new THREE.SphereGeometry(0.32, w, h), y: 0.1 },
+    { geo: lobe(0.22, low), x: 0.27, y: 0.02, z: 0.1 },
+    { geo: lobe(0.2, low), x: -0.26, y: 0.05, z: -0.08 },
+  ]);
+  const fruitGeo = (low) => mergeGeos(
+    [[0.32, 0.3, 0.16], [-0.34, 0.24, 0.12], [0.08, 0.5, -0.18],
+     [-0.12, 0.42, 0.3], [0.44, 0.1, -0.1]]
+      .map(([x, y, z]) => ({ geo: lobe(0.075, low), x, y, z })));
   // part: [highGeo, lowGeo, material, localY, scaleY, count, kind]
   const vegParts = noVegBatch ? null : [
     { name: 'trunk', kind: 'tree', y: 0.35, sy: 1,
-      high: new THREE.CylinderGeometry(0.09, 0.12, 0.7, 6),
-      low: new THREE.CylinderGeometry(0.09, 0.12, 0.7, 4),
+      high: trunkGeo(6), low: trunkGeo(4),
       mat: paper(0xc9a17a) },
     { name: 'crown', kind: 'tree', y: 1.15, sy: 0.75,
-      high: new THREE.SphereGeometry(0.62, 7, 5),
-      low: new THREE.SphereGeometry(0.62, 4, 3),
+      high: crownGeo(6, 4, false), low: crownGeo(4, 3, true),
       mat: paper(isIsland ? 0x6fae6f : 0x8fce8f) },
     { name: 'crownTop', kind: 'tree', y: 1.5, sy: 0.7,
-      high: new THREE.SphereGeometry(0.4, 7, 5),
-      low: new THREE.SphereGeometry(0.4, 4, 3),
+      high: crownTopGeo(6, 4, false), low: crownTopGeo(4, 3, true),
       mat: paper(isIsland ? 0x9fd89f : 0xb5e3b0) },
     { name: 'bush', kind: 'bush', y: 0, sy: 1,
-      high: new THREE.SphereGeometry(0.32, 7, 5),
-      low: new THREE.SphereGeometry(0.32, 4, 3),
+      high: bushGeo(6, 4, false), low: bushGeo(4, 3, true),
       mat: paper(0xf4a9b8) },
+    { name: 'fruit', kind: 'fruit', y: 0, sy: 1,
+      high: fruitGeo(true), low: fruitGeo(true), // tetra berries: 4 tris each
+      mat: paper(0xd94f4f) },
   ];
   if (vegParts) {
     seasonVegMats.push({ mat: vegParts[1].mat, role: isIsland ? 'crownIsland' : 'crown' });
     seasonVegMats.push({ mat: vegParts[2].mat, role: isIsland ? 'crownTopIsland' : 'crownTop' });
     seasonVegMats.push({ mat: vegParts[3].mat, role: 'bush' });
+    const vegTints = [[1, 1, 1], [0.9, 1.04, 0.88], [1.06, 0.97, 0.84], [0.95, 1, 1.05]];
     for (const part of vegParts) {
       const count = part.kind === 'tree' ? treeList.length : bushList.length;
       part.sets = ['high', 'low'].map((level) => {
@@ -673,6 +849,16 @@ export function start(seed, regionId = 'main') {
         inst.frustumCulled = false; // instances span the island
         inst.visible = level === 'high';
         inst.userData.vegPart = part;
+        // 3-4 tint variants per instance, deterministic by index;
+        // season colour still drives the shared material.
+        if (part.name !== 'trunk' && part.name !== 'fruit') {
+          const c = new THREE.Color();
+          for (let i = 0; i < count; i++) {
+            const t = vegTints[(i * 7 + part.name.length) % vegTints.length];
+            inst.setColorAt(i, c.setRGB(t[0], t[1], t[2]));
+          }
+          if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+        }
         scene.add(inst);
         return inst;
       });
@@ -709,13 +895,16 @@ export function start(seed, regionId = 'main') {
         treeList.forEach((t, i) => {
           const g = treeMeshes.get(t.id);
           const fall = g.userData.fall ?? 0;
-          const s = g.visible ? 1 : 0;
+          // Deterministic per-tree variant: facing + size, same for
+          // every part so trunk/crown stay joined while felling.
+          const ts = 0.88 + ((i * 37) % 5) * 0.06;
+          const s = g.visible ? ts : 0;
           const rot = g.rotation.z;
           vegDummy.position.set(
-            g.position.x - Math.sin(rot) * part.y,
-            g.position.y + Math.cos(rot) * part.y,
+            g.position.x - Math.sin(rot) * part.y * ts,
+            g.position.y + Math.cos(rot) * part.y * ts,
             g.position.z);
-          vegDummy.rotation.set(0, 0, rot);
+          vegDummy.rotation.set(0, i * 2.399, rot);
           vegDummy.scale.set(s, s * part.sy, s);
           vegDummy.updateMatrix();
           for (const inst of part.sets) inst.setMatrixAt(i, vegDummy.matrix);
@@ -723,9 +912,15 @@ export function start(seed, regionId = 'main') {
       } else {
         bushList.forEach((b, i) => {
           const m = bushMeshes.get(b.id);
-          const s = m.visible ? m.scale.x : 0;
+          // Fruit tracks harvest state: full size while food > 0,
+          // shrinking with the bush after harvest (proxy scale
+          // 1 -> 0.35), gone when picked, back on regrow.
+          const fruitS = b.food > 0
+            ? Math.max(0, Math.min(1, (m.scale.x - 0.35) / 0.65)) : 0;
+          const s = !m.visible ? 0
+            : part.kind === 'fruit' ? fruitS : m.scale.x;
           vegDummy.position.copy(m.position);
-          vegDummy.rotation.set(0, 0, 0);
+          vegDummy.rotation.set(0, i * 1.7, 0);
           vegDummy.scale.set(s, s, s);
           vegDummy.updateMatrix();
           for (const inst of part.sets) inst.setMatrixAt(i, vegDummy.matrix);
@@ -987,6 +1182,7 @@ export function start(seed, regionId = 'main') {
     scene.remove(old);
     old.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
     const m = buildBaseModel(dollSaves[i]);
+    pruneGeometryAttributes(m);
     m.position.copy(old.position);
     m.rotation.copy(old.rotation);
     scene.add(m);
@@ -996,7 +1192,7 @@ export function start(seed, regionId = 'main') {
 
   // Buildings live in 41-buildings (split cut 3); ctx is the only
   // bridge into this closure, meshes/assembly state come back.
-  const { houseMeshes, marketMesh, wellMesh, shedMesh, facilityMeshes,
+  const { houseMeshes, marketMesh, wellMesh, shedMesh, facilityMeshes, bridgeMesh,
     shrineGroup, shrineRing, islandHall, islandTorii, mikoMesh,
     farmPlots, farmMeshes, assembly } = buildBuildings({
     scene, paper, applyPlanetBend, heightAt, island, isIsland,
@@ -1106,17 +1302,25 @@ export function start(seed, regionId = 'main') {
     }
     return snap;
   }
+  // Destination colours precomputed once per palette: applySeason ran
+  // `new THREE.Color(hex)` per role per frame (~14 x 216 frames per
+  // transition, and every frame forever under the seasonPin harness).
+  const SEASON_DEST = SEASON_PALETTES.map((pal) =>
+    Object.fromEntries(Object.entries(pal).map(([r, hex]) => [r, new THREE.Color(hex)])));
+  let lastSeasonApply = null; // {p, toIdx, from} — skip identical re-apply
   function applySeason(p) {
     seasonProgress = Math.min(1, Math.max(0, p));
-    const to = SEASON_PALETTES[seasonToIdx];
+    if (lastSeasonApply && lastSeasonApply.p === seasonProgress
+      && lastSeasonApply.toIdx === seasonToIdx && lastSeasonApply.from === seasonFrom) return;
+    lastSeasonApply = { p: seasonProgress, toIdx: seasonToIdx, from: seasonFrom };
+    const to = SEASON_DEST[seasonToIdx];
     for (const ch of SEASON_CHANNELS) {
       const local = smooth01((seasonProgress - ch.start) / ch.duration);
       for (const role of ch.roles) {
         const from = seasonFrom[role];
         const targets = seasonTargets[role];
         if (!from || !targets || !targets.length) continue;
-        const dest = new THREE.Color(to[role]);
-        for (const c of targets) c.copy(from).lerp(dest, local);
+        for (const c of targets) c.copy(from).lerp(to[role], local);
       }
     }
     // Sand blending fades out as winter arrives (season-aware).
@@ -1156,23 +1360,90 @@ export function start(seed, regionId = 'main') {
         .filter(([, t]) => t.length).map(([r, t]) => [r, '#' + t[0].getHexString()])),
     };
   }
-  // River: paper ribbon segments across the south; bridge at road Lv2.
+  // River: paper ribbon segments across the south; bridge is an extra build.
   // Length segments (~1m) are load-bearing in planet mode: the bend is
   // per-vertex, so an unsegmented 8m box is a chord that sinks up to
   // 0.25m below the curved terrain mid-segment and the river vanishes
   // under the ground (uyu 2026-12-18). Segmented, it rides the dome.
-  for (let i = 0; i + 1 < island.river.length; i++) {
-    const a = island.river[i], b = island.river[i + 1];
-    const len = Math.hypot(b.x - a.x, b.z - a.z);
-    const seg = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 1.1, Math.ceil(len), 1, 1), paper(0x7fc8e8));
-    seg.position.set((a.x + b.x) / 2, groundY((a.x + b.x) / 2, (a.z + b.z) / 2, LIFT.river), (a.z + b.z) / 2);
-    seg.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
-    scene.add(seg);
+  // River body (uyu 2026-12-18): the old three flat boxes ended
+  // mid-grass at x=+-12 with hard green/blue edges and no flow.
+  // Now one terrain-hugging ribbon: wet-sand bank underlay (matches
+  // the shore band colour), vertex-colour water (pale centre sheen,
+  // deeper edges), ends extended down the skirt into the sea, and
+  // 16 instanced flow dashes drifting downstream (1 draw call).
+  // Sampled every ~0.5m so the planet bend stays glued (#216).
+  // Rollback: ?noriverfx=1 restores the three boxes.
+  const noRiverFx = new URLSearchParams(location.search).get('noriverfx') === '1';
+  let updateRiverFlow = () => {};
+  if (noRiverFx || !Array.isArray(island.river) || island.river.length < 2) {
+    for (let i = 0; i + 1 < island.river.length; i++) {
+      const a = island.river[i], b = island.river[i + 1];
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(len, 0.05, 1.1, Math.ceil(len), 1, 1), paper(0x7fc8e8));
+      seg.position.set((a.x + b.x) / 2, groundY((a.x + b.x) / 2, (a.z + b.z) / 2, LIFT.river), (a.z + b.z) / 2);
+      seg.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
+      scene.add(seg);
+    }
+  } else {
+    const pts = island.river.map((q) => ({ x: q.x, z: q.z }));
+    const ext = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z, l = Math.hypot(dx, dz); return { x: a.x + dx / l * 4.2, z: a.z + dz / l * 4.2 }; };
+    const path = [ext(pts[0], pts[1]), ...pts, ext(pts[pts.length - 1], pts[pts.length - 2])];
+    const cum = [0];
+    for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z));
+    const total = cum[cum.length - 1];
+    const at = (s) => {
+      s = Math.min(total, Math.max(0, s));
+      let i = 1; while (cum[i] < s) i++;
+      const t = (s - cum[i - 1]) / (cum[i] - cum[i - 1]);
+      const a = path[i - 1], b = path[i];
+      const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz);
+      return { x: a.x + dx * t, z: a.z + dz * t, tx: dx / l, tz: dz / l };
+    };
+    const ribbon = (halfW, lift, cols) => {
+      const offs = cols.length === 3 ? [-halfW, 0, halfW] : [-halfW, halfW];
+      const pos = [], col = [], idx = [], c = cols.map((h) => new THREE.Color(h));
+      const steps = Math.ceil(total / 0.5);
+      for (let k = 0; k <= steps; k++) {
+        const q = at(total * k / steps);
+        offs.forEach((o, j) => {
+          const x = q.x - q.tz * o, z = q.z + q.tx * o;
+          pos.push(x, groundY(x, z, lift), z); col.push(c[j].r, c[j].g, c[j].b);
+        });
+        if (k < steps) for (let j = 0; j + 1 < offs.length; j++) {
+          const a0 = k * offs.length + j, b0 = a0 + offs.length;
+          idx.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g.setIndex(idx); g.computeVertexNormals();
+      const m = paper(0xffffff); m.vertexColors = true; m.side = THREE.DoubleSide;
+      return new THREE.Mesh(g, m);
+    };
+    scene.add(ribbon(0.85, LIFT.river - 0.012, [0xd6bd92, 0xd6bd92])); // wet bank
+    scene.add(ribbon(0.55, LIFT.river + 0.008, [0x6fb9dd, 0x9fd8f2, 0x6fb9dd])); // water
+    const DASHES = 16;
+    const flow = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, 0.02, 0.09), paper(0xffffff), DASHES);
+    flow.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    scene.add(flow);
+    const dummy = new THREE.Object3D();
+    updateRiverFlow = () => {
+      for (let i = 0; i < DASHES; i++) {
+        const s = ((econ.time * 0.7 + i * total / DASHES) % total + total) % total;
+        const q = at(s), lat = (i % 2 ? 0.22 : -0.22);
+        const x = q.x - q.tz * lat, z = q.z + q.tx * lat;
+        const edge = Math.min(1, Math.min(s, total - s) / 2.5); // fade into the sea
+        dummy.position.set(x, groundY(x, z, LIFT.river + 0.03), z);
+        dummy.rotation.set(0, -Math.atan2(q.tz, q.tx), 0);
+        dummy.scale.setScalar(Math.max(0.001, edge));
+        dummy.updateMatrix(); flow.setMatrixAt(i, dummy.matrix);
+      }
+      flow.instanceMatrix.needsUpdate = true;
+    };
+    updateRiverFlow();
   }
-  const bridgeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 2.2), paper(0xb08954));
-  bridgeMesh.position.set(0, groundY(0, 7.2, 0.1), 7.2);
-  bridgeMesh.visible = false;
-  scene.add(bridgeMesh);
+  // Bridge mesh built in 41-buildings (baked parts); visible once built.
   const plazaMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.06, 24), paper(0xe8dcc3));
   plazaMesh.position.set(island.center.x, groundY(island.center.x, island.center.z, LIFT.plaza), island.center.z);
   plazaMesh.visible = false;
@@ -1262,6 +1533,7 @@ export function start(seed, regionId = 'main') {
     shadowMesh.frustumCulled = false;
     shadowMesh.renderOrder = 1;
     updateShadows();
+    updateRiverFlow();
     scene.add(shadowMesh);
   }
   const buildingMeshes = [
@@ -1272,7 +1544,7 @@ export function start(seed, regionId = 'main') {
     [facilityMeshes.metal, '金·鐵工坊：採集工作時間 -20%'],
     [facilityMeshes.water, '水·水工：食物交付 +20%'],
     [facilityMeshes.fire, '火·營火：需求信任 +1'],
-    [facilityMeshes.earth, '土·土木工程：解鎖道路升級 (U)，Lv2 通橋砍對岸樹林'],
+    [facilityMeshes.earth, '土·土木工程：解鎖道路升級 (U)'],
     [shrineGroup, '神社：淨化季節天氣懲罰、覆蓋周邊地塊'],
   ];
   if (isIsland && islandHall) buildingMeshes.push([islandHall, '本殿：淨化中心，G 舉行淨化祭'], [islandTorii, '鳥居：神道島入口']);
@@ -1315,13 +1587,13 @@ export function start(seed, regionId = 'main') {
       if (vegPart && h.instanceId !== undefined && h.object === vegPart.sets[lodFar ? 1 : 0]) {
         if (vegPart.kind === 'tree') {
           const t = treeList[h.instanceId];
-          if (t) { selected = t.farBank && t.locked ? '樹：對岸樹林，需道路 Lv2 通橋才可砍' : `樹：木材 ${t.alive ? t.wood : 0}`; matched = true; }
+          if (t) { selected = t.farBank && t.locked ? '樹：對岸樹林，需建橋擴大到對岸才可砍' : `樹：木材 ${t.alive ? t.wood : 0}`; matched = true; }
         } else {
           const b = bushList[h.instanceId];
           if (b) { selected = `灌木：食物 ${b.food}`; matched = true; }
         }
       }
-      if (!matched) for (const t of island.trees) if (treeMeshes.get(t.id) === h.object || treeMeshes.get(t.id).children.includes(h.object)) { selected = t.farBank && t.locked ? '樹：對岸樹林，需道路 Lv2 通橋才可砍' : `樹：木材 ${t.alive ? t.wood : 0}`; matched = true; break; }
+      if (!matched) for (const t of island.trees) if (treeMeshes.get(t.id) === h.object || treeMeshes.get(t.id).children.includes(h.object)) { selected = t.farBank && t.locked ? '樹：對岸樹林，需建橋擴大到對岸才可砍' : `樹：木材 ${t.alive ? t.wood : 0}`; matched = true; break; }
       if (matched) break;
       for (const b of island.bushes) if (!b.farm && bushMeshes.get(b.id) === h.object) { selected = `灌木：食物 ${b.food}`; matched = true; break; }
       if (matched) break;
@@ -1375,6 +1647,8 @@ export function start(seed, regionId = 'main') {
       if (!o.isMesh || o.isInstancedMesh || lodRegistry.has(o)) return;
       const low = lodLowGeometry(o.geometry);
       if (low) {
+        pruneGeometryAttributes(o); // high geo, in case it was dynamic
+        if (!keepAttrs) { low.deleteAttribute('normal'); low.deleteAttribute('uv'); }
         lodRegistry.set(o, { high: o.geometry, low });
         if (lodFar) o.geometry = low;
       }
@@ -1426,23 +1700,50 @@ export function start(seed, regionId = 'main') {
     if (!proof) controls.update(); // proof cams stay fixed
     // Ticket A visual feedback: felled trees topple and sink, harvested
     // bushes shrink; R snaps visuals back to the current world state.
+    // Frame-independent damp: alpha = 1-exp(-k*dt) converges identically
+    // at any frame rate (old alpha=min(1,dt*k) spread 0.008 over
+    // 24-240fps after 1s, and jumped 0.40 in one clamped 0.1s frame).
+    // Paused freezes the feedback with the sim (doves already gate on
+    // paused); speed scales it like stepWorld. Epsilon snap lets the
+    // value actually arrive, so settled vegetation skips the instance
+    // rewrite (436 setMatrixAt + full buffer re-upload per frame,
+    // seed 1) until a fall/scale/visible value really changes — the
+    // rendered-value comparison also catches the R-key snap.
+    const vegDt = paused ? 0 : dt * speed;
+    const fallAlpha = 1 - Math.exp(-3 * vegDt);
+    const bushAlpha = 1 - Math.exp(-4 * vegDt);
+    let vegDirty = false;
     for (const t of island.trees) {
       const g = treeMeshes.get(t.id);
       const target = t.alive ? 0 : 1;
-      g.userData.fall = THREE.MathUtils.lerp(g.userData.fall ?? 0, target, Math.min(1, dt * 3));
-      g.rotation.z = g.userData.fall * 1.35;
-      g.position.y = heightAt(t.x, t.z) - g.userData.fall * 0.5;
-      g.visible = g.userData.fall < 0.98;
+      let fall = g.userData.fall ?? 0;
+      fall += (target - fall) * fallAlpha;
+      if (Math.abs(target - fall) < 0.001) fall = target;
+      g.userData.fall = fall;
+      g.rotation.z = fall * 1.35;
+      g.position.y = (g.userData.baseY ??= heightAt(t.x, t.z)) - fall * 0.5;
+      g.visible = fall < 0.98;
+      if (g.userData.renderedFall !== fall || g.userData.renderedVisible !== g.visible) {
+        g.userData.renderedFall = fall;
+        g.userData.renderedVisible = g.visible;
+        vegDirty = true;
+      }
     }
     for (const b of island.bushes) {
       if (b.farm) continue;
       const m = bushMeshes.get(b.id);
       const target = b.food > 0 ? 1 : 0.35;
-      const s = THREE.MathUtils.lerp(m.scale.x, target, Math.min(1, dt * 4));
+      let s = m.scale.x + (target - m.scale.x) * bushAlpha;
+      if (Math.abs(target - s) < 0.001) s = target;
       m.scale.set(s, s, s);
       m.visible = s > 0.36;
+      if (m.userData.renderedScale !== s || m.userData.renderedVisible !== m.visible) {
+        m.userData.renderedScale = s;
+        m.userData.renderedVisible = m.visible;
+        vegDirty = true;
+      }
     }
-    updateVegInstances(); // instance matrices follow the proxies
+    if (vegDirty) updateVegInstances(); // instance matrices follow the proxies
     // Season transition: one progress, channel windows (see
     // applySeason). Weather still dims the sun instantly.
     if (seasonPin !== null) applySeason(seasonPin);
@@ -1455,7 +1756,7 @@ export function start(seed, regionId = 'main') {
     }
     sun.intensity = econ.weather === 1 ? 1.0 : econ.weather === 2 ? 1.2 : 1.4;
     houseMeshes.forEach((hm, i) => { hm.visible = !isIsland && i < (econ.houses ?? 1); });
-    bridgeMesh.visible = (econ.roadLevel || 0) >= 2;
+    bridgeMesh.visible = hasBridge(econ);
     const buildings = contentBuildings(econ);
     marketMesh.visible = !isIsland && buildings.market;
     wellMesh.visible = !isIsland && buildings.well;
@@ -1479,8 +1780,14 @@ export function start(seed, regionId = 'main') {
     for (const b of farmPlots) {
       const g = farmMeshes.get(b.id);
       g.visible = !b.locked;
-      const s = b.food > 0 ? 1 : 0.6;
-      g.scale.set(s, s, s);
+      // Growth stage reads on the crop half only (soil/props stay
+      // put): ready = full height, regrowing = sprout-to-tall by
+      // time left until regrowAt (farm regrow is 30-45s).
+      const s = b.food > 0 ? 1
+        : Number.isFinite(b.regrowAt) ? Math.min(0.9, Math.max(0.18, 1 - (b.regrowAt - econ.time) / 45))
+        : 0.3;
+      const crops = g.userData.crops;
+      if (crops) crops.scale.set(0.65 + 0.35 * s, s, 0.65 + 0.35 * s);
     }
     plazaMesh.visible = (econ.roadLevel || 0) >= 1;
     roadMeshes.forEach((r, i) => { r.visible = (econ.roadLevel || 0) >= (i === 0 ? 1 : 2); });
@@ -1496,7 +1803,7 @@ export function start(seed, regionId = 'main') {
       const limbs = m.userData.limbs;
       if (limbs && limbs.armL && limbs.armR && limbs.legL && limbs.legR) {
         const moving = v.state === 'toTarget' || v.state === 'toDrop';
-        v.walkPhase = (v.walkPhase || 0) + (moving ? dt * 9 : 0);
+        v.walkPhase = (v.walkPhase || 0) + (moving && !paused ? dt * speed * 9 : 0);
         const swing = moving ? Math.sin(v.walkPhase) * 0.55 : 0;
         limbs.armL.rotation.x = swing;
         limbs.armR.rotation.x = -swing;
@@ -1514,6 +1821,7 @@ export function start(seed, regionId = 'main') {
       }
     });
     updateVillagerInstances();
+    if (reefCloud && !paused) reefCloud.update(now);
     if (doves && !paused) {
       for (const s of doveHouseSpots) s.active = s.house.visible;
       doves.update(now);
@@ -1554,6 +1862,7 @@ export function start(seed, regionId = 'main') {
     renderer.render(scene, camera);
     proofFrame(now);
   }
+  pruneGeometryAttributes(scene); // before first render: no upload
   requestAnimationFrame(frame);
 
   addEventListener('resize', () => {

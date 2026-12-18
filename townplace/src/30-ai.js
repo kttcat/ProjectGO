@@ -1,5 +1,5 @@
 // 30-ai: scoring-based villager task assignment (pure logic).
-import { deliverFood, deliverWood, populationCap, facilities, woodCapFor } from './20-econ.js';
+import { deliverFood, deliverWood, populationCap, facilities, woodCapFor, hasBridge } from './20-econ.js';
 import { healthSpeedBonus, healthWorkBonus, healthBondUnlocked } from './25-health.js';
 import { nearRiver } from './10-island.js';
 
@@ -30,7 +30,7 @@ export function residentLine(v, econ) {
     return '先穩住食物，再想蓋什麼。';
   }
   if (v.role === '信差') {
-    if ((econ.roadLevel || 0) >= 2) return '橋通了！對岸的木材運得快多了。';
+    if (hasBridge(econ)) return '橋通了！對岸的木材運得快多了。';
     return '河對岸有片林子，可惜還沒橋。';
   }
   if (econ.food < 25) return '肚子有點餓，希望糧食快點來。';
@@ -103,9 +103,13 @@ export function pickTask(v, island, econ) {
 export const WADE_SPEED_MUL = 0.45; // no bridge: wading the river band
 export function moveToward(v, tx, tz, dt, hasBridge, island, speedMul = 1) {
   let ex = tx, ez = tz;
-  if (island && hasBridge && crossesRiver(island, v.x, v.z, tx, tz)
-    && Math.hypot(v.x - BRIDGE.x, v.z - BRIDGE.z) >= 0.15) {
-    ex = BRIDGE.x; ez = BRIDGE.z; // detour via the bridge
+  if (island && hasBridge && crossesRiver(island, v.x, v.z, tx, tz)) {
+    // Detour via the bridge exit on the target bank, not the bridge
+    // centre: centre waypoint oscillates (step past centre still reads
+    // as the home bank where the river bends, routing back forever --
+    // seed 11 early-bridge deadlock, all villagers stuck at the bridge).
+    const exitZ = BRIDGE.z + (tz > riverZAt(island, BRIDGE.x) ? 1.2 : -1.2);
+    if (Math.hypot(v.x - BRIDGE.x, v.z - exitZ) >= 0.15) { ex = BRIDGE.x; ez = exitZ; }
   } else if (island && !hasBridge && crossesRiver(island, v.x, v.z, tx, tz)
     && Math.abs(v.z - riverZAt(island, v.x)) < 0.9) {
     speedMul *= WADE_SPEED_MUL; // in the river band: slow wade
@@ -122,7 +126,7 @@ export function moveToward(v, tx, tz, dt, hasBridge, island, speedMul = 1) {
 // River crossing (bridge logistics): the river polyline runs east-west
 // across the south (z ~6.5-8); the bridge crosses it at (0, 7.2).
 // A villager whose straight path crosses the river routes via the bridge
-// at full speed (road Lv2); without a bridge they wade the river band
+// at full speed (bridge built); without a bridge they wade the river band
 // at WADE_SPEED_MUL, so the bridge is a real speed gain, not a detour tax.
 export const BRIDGE = { x: 0, z: 7.2 };
 
@@ -160,7 +164,7 @@ export function stepVillager(v, island, econ, dt) {
       const t = v.target;
       const valid = t && (v.task === 'food' ? t.food > 0 : t.alive);
       if (!valid) { v.state = 'idle'; v.target = null; break; }
-      if (moveToward(v, t.x, t.z, dt, (econ.roadLevel || 0) >= 2, island, speedMul)) { v.state = 'working'; v.timer = WORK_TIME * (econ.built && econ.built.metal ? 0.8 : 1) * (1 - 0.12 * skillLevel(v)) * (1 - healthWorkBonus(econ)); } // metal tools, health buff
+      if (moveToward(v, t.x, t.z, dt, hasBridge(econ), island, speedMul)) { v.state = 'working'; v.timer = WORK_TIME * (econ.built && econ.built.metal ? 0.8 : 1) * (1 - 0.12 * skillLevel(v)) * (1 - healthWorkBonus(econ)); } // metal tools, health buff
       break;
     }
     case 'working': {
@@ -188,7 +192,7 @@ export function stepVillager(v, island, econ, dt) {
     }
     case 'toDrop': {
       const drop = v.task === 'wood' ? island.monument : island.center;
-      if (moveToward(v, drop.x, drop.z, dt, (econ.roadLevel || 0) >= 2, island, speedMul)) {
+      if (moveToward(v, drop.x, drop.z, dt, hasBridge(econ), island, speedMul)) {
         if (v.task === 'wood') deliverWood(econ, v.carry);
         else deliverFood(econ, v.carry);
         v.carry = 0;
@@ -233,7 +237,7 @@ export function stepWorld(island, econ, villagers, dt) {
   maybeJoinVillager(island, econ, villagers);
   econ.builderCount = villagers.filter((v) => Math.hypot(v.x - island.monument.x, v.z - island.monument.z) < 3.5).length;
   for (const t of island.trees) {
-    if (t.farBank && t.locked && (econ.roadLevel || 0) >= 2) { t.locked = false; econ.totalPlots++; }
+    if (t.farBank && t.locked && hasBridge(econ)) { t.locked = false; econ.totalPlots++; }
     if (!t.alive && !t.locked && econ.time >= t.regrowAt) { t.alive = true; t.wood = 5; }
   }
   for (const b of island.bushes) {

@@ -77,7 +77,14 @@ export function contentBuildings(econ) {
 // Player build orders: spend wood to raise a content building early.
 // One order at a time; build passes advance it. Default: no orders,
 // so headless balance (no player) is unchanged.
-export const BUILD_COSTS = { market: 15, well: 20, shed: 10, woodshop: 12, metal: 18, water: 16, fire: 10, earth: 20, shrine: 16, farm: 12, house: 10 };
+export const BUILD_COSTS = { market: 15, well: 20, shed: 10, woodshop: 12, metal: 18, water: 16, fire: 10, earth: 20, shrine: 16, farm: 12, house: 10, bridge: 18 };
+// Bridge (uyu 2026-12-18): extra build, not a road-level gift. New game
+// has no bridge; building it expands the village across the river
+// (far-bank forest unlocks, totalPlots +6 like other expansions, no
+// second expansion fee). Legacy saves that already reached road Lv2
+// keep their bridge. Unbuilt: far-bank trees stay locked and villagers
+// wade the river band slowly (30-ai), so nothing deadlocks.
+export function hasBridge(econ) { return !!((econ.built && econ.built.bridge) || (econ.roadLevel || 0) >= 2); }
 export const MAX_HOUSES = 6;
 export const MAX_FARMS = 3;
 // Five-element village facilities (skill tree): woodshop is the root;
@@ -136,6 +143,8 @@ export function orderBuild(econ, type) {
     const f = facilities(econ);
     if (f[type]) return false;
     if (!FACILITY_PREREQS[type].every((pre) => f[pre])) return false;
+  } else if (type === 'bridge') {
+    if (hasBridge(econ)) return false;
   } else if (contentBuildings(econ)[type]) return false;
   if (econ.wood < buildCost(econ, type)) return false;
   econ.wood -= buildCost(econ, type);
@@ -441,6 +450,9 @@ export function buildPass(econ) {
       }
       else {
         econ.built[econ.buildOrder.type] = true;
+        // Bridge completion = expansion across the river (far-bank
+        // unlock itself rides stepWorld's hasBridge check).
+        if (econ.buildOrder.type === 'bridge') econ.stats.expansions = (econ.stats.expansions || 0) + 1;
         if (econ.buildOrder.type === 'shed') econ.foodCap = Math.max(econ.foodCap, 200);
       }
       if ((econ.prefabCharges || 0) > 0) econ.prefabCharges--;
@@ -584,6 +596,10 @@ export function recommendedAction(econ) {
       ['metal', f.woodshop && !f.metal], ['water', f.woodshop && !f.water],
       ['fire', f.woodshop && !f.fire],
       ['earth', f.metal && f.water && !f.earth],
+      // Bridge recommended late (after earth): completing it expands
+      // totalPlots +6, so an early recommendation would drag the M2
+      // maturity ratio like early east/west expansion. Drawer anytime.
+      ['bridge', f.earth && !hasBridge(econ)],
       ['shrine', f.fire && !f.shrine],
     ];
     // Buffer ticket: +10 surplus delayed the first build recommendation
@@ -593,8 +609,10 @@ export function recommendedAction(econ) {
       const buffer = type === 'farm' && (econ.farms || 0) < 1 ? 0 : 2;
       if (wanted && econ.wood >= buildCost(econ, type) + buffer) {
         const reason = type === 'earth'
-          ? '🏗 土木工程解鎖🛣，Lv2 通橋砍對岸樹'
-          : type === 'farm' && (econ.farms || 0) < 1
+          ? '🏗 土木工程解鎖🛣道路升級'
+          : type === 'bridge'
+            ? '🌉 建橋擴大到對岸：對岸樹林可砍，過河不再涉水'
+            : type === 'farm' && (econ.farms || 0) < 1
             ? '🌾 第一棟農田：立即有食物，再生 ×2'
             : type === 'house' && (econ.houses ?? 1) < 2
               ? '🏠 住宅：新人提早加入，多一人幫忙'
@@ -612,7 +630,7 @@ export function recommendedAction(econ) {
   if (econ.wood >= 60) {
     const level = econ.roadLevel || 0;
     if (facilities(econ).earth && level < ROAD_COSTS.length && econ.wood >= ROAD_COSTS[level]) {
-      return { kind: 'road', reason: `🪵 ${Math.floor(econ.wood)} 太多，升級🛣把它花掉${level === 1 ? '，Lv2 通橋' : ''}` };
+      return { kind: 'road', reason: `🪵 ${Math.floor(econ.wood)} 太多，升級🛣把它花掉` };
     }
     for (const type of ['harbor', 'workshop']) {
       if (!commissionReady(econ, type)) {

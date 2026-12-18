@@ -6,6 +6,27 @@
 import * as THREE from 'three';
 import { defaultSave } from './35-doll.js';
 
+
+// Vertex welding: exact position+colour duplicates collapse to one
+// vertex + uint16 index. Flat shading derives normals from screen
+// derivatives, so sharing vertices cannot soften facets; adjacent
+// faces with different colours keep separate vertices by key.
+export function weldPosColor(pos, col) {
+  const seen = new Map(), up = [], uc = [], idx = [];
+  for (let i = 0; i < pos.length; i += 3) {
+    const k = pos[i] + ',' + pos[i+1] + ',' + pos[i+2] + '|' + col[i] + ',' + col[i+1] + ',' + col[i+2];
+    let id = seen.get(k);
+    if (id === undefined) { id = up.length / 3; seen.set(k, id); up.push(pos[i], pos[i+1], pos[i+2]); uc.push(col[i], col[i+1], col[i+2]); }
+    idx.push(id);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(up, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(uc, 3));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  return g;
+}
+
 export function buildBuildings(ctx) {
   const { scene, paper, applyPlanetBend, heightAt, island, isIsland,
     seasonVegMats, buildBaseModel, groundY, LIFT } = ctx;
@@ -16,29 +37,24 @@ export function buildBuildings(ctx) {
   // (2 meshes/house -> 1). Door faces the village centre.
   // Bake helper (Muse bake method): parts -> one vertex-colour geometry.
   const bakeParts = (parts) => {
-    const pos = [], nor = [], col = [];
+    const pos = [], col = [];
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
     for (const [geo0, hex, x, y, z, ry, rz = 0] of parts) {
       const geo = geo0.index ? geo0.toNonIndexed() : geo0;
       e.set(0, ry, rz); q.setFromEuler(e);
       m4.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1));
       geo.applyMatrix4(m4);
-      const pp = geo.attributes.position, nn = geo.attributes.normal;
+      const pp = geo.attributes.position;
       const c = new THREE.Color(hex);
       for (let i = 0; i < pp.count; i++) {
         pos.push(pp.getX(i), pp.getY(i), pp.getZ(i));
-        nor.push(nn.getX(i), nn.getY(i), nn.getZ(i));
         col.push(c.r, c.g, c.b);
       }
       geo.dispose(); // temp copy; merged geometry below owns the data
       if (geo !== geo0) geo0.dispose();
     }
-    const merged = new THREE.BufferGeometry();
-    merged.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    merged.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    merged.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    merged.computeBoundingSphere();
-    return merged;
+    // No normal attribute: bakedPaperMat is flatShading (derivatives).
+    return weldPosColor(pos, col);
   };
   // One shared vertex-colour material for every baked building
   // (houses/shed/market/well/facilities): fewer material switches.
@@ -287,7 +303,7 @@ export function buildBuildings(ctx) {
   shrineGroup.position.set(island.shrine.x, heightAt(island.shrine.x, island.shrine.z), island.shrine.z);
   shrineGroup.visible = false;
   scene.add(shrineGroup);
-  const shrineRing = new THREE.Mesh(new THREE.RingGeometry(5.7, 6, 40), applyPlanetBend(new THREE.MeshBasicMaterial({ color: 0xf2e3c6, transparent: true, opacity: 0.5, side: THREE.DoubleSide })));
+  const shrineRing = new THREE.Mesh(new THREE.RingGeometry(5.7, 6, 40), applyPlanetBend(new THREE.MeshBasicMaterial({ color: 0xf2e3c6, transparent: true, opacity: 0.5 /* front face up after rotateX(-PI/2); redundant double-sided backface raster */ })));
   shrineRing.rotation.x = -Math.PI / 2;
   shrineRing.position.set(island.shrine.x, groundY(island.shrine.x, island.shrine.z, LIFT.ring), island.shrine.z);
   shrineRing.visible = false;
@@ -449,26 +465,110 @@ export function buildBuildings(ctx) {
     mikoMesh.position.set(island.office.x, heightAt(island.office.x, island.office.z + 1.2), island.office.z + 1.2);
     scene.add(mikoMesh);
   }
+  // Farm detail pass: each plot is TWO baked meshes (was soil box +
+  // 4 crop cones = 5). Static half: soil bed, three furrow ridges,
+  // irrigation channel along the river side, plank edging and one
+  // prop per plot (scarecrow / bucket+hoe / crate+sack). Crop half:
+  // 3 rows x 4 tufts with grain heads, vertex tints near white so
+  // the shared season 'crop' material colour still drives the hue;
+  // 40-gfx scales this half by regrowth progress, so growth stage
+  // reads at a glance instead of the whole plot shrinking.
   const farmPlots = island.bushes.filter((x) => x.farm);
   const farmMeshes = new Map();
-  for (const b of island.bushes.filter((x) => x.farm)) {
-    const g = new THREE.Group();
-    const soil = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 1.6), paper(0x9a6b43));
-    soil.position.y = 0.06;
-    g.add(soil);
-    for (let i = 0; i < 4; i++) {
-      const crop = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.45, 5), paper(0x7fb069));
-      seasonVegMats.push({ mat: crop.material, role: 'crop' });
-      crop.position.set((i % 2 - 0.5) * 0.7, 0.3, (Math.floor(i / 2) - 0.5) * 0.7);
-      g.add(crop);
+  const cropMat = paper(0x7fb069);
+  cropMat.vertexColors = true;
+  seasonVegMats.push({ mat: cropMat, role: 'crop' });
+  const farmProps = [
+    [ // scarecrow
+      [new THREE.CylinderGeometry(0.035, 0.045, 0.85, 6), 0x8a5a33, 0.62, 0.55, -0.55, 0],
+      [new THREE.BoxGeometry(0.55, 0.05, 0.05), 0x8a5a33, 0.62, 0.78, -0.55, 0],
+      [new THREE.BoxGeometry(0.34, 0.4, 0.14), 0x527a96, 0.62, 0.62, -0.55, 0], // shirt
+      [new THREE.SphereGeometry(0.11, 7, 5), 0xf2d492, 0.62, 0.95, -0.55, 0], // head
+      [new THREE.ConeGeometry(0.24, 0.16, 8), 0xe9c46a, 0.62, 1.08, -0.55, 0], // straw hat
+    ],
+    [ // bucket + hoe
+      [new THREE.CylinderGeometry(0.13, 0.1, 0.22, 8), 0x6a8eae, -0.62, 0.2, 0.45, 0],
+      [new THREE.CylinderGeometry(0.1, 0.1, 0.03, 8), 0x8fc1d4, -0.62, 0.31, 0.45, 0], // water
+      [new THREE.CylinderGeometry(0.025, 0.025, 0.7, 5), 0x8a5a33, 0.66, 0.42, 0.5, 0, 0.5], // hoe handle
+      [new THREE.BoxGeometry(0.16, 0.1, 0.03), 0x9aa5ad, 0.82, 0.14, 0.5, 0, 0.5], // hoe blade
+    ],
+    [ // crate + sack
+      [new THREE.BoxGeometry(0.3, 0.24, 0.3), 0xb08954, -0.6, 0.2, -0.52, 0.2],
+      [new THREE.SphereGeometry(0.16, 7, 5), 0xd9c39a, 0.62, 0.2, -0.5, 0], // sack
+      [new THREE.CylinderGeometry(0.07, 0.1, 0.12, 6), 0xc9a86a, 0.62, 0.38, -0.5, 0], // sack neck
+    ],
+  ];
+  const farmStaticGeo = (v) => bakeParts([
+    [new THREE.BoxGeometry(1.7, 0.1, 1.7), 0x8a5f3a, 0, 0.05, 0, 0], // soil bed
+    [new THREE.BoxGeometry(1.56, 0.05, 1.3), 0x9a6b43, 0, 0.11, -0.08, 0], // tilled top
+    // furrow ridges (rows run along x, crops sit on top)
+    [new THREE.BoxGeometry(1.5, 0.09, 0.24), 0xa97a4e, 0, 0.15, -0.5, 0],
+    [new THREE.BoxGeometry(1.5, 0.09, 0.24), 0xa97a4e, 0, 0.15, -0.08, 0],
+    [new THREE.BoxGeometry(1.5, 0.09, 0.24), 0xa97a4e, 0, 0.15, 0.34, 0],
+    // irrigation channel on the river (+z) side
+    [new THREE.BoxGeometry(1.56, 0.04, 0.2), 0x6db3d4, 0, 0.12, 0.68, 0], // water
+    [new THREE.BoxGeometry(1.56, 0.07, 0.06), 0x7a5230, 0, 0.13, 0.55, 0], // bank
+    // plank edging
+    [new THREE.BoxGeometry(1.78, 0.14, 0.07), 0xb08954, 0, 0.07, -0.88, 0],
+    [new THREE.BoxGeometry(1.78, 0.14, 0.07), 0xb08954, 0, 0.07, 0.88, 0],
+    [new THREE.BoxGeometry(0.07, 0.14, 1.78), 0xb08954, -0.88, 0.07, 0, 0],
+    [new THREE.BoxGeometry(0.07, 0.14, 1.78), 0xb08954, 0.88, 0.07, 0, 0],
+    ...farmProps[v % farmProps.length],
+  ]);
+  const farmCropGeo = () => {
+    const parts = [];
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 4; i++) {
+      const x = -0.57 + i * 0.38, z = -0.5 + r * 0.42;
+      const lean = ((r * 4 + i) % 3 - 1) * 0.08;
+      parts.push([new THREE.ConeGeometry(0.13, 0.42, 5), 0xffffff, x, 0.38, z, i * 0.7, lean]);
+      parts.push([new THREE.ConeGeometry(0.09, 0.3, 5), 0xdceccb, x + 0.09, 0.32, z + 0.05, i, -lean]);
+      parts.push([new THREE.ConeGeometry(0.055, 0.16, 5), 0xfff0b8, x, 0.62, z, 0, lean]); // grain head
     }
+    return bakeParts(parts);
+  };
+  const cropGeoShared = farmCropGeo();
+  farmPlots.forEach((b, idx) => {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(farmStaticGeo(idx), bakedPaperMat));
+    const crops = new THREE.Mesh(cropGeoShared, cropMat);
+    g.add(crops);
+    g.userData.crops = crops;
     g.position.set(b.x, heightAt(b.x, b.z), b.z);
     g.visible = false;
     scene.add(g);
     farmMeshes.set(b.id, g);
+  });
+  // River bridge (road Lv2): was one plain brown plank box in 40-gfx —
+  // no rails, piers or abutments, ends hard on the grass. Baked parts
+  // (planks, side beams, posts, rails, stone abutments/piers) into ONE
+  // vertex-colour geometry, same density as houses/facilities, still
+  // 1 draw call. Deck top matches the old plank (centre y, +0.06) so
+  // villager crossing height is unchanged. Rollback: ?oldbridge=1.
+  const bridgeParts = [];
+  if (new URLSearchParams(location.search).get('oldbridge') === '1') {
+    bridgeParts.push([new THREE.BoxGeometry(0.8, 0.12, 2.2), 0xb08954, 0, 0, 0, 0]);
+  } else {
+    for (let i = 0; i < 6; i++) // deck planks, alternating shades
+      bridgeParts.push([new THREE.BoxGeometry(0.86, 0.07, 0.32),
+        i % 2 ? 0xa67c4a : 0xb08954, 0, 0.025, -0.95 + i * 0.38, 0]);
+    for (const sx of [-0.38, 0.38]) {
+      bridgeParts.push([new THREE.BoxGeometry(0.09, 0.14, 2.3), 0x8a6238, sx, -0.06, 0, 0]); // side beam
+      bridgeParts.push([new THREE.BoxGeometry(0.06, 0.06, 2.0), 0x8a6238, sx, 0.46, 0, 0]); // top rail
+      bridgeParts.push([new THREE.BoxGeometry(0.05, 0.05, 2.0), 0x9a7040, sx, 0.28, 0, 0]); // mid rail
+      for (const sz of [-0.95, 0.95])
+        bridgeParts.push([new THREE.BoxGeometry(0.07, 0.42, 0.07), 0x7d5830, sx, 0.27, sz, 0]); // post
+    }
+    for (const sz of [-1.18, 1.18]) // stone abutments at both banks
+      bridgeParts.push([new THREE.BoxGeometry(1.0, 0.22, 0.4), 0xc9bfa8, 0, -0.08, sz, 0]);
+    for (const sz of [-0.55, 0.55]) // piers into the water
+      bridgeParts.push([new THREE.BoxGeometry(0.7, 0.5, 0.18), 0xb3a78e, 0, -0.3, sz, 0]);
   }
+  const bridgeMesh = new THREE.Mesh(bakeParts(bridgeParts), bakedPaperMat);
+  bridgeMesh.position.set(0, groundY(0, 7.2, 0.1), 7.2);
+  bridgeMesh.visible = false;
+  scene.add(bridgeMesh);
   return {
-    houseMeshes, marketMesh, wellMesh, shedMesh, facilityMeshes,
+    houseMeshes, marketMesh, wellMesh, shedMesh, facilityMeshes, bridgeMesh,
     shrineGroup, shrineRing, islandHall, islandTorii, mikoMesh,
     farmPlots, farmMeshes,
     assembly: {

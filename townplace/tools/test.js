@@ -254,7 +254,7 @@ let wins = 0, losses = 0, timeouts = 0;
   v.xp = 40; if (skillLevel(v) !== 3) { console.log('FAIL: skill lv3'); failures++; }
 }
 {
-  // Far-bank trees unlock only with the bridge (road Lv2).
+  // Far-bank trees unlock only with the bridge (built, or legacy road Lv2).
   const island = createIsland(1);
   const e = createEcon(5, island);
   const vs = createVillagers(5, island.center);
@@ -263,6 +263,26 @@ let wins = 0, losses = 0, timeouts = 0;
   e.roadLevel = 2;
   stepWorld(island, e, vs, 0.1);
   if (island.trees.find((t) => t.farBank).locked) { console.log('FAIL: far bank unlock'); failures++; }
+}
+{
+  // Bridge is an extra build (uyu): new game has none, order costs wood,
+  // completion expands across the river; legacy road Lv2 keeps it.
+  const { hasBridge } = await import('../src/20-econ.js');
+  const island = createIsland(1);
+  const e = createEcon(5, island);
+  if (hasBridge(e)) { console.log('FAIL: new game bridge gifted'); failures++; }
+  e.wood = 100;
+  if (!orderBuild(e, 'bridge') || e.wood !== 100 - BUILD_COSTS.bridge) { console.log('FAIL: orderBuild bridge'); failures++; }
+  for (let i = 0; i < 20 && e.buildOrder; i++) buildPass(e);
+  if (!hasBridge(e) || e.buildOrder) { console.log('FAIL: bridge completion'); failures++; }
+  if ((e.stats.expansions || 0) !== 1) { console.log('FAIL: bridge counts as expansion'); failures++; }
+  const plotsBefore = e.totalPlots;
+  stepWorld(island, e, createVillagers(5, island.center), 0.1);
+  if (island.trees.some((t) => t.farBank && t.locked)) { console.log('FAIL: bridge unlocks far bank'); failures++; }
+  if (e.totalPlots !== plotsBefore + 6) { console.log('FAIL: bridge expansion denominator +6'); failures++; }
+  if (orderBuild(e, 'bridge')) { console.log('FAIL: bridge re-order'); failures++; }
+  const legacy = createEcon(5, createIsland(1)); legacy.roadLevel = 2; legacy.wood = 100;
+  if (!hasBridge(legacy) || orderBuild(legacy, 'bridge')) { console.log('FAIL: legacy road Lv2 bridge'); failures++; }
 }
 {
   // Locked targets are never assigned: far-bank trees stay unpickable
@@ -300,7 +320,7 @@ let wins = 0, losses = 0, timeouts = 0;
   let via = false, arrived = false;
   for (let i = 0; i < 100 && !arrived; i++) {
     arrived = moveToward(v, 0, 11, 0.5, true, island);
-    if (Math.hypot(v.x - BRIDGE.x, v.z - BRIDGE.z) < 0.5) via = true;
+    if (Math.abs(v.x - BRIDGE.x) < 0.5 && Math.abs(v.z - BRIDGE.z) < 1.7) via = true; // exit waypoint, step may jump centre
   }
   if (!via) { console.log('FAIL: bridge route misses waypoint'); failures++; }
   if (!arrived || Math.abs(v.z - 11) > 0.2) { console.log('FAIL: bridge route did not arrive'); failures++; }
@@ -309,7 +329,7 @@ let wins = 0, losses = 0, timeouts = 0;
   let rvia = false, rarrived = false;
   for (let i = 0; i < 100 && !rarrived; i++) {
     rarrived = moveToward(r, 0, -2.5, 0.5, true, island);
-    if (Math.hypot(r.x - BRIDGE.x, r.z - BRIDGE.z) < 0.5) rvia = true;
+    if (Math.abs(r.x - BRIDGE.x) < 0.5 && Math.abs(r.z - BRIDGE.z) < 1.7) rvia = true;
   }
   if (!rvia || !rarrived) { console.log('FAIL: bridge return trip'); failures++; }
   // Without bridge: wading the river band is slow; land speed is full.
@@ -396,10 +416,10 @@ let wins = 0, losses = 0, timeouts = 0;
   e.time = 30; e.food = 60;
   if (!hintLine(e).includes('推進開發')) { console.log('FAIL: hint expansion tradeoff'); failures++; }
   e.monumentPermit = true; e.roadCapacity = 0;
-  if (!goalLine(e).includes('通橋')) { console.log('FAIL: goal bridge note'); failures++; }
+  if (!goalLine(e).includes('道路容量')) { console.log('FAIL: goal road capacity note'); failures++; }
   e.roadCapacity = 4;
   if (!hudText(1, e).includes('🛣 Lv0')) { console.log('FAIL: hud road level'); failures++; }
-  if (!hudText(1, e).includes('擴張 0/2 (7：25木，+6樹3灌木）')) { console.log('FAIL: hud expansion note'); failures++; }
+  if (!hudText(1, e).includes('擴張 0/3 (7：25木，+6樹3灌木）')) { console.log('FAIL: hud expansion note'); failures++; }
 }
 {
   const island = createIsland(3);
@@ -839,7 +859,7 @@ for (let seed = 1; seed <= 20; seed++) {
   const hungry = createEcon(5, island); hungry.time = 5; hungry.food = 10;
   if (!hintLine(hungry).includes('採糧')) { console.log('FAIL: buildfb hungry hint'); failures++; }
   const late = createEcon(5, island); late.time = 100;
-  if (!hintLine(late).includes('信任') || !hintLine(late).includes('🛣')) { console.log('FAIL: buildfb trust/road hint'); failures++; }
+  if (!hintLine(late).includes('信任') || !hintLine(late).includes('🌉')) { console.log('FAIL: buildfb trust/road hint'); failures++; }
   const chain = createEcon(5, island); chain.food = 60; chain.wood = 200;
   chain.built = { woodshop: true, metal: true, water: true, fire: true, shrine: true };
   chain.farms = 3; chain.houses = 99;

@@ -29,7 +29,7 @@ export function eventBannerText(e) {
 
 const STAGE_CARD_TEXT = {
   start: '🌾 元朗農村｜下令採集、建造，先讓村子站穩。',
-  stage1: '🛣 修路通橋｜村子長大了，路連起田與屋。',
+  stage1: '🛣 修路連村｜村子長大了，路連起田與屋。',
   stage2: '🌊 海港對望｜站在岸邊，看得見對岸的燈。',
   monument50: '🏛 紀念碑過半｜據點有了形狀，村民以它為中心。',
   monument100: '🎉 據點落成｜從農村到海港，地標完成了。',
