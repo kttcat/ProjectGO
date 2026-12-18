@@ -303,6 +303,8 @@ export function createEcon(villagerCount, island) {
     chainChanges: [], // sim times when season/weather switched (ticket B assertion)
     event: 'none',
     lastEvent: null, // { kind, seq, at, food, wood } for the event banner
+    stageCardsSeen: [], // narrative stage cards already queued (once each)
+    pendingStageCards: [], // stage card ids waiting for the banner
     lastBuild: null, // { seq, type, at } player build completion (build-feedback ticket)
     firstEventDone: false, // P1 guaranteed first event; rides in saves
     firstEventArmed: false, // armed only by a player session (40-gfx);
@@ -371,6 +373,38 @@ export function milestoneProgress(econ) {
     streak: Math.min(econ.m2Streak || 0, 2),
     secsToNext: Math.max(0, Math.ceil((econ.nextMilestoneAt ?? MILESTONE_PERIOD) - econ.time)),
   };
+}
+
+// Narrative stage cards (narrative ticket): five one-time cards tying
+// growthStage 0->1->2 and monument 50/100 to the Yuen Long -> harbour
+// arc. Pure records for the event banner; no balance effect. Old saves
+// (field absent) derive already-passed cards from progress so loading
+// never replays them.
+export const STAGE_CARD_IDS = ['start', 'stage1', 'stage2', 'monument50', 'monument100'];
+export function checkStageCards(econ) {
+  if (econ.regionId === 'shrine-island') return;
+  if (!Array.isArray(econ.stageCardsSeen)) {
+    econ.stageCardsSeen = [];
+    if (econ.time > 30) econ.stageCardsSeen.push('start');
+    if (econ.growthStage >= 1) econ.stageCardsSeen.push('stage1');
+    if (econ.growthStage >= 2) econ.stageCardsSeen.push('stage2');
+    if (econ.monument >= STAGE_BOUNDARY) econ.stageCardsSeen.push('monument50');
+    if (econ.monument >= MONUMENT_GOAL) econ.stageCardsSeen.push('monument100');
+  }
+  if (!Array.isArray(econ.pendingStageCards)) econ.pendingStageCards = [];
+  const due = [
+    ['start', econ.time >= 2],
+    ['stage1', econ.growthStage >= 1],
+    ['stage2', econ.growthStage >= 2],
+    ['monument50', econ.monument >= STAGE_BOUNDARY],
+    ['monument100', econ.monument >= MONUMENT_GOAL],
+  ];
+  for (const [id, hit] of due) {
+    if (hit && !econ.stageCardsSeen.includes(id)) {
+      econ.stageCardsSeen.push(id);
+      econ.pendingStageCards.push(id);
+    }
+  }
 }
 
 // Growth pass (ticket 4): growth stage advances only on the 180s cycle
@@ -451,11 +485,13 @@ export function stepEcon(econ, dt) {
   if (econ.time >= econ.nextBuildAt) { buildPass(econ); econ.nextBuildAt += BUILD_PERIOD; }
   if (econ.time >= econ.nextDemandAt) { demandPass(econ); econ.nextDemandAt += DEMAND_PERIOD; }
   if (econ.time >= econ.nextMilestoneAt) { if (econ.island) econ.publicCoverage = publicCoverageFor(econ.island, econ); milestonePass(econ); growthPass(econ); chainPass(econ); econ.nextMilestoneAt += MILESTONE_PERIOD; }
+  checkStageCards(econ);
   // Shrine island: a visit ends fulfilled at blessing 100 or ended early
   // on food zero; it never wins/loses the main-island monument game.
   if (econ.regionId === 'shrine-island') {
     if (econ.blessing >= 100 && !econ.visitOutcome) { econ.visitOutcome = 'fulfilled'; econ.outcome = 'fulfilled'; }
     else if (econ.food <= 0) { econ.visitOutcome = 'ended'; econ.outcome = 'ended'; }
+  checkStageCards(econ);
   } else if (econ.monument >= MONUMENT_GOAL) econ.outcome = 'win';
   // No-lose: starving is a recoverable state, not an outcome. Food
   // deliveries lift it automatically when food rises above zero.
