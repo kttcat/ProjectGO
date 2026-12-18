@@ -232,7 +232,17 @@ export function setupConsole(ctx) {
     say(reason ? `${BUILD_LABELS[type] ?? type}：${reason}` : `${BUILD_LABELS[type] ?? type}：現在無法建造`);
   }
   function expansionsLeft() { return (island.expansions || []).some((e) => e.items.some((i) => i.locked)); }
+  let expandWarned = false;
   function tryExpand() {
+    // Expansion fix A (uyu 2026-12-18): warn before unlocking, not
+    // after. First press before the permit states the trade-off and
+    // arms; second press executes. After the permit, no warning.
+    if (!econ.monumentPermit && expansionsLeft() && econ.wood >= 25 && !expandWarned) {
+      expandWarned = true;
+      say('擴張前先講明：+6樹3灌木，開發比例分母 +9，紀念碑許可可能慢一格（180秒）。再按一次確定擴張');
+      return;
+    }
+    expandWarned = false;
     if (unlockExpansion(econ, island)) { say('已擴張新地塊：+6樹3灌木；開發比例分母 +9'); return; }
     say(econ.outcome ? '擴張：已結算' : !expansionsLeft() ? '擴張：兩塊地都已開完' : econ.wood < 25 ? '擴張：木材不足（需25）' : '擴張：現在無法擴張');
   }
@@ -367,7 +377,7 @@ export function setupConsole(ctx) {
       // Drawer group 系統：擴張／道路／委託／區域／健康／存檔／讀檔.
       const roadLevel = econ.roadLevel || 0;
       const roadLabel = roadLevel >= ROAD_COSTS.length ? '道路升級 Lv2' : `道路升級 Lv${roadLevel}→${roadLevel + 1}（${ROAD_COSTS[roadLevel]}木）`;
-      setButton('expand', '擴張 25木', econ.outcome ? '已結算' : !expansionsLeft() ? '已開完' : econ.wood < 25 ? '木材不足（需25）' : '', () => tryExpand(), groupSystemEl);
+      setButton('expand', '擴張 25木\n+6樹3灌木；分母+9，許可可能慢180秒', econ.outcome ? '已結算' : !expansionsLeft() ? '已開完' : econ.wood < 25 ? '木材不足（需25）' : '', () => tryExpand(), groupSystemEl);
       setButton('road', roadLabel, roadReason(), () => tryRoad(), groupSystemEl);
       const foodGain = Math.min(18, Math.max(0, econ.foodCap - econ.food));
       setButton('comm-harbor', `港邊早市 15木→糧+${foodGain.toFixed(0)}`, commissionReady(econ, 'harbor'), () => tryCommission('harbor'), groupSystemEl);
