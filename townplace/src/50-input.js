@@ -2,7 +2,13 @@ import { facilities } from './20-econ.js';
 // 50-input: URL/seed/region input shell + keyboard hotkeys (split
 // cut 2: hotkeys moved out of 40-gfx; actions from 60-ui drawer).
 export function readSeed() {
-  return Number(new URLSearchParams(location.search).get('seed') || 1);
+  // Numeric seeds stay numeric (legacy root, saves/balance unchanged);
+  // anything else is a string seed label (?seed=元朗) hashed by
+  // WorldSeedManager in 40-gfx. The old Number() path turned
+  // ?seed=abc into NaN -> island seed 0 and a null save seed.
+  const raw = new URLSearchParams(location.search).get('seed');
+  if (raw === null || raw === '') return 1;
+  return /^-?\d+$/.test(raw.trim()) ? Number(raw) : raw;
 }
 
 // Region switch: ?region=shrine-island loads the shrine island, no param

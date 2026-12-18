@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
 import { createWorld } from './05-state.js';
-import { mulberry32 } from './00-util.js';
+import { mulberry32, WorldSeedManager, combineSeed, hashString } from './00-util.js';
 import { createIsland } from './10-island.js';
 import { createEcon } from './20-econ.js';
 import { createVillagers } from './30-ai.js';
@@ -17,6 +17,12 @@ import { createReefCloud } from './46-reef-cloud.js';
 import { createBridgeTraffic } from './47-bridge-traffic.js';
 import { createNight } from './48-night.js';
 import { createClimate, createHabitat, LAKE, lakeRadiusAt } from './49-habitat.js';
+import { createHydro } from './52-hydro.js';
+import { createMangrove } from './53-mangrove.js';
+import { createLandforms, geomorphH } from './54-landforms.js';
+import { createValley } from './55-valley.js';
+import { createFish } from './56-fish.js';
+import { createHumangeo } from './57-humangeo.js';
 import { stepWorld } from './30-ai.js';
 import { defaultSave, resolveDoll } from './35-doll.js';
 import { applyPost } from './45-post.js';
@@ -25,7 +31,15 @@ import { setupHotkeys } from './50-input.js';
 import { setupEventBanner } from './65-event-banner.js';
 import { parseHealthInput, applyHealth, healthLine, HEALTH_PARAM } from './25-health.js';
 
-export function start(seed, regionId = 'main') {
+export function start(seedInput, regionId = 'main') {
+  // Unified seed (00-util): numeric seed root = the number itself
+  // (legacy streams/saves bit-identical); string seed (?seed=元朗)
+  // hashes to a root and keeps its label for sharing/saves. Every
+  // downstream use keeps reading the numeric `seed`. Econ LCG does
+  // not follow the world seed (balance unchanged, uyu's call).
+  const seedMgr = new WorldSeedManager(seedInput);
+  const seed = seedMgr.root;
+  const seedLabel = seedMgr.label;
   const isIsland = regionId === 'shrine-island';
   // Shrine-island entry gate: the main island shrine must be built (draft
   // §4.3). The gate reads the main save; without it, no game starts.
@@ -181,7 +195,7 @@ export function start(seed, regionId = 'main') {
   // only bridge back into this closure. doll()/veg() defer to call
   // time because those maps are built further down.
   const uiCtx = {
-    econ, island, villagers, isIsland, seed, effectiveSeed, regionId, saveKey, proof, renderer, say, togglePlanet,
+    econ, island, villagers, isIsland, seed, seedLabel, effectiveSeed, regionId, saveKey, proof, renderer, say, togglePlanet,
     get paused() { return paused; }, set paused(v) { paused = v; },
     get speed() { return speed; }, set speed(v) { speed = v; },
     get selected() { return selected; }, set selected(v) { selected = v; },
@@ -330,6 +344,24 @@ export function start(seed, regionId = 'main') {
     lake: BIG_ISLAND && urlParams.get('nolake') !== '1',
   };
   const LIFT = { shadow: 0.015, road: 0.025, plaza: 0.03, river: 0.03, ring: 0.04, approach: 0.055 };
+  // Landscape layer flags (52-hydro .. 57-humangeo, 2026-12-18 big
+  // ticket). Coordinates are authored for the big island, so the
+  // whole layer follows BIG_ISLAND (?nobigisland=1 removes it with
+  // the size revert); each piece also rolls back independently.
+  const landFlags = {
+    hydro: BIG_ISLAND && urlParams.get('nohydro') !== '1',
+    mangrove: BIG_ISLAND && urlParams.get('nomangrove') !== '1',
+    arches: BIG_ISLAND && urlParams.get('noarches') !== '1',
+    tombolo: BIG_ISLAND && urlParams.get('notombolo') !== '1',
+    sandspit: BIG_ISLAND && urlParams.get('nosandspit') !== '1',
+    platform: BIG_ISLAND && urlParams.get('noplatform') !== '1',
+    waterfall: BIG_ISLAND && urlParams.get('nowaterfall') !== '1',
+    mist: BIG_ISLAND && urlParams.get('nomist') !== '1',
+    valley: BIG_ISLAND && urlParams.get('novalley') !== '1',
+    leading: BIG_ISLAND && urlParams.get('noleading') !== '1',
+    fish: BIG_ISLAND && urlParams.get('nofish') !== '1',
+    humangeo: BIG_ISLAND && urlParams.get('nohumangeo') !== '1',
+  };
   // Terrain undulation (heightAt step 2): restrained rises on the
   // island top only, same-source through heightAt so terrain mesh,
   // object landings, villager feet and shadow discs move together.
@@ -421,7 +453,7 @@ export function start(seed, regionId = 'main') {
     if (d >= 1.25) return 0;
     return -0.38 * smooth01((1.25 - d) / 0.55);
   }
-  function heightAt(x, z) {
+  function heightAtBase(x, z) {
     const r = Math.hypot(x, z);
     if (noFalloff) {
       if (r <= TERRAIN.topR) return TERRAIN.topY + undulation(x, z) + rangeH(x, z) + lakeH(x, z);
@@ -434,6 +466,16 @@ export function start(seed, regionId = 'main') {
     if (re >= TERRAIN.baseR) return TERRAIN.seaY;
     const t = (re - TERRAIN.topR) / (TERRAIN.baseR - TERRAIN.topR);
     return TERRAIN.topY + (TERRAIN.seaY - TERRAIN.topY) * smooth01(t) + rangeH(x, z) * (1 - t);
+  }
+  // Tombolo/sandspit/platform ridge fields (54-landforms) join the
+  // same heightAt source: terrain patch, landings and scatter agree
+  // offshore too. Rollback flags remove them from height and mesh
+  // together.
+  function heightAt(x, z) {
+    const y = heightAtBase(x, z);
+    if (!landFlags.tombolo && !landFlags.sandspit && !landFlags.platform) return y;
+    const g = geomorphH(x, z, landFlags);
+    return g > y ? g : y;
   }
   const groundY = (x, z, lift = 0) => heightAt(x, z) + lift;
   // Microclimate field (49-habitat): generation-time bake for ground
@@ -916,7 +958,11 @@ export function start(seed, regionId = 'main') {
   // iso-surface ambient props, +2 draw calls. ?noreefcloud=1 rollback.
   let reefCloud = null;
   if (!isIsland && new URLSearchParams(location.search).get('noreefcloud') !== '1') {
-    reefCloud = createReefCloud({ THREE, paper, seaY: TERRAIN.seaY, shoreR: TERRAIN.baseR });
+    reefCloud = createReefCloud({ THREE, paper, seaY: TERRAIN.seaY, shoreR: TERRAIN.baseR,
+      // Seed ticket: reef/cloud noise follows the world seed now
+      // (was unseeded, same shapes every world). ?noseednoise=1.
+      seedOff: urlParams.get('noseednoise') === '1' ? 0
+        : combineSeed(effectiveSeed, hashString('reef-cloud')) | 0 });
     scene.add(reefCloud.group);
   }
 
@@ -1861,6 +1907,44 @@ export function start(seed, regionId = 'main') {
     scene.add(habitat.group);
     if (window.__townplace) window.__townplace.habitat = habitat.stats;
   }
+  // Landscape layer (52-57): hydrology field, mangrove estuary,
+  // arch/cave + tombolo/spit/platform/waterfall, valley mist +
+  // stream + leading axis, fish schools, gated human geography.
+  // Visual-only, seed-deterministic via named streams, main big
+  // island only. Flags in landFlags.
+  let hydro = null, mangroveSet = null, valleySet = null, fishSet = null, humangeoSet = null;
+  if (BIG_ISLAND) {
+    const big6 = {};
+    if (landFlags.hydro) {
+      hydro = createHydro({ paper, heightAt, seedMgr, seaY: TERRAIN.seaY,
+        tidePin: urlParams.has('tide') ? Math.min(1, Math.max(-1, parseFloat(urlParams.get('tide')) || 0)) : null,
+        floodOn: urlParams.get('flood') === '1' });
+      scene.add(hydro.group); big6.hydro = hydro.stats;
+    }
+    if (landFlags.mangrove) {
+      mangroveSet = createMangrove({ paper, heightAt, seedMgr, seaY: TERRAIN.seaY });
+      scene.add(mangroveSet.group); big6.mangrove = mangroveSet.stats;
+    }
+    const landforms = createLandforms({ paper, heightAt, seedMgr, flags: landFlags, seaY: TERRAIN.seaY });
+    scene.add(landforms.group); big6.landforms = landforms.stats;
+    if (landFlags.mist || landFlags.valley || landFlags.leading) {
+      valleySet = createValley({ paper, heightAt, seedMgr, seaY: TERRAIN.seaY, flags: landFlags,
+        timeUniform: seaTime, planetUniform,
+        mistPin: urlParams.has('mist') ? Math.min(1, Math.max(0, parseFloat(urlParams.get('mist')) || 0)) : null });
+      scene.add(valleySet.group); big6.valley = valleySet.stats;
+    }
+    if (landFlags.fish) {
+      fishSet = createFish({ paper, seedMgr, seaY: TERRAIN.seaY, timeUniform: seaTime });
+      scene.add(fishSet.group); big6.fish = fishSet.stats;
+    }
+    if (landFlags.humangeo) {
+      humangeoSet = createHumangeo({ paper, heightAt, seedMgr, seaY: TERRAIN.seaY,
+        stagePin: urlParams.has('humangeo')
+          ? Math.min(3, Math.max(0, parseInt(urlParams.get('humangeo'), 10) || 0)) : null });
+      scene.add(humangeoSet.group); big6.humangeo = humangeoSet.stats;
+    }
+    if (window.__townplace) window.__townplace.big6 = big6;
+  }
   // Night mode (uyu 2026-12-18): factor n 0=day..1=night follows
   // econ.time on a 480s cycle (day to 264s, dusk to 312s, night to
   // 432s, dawn to 480s) — design decision, reversible: ?night=0..1
@@ -2654,6 +2738,11 @@ export function start(seed, regionId = 'main') {
       doves.update(now, noDoveHabit ? null : { night: nightFactor, villagers });
     }
     if (habitat && !paused) habitat.update(now, nightFactor);
+    if (hydro && !paused) hydro.update(now);
+    if (mangroveSet && !paused) mangroveSet.update(now, nightFactor);
+    if (fishSet && !paused) fishSet.update(now, nightFactor);
+    if (valleySet) valleySet.update(goldenFactor, nightFactor);
+    if (humangeoSet) humangeoSet.update(econ, goldenFactor, nightFactor);
     consoleTimer -= dt;
     if (consoleTimer <= 0) { consoleTimer = 0.25; refreshConsole(); applyConsoleOffset(); }
     // Shrine island: miko idle bob, and the fulfilled-visit reward.

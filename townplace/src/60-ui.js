@@ -139,7 +139,7 @@ export function hudText(seed, econ, extra = {}) {
 // and doll() for the villager-mesh trio built later in 40-gfx (called
 // only from button handlers, after those exist).
 export function setupConsole(ctx) {
-  const { econ, island, villagers, isIsland, seed, effectiveSeed, regionId, saveKey, proof, renderer, say, togglePlanet } = ctx;
+  const { econ, island, villagers, isIsland, seed, seedLabel, effectiveSeed, regionId, saveKey, proof, renderer, say, togglePlanet } = ctx;
   const consoleEl = document.getElementById('console');
   // P0-1: bottom drawer. Resident row holds the 4 always-visible actions
   // (+ the drawer toggle); the drawer holds the rest in three groups.
@@ -264,7 +264,7 @@ export function setupConsole(ctx) {
     const params = new URLSearchParams(location.search);
     if (target === 'shrine-island') params.set('region', 'shrine-island');
     else params.delete('region');
-    params.set('seed', String(seed));
+    params.set('seed', String(seedLabel ?? seed)); // keep string-seed label
     location.href = location.pathname + '?' + params.toString();
   }
   const consoleButtons = new Map();
@@ -305,7 +305,7 @@ export function setupConsole(ctx) {
       '## 環境（自動預填，送出前可改可刪）',
       '- 裝置：' + navigator.userAgent,
       '- 畫面：' + innerWidth + 'x' + innerHeight + ' @' + (window.devicePixelRatio || 1) + 'x',
-      '- seed：' + effectiveSeed + ' / 區域：' + regionId,
+      '- seed：' + (seedLabel ?? effectiveSeed) + ' / 區域：' + regionId,
       '- calls：' + calls + ' / tris：' + tris + ' / p95：' + p95,
     ].join('\n');
     return 'https://github.com/kttcat/ProjectGO/issues/new?title=' +
@@ -385,7 +385,7 @@ export function setupConsole(ctx) {
       if (parsed && applyHealth(econ, parsed)) say('已同步今日健康：' + (healthLine(econ) || '無加成'));
       else say('尚未同步健康：使用 iOS 捷徑開啟 ?health= 連結同步');
     }, groupSystemEl);
-    setButton('save', '💾 存檔', '', () => { if (storageSet(serializeGame(effectiveSeed, island, econ, villagers), saveKey)) say('已存檔'); else { ctx.selected = '存檔失敗'; say('存檔失敗'); } }, groupSystemEl);
+    setButton('save', '💾 存檔', '', () => { if (storageSet(serializeGame(effectiveSeed, island, econ, villagers, seedLabel), saveKey)) say('已存檔'); else { ctx.selected = '存檔失敗'; say('存檔失敗'); } }, groupSystemEl);
     const savedRaw = storageGet(saveKey);
     setButton('load', '📂 讀檔', savedRaw ? '' : '無存檔', () => { try { const raw = storageGet(saveKey); if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, effectiveSeed)) { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } else { seenBuildSeq = econ.lastBuild?.seq || 0; say('已讀檔'); villagers.forEach((v, i) => { const doll = ctx.doll(); doll.dollSaves[i] = v.doll; if (doll.villagerMeshes[i]) doll.rebuildVillager(i); else doll.addVillagerMesh(i); }); } } catch { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } }, groupSystemEl);
     // Feedback entry (subtraction: one button, no form system): opens a
@@ -394,7 +394,7 @@ export function setupConsole(ctx) {
     // Export/import save JSON (cross-device; import migrates old versions).
     setButton('export-save', '匯出存檔', '', () => {
       try {
-        const blob = new Blob([exportSaveText(effectiveSeed, island, econ, villagers)], { type: 'application/json' });
+        const blob = new Blob([exportSaveText(effectiveSeed, island, econ, villagers, seedLabel)], { type: 'application/json' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob); a.download = 'townplace-save.json'; a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);

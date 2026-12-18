@@ -9,8 +9,12 @@ const smin = (a, b, k) => {
   const h = Math.max(0, Math.min(1, 0.5 + 0.5 * (b - a) / k));
   return b * (1 - h) + a * h - k * h * (1 - h);
 };
+// World-seeded noise (seed ticket): SEED_OFF set by createReefCloud
+// from the world seed so reef/cloud shapes differ per world; 0 =
+// legacy unseeded shapes (?noseednoise=1 in 40-gfx).
+let SEED_OFF = 0;
 const hash3 = (x, y, z) => {
-  let h = (x * 374761393 + y * 668265263 + z * 1274126177) | 0;
+  let h = (x * 374761393 + y * 668265263 + z * 1274126177 + SEED_OFF) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
@@ -144,7 +148,8 @@ function dualContour(f, min, max, n) {
   return { verts, indices };
 }
 
-export function createReefCloud({ THREE, paper, seaY, shoreR = 15 }) {
+export function createReefCloud({ THREE, paper, seaY, shoreR = 15, seedOff = 0 }) {
+  SEED_OFF = seedOff | 0;
   const group = new THREE.Group();
   // Reef geometry (dual contouring), vertex-coloured: wet dark base,
   // warm grey body, mossy top.
