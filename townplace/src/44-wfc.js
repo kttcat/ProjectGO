@@ -4,6 +4,7 @@
 // contradiction after bounded restarts it returns no decor (fallback),
 // so a bad seed can never break the scene. Rollback: ?nowfc=1.
 import { mulberry32 } from './00-util.js';
+import { inDiamondClearing } from './62-diamond.js';
 
 // Tiles: 0 grass tuft, 1 flower, 2 stone, 3 empty.
 // Adjacency (symmetric): flowers cluster with flowers/grass, stones
@@ -82,7 +83,7 @@ function riverDist(island, x, z) {
 // Build instanced decor over the outer island ring (r 6..11.5, outside
 // the village core). Cells near river/trees/bushes/approach are forced
 // empty before solving. Returns { group, stats } — 3 draw calls max.
-export function createWfcDecor({ THREE, paper, groundY, island, seed }) {
+export function createWfcDecor({ THREE, paper, groundY, island, seed, diamond = false }) {
   const STEP = 1.15, EXT = 11.5;
   const cols = Math.floor((EXT * 2) / STEP) + 1;
   const masks = [], pts = [];
@@ -92,6 +93,7 @@ export function createWfcDecor({ THREE, paper, groundY, island, seed }) {
     const r = Math.hypot(x, z);
     let mask = 0b1111;
     if (r < 6 || r > 11.5 || riverDist(island, x, z) < 1.5
+      || (diamond && inDiamondClearing(x, z)) // 62-diamond clearing
       || (Math.abs(x - 3.5) < 1.1 && z > 3) // shrine approach corridor
       || blockers.some((b) => Math.hypot(b.x - x, b.z - z) < 0.95)) mask = 0b1000;
     masks.push(mask); pts.push({ x, z });
