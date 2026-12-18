@@ -21,6 +21,7 @@
 // uniform scatter, ?nocoastal=1, ?noseabirds=1 in 40-gfx).
 import * as THREE from 'three';
 import { mulberry32 } from './00-util.js';
+import { inDiamondClearing } from './62-diamond.js';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
@@ -272,6 +273,9 @@ export function createHabitat({ paper, heightAt, terrain, climate, seed, stackTo
     // far-bank trees z~11): habitat is decor, never on a plot.
     for (const p of plotSpots) if (Math.hypot(x - p.x, z - p.z) < 1.15) return true;
     if (flags.lake && Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r * 1.02) return true; // not in the lake
+    // Diamond Hill clearing (62-diamond): no habitat scatter inside
+    // r5.4; framing pines are placed explicitly by 62-diamond.
+    if (flags.diamond && inDiamondClearing(x, z)) return true;
     return false;
   };
   // Cliff arc (40-gfx basalt blocks, S..SW..W..NW): intertidal items

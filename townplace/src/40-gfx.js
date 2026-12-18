@@ -25,6 +25,7 @@ import { createFish } from './56-fish.js';
 import { createHumangeo } from './57-humangeo.js';
 import { createSky } from './58-sky.js';
 import { createWind } from './59-wind.js';
+import { createDiamond, inDiamondClearing } from './62-diamond.js';
 import { stepWorld } from './30-ai.js';
 import { defaultSave, resolveDoll } from './35-doll.js';
 import { applyPost } from './45-post.js';
@@ -344,6 +345,9 @@ export function start(seedInput, regionId = 'main') {
     coastal: !isIsland && urlParams.get('nocoastal') !== '1',
     seabirds: !isIsland && urlParams.get('noseabirds') !== '1',
     lake: BIG_ISLAND && urlParams.get('nolake') !== '1',
+    // Diamond Hill concept landmark (62-diamond); flag rides here
+    // so habitat scatter exclusion lifts with the rollback.
+    diamond: BIG_ISLAND && urlParams.get('nodiamond') !== '1',
   };
   const LIFT = { shadow: 0.015, road: 0.025, plaza: 0.03, river: 0.03, ring: 0.04, approach: 0.055 };
   // Landscape layer flags (52-hydro .. 57-humangeo, 2026-12-18 big
@@ -829,7 +833,7 @@ export function start(seedInput, regionId = 'main') {
   // WFC ground decor prototype (44-wfc): outer-ring flower/stone/grass
   // scatter by adjacency rules, decor only. ?nowfc=1 rollback.
   if (!isIsland && new URLSearchParams(location.search).get('nowfc') !== '1') {
-    const wfc = createWfcDecor({ THREE, paper, groundY, island, seed });
+    const wfc = createWfcDecor({ THREE, paper, groundY, island, seed, diamond: habitatFlags.diamond });
     scene.add(wfc.group);
     if (window.__townplace) window.__townplace.wfc = wfc.stats;
   }
@@ -854,6 +858,7 @@ export function start(seedInput, regionId = 'main') {
       if (Array.isArray(island.river) && Math.abs(z - 7.2) < 1.4) continue;
       if (Math.abs(z) < 0.9 && Math.abs(x) < 9.5) continue; // road arms
       if (Math.abs(x - 3.5) < 0.9 && z > 3.5) continue; // approach
+      if (habitatFlags.diamond && inDiamondClearing(x, z)) continue; // 62-diamond clearing
       dummy.position.set(x, heightAt(x, z), z);
       dummy.rotation.set((trand() - 0.5) * 0.5, trand() * Math.PI, (trand() - 0.5) * 0.5);
       const sc = 0.7 + trand() * 0.9;
@@ -927,6 +932,7 @@ export function start(seedInput, regionId = 'main') {
         const r = Math.hypot(x, z);
         if (r < 8 || r > 13.1) continue;
         if (Math.abs(z - 7.2) < 1.5 || (Math.abs(z) < 0.9 && Math.abs(x) < 9.5)) continue;
+        if (habitatFlags.diamond && inDiamondClearing(x, z)) continue; // 62-diamond clearing
         dummy.position.set(x, heightAt(x, z), z);
         dummy.rotation.set(0, rand() * Math.PI * 2, 0);
         const sc = 0.7 + rand() * 0.9; dummy.scale.set(sc, sc, sc);
@@ -968,6 +974,7 @@ export function start(seedInput, regionId = 'main') {
       const th = mrand() * Math.PI * 2, rr = 9 + mrand() * 4.1;
       const x = Math.cos(th) * rr, z = Math.sin(th) * rr;
       if (Math.abs(z - 7.2) < 1.4 || (Math.abs(z) < 0.9 && Math.abs(x) < 9.5)) continue;
+      if (habitatFlags.diamond && inDiamondClearing(x, z)) continue; // 62-diamond clearing
       dummy.position.set(x, heightAt(x, z), z);
       dummy.rotation.set((mrand() - 0.5) * 0.35, mrand() * Math.PI, (mrand() - 0.5) * 0.35);
       const sc = 0.65 + mrand() * 0.55; dummy.scale.set(sc, sc, sc);
@@ -1958,7 +1965,7 @@ export function start(seedInput, regionId = 'main') {
   // stream + leading axis, fish schools, gated human geography.
   // Visual-only, seed-deterministic via named streams, main big
   // island only. Flags in landFlags.
-  let hydro = null, mangroveSet = null, valleySet = null, fishSet = null, humangeoSet = null;
+  let hydro = null, mangroveSet = null, valleySet = null, fishSet = null, humangeoSet = null, diamond = null;
   if (BIG_ISLAND) {
     const big6 = {};
     if (landFlags.hydro) {
@@ -1988,6 +1995,12 @@ export function start(seedInput, regionId = 'main') {
         stagePin: urlParams.has('humangeo')
           ? Math.min(3, Math.max(0, parseInt(urlParams.get('humangeo'), 10) || 0)) : null });
       scene.add(humangeoSet.group); big6.humangeo = humangeoSet.stats;
+    }
+    // Diamond Hill concept landmark (62-diamond, uyu siting B
+    // 2026-12-18). ?nodiamond=1 rollback (scatter exclusion too).
+    if (habitatFlags.diamond) {
+      diamond = createDiamond({ paper, heightAt, seedMgr, planetUniform });
+      scene.add(diamond.group); big6.diamond = diamond.stats;
     }
     if (window.__townplace) window.__townplace.big6 = big6;
   }
@@ -2080,6 +2093,7 @@ export function start(seedInput, regionId = 'main') {
     if (night) night.setFactor(n, econ.houses ?? 1, g);
     if (sky) sky.setPhase(n, g);
     if (bridgeTraffic) bridgeTraffic.setNight(n);
+    if (diamond) diamond.setNight(n);
   }
   // Season transition (assembly-timeline shape, teaching #11 applied
   // to colour): ONE 0..1 progress drives every channel; each channel
@@ -2428,6 +2442,8 @@ export function start(seedInput, regionId = 'main') {
     [facilityMeshes.earth, '土·土木工程：解鎖道路升級 (U)'],
     [shrineGroup, '神社：淨化季節天氣懲罰、覆蓋周邊地塊'],
   ];
+  if (diamond) buildingMeshes.push([diamond.group,
+    '鑽石山（概念地標，非真地理）：西山脈坡腳的晶體山，夜間礦脈發光']);
   if (isIsland && islandHall) buildingMeshes.push([islandHall, '本殿：淨化中心，G 舉行淨化祭'], [islandTorii, '鳥居：神道島入口']);
 
   const raycaster = new THREE.Raycaster();
