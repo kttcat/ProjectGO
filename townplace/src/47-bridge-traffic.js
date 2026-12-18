@@ -61,6 +61,9 @@ export function createBridgeTraffic({ paper, deckY = 1.78, span = 46, count = 18
   // per car, tinted per instance (warm white front, red rear).
   const lampMat = paper(0xffffff);
   lampMat.vertexColors = true;
+  // Night: lamps glow warm against the dimmed deck (48-night factor).
+  lampMat.emissive = new THREE.Color(0xffd9a0);
+  lampMat.emissiveIntensity = 0;
   const lamps = new THREE.InstancedMesh(
     mergeBoxes([[0.09, 0.09, 0.09, 0xffffff, 0, 0, 0]]), lampMat, count * 4);
   lamps.name = 'bridge-lamps';
@@ -132,6 +135,7 @@ export function createBridgeTraffic({ paper, deckY = 1.78, span = 46, count = 18
       lastWrite = nowMs;
       write(nowMs);
     },
+    setNight(n) { lampMat.emissiveIntensity = n * 0.85; },
     stats: { count, get writes() { return writes; } },
   };
 }

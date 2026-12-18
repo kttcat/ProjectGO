@@ -1,0 +1,135 @@
+// 48-night: night-mode sky layer (uyu 2026-12-18).
+// SAO floor-007 buildSky lesson (independent check, sao-floor7 report):
+// gradient sky sphere + sun/moon halo so the horizon never hard-cuts
+// and day/night transitions stay smooth. Adapted to paper style:
+// one BackSide dome shader (zenith->horizon gradient, dusk warm band,
+// moon disc + halo in-shader), one Points star field, one InstancedMesh
+// of warm house windows. +3 draw calls, all opacity driven by the
+// night factor n (0 day .. 1 night) owned by 40-gfx; at n=0 every
+// layer is invisible so the day scene is unchanged.
+import * as THREE from 'three';
+
+export function createNight({ houseMeshes = [], applyPlanetBend = null } = {}) {
+  const group = new THREE.Group();
+  group.name = 'night';
+
+  // Gradient dome. Transparent with alpha=n over the flat day
+  // background: dusk cross-fades instead of snapping, and the horizon
+  // colour sits close to the night fog colour so distant mountains
+  // dissolve into it (no hard horizon line).
+  const domeMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, transparent: true, depthWrite: false, fog: false,
+    uniforms: {
+      uNight: { value: 0 },
+      uDusk: { value: 0 },
+      uZenith: { value: new THREE.Color(0x0d1d33) },
+      uHorizon: { value: new THREE.Color(0x2a4a66) },
+      uDuskGlow: { value: new THREE.Color(0xd98a5a) },
+      uMoonDir: { value: new THREE.Vector3(0.30, 0.16, -0.94).normalize() },
+      uMoon: { value: new THREE.Color(0xf4ecd8) },
+    },
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      varying vec3 vDir;
+      uniform float uNight, uDusk;
+      uniform vec3 uZenith, uHorizon, uDuskGlow, uMoonDir, uMoon;
+      void main() {
+        float h = clamp(vDir.y, -0.08, 1.0);
+        vec3 col = mix(uHorizon, uZenith, pow(max(h, 0.0), 0.62));
+        // Warm band hugging the horizon while crossing dusk/dawn.
+        col = mix(col, uDuskGlow, uDusk * pow(1.0 - abs(vDir.y), 10.0) * 0.38);
+        float md = max(dot(normalize(vDir), uMoonDir), 0.0);
+        col += uMoon * (smoothstep(0.9994, 0.99975, md) * 0.95
+                      + pow(md, 90.0) * 0.18); // disc + halo
+        gl_FragColor = vec4(col, uNight);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(170, 24, 14), domeMat);
+  dome.name = 'night-dome';
+  dome.renderOrder = -2;
+  dome.frustumCulled = false;
+  group.add(dome);
+
+  // Stars: deterministic LCG hemisphere shell, no RNG state shared
+  // with the sim. Points, 1 draw call, opacity = n.
+  const STAR_N = 350;
+  const pos = new Float32Array(STAR_N * 3);
+  let s = 20261218;
+  const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  for (let i = 0; i < STAR_N; i++) {
+    const az = rnd() * Math.PI * 2;
+    const y = 0.14 + rnd() * 0.86; // above the mountain ring
+    const r = Math.sqrt(1 - y * y) * 165;
+    pos.set([Math.cos(az) * r, y * 165, Math.sin(az) * r], i * 3);
+  }
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const starMat = new THREE.PointsMaterial({
+    color: 0xdfeaff, size: 2.0, sizeAttenuation: false,
+    transparent: true, opacity: 0, depthWrite: false, fog: false,
+  });
+  const stars = new THREE.Points(starGeo, starMat);
+  stars.name = 'night-stars';
+  stars.renderOrder = -1;
+  stars.frustumCulled = false;
+  group.add(stars);
+
+  // Warm windows: two front panes per house, unlit basic material so
+  // they glow against the dimmed toon walls. Matrices follow each
+  // house transform once; unbuilt houses scale to zero.
+  const winMat = new THREE.MeshBasicMaterial({
+    color: 0xffc46b, transparent: true, opacity: 0, fog: false,
+  });
+  if (applyPlanetBend) applyPlanetBend(winMat);
+  const per = 4; // front pair + side pair, readable any angle
+  const windows = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.17, 0.17, 0.02), winMat, Math.max(1, houseMeshes.length * per));
+  windows.name = 'night-windows';
+  windows.frustumCulled = false;
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(),
+    v = new THREE.Vector3(), sc = new THREE.Vector3(), local = new THREE.Vector3();
+  let shownHouses = -1;
+  function layoutWindows(houses) {
+    if (houses === shownHouses) return;
+    shownHouses = houses;
+    houseMeshes.forEach((h, i) => {
+      q.setFromEuler(h.rotation);
+      [[-0.26, 0.49], [0.26, 0.49], [-0.49, 0], [0.49, 0]].forEach(([lx, lz], k) => {
+        local.set(lx, 0.45, lz).applyQuaternion(q);
+        v.copy(h.position).add(local);
+        sc.setScalar(i < houses ? 1 : 0);
+        const qk = k < 2 ? q : q.clone().multiply(
+          new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)));
+        m4.compose(v, qk, sc);
+        windows.setMatrixAt(i * per + k, m4);
+      });
+    });
+    windows.instanceMatrix.needsUpdate = true;
+  }
+  layoutWindows(0);
+  group.add(windows);
+
+  group.visible = false; // day: zero draw calls until dusk
+  let factor = 0;
+  return {
+    group,
+    setFactor(n, houses = 0) {
+      factor = n;
+      domeMat.uniforms.uNight.value = Math.min(1, n * 1.6); // gradient leads the cross-fade
+      // Dusk glow peaks mid-crossing, gone at full day/night.
+      domeMat.uniforms.uDusk.value = Math.sin(Math.PI * Math.min(1, Math.max(0, n)));
+      starMat.opacity = n;
+      winMat.opacity = n;
+      group.visible = n > 0.001;
+      layoutWindows(houses);
+    },
+    stats: { get factor() { return factor; }, stars: STAR_N, windows: houseMeshes.length * per },
+  };
+}
