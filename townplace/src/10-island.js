@@ -67,7 +67,8 @@ export function createIsland(seed) {
   for (let i = 0; i < 3; i++) {
     bushes.push({ id: 'f' + i, x: (i - 1) * 2.2, z: 5.5, food: 0, regrowAt: Infinity, locked: true, farm: true, farmIndex: i });
   }
-  // Far-bank forest across the river: locked until the bridge (road Lv2).
+  // Far-bank forest across the river: locked until the bridge is built
+  // (extra build; legacy road-Lv2 saves keep it). Bridge = expansion.
   // L5: the old row (-5..5) put two trees inside the shrine corridor
   // (fb4 (3,10.5), fb5 (5,11.5)); they move just outside the corridor
   // edges (1.3 / 5.7) and nothing else moves, so the late-game wood

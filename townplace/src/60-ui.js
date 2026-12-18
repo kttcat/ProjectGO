@@ -1,6 +1,6 @@
 // 60-ui: HUD text + bottom drawer console (split cut 2: drawer moved
 // out of 40-gfx; closure state arrives via ctx, logic verbatim).
-import { contentBuildings, needProgress, facilities, populationCap, canUpgradeStage, purifyNote, orderBuild, unlockExpansion, upgradeRoad, acceptCommission, commissionReady, buildCost, recommendedAction, milestoneProgress, woodCapFor, ROAD_COSTS, MAX_FARMS, MAX_HOUSES, FACILITY_PREREQS } from './20-econ.js';
+import { contentBuildings, needProgress, facilities, populationCap, canUpgradeStage, purifyNote, orderBuild, unlockExpansion, upgradeRoad, acceptCommission, commissionReady, buildCost, recommendedAction, hasBridge, milestoneProgress, woodCapFor, ROAD_COSTS, MAX_FARMS, MAX_HOUSES, FACILITY_PREREQS } from './20-econ.js';
 import { purificationRite } from './15-region.js';
 import { serializeGame, applySave, storageGet, storageSet, healthGet, exportSaveText, importSaveText } from './55-save.js';
 import { parseHealthInput, applyHealth, isHealthActive } from './25-health.js';
@@ -42,7 +42,7 @@ export function createFeedback() {
 export function achievementsFor(econ) {
   const list = [];
   if ((econ.houses ?? 1) >= 2) list.push('安居：蓋了第二棟住宅');
-  if ((econ.roadLevel || 0) >= 2) list.push('通橋：道路升到 Lv2');
+  if (hasBridge(econ)) list.push('通橋：擴大到對岸');
   if (econ.commission) list.push(econ.commission === 'harbor' ? '港邊早市' : '山腳木工坊');
   if (econ.villagerCount >= 7) list.push('人丁興旺：人口 7');
   if ((econ.trust || 0) >= 3) list.push('受信任：信任 3');
@@ -76,7 +76,7 @@ export function goalLine(econ) {
     return `🎯 開發 75%（現 ${mature}%）· 照顧 25%（現 ${cov}%）· 連兩季拿許可`;
   }
   const stage = econ.monument < 50 ? 0 : 1;
-  if (!canUpgradeStage(econ, stage + 1)) return '🎯 🛣 升道路 Lv2，通橋砍對岸樹';
+  if (!canUpgradeStage(econ, stage + 1)) return '🎯 🛣 道路容量不足，升級道路';
   if (econ.wood < 10) return '🎯 🪵 採木，推紀念碑';
   return '🎯 🔨 推紀念碑（建造中）';
 }
@@ -96,8 +96,8 @@ export function hintLine(econ) {
     : '💡 提示：照綠色按鈕做即可';
   if (!econ.monumentPermit) return '💡 提示：蓋🏮市集／💧水井／📦倉庫推進開發'
     + (facilities(econ).fire && !facilities(econ).shrine ? '；⛩️神社擴大照顧範圍' : '')
-    + '；完成需求獲得信任、節省🪵，🛣 Lv2 通橋';
-  if (econ.monument < 50) return (econ.roadLevel || 0) < 2 ? '💡 提示：按建議按鈕推進紀念碑；🛣 Lv2 通橋' : '💡 提示：按建議按鈕推進紀念碑';
+    + '；完成需求獲得信任、節省🪵，🌉 建橋擴大到對岸';
+  if (econ.monument < 50) return !hasBridge(econ) ? '💡 提示：按建議按鈕推進紀念碑；🌉 建橋擴大到對岸' : '💡 提示：按建議按鈕推進紀念碑';
   return '';
 }
 export function resourceLine(econ) {
@@ -108,7 +108,7 @@ export function detailsLine(seed, econ) {
   const health = healthLine(econ);
   const region = econ.regionId === 'shrine-island' ? `神道島 | 祝福度 ${econ.blessing || 0}/100` : '';
   return `seed ${seed} | t ${econ.time.toFixed(0)}s | ${SEASON_NAMES[econ.season] ?? ''}·${WEATHER_NAMES[econ.weather] ?? ''}` +
-    ` | 建造 ${econ.buildOrder ? econ.buildOrder.type + ' ' + Math.floor(econ.buildOrder.progress) + '/30' : '無'} (4市集/5水井/6倉庫) | 擴張 ${econ.stats.expansions || 0}/2 (7：25木，+6樹3灌木）` + ` | tasks ${econ.stats.tasksCompleted} | 指令 ${{ none: '無', food: '食物', wood: '木材', build: '建造' }[econ.order] ?? '無'} (F/W/B/N)` +
+    ` | 建造 ${econ.buildOrder ? econ.buildOrder.type + ' ' + Math.floor(econ.buildOrder.progress) + '/30' : '無'} (4市集/5水井/6倉庫) | 擴張 ${econ.stats.expansions || 0}/3 (7：25木，+6樹3灌木）` + ` | tasks ${econ.stats.tasksCompleted} | 指令 ${{ none: '無', food: '食物', wood: '木材', build: '建造' }[econ.order] ?? '無'} (F/W/B/N)` +
     ({ festival: ' | 🎉豐收節', merchant: ' | 🧺商人交易', workshop: ' | 🔨工坊', spirit: ' | 👻遇神' }[econ.event] ?? '') +
     (econ.need ? ` | 需求 ${NEED_NAMES[econ.need.kind]} ${Math.min(needProgress(econ), econ.need.target)}/${econ.need.target} (剩 ${Math.max(0, Math.ceil(econ.need.deadline - econ.time))}s)` : '') +
     (Object.entries(contentBuildings(econ)).filter(([, v]) => v).length ? ` | 建築 ${Object.entries(contentBuildings(econ)).filter(([, v]) => v).map(([k]) => BUILDING_NAMES[k]).join('·')}` : '') +
@@ -181,12 +181,13 @@ export function setupConsole(ctx) {
     else if (primaryAction.kind === 'commission') tryCommission(primaryAction.type);
     else tryOrder(primaryAction.order);
   });
-  const CONSOLE_BUILDS = [['market', '市集'], ['well', '水井'], ['shed', '倉庫'], ['farm', '農田'], ['house', '住宅'], ['woodshop', '木工'], ['metal', '鐵工'], ['water', '水工'], ['fire', '營火'], ['earth', '土木'], ['shrine', '神社']];
+  const CONSOLE_BUILDS = [['bridge', '🌉 橋'], ['market', '市集'], ['well', '水井'], ['shed', '倉庫'], ['farm', '農田'], ['house', '住宅'], ['woodshop', '木工'], ['metal', '鐵工'], ['water', '水工'], ['fire', '營火'], ['earth', '土木'], ['shrine', '神社']];
   function buildReason(type) {
     if (econ.outcome) return '已結算';
     if (econ.buildOrder) return '施工中';
     if (type === 'farm' && (econ.farms || 0) >= MAX_FARMS) return '已達上限';
     if (type === 'house' && (econ.houses ?? 1) >= MAX_HOUSES) return '已達上限';
+    if (type === 'bridge' && hasBridge(econ)) return '已建';
     if (type !== 'farm' && type !== 'house' && contentBuildings(econ)[type]) return '已建';
     if (FACILITY_PREREQS[type] && facilities(econ)[type]) return '已建';
     const pre = FACILITY_PREREQS[type];
@@ -206,7 +207,7 @@ export function setupConsole(ctx) {
     if (econ.wood < ROAD_COSTS[level]) return `木材不足（需${ROAD_COSTS[level]}）`;
     return '';
   }
-  const BUILD_LABELS = { market: '🏮 市集', well: '💧 水井', shed: '📦 倉庫', farm: '🌾 農田', house: '🏠 住宅', woodshop: '🪚 木工坊', metal: '⚒️ 鐵工坊', water: '🚰 水工坊', fire: '🔥 營火', earth: '🏗 土木工程', shrine: '⛩️ 神社' };
+  const BUILD_LABELS = { bridge: '🌉 橋', market: '🏮 市集', well: '💧 水井', shed: '📦 倉庫', farm: '🌾 農田', house: '🏠 住宅', woodshop: '🪚 木工坊', metal: '⚒️ 鐵工坊', water: '🚰 水工坊', fire: '🔥 營火', earth: '🏗 土木工程', shrine: '⛩️ 神社' };
   // P1 blind-test fix: one plain-language effect line per building,
   // each checked against code (20-econ/30-ai), none invented.
   const BUILD_DESCS = {
@@ -219,7 +220,8 @@ export function setupConsole(ctx) {
     metal: '⏱ 採集快 20%',
     water: '🌾 交付食物 +20%',
     fire: '🤝 完成需求信任 +2；神社前置',
-    earth: '解鎖道路升級（通橋）',
+    earth: '解鎖道路升級',
+    bridge: '🌉 擴大到對岸：對岸樹林可砍（分母 +6）',
     shrine: '⛈ 壞天氣影響減半；照顧第二點',
   };
   const PREREQ_NAMES = { woodshop: '木工', metal: '鐵工', water: '水工', fire: '營火', earth: '土木' };
@@ -235,7 +237,7 @@ export function setupConsole(ctx) {
     say(econ.outcome ? '擴張：已結算' : !expansionsLeft() ? '擴張：兩塊地都已開完' : econ.wood < 25 ? '擴張：木材不足（需25）' : '擴張：現在無法擴張');
   }
   function tryRoad() {
-    if (upgradeRoad(econ)) { say(econ.roadLevel >= 2 ? '道路已升到 Lv2：橋通了，對岸樹林可砍' : '道路已升到 Lv1（容量 +1）'); return; }
+    if (upgradeRoad(econ)) { say(econ.roadLevel >= 2 ? '道路已升到 Lv2（容量 +1）' : '道路已升到 Lv1（容量 +1）'); return; }
     const reason = roadReason();
     say(reason ? `道路升級：${reason}` : '道路升級：現在無法升級');
   }
@@ -356,7 +358,7 @@ export function setupConsole(ctx) {
     setButton('speed', `⏩ ${ctx.speed}x`, '', () => { ctx.speed = ctx.speed === 1 ? 1.5 : ctx.speed === 1.5 ? 3 : 1; }, groupOrderEl);
     if (!isIsland) {
       setButton('order-none', '無指令', econ.outcome ? '已結算' : '', () => tryOrder('none', '無指令'), groupOrderEl);
-      // Drawer group 建造：11 顆，照現有 CONSOLE_BUILDS 順序.
+      // Drawer group 建造：12 顆，照現有 CONSOLE_BUILDS 順序.
       for (const [type, label] of CONSOLE_BUILDS) {
         const missing = (FACILITY_PREREQS[type] || []).filter((pp) => !(econ.built && econ.built[pp]));
         const desc = BUILD_DESCS[type] + (missing.length ? `（需${missing.map((pp) => PREREQ_NAMES[pp] ?? pp).join('＋')}）` : '');
@@ -364,7 +366,7 @@ export function setupConsole(ctx) {
       }
       // Drawer group 系統：擴張／道路／委託／區域／健康／存檔／讀檔.
       const roadLevel = econ.roadLevel || 0;
-      const roadLabel = roadLevel >= ROAD_COSTS.length ? '道路升級 Lv2' : `道路升級 Lv${roadLevel}→${roadLevel + 1}（${ROAD_COSTS[roadLevel]}木${roadLevel === 1 ? '，通橋' : ''}）`;
+      const roadLabel = roadLevel >= ROAD_COSTS.length ? '道路升級 Lv2' : `道路升級 Lv${roadLevel}→${roadLevel + 1}（${ROAD_COSTS[roadLevel]}木）`;
       setButton('expand', '擴張 25木', econ.outcome ? '已結算' : !expansionsLeft() ? '已開完' : econ.wood < 25 ? '木材不足（需25）' : '', () => tryExpand(), groupSystemEl);
       setButton('road', roadLabel, roadReason(), () => tryRoad(), groupSystemEl);
       const foodGain = Math.min(18, Math.max(0, econ.foodCap - econ.food));
