@@ -75,36 +75,36 @@ Bug or idea: [Issues](https://github.com/kttcat/ProjectGO/issues) / [Discussions
 打開瀏覽器不用安裝：
 
 - 🏡 **Townplace**——紙雕村落。📣 只做一件事：下令（🌾採糧、🪵採木、🔨建造）。📱 手機單手玩。→ https://kttcat.github.io/ProjectGO/townplace/
-- 🏙️ **尖沙咀 3D**——460 棟真建築，🚶行、🚗揸車、✈️飛。→ https://kttcat.github.io/ProjectGO/tst/
+- 🏙️ **尖沙咀 3D**——460 棟真實建築，🚶步行、🚗開車、✈️飛行。→ https://kttcat.github.io/ProjectGO/tst/
 
-**想做自己城市？** Fork 底圖、換你嘅數據：[三步驟](#fork-換你的城市三步驟)。尖沙咀只係示範。Townplace 係試玩法嘅地方。
+**想做自己的城市？** Fork 底圖、換上你的數據：[三步驟](#fork-換你的城市三步驟)。尖沙咀只是示範。Townplace 是測試玩法的地方。
 
 ## PJGO:TST（尖沙咀）
 
-750 × 1200 米、460 棟真建築，由天星碼頭廣場出發。先做網頁版，之後 Unreal Engine 5.8／穩定 6.0（舊文件「UE6」指呢個目標，唔係現行引擎）。
+750 × 1200 米、460 棟真建築，由天星碼頭廣場出發。先做網頁版，之後 Unreal Engine 5.8／穩定 6.0（舊文件「UE6」指這個目標，不是現行引擎）。
 
-- 🚶🚗✈️ 行、揸車、飛（汽車、電單車）
-- 🍜🛏 食飯、瞓覺、閒逛；有房、換裝、NPC、一隻狗
-- ☀️🌙 日夜，太陽位置跟真嘅
+- 🚶🚗✈️ 步行、開車、飛行（汽車、摩托車）
+- 🍜🛏 吃飯、睡覺、閒逛；有房間、換裝、NPC、一隻狗
+- ☀️🌙 日夜循環，太陽位置依真實位置
 - 🎚 畫質三檔：Full／Lite／uLite
 
-⌨️ WASD 行 · Shift 跑 · Space 飛 · F 上落車 · E 互動 · J 出拳
+⌨️ WASD 移動 · Shift 奔跑 · Space 飛行 · F 上下車 · E 互動 · J 出拳
 
 地圖資料：建築幾何取自香港地政總署 Open3Dhk 3D 地圖資料（空間數據共享平台 CSDI／香港地圖服務 2.0），註明來源為香港特別行政區政府即可免費使用（商業與非商業皆可）。
 
 ## Townplace
 
-紙雕村落，節奏慢，輸咗唔會重罰。背景：元朗農村（魚塘、田、村屋、祠堂），隔水望深圳灣。
+紙雕村落，節奏慢，失敗不會受到重罰。背景：元朗農村（魚塘、田、村屋、祠堂），隔水望深圳灣。
 
 目前已驗證的規則包括：
 
-- 🌾 **村落循環**：採集、建造、季節。❄️ 冬天食糧多啲，淨化減半個懲罰。
-- ⛩️ **神社＋神道島**：營火後起神社；造訪流程同 DNA 卡已通。
-- ❤️ **健康（可選）**：Apple 健康經 iOS 捷徑同步換加成。唔入勝負，唔連照玩。
-- 🏔 **遠景**：三層景深（深圳灣剪影、主島霧層；神社嗰層做緊）。
+- 🌾 **村落循環**：採集、建造、季節。❄️ 冬天食物消耗較多，淨化可減半懲罰。
+- ⛩️ **神社＋神道島**：營火後建造神社；造訪流程與 DNA 卡已完成。
+- ❤️ **健康（可選）**：Apple 健康經 iOS 捷徑同步換加成。不計入勝負，不連結也能玩。
+- 🏔 **遠景**：三層景深（深圳灣剪影、主島霧層；神社那一層製作中）。
 - 📱 **手機介面**：底部抽屜、44px 按鈕、單手玩。
 
-進度睇里程碑（循環、內容、操作、效能）。未到門檻，唔宣傳。
+進度以里程碑衡量（循環、內容、操作、效能）。未達門檻，不宣傳。
 
 ## 開發方式
 
@@ -130,11 +130,11 @@ MIT 只覆蓋這個 repo 裡的程式碼，不包括素材：角色模型是 Mix
 
 ## 開源貢獻
 
-[@kttcat](https://github.com/kttcat) 喺 [SAO 100 Floors](https://github.com/waterdolphinkiller/sao-100-floors) 做第 7 層層主，嗰邊 PR 已合併。
+[@kttcat](https://github.com/kttcat) 在 [SAO 100 Floors](https://github.com/waterdolphinkiller/sao-100-floors) 擔任第 7 層層主，那邊的 PR 已合併。
 
 [![SAO 100 Floors 第 7 層層主卡](https://waterdolphinkiller.github.io/sao-100-floors/cards/kttcat.svg)](https://github.com/waterdolphinkiller/sao-100-floors)
 
 ## 聯絡／合作
 
-有 bug 或諗法：[Issues](https://github.com/kttcat/ProjectGO/issues)／[Discussions](https://github.com/kttcat/ProjectGO/discussions)。想 fork 城市：講明邊個城市、咩數據、想做咩。
+有 bug 或想法：[Issues](https://github.com/kttcat/ProjectGO/issues)／[Discussions](https://github.com/kttcat/ProjectGO/discussions)。想 fork 城市：請說明哪個城市、什麼數據、想做什麼。
 
