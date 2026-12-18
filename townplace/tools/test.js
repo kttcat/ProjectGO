@@ -388,6 +388,17 @@ let wins = 0, losses = 0, timeouts = 0;
   // Milestone-gap: conditions met -> goal shows streak + countdown.
   g.developed = g.totalPlots; g.publicCoverage = 0.5; g.m2Streak = 1; g.time = 300; g.nextMilestoneAt = 360;
   if (!goalLine(g).includes('確認 1/2') || !goalLine(g).includes('60 秒後拿許可')) { console.log('FAIL: goal milestone progress'); failures++; }
+  // Stage line: persistent arc, current stage marked, next condition.
+  const { stageLine, hudParts } = await import('../src/60-ui.js');
+  const s0 = createEcon(5, island);
+  if (!stageLine(s0).includes('● 🌾 元朗農村') || !stageLine(s0).includes('下一階段：開發 50%')) { console.log('FAIL: stage line start'); failures++; }
+  s0.growthStage = 1; s0.developed = Math.round(s0.totalPlots * 0.6);
+  if (!stageLine(s0).includes('✓ 🌾 元朗農村') || !stageLine(s0).includes('● 🛣 修路連村') || !stageLine(s0).includes('開發 75%（現 60%）')) { console.log('FAIL: stage line mid'); failures++; }
+  s0.growthStage = 2; s0.monument = 50;
+  if (!stageLine(s0).includes('● 🌊 海港對望') || !stageLine(s0).includes('紀念碑 50%')) { console.log('FAIL: stage line harbour'); failures++; }
+  s0.monument = 100;
+  if (!stageLine(s0).includes('據點落成')) { console.log('FAIL: stage line done'); failures++; }
+  if (!hudParts(5, createEcon(5, island)).goal.includes('元朗農村')) { console.log('FAIL: stage line in hud'); failures++; }
   g.monumentPermit = true; g.wood = 50;
   if (!goalLine(g).includes('道路容量') && !goalLine(g).includes('推紀念碑')) { console.log('FAIL: goal monument'); failures++; }
 }
