@@ -320,19 +320,68 @@ export function start(seed, regionId = 'main') {
   // Planet bend is in paper(), so the disc bends with the dome.
   const topGeo = new THREE.RingGeometry(0.01, TERRAIN.topR, 72, 28);
   topGeo.rotateX(-Math.PI / 2);
+  // Slope/height sand blending (fbm audit 2026-12-18): outer ring of
+  // the top disc warms toward sand as it approaches the shore band.
+  // Vertex colour is a multiplier on the season ground tint, so the
+  // sand amount is season-aware: updateSandColors(k) fades it out in
+  // winter (k=0) so snow is not dyed yellow. Rollback: ?noshore=1.
+  const sandAmt = new Float32Array(topGeo.attributes.position.count);
+  const sandCol = new Float32Array(topGeo.attributes.position.count * 3).fill(1);
   {
     const pos = topGeo.attributes.position;
-    for (let i = 0; i < pos.count; i++) pos.setY(i, heightAt(pos.getX(i), pos.getZ(i)));
+    const noShore = new URLSearchParams(location.search).get('noshore') === '1';
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i);
+      pos.setY(i, heightAt(x, z));
+      const r = Math.hypot(x, z);
+      const t = Math.min(1, Math.max(0, (r - 10.8) / (TERRAIN.topR - 10.8)));
+      sandAmt[i] = noShore ? 0 : t * t * (3 - 2 * t) * 0.6;
+    }
     topGeo.computeVertexNormals();
   }
-  const groundTop = new THREE.Mesh(topGeo, paper(isIsland ? PALETTE.groundIsland : PALETTE.ground));
+  topGeo.setAttribute('color', new THREE.BufferAttribute(sandCol, 3));
+  function updateSandColors(k) {
+    for (let i = 0; i < sandAmt.length; i++) {
+      const a = sandAmt[i] * k;
+      sandCol[i * 3] = 1 + 0.45 * a;
+      sandCol[i * 3 + 1] = 1 + 0.22 * a;
+      sandCol[i * 3 + 2] = 1 - 0.38 * a;
+    }
+    topGeo.attributes.color.needsUpdate = true;
+  }
+  updateSandColors(1);
+  const groundTopMat = paper(isIsland ? PALETTE.groundIsland : PALETTE.ground);
+  groundTopMat.vertexColors = true;
+  const groundTop = new THREE.Mesh(topGeo, groundTopMat);
   scene.add(groundTop);
-  const rim = new THREE.Mesh(
-    new THREE.CylinderGeometry(14.2, 14.6, 0.35, 40),
-    paper(PALETTE.rim)
-  );
-  rim.position.y = TERRAIN.seaY + 0.2;
-  scene.add(rim);
+  // Shore band (uyu 2026-12-18 岸邊優化): the old cream rim cylinder
+  // sat inside the green skirt slope and was invisible — grass ran
+  // straight into the sea with a hard waterline. Replace it with a
+  // wet-sand ring that follows the slope (same heightAt source, lifted
+  // 0.02 to avoid z-fight), vertex-coloured dry sand at the top edge
+  // darkening to wet mudflat at the waterline, plus a thin foam ring
+  // just offshore. Paper() materials, so planet bend applies and the
+  // shore hugs the dome. Rollback: ?noshore=1 restores the bare slope.
+  if (new URLSearchParams(location.search).get('noshore') !== '1') {
+    const shoreGeo = new THREE.RingGeometry(14.15, 15.3, 72, 5);
+    shoreGeo.rotateX(-Math.PI / 2);
+    const dry = new THREE.Color(PALETTE.rim), wet = new THREE.Color(0xd6bd92);
+    const spos = shoreGeo.attributes.position, scol = [];
+    for (let i = 0; i < spos.count; i++) {
+      const x = spos.getX(i), z = spos.getZ(i), r = Math.hypot(x, z);
+      spos.setY(i, Math.max(heightAt(x, z), TERRAIN.seaY) + 0.02);
+      const c = dry.clone().lerp(wet, Math.min(1, Math.max(0, (r - 14.15) / 1.15)));
+      scol.push(c.r, c.g, c.b);
+    }
+    shoreGeo.setAttribute('color', new THREE.Float32BufferAttribute(scol, 3));
+    shoreGeo.computeVertexNormals();
+    const shoreMat = paper(0xffffff); shoreMat.vertexColors = true;
+    scene.add(new THREE.Mesh(shoreGeo, shoreMat));
+    const foam = new THREE.Mesh(new THREE.RingGeometry(15.28, 15.62, 72), paper(0xfdf6e9));
+    foam.rotation.x = -Math.PI / 2;
+    foam.position.y = TERRAIN.seaY + 0.03;
+    scene.add(foam);
+  }
   // RingGeometry with radial segments (not a centre-fan circle) so the
   // planet bend curves the sea smoothly and the shore ripples stay on
   // its surface instead of sinking under a linear fan interpolation.
@@ -1047,6 +1096,7 @@ export function start(seed, regionId = 'main') {
   for (const { mat, role } of seasonVegMats) (seasonTargets[role] ??= []).push(mat.color);
   let seasonFrom = {}; // role -> THREE.Color snapshot at transition start
   let seasonToIdx = seasonIdx(econ.season, 0);
+  let seasonFromIdx = seasonToIdx;
   let seasonProgress = 1;
   let seasonStartAt = null;
   function snapshotSeason() {
@@ -1069,8 +1119,14 @@ export function start(seed, regionId = 'main') {
         for (const c of targets) c.copy(from).lerp(dest, local);
       }
     }
+    // Sand blending fades out as winter arrives (season-aware).
+    const groundLocal = smooth01((seasonProgress - 0.2) / 0.7);
+    const winterness = (seasonFromIdx === 3 ? 1 : 0) * (1 - groundLocal)
+      + (seasonToIdx === 3 ? 1 : 0) * groundLocal;
+    updateSandColors(1 - winterness);
   }
   function startSeasonTransition(toIdx, now) {
+    seasonFromIdx = seasonToIdx;
     seasonFrom = snapshotSeason(); // mid-transition change: no jump back
     seasonToIdx = toIdx;
     if (noSeasonTrans) { applySeason(1); seasonStartAt = null; return; }
@@ -1080,6 +1136,7 @@ export function start(seed, regionId = 'main') {
   // Initial state: snap to the loaded season (or the harness pin pair).
   if (seasonPin !== null) {
     const fromIdx = seasonIdx(seasonParams.get('seasonfrom'), 0);
+    seasonFromIdx = fromIdx;
     seasonToIdx = seasonIdx(seasonParams.get('seasonto'), (fromIdx + 1) % 4);
     seasonFrom = Object.fromEntries(
       Object.entries(SEASON_PALETTES[fromIdx]).map(([r, hex]) => [r, new THREE.Color(hex)]));
