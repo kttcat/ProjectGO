@@ -265,7 +265,12 @@ export function canUpgradeStage(econ, nextStage) {
 export const COVERAGE_THETA = 0.25;
 export function publicCoverageFor(island, econ) {
   if (!island.townHall) return 0;
-  const plots = [...island.trees, ...island.bushes].filter((p) => !p.locked);
+  // Expansion fix C (uyu 2026-12-18): expansion plots sit outside the
+  // town-hall radius, so counting them diluted coverage below the M2
+  // theta and could make the permit unreachable (seed 1 idle). Exclude
+  // expansion plots from coverage; the maturity-ratio trade-off stays.
+  const expansionPlots = new Set((island.expansions || []).flatMap((e) => e.items));
+  const plots = [...island.trees, ...island.bushes].filter((p) => !p.locked && !expansionPlots.has(p));
   const shrineOn = !!(econ && island.shrine && econ.built && econ.built.shrine);
   const covered = plots.filter((p) =>
     Math.hypot(p.x - island.townHall.x, p.z - island.townHall.z) <= island.townHall.radius ||
