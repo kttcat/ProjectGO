@@ -166,12 +166,16 @@ export function createIsland(seed) {
   // Permit reachability: public coverage (main plots within townHall
   // radius 8) must clear COVERAGE_THETA 0.25 in 20-econ, or the monument
   // permit can never unlock (seed 1 measured 15/62 = 0.23 after the
-  // spacing fixes above, timeout). Guarantee >= 18/62 by relocating the
-  // farthest uncovered plots to clear spots inside the radius.
+  // spacing fixes above, timeout). Guarantee coverage >= 18/62
+  // (~0.29, theta 0.25 + margin) by relocating the farthest
+  // uncovered plots inside the radius. Ratio, not a hard 18
+  // (external review 2026-12-18): plot counts changing must not
+  // silently void the guarantee. 62 plots -> ceil(62*18/62)=18.
   {
     const main = trees.concat(bushes).filter((o) => !o.locked);
+    const coveredTarget = Math.ceil(main.length * 18 / 62);
     let covered = main.filter((o) => Math.hypot(o.x, o.z) <= 8).length;
-    while (covered < 18) {
+    while (covered < coveredTarget) {
       const far = main
         .filter((o) => Math.hypot(o.x, o.z) > 8)
         .sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z))[0];
