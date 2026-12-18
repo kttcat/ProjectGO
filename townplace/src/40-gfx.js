@@ -948,8 +948,31 @@ export function start(seed, regionId = 'main') {
   // ONE vertex-colour geometry shared by all six houses (bake method,
   // same as the distant silhouettes), so detail goes up while draw
   // calls go down (2 meshes/house -> 1). Door faces the village centre.
-  const houseGeo = (() => {
-    const parts = [
+  // Bake helper (Muse bake method): parts -> one vertex-colour geometry.
+  const bakeParts = (parts) => {
+    const pos = [], nor = [], col = [];
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    for (const [geo0, hex, x, y, z, ry] of parts) {
+      const geo = geo0.index ? geo0.toNonIndexed() : geo0;
+      e.set(0, ry, 0); q.setFromEuler(e);
+      m4.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1));
+      geo.applyMatrix4(m4);
+      const pp = geo.attributes.position, nn = geo.attributes.normal;
+      const c = new THREE.Color(hex);
+      for (let i = 0; i < pp.count; i++) {
+        pos.push(pp.getX(i), pp.getY(i), pp.getZ(i));
+        nor.push(nn.getX(i), nn.getY(i), nn.getZ(i));
+        col.push(c.r, c.g, c.b);
+      }
+    }
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    merged.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    merged.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    merged.computeBoundingSphere();
+    return merged;
+  };
+  const houseGeo = bakeParts([
       // [geometry, colour, x, y, z, rotY]
       [new THREE.BoxGeometry(0.98, 0.1, 0.98), 0xc9a17a, 0, 0.05, 0, 0], // plinth
       [new THREE.BoxGeometry(0.9, 0.7, 0.9), 0xf7ead1, 0, 0.35, 0, 0], // walls
@@ -963,29 +986,7 @@ export function start(seed, regionId = 'main') {
       [new THREE.BoxGeometry(0.04, 0.16, 0.16), 0x8fc1d4, 0.46, 0.45, 0, 0], // window side
       [new THREE.BoxGeometry(0.14, 0.3, 0.14), 0xa08b76, 0.24, 1.08, -0.18, 0], // chimney
       [new THREE.BoxGeometry(0.2, 0.05, 0.2), 0x8a6d4b, 0.24, 1.24, -0.18, 0], // chimney cap
-    ];
-    const pos = [], nor = [], col = [];
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-    for (const [geo0, hex, x, y, z, ry] of parts) {
-      const geo = geo0.index ? geo0.toNonIndexed() : geo0;
-      e.set(0, ry, 0); q.setFromEuler(e);
-      m4.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(1, 1, 1));
-      geo.applyMatrix4(m4);
-      const p = geo.attributes.position, n = geo.attributes.normal;
-      const c = new THREE.Color(hex);
-      for (let i = 0; i < p.count; i++) {
-        pos.push(p.getX(i), p.getY(i), p.getZ(i));
-        nor.push(n.getX(i), n.getY(i), n.getZ(i));
-        col.push(c.r, c.g, c.b);
-      }
-    }
-    const merged = new THREE.BufferGeometry();
-    merged.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    merged.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    merged.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    merged.computeBoundingSphere();
-    return merged;
-  })();
+  ]);
   const houseMat = paper(0xffffff);
   houseMat.vertexColors = true;
   const houseMeshes = [];
@@ -1019,14 +1020,29 @@ export function start(seed, regionId = 'main') {
   wellMesh.add(wellRing, wellRoof);
   wellMesh.position.set(-2.0, heightAt(-2.0, 1.2), 1.2);
   scene.add(wellMesh);
-  const shedMesh = new THREE.Group();
-  const shedBody = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.8, 0.9), paper(0xc9a17a));
-  shedBody.position.y = 0.4;
-  const shedRoof = new THREE.Mesh(new THREE.ConeGeometry(0.85, 0.4, 4), paper(0x8a6d4b));
-  shedRoof.rotation.y = Math.PI / 4;
-  shedRoof.position.y = 1.0;
-  shedMesh.add(shedBody, shedRoof);
+  // Shed detail pass (same bake method as houses): plinth, eave trim,
+  // double door + crossbar, ramp, side windows and stacked crates
+  // baked into ONE vertex-colour mesh (2 meshes -> 1), door faces the
+  // village centre so the warehouse reads as storage, not a blank box.
+  const shedGeo = bakeParts([
+    [new THREE.BoxGeometry(1.08, 0.1, 0.98), 0x9a7b5a, 0, 0.05, 0, 0], // plinth
+    [new THREE.BoxGeometry(1.0, 0.8, 0.9), 0xc9a17a, 0, 0.4, 0, 0], // walls
+    [new THREE.BoxGeometry(1.14, 0.07, 1.04), 0x8a6d4b, 0, 0.82, 0, 0], // eave trim
+    [new THREE.ConeGeometry(0.85, 0.4, 4), 0x8a6d4b, 0, 1.05, 0, Math.PI / 4], // roof
+    [new THREE.BoxGeometry(0.24, 0.52, 0.04), 0x7a4f2a, -0.13, 0.31, 0.46, 0], // door L
+    [new THREE.BoxGeometry(0.24, 0.52, 0.04), 0x86582f, 0.13, 0.31, 0.46, 0], // door R
+    [new THREE.BoxGeometry(0.56, 0.07, 0.05), 0x5d3d20, 0, 0.42, 0.47, 0], // crossbar
+    [new THREE.BoxGeometry(0.6, 0.05, 0.24), 0xb8c0c8, 0, 0.025, 0.56, 0], // ramp
+    [new THREE.BoxGeometry(0.04, 0.18, 0.18), 0x8fc1d4, -0.51, 0.55, 0, 0], // window side
+    [new THREE.BoxGeometry(0.04, 0.18, 0.18), 0x8fc1d4, 0.51, 0.55, 0, 0], // window side
+    [new THREE.BoxGeometry(0.28, 0.28, 0.28), 0xb08954, 0.68, 0.14, 0.32, 0], // crate
+    [new THREE.BoxGeometry(0.22, 0.22, 0.22), 0xc9a17a, 0.68, 0.39, 0.32, 0.4], // crate top
+  ]);
+  const shedMat = paper(0xffffff);
+  shedMat.vertexColors = true;
+  const shedMesh = new THREE.Mesh(shedGeo, shedMat);
   shedMesh.position.set(-2.0, heightAt(-2.0, -1.6), -1.6);
+  shedMesh.rotation.y = Math.atan2(2.0, 1.6); // door (+z) faces centre
   scene.add(shedMesh);
   // Five-element facilities + plaza/roads (road level from the earth
   // skill). Simple paper shapes in element colours around the centre.
@@ -1562,7 +1578,7 @@ export function start(seed, regionId = 'main') {
       }
       if (!isIsland && h.object === monumentMesh) { selected = `紀念碑：${econ.monument}/100`; break; }
       let buildingHit = false;
-      for (const [g, text] of buildingMeshes) if (g.visible && g.children.includes(h.object)) { selected = text; buildingHit = true; break; }
+      for (const [g, text] of buildingMeshes) if (g.visible && (g === h.object || g.children.includes(h.object))) { selected = text; buildingHit = true; break; }
       if (buildingHit) break;
       let matched = false;
       // Instanced vegetation: instanceId is the tree/bush index.
