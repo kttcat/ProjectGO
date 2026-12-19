@@ -1,18 +1,16 @@
-# Townplace world-pack — The Seed ecosystem registration candidate #002.
-# Schema: waterdolphinkiller/the-seed templates/world-pack.yaml (checked 2026-12-14).
-# Naming decision 2026-12-14: public name is Townplace; ProjectGO is repo name only.
-# world_id kept as project-go to avoid breaking the open registration PR #3.
+# Townplace world-pack — The Seed ecosystem world pack #002.
+# Schema: waterdolphinkiller/the-seed kernel/world-pack.schema.yaml
+#         + templates/world-pack.yaml (checked 2026-12-19, main b1a9a9b).
+# Public name is Townplace; ProjectGO is the repository name only.
+# world_id stays "project-go" so the existing #002 registration holds.
 schema: "the-seed/world-pack/v1"
 world_id: "project-go"
 display_name: "Townplace"
-genre: "urban_fantasy"  # 都市奇幻 (user decision 2026-12-14; extra field, warn-only)
+genre: "urban_fantasy"  # extra field, warn-only
 version: "0.2.0"
-# Licence alignment 2026-12-15: code MIT; world-pack content CC-BY-SA-4.0,
-# matching manifest assetsLicence default. Data layer never covered by
-# default: source.licence/attribution/redistribution stay explicit per pack.
 license_content: "CC-BY-SA-4.0"
 license_code: "MIT"
-non_commercial: false  # base map + system is the commercial layer; content stays CC-BY-SA
+non_commercial: false
 
 topology:
   type: "archipelago"
@@ -23,14 +21,17 @@ ruleset:
   combat_model: "social_crafting"
   magic_system: "none"
   permadeath_mode: "none"
-  currency_name: "settlement_tokens"  # provisional name, defined in conversion-profile.md
+  currency_name: "settlement_tokens"
   skill_proficiency_cap: 1000
 
 nexus_compatibility:
   accepts_inbound_avatars: true
   exports_outbound_avatars: true
-  # Proposed profile, spec in conversion-profile.md; registration pending
-  # maintainer decision in the-seed. Not yet a registered profile.
   conversion_profile: "social_crafting_v1"
   strip_world_exclusive_items: true
   preserve_skill_proficiency_ratio: 0.85
+
+x_townplace:
+  positioning: "Urban Fantasy archipelago · Social Crafting Settlement"
+  player_definition: "world-pack/player.md"
+  save_profile: "world-pack/save-profile.yaml"

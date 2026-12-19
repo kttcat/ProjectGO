@@ -29,3 +29,7 @@ system modules. No real-money purchase path declared.
 1. Register social_crafting_v1, or fold into an existing profile?
 2. Reputation-tier mapping for inbound combat levels acceptable?
 3. Currency name final, or rename to match ecosystem convention?
+
+## Player framing
+
+Inbound avatars arrive as outsiders and witnesses (see player.md): identity carries over, combat power does not convert into settlement standing, witness log starts empty. Outbound, witness log and world flags stay local; only the Nexus packet subset travels.
