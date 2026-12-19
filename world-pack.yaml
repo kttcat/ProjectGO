@@ -3,10 +3,12 @@
 #         + templates/world-pack.yaml (checked 2026-12-19, main b1a9a9b).
 # Public name is Townplace; ProjectGO is the repository name only.
 # world_id stays "project-go" so the existing #002 registration holds.
+# Townplace-specific extension data lives in world-pack/townplace-extension.yaml:
+# the-seed validator treats unknown top-level keys as an error (no x_ exception),
+# so no extension keys may be added to this manifest.
 schema: "the-seed/world-pack/v1"
 world_id: "project-go"
 display_name: "Townplace"
-genre: "urban_fantasy"  # extra field, warn-only
 version: "0.2.0"
 license_content: "CC-BY-SA-4.0"
 license_code: "MIT"
@@ -30,8 +32,3 @@ nexus_compatibility:
   conversion_profile: "social_crafting_v1"
   strip_world_exclusive_items: true
   preserve_skill_proficiency_ratio: 0.85
-
-x_townplace:
-  positioning: "Urban Fantasy archipelago · Social Crafting Settlement"
-  player_definition: "world-pack/player.md"
-  save_profile: "world-pack/save-profile.yaml"

@@ -1,0 +1,10 @@
+# Townplace-specific extension data, kept OUT of ../world-pack.yaml:
+# the-seed validator treats unknown top-level keys in the manifest as an
+# error (world-pack-format.md: unknown keys are an error, no x_ exception).
+# This file is not part of the the-seed schema; it only indexes Townplace
+# documents for local tooling and readers.
+townplace:
+  genre: "urban_fantasy"
+  positioning: "Urban Fantasy archipelago · Social Crafting Settlement"
+  player_definition: "world-pack/player.md"
+  save_profile: "world-pack/save-profile.yaml"
