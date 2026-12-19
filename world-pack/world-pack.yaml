@@ -2,10 +2,12 @@
 # Schema: waterdolphinkiller/the-seed templates/world-pack.yaml (checked 2026-12-14).
 # Naming decision 2026-12-14: public name is Townplace; ProjectGO is repo name only.
 # world_id kept as project-go to avoid breaking the open registration PR #3.
+# Townplace-specific extension data (incl. genre) lives in
+# townplace-extension.yaml: the-seed validator treats unknown top-level
+# keys as an error (no x_ exception), so no extension keys in this manifest.
 schema: "the-seed/world-pack/v1"
 world_id: "project-go"
 display_name: "Townplace"
-genre: "urban_fantasy"  # 都市奇幻 (user decision 2026-12-14; extra field, warn-only)
 version: "0.2.0"
 # Licence alignment 2026-12-15: code MIT; world-pack content CC-BY-SA-4.0,
 # matching manifest assetsLicence default. Data layer never covered by
