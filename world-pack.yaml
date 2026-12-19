@@ -10,7 +10,7 @@ genre: "urban_fantasy"  # extra field, warn-only
 version: "0.2.0"
 license_content: "CC-BY-SA-4.0"
 license_code: "MIT"
-non_commercial: false
+non_commercial: false  # base map + system is the commercial layer; content stays CC-BY-SA, data layer labelled per pack
 
 topology:
   type: "archipelago"

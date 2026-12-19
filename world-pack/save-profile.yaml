@@ -1,6 +1,6 @@
 # Townplace save profile — world-pack-local proposal (v0.2 draft).
 schema: "townplace/save-profile/v0.2-draft"
-layoutVersion: 1
+layoutVersion: 1  # camelCase deliberate: mirrors the actual save field in townplace/src/55-save.js
 world_id: "project-go"
 player:
   avatar_id: "example_outsider"
@@ -24,6 +24,8 @@ titles: []
 vaulted_origin_assets:
   currency_vaulted: true
   exclusive_items_count: 0
+# Import rules only — this section is validation policy, not player save
+# data, and is never written into a save file.
 import_validation:
   reject_unknown_major_layout: true
   reject_out_of_range: true

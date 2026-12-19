@@ -1,8 +1,9 @@
-# social_crafting_v1 — conversion profile proposal (provisional)
+# social_crafting_v1 — conversion profile (provisional)
 
-Status: proposal only. This profile is not registered in the-seed yet;
-registration is the maintainer's decision (asked in registration PR #3).
-Until registered, cross-world conversion does not run.
+Status: registered in the-seed as a provisional profile
+(seed/profiles/social_crafting_v1.yaml, status: provisional; merged
+2026-12-16). Cross-world conversion does not run until the profile
+leaves provisional status.
 
 ## Inbound (other world → Townplace)
 - Avatar identity and display name carry over.
@@ -26,7 +27,7 @@ crafting and city-pack contribution; spent on plots, materials and
 system modules. No real-money purchase path declared.
 
 ## Open questions for maintainer
-1. Register social_crafting_v1, or fold into an existing profile?
+1. What criteria promote social_crafting_v1 from provisional to stable?
 2. Reputation-tier mapping for inbound combat levels acceptable?
 3. Currency name final, or rename to match ecosystem convention?
 
