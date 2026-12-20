@@ -1,4 +1,6 @@
-# PJGO:TST / Townplace
+# ProjectGO
+
+Interactive 3D city prototypes built with Web + Three.js, exploring how public spatial data, real-time simulation, and urban design can verify each other. Two separate prototypes live here: a walkable Tsim Sha Tsui street demo, and Townplace, a demonstration world and place for connection.
 
 [繁體中文](#繁體中文)
 
@@ -7,11 +9,11 @@ Play in your browser, no install:
 - 🏡 **Townplace** — papercraft village. 📣 One verb: give orders (🌾 food, 🪵 wood, 🔨 build). 📱 One-handed on mobile. → https://kttcat.github.io/ProjectGO/townplace/
 - 🏙️ **Tsim Sha Tsui 3D** — 460 real buildings. 🚶 Walk, 🚗 drive, ✈️ fly. → https://kttcat.github.io/ProjectGO/tst/
 
-**Want your own city?** Fork the base, swap in your data: [three steps](#fork-it-your-city-in-three-steps). Tsim Sha Tsui is just the demo. Townplace is where the rules get tested first.
+**Want your own city?** Fork the base, swap in your data: [three steps](#fork-it-your-city-in-three-steps). Tsim Sha Tsui is the street-level demo; Townplace is the demonstration world of the-seed — a place to show the system and connect people, not a product for sale.
 
 ## PJGO:TST (Tsim Sha Tsui)
 
-750 x 1200 m, 460 real buildings, start at the Star Ferry Pier plaza. Web prototype first; Unreal Engine 5.8 / stable 6.0 later ("UE6" in old notes = that target, not a current engine).
+750 x 1200 m, 460 real buildings reconciled against the source data, with 148 ground-level / podium repairs so the city massing lands as a walkable street interface at eye height. Start at the Star Ferry Pier plaza. Current stack: Web + Three.js in the browser, no install.
 
 - 🚶🚗✈️ Walk, drive, fly (cars, motorcycles)
 - 🍜🛏 Eat, sleep, wander; a room, outfits, NPCs, a dog
@@ -24,9 +26,9 @@ Map data: building geometry from the Hong Kong Lands Department Open3Dhk 3D map 
 
 ## Townplace
 
-Papercraft village, slow pace, no harsh failure. Setting: Yuen Long farmland (fish ponds, fields, village houses, ancestral hall), Shenzhen Bay skyline across the water.
+Papercraft village, slow pace, no harsh failure. Townplace is the demonstration world of the-seed: an urban-fantasy, healing papercraft setting (Yuen Long farmland — fish ponds, fields, village houses, ancestral hall — with the Shenzhen Bay skyline across the water) that shows the world-pack system in a real place. Cities and systems are split into claimable, verifiable modules declared in a manifest and checked by validation before they enter the world.
 
-Rules validated so far:
+What is in the demonstration world so far:
 
 - 🌾 **Village loop**: gather, build, seasons. ❄️ Winter eats more food; purification halves that penalty.
 - ⛩️ **Shrine + island**: shrine after the campfire; island visit flow and DNA card work.
@@ -72,16 +74,18 @@ Bug or idea: [Issues](https://github.com/kttcat/ProjectGO/issues) / [Discussions
 
 # 繁體中文
 
+以 Web + Three.js 建置的互動 3D 城市原型，探索公開空間資料、即時互動模擬與城市設計如何互相驗證。這裡有兩個分流原型：可步行的尖沙咀街道 demo，以及 Townplace——the-seed 的示範世界與連結場。
+
 打開瀏覽器不用安裝：
 
 - 🏡 **Townplace**——紙雕村落。📣 只做一件事：下令（🌾採糧、🪵採木、🔨建造）。📱 手機單手玩。→ https://kttcat.github.io/ProjectGO/townplace/
 - 🏙️ **尖沙咀 3D**——460 棟真實建築，🚶步行、🚗開車、✈️飛行。→ https://kttcat.github.io/ProjectGO/tst/
 
-**想做自己的城市？** Fork 底圖、換上你的數據：[三步驟](#fork-換你的城市三步驟)。尖沙咀只是示範。Townplace 是測試玩法的地方。
+**想做自己的城市？** Fork 底圖、換上你的數據：[三步驟](#fork-換你的城市三步驟)。尖沙咀是街道尺度的示範；Townplace 是 the-seed 的示範世界——展示系統、連結人的場，不是拿來賣的產品。
 
 ## PJGO:TST（尖沙咀）
 
-750 × 1200 米、460 棟真建築，由天星碼頭廣場出發。先做網頁版，之後 Unreal Engine 5.8／穩定 6.0（舊文件「UE6」指這個目標，不是現行引擎）。
+750 × 1200 米、460 棟真實建築已與來源資料對帳，並修補 148 處地面層／裙樓落差，讓城市量體落地為人眼高度可步行的街道介面。由天星碼頭廣場出發。現行技術棧：Web + Three.js，瀏覽器即開、免安裝。
 
 - 🚶🚗✈️ 步行、開車、飛行（汽車、摩托車）
 - 🍜🛏 吃飯、睡覺、閒逛；有房間、換裝、NPC、一隻狗
@@ -94,9 +98,9 @@ Bug or idea: [Issues](https://github.com/kttcat/ProjectGO/issues) / [Discussions
 
 ## Townplace
 
-紙雕村落，節奏慢，失敗不會受到重罰。背景：元朗農村（魚塘、田、村屋、祠堂），隔水望深圳灣。
+紙雕村落，節奏慢，失敗不會受到重罰。Townplace 是 the-seed 的示範世界：都市奇幻、紙雕、治療系的場景（元朗農村——魚塘、田、村屋、祠堂——隔水望深圳灣），用一個真實地方展示 world-pack 系統。城市與系統拆成可認領、可驗證的模組，以 manifest 宣告、經 validate 檢查後才進入世界。
 
-目前已驗證的規則包括：
+示範世界目前包含：
 
 - 🌾 **村落循環**：採集、建造、季節。❄️ 冬天食物消耗較多，淨化可減半懲罰。
 - ⛩️ **神社＋神道島**：營火後建造神社；造訪流程與 DNA 卡已完成。
