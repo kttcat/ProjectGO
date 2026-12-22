@@ -1,5 +1,6 @@
-// Four-tile streaming trial (?tiles=1, default off): hides the
-// current city and streams the 11-SW-4B/5A/4D/5C atlas4096 ETC1S
+// Eight-tile streaming trial (?tiles=1, default off): hides the
+// current city and streams the 11-SW-4B/5A/4D/5C + 11-SW-5B/
+// 11-SE-1A/11-NW-25D/11-NE-21C (Whampoa) atlas4096 ETC1S
 // tiles from R2 around the player. Rect distance <=120m loads,
 // >200m unloads (80m hysteresis band); a resident tile pinned by a
 // resident seam-neighbour stays within a 320m band so cross-seam
@@ -23,8 +24,19 @@ const TILES = {
   '5A': { file: '5a-atlas4096-etc1s.glb', bytes: 18739448, rect: [375, -300, 1125, 300] },
   '4D': { file: '4d-atlas4096-etc1s.glb', bytes: 8198704, rect: [-375, 300, 375, 900] },
   '5C': { file: '5c-atlas4096-etc1s.glb', bytes: 2326212, rect: [375, 300, 1125, 900] },
+  '5B': { file: '5b-atlas4096-etc1s.glb', bytes: 5135120, rect: [1125, -300, 1875, 300] },
+  '1A': { file: '1a-atlas4096-etc1s.glb', bytes: 136308, rect: [1875, -300, 2625, 300] },
+  '25D': { file: '25d-atlas4096-etc1s.glb', bytes: 30141496, rect: [1125, -900, 1875, -300] },
+  '21C': { file: '21c-atlas4096-etc1s.glb', bytes: 19491348, rect: [1875, -900, 2625, -300] },
 };
-const NEIGHBORS = { '4B': ['5A', '4D'], '5A': ['4B', '5C'], '4D': ['4B', '5C'], '5C': ['5A', '4D'] };
+// Known gap: the cell north of 5A (x 375..1125, z -900..-300,
+// 11-NW-25C candidate) has no tile; 12 buildings protrude into it
+// and will hang over empty ground. Explicitly not loaded here.
+const NEIGHBORS = {
+  '4B': ['5A', '4D'], '5A': ['4B', '5C', '5B'], '4D': ['4B', '5C'],
+  '5C': ['5A', '4D'], '5B': ['5A', '1A', '25D'], '1A': ['5B', '21C'],
+  '25D': ['5B', '21C'], '21C': ['25D', '1A'],
+};
 const LOAD_R = 120, UNLOAD_R = 200, PIN_R = UNLOAD_R + 120;
 const distToRect = (x, z, [x0, z0, x1, z1]) =>
   Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
@@ -46,11 +58,12 @@ function buildOverlay() {
  z-index:40;pointer-events:none;transition:opacity .6s}
 #tiles-preheat.done{opacity:0}
 #tiles-preheat .title{font-weight:bold;letter-spacing:.08em;margin-bottom:8px}
-#tiles-minimap{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-bottom:8px}
-#tiles-minimap .tile{height:44px;border:2px solid #555;display:flex;align-items:center;
+#tiles-minimap{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin-bottom:8px}
+#tiles-minimap .tile{height:34px;font-size:11px;border:2px solid #555;display:flex;align-items:center;
  justify-content:center;color:#888;background:#1a2028;transition:all .5s}
 #tiles-minimap .tile.loading{border-color:#e8c832;color:#e8c832;animation:tiles-pulse .8s infinite alternate}
 #tiles-minimap .tile.on{border-color:#f2ead8;color:#111;background:#e8c832}
+#tiles-minimap .tile.gap{border-style:dashed;color:#555;background:transparent}
 @keyframes tiles-pulse{from{opacity:.45}to{opacity:1}}
 #tiles-barwrap{height:6px;background:#333;margin-bottom:6px}
 #tiles-bar{height:100%;width:0;background:#e8c832;transition:width .4s}
@@ -63,8 +76,12 @@ function buildOverlay() {
   overlay.innerHTML = `
  <div class="title">地圖預熱中 <button id="tiles-skip">跳過</button></div>
  <div id="tiles-minimap">
+  <div class="tile gap">—</div><div class="tile gap">25C?</div>
+  <div class="tile" data-tile="25D">25D</div><div class="tile" data-tile="21C">21C</div>
   <div class="tile" data-tile="4B">4B</div><div class="tile" data-tile="5A">5A</div>
+  <div class="tile" data-tile="5B">5B</div><div class="tile" data-tile="1A">1A</div>
   <div class="tile" data-tile="4D">4D</div><div class="tile" data-tile="5C">5C</div>
+  <div class="tile gap">—</div><div class="tile gap">—</div>
  </div>
  <canvas id="tiles-silk" width="276" height="22"></canvas>
  <div id="tiles-barwrap"><div id="tiles-bar"></div></div>
