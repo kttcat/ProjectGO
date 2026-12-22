@@ -32,7 +32,7 @@
 *{box-sizing:border-box}html,body{margin:0;padding:0;overflow-x:clip}
 body{font-family:"Jost","Noto Sans TC",sans-serif;background:#f8f5f1;color:#333033;min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
 ::selection{background:#dfaeb1;color:#333033}
-main{text-shadow:0 0 12px rgba(248,245,241,.95),0 0 4px rgba(248,245,241,.9);width:100%;max-width:880px;position:relative;z-index:1}#bg{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+main{text-shadow:0 0 18px rgba(248,245,241,1),0 0 10px rgba(248,245,241,.98),0 0 3px rgba(248,245,241,.95);width:100%;max-width:880px;position:relative;z-index:1}#bg{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;filter:blur(2.5px) saturate(90%) opacity(.55);transform:scale(1.02)}
 header{text-align:left;margin:24px 0 28px;border:none;padding:clamp(36px,8vw,72px) 0;background:transparent}
 h1{font-family:"Jost",sans-serif;font-weight:300;font-size:clamp(36px,7vw,56px);line-height:1;margin:0 0 16px;letter-spacing:.04em}
 .tag{font-size:13px;letter-spacing:.22em;text-transform:uppercase;line-height:1.9;margin:0;color:#9a8f8b}
@@ -100,12 +100,23 @@ footer a{color:#333033;text-decoration:none;border-bottom:1px solid #c48287}
 <div id="live2d-notice" style="display:none">This content uses sample data owned and copyrighted by Live2D Inc. The sample data are utilized in accordance with terms and conditions set by Live2D Inc. This content itself is created at the author’s sole discretion.</div>
 <script type="module" src="./live2d-test/main.js"></script>
 <script>
-(()=>{const c=document.getElementById('bg'),x=c.getContext('2d');let w,h,pts=[];
-function rs(){w=c.width=innerWidth*devicePixelRatio;h=c.height=innerHeight*devicePixelRatio;pts=Array.from({length:1600},()=>{const r=(0.12+Math.random()*0.34)*Math.min(w,h),a=Math.random()*6.283;return{x:w/2+Math.cos(a)*r,y:h*0.38+Math.sin(a)*r*0.72,s:Math.random()*3+1}})}
+(()=>{const c=document.getElementById('bg'),x=c.getContext('2d');let w,h,pts=[],mx=-9999,my=-9999;
+function rs(){const d=Math.min(devicePixelRatio||1,2);w=c.width=innerWidth*d;h=c.height=innerHeight*d;c.dataset.d=d;
+const hubs=Array.from({length:14},()=>({x:w*(0.12+Math.random()*0.76),y:h*(0.12+Math.random()*0.62)}));
+pts=Array.from({length:900},(_,i)=>{const hb=hubs[i%hubs.length],a=Math.random()*6.283,r=Math.pow(Math.random(),0.6)*Math.min(w,h)*0.16;
+return{x:hb.x+Math.cos(a)*r,y:hb.y+Math.sin(a)*r*0.72,vx:0,vy:0,hx:hb.x+Math.cos(a)*r,hy:hb.y+Math.sin(a)*r*0.72,s:Math.random()*2.4+0.8,hub:i<14}})}
 addEventListener('resize',rs);rs();
-(function draw(t){x.clearRect(0,0,w,h);
-for(let s=0;s<6;s++){x.beginPath();for(let i=0;i<=80;i++){const u=i/80,px=w*(0.15+u*0.7),py=h*0.38+Math.sin(u*9+s*1.7+t*0.00045)+Math.sin(u*4-t*0.0003)*0.4*h*0.16+(s-2.5)*h*0.035;i?x.lineTo(px,py):x.moveTo(px,py)}x.strokeStyle=s===0?'rgba(196,130,135,.9)':'rgba(147,167,216,.75)';x.lineWidth=devicePixelRatio*1.6;x.stroke()}
-for(const p of pts){x.fillStyle='rgba(51,48,51,.8)';x.fillRect(p.x+Math.sin(t*0.0004+p.y)*8,p.y+Math.cos(t*0.0003+p.x)*6,p.s*devicePixelRatio,p.s*devicePixelRatio)}
+addEventListener('pointermove',e=>{const d=+c.dataset.d;mx=e.clientX*d;my=e.clientY*d});
+addEventListener('pointerleave',()=>{mx=my=-9999});
+(function draw(t){x.clearRect(0,0,w,h);const d=+c.dataset.d;
+for(let s=0;s<6;s++){x.beginPath();for(let i=0;i<=80;i++){const u=i/80,px=w*(0.15+u*0.7),py=h*0.38+Math.sin(u*9+s*1.7+t*0.00045)+Math.sin(u*4-t*0.0003)*0.4*h*0.16+(s-2.5)*h*0.035;i?x.lineTo(px,py):x.moveTo(px,py)}x.strokeStyle=s===0?'rgba(196,130,135,.9)':'rgba(147,167,216,.75)';x.lineWidth=d*1.6;x.stroke()}
+for(const p of pts){const dx=p.x-mx,dy=p.y-my,dist=Math.hypot(dx,dy),R=140*d;
+if(dist<R&&dist>1){const f=(1-dist/R)*2.2;p.vx+=dx/dist*f;p.vy+=dy/dist*f}
+p.vx+=(p.hx-p.x)*0.012;p.vy+=(p.hy-p.y)*0.012;p.vx*=0.88;p.vy*=0.88;p.x+=p.vx+Math.sin(t*0.0004+p.hy)*0.25;p.y+=p.vy+Math.cos(t*0.0003+p.hx)*0.2}
+x.lineWidth=d*0.7;
+for(let i=0;i<pts.length;i+=3){for(let j=i+3;j<Math.min(i+40,pts.length);j+=3){const a=pts[i],b=pts[j],dx=a.x-b.x,dy=a.y-b.y,dd=dx*dx+dy*dy,L=70*d;
+if(dd<L*L){x.strokeStyle='rgba(147,167,216,'+(0.28*(1-Math.sqrt(dd)/L))+')';x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke()}}}
+for(const p of pts){x.fillStyle=p.hub?'rgba(196,130,135,.95)':'rgba(51,48,51,.8)';const sz=p.s*d*(p.hub?2.2:1);x.beginPath();x.arc(p.x,p.y,sz,0,6.283);x.fill()}
 requestAnimationFrame(draw)})(0)})();
 </script>
 <script>
