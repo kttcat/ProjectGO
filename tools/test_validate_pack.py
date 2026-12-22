@@ -82,6 +82,110 @@ def main():
         print(("PASS" if hit else "FAIL"), name,
               "" if hit else f"(errors: {c.errors})")
         failed += 0 if hit else 1
+    # --- provenance (schema-v1 prototype) ---
+    def with_provenance(d, layers, **extra):
+        d["provenance"] = {"layers": layers, **extra}
+
+    good_layers = [
+        {"ref": "assets.buildings", "level": "measured",
+         "evidence": "CSDI official model; per-file hash not re-checked"},
+        {"ref": "assets.silhouette", "level": "generated",
+         "evidence": "distant backdrop proxy, not surveyed geometry"},
+        {"ref": "assets.collision.aabb", "level": "estimated",
+         "evidence": "derived from buildings geometry bboxes",
+         "derivedFrom": ["assets.buildings"]},
+    ]
+    data = copy.deepcopy(base)
+    with_provenance(data, copy.deepcopy(good_layers),
+                    disclosure="silhouette is generated backdrop")
+    c = check(data)
+    hit = not c.errors and not any("provenance" in w for w in c.warnings)
+    print(("PASS" if hit else "FAIL"), "valid provenance, no warning",
+          "" if hit else f"(errors: {c.errors}, warnings: {c.warnings})")
+    failed += 0 if hit else 1
+
+    def prov_case(name, layers, expect_field, **extra):
+        data = copy.deepcopy(base)
+        with_provenance(data, layers, **extra)
+        c = check(data)
+        hit = any(expect_field in e for e in c.errors)
+        print(("PASS" if hit else "FAIL"), name,
+              "" if hit else f"(errors: {c.errors})")
+        return 0 if hit else 1
+
+    failed += prov_case("provenance missing level",
+        [{"ref": "assets.buildings", "evidence": "x"}],
+        "provenance.layers[0].level")
+    failed += prov_case("provenance missing evidence",
+        [{"ref": "assets.buildings", "level": "measured"}],
+        "provenance.layers[0].evidence")
+    failed += prov_case("provenance unknown ref",
+        [{"ref": "assets.nope", "level": "measured", "evidence": "x"}],
+        "provenance.layers[0].ref")
+    failed += prov_case("provenance bad level",
+        [{"ref": "assets.buildings", "level": "scraped", "evidence": "x"}],
+        "provenance.layers[0].level")
+    failed += prov_case("provenance level stronger than weakest aspect",
+        [{"ref": "assets.buildings", "level": "mapped", "evidence": "x",
+          "aspects": {"geometry": "mapped", "facade": "generated"}}],
+        "provenance.layers[0].level",
+        disclosure="facade generated")
+    failed += prov_case("provenance share does not sum to 1",
+        [{"ref": "assets.buildings", "level": "estimated", "evidence": "x",
+          "share": {"mapped": 0.7, "estimated": 0.2}}],
+        "provenance.layers[0].share")
+    failed += prov_case("provenance derived stronger than input",
+        [{"ref": "assets.buildings", "level": "mapped", "evidence": "x"},
+         {"ref": "assets.collision.aabb", "level": "measured",
+          "evidence": "x", "derivedFrom": ["assets.buildings"]}],
+        "provenance.layers[1].level")
+    failed += prov_case("provenance generated without disclosure",
+        [{"ref": "assets.silhouette", "level": "generated",
+          "evidence": "x"}],
+        "provenance.layers[0].disclosure")
+    failed += prov_case("provenance duplicate ref",
+        [{"ref": "assets.buildings", "level": "measured", "evidence": "x"},
+         {"ref": "assets.buildings", "level": "measured", "evidence": "y"}],
+        "provenance.layers[1].ref")
+    data = copy.deepcopy(base)
+    with_provenance(data, [{"ref": "assets.buildings", "level": "mapped",
+        "evidence": "x", "aspects": {"geometry": "measured"}}])
+    c = check(data)
+    hit = not c.errors
+    print(("PASS" if hit else "FAIL"), "provenance downgrade allowed",
+          "" if hit else f"(errors: {c.errors})")
+    failed += 0 if hit else 1
+    # share-b lock: share discloses, it does not constrain level.
+    data = copy.deepcopy(base)
+    with_provenance(data, [{"ref": "assets.buildings", "level": "mapped",
+        "evidence": "x", "share": {"mapped": 0.99, "generated": 0.01}}],
+        disclosure="1% generated infill")
+    c = check(data)
+    hit = not c.errors
+    print(("PASS" if hit else "FAIL"),
+          "provenance share-b does not constrain level",
+          "" if hit else f"(errors: {c.errors})")
+    failed += 0 if hit else 1
+    failed += prov_case("provenance generated share without disclosure",
+        [{"ref": "assets.buildings", "level": "mapped", "evidence": "x",
+          "share": {"mapped": 0.99, "generated": 0.01}}],
+        "provenance.layers[0].disclosure")
+    failed += prov_case("provenance circular derivation 2-cycle",
+        [{"ref": "assets.buildings", "level": "mapped", "evidence": "x",
+          "derivedFrom": ["assets.collision.aabb"]},
+         {"ref": "assets.collision.aabb", "level": "mapped",
+          "evidence": "x", "derivedFrom": ["assets.buildings"]}],
+        ".derivedFrom")
+    failed += prov_case("provenance circular derivation 3-cycle",
+        [{"ref": "assets.buildings", "level": "mapped", "evidence": "x",
+          "derivedFrom": ["assets.silhouette"]},
+         {"ref": "assets.silhouette", "level": "mapped", "evidence": "x",
+          "derivedFrom": ["assets.collision.aabb"]},
+         {"ref": "assets.collision.aabb", "level": "mapped",
+          "evidence": "x", "derivedFrom": ["assets.buildings"]}],
+        ".derivedFrom")
+    prov_total = 15
+
     # unknown top-level field: warning, not error
     data = copy.deepcopy(base)
     data["surprise"] = 1
@@ -177,7 +281,7 @@ def main():
         ("inconsistent indent", "a:\n    b: 1\n  c: 2\n",
          "unexpected indentation"),
     ]
-    total = len(cases) + 2 + len(qcases) + 1 + len(parser_cases) + len(parser_rejects)
+    total = len(cases) + 2 + prov_total + len(qcases) + 1 + len(parser_cases) + len(parser_rejects)
     for name, text, expected in parser_cases:
         try:
             got = parse(text)
