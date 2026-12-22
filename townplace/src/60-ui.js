@@ -6,6 +6,7 @@ import { serializeGame, applySave, storageGet, storageSet, healthGet, exportSave
 import { parseHealthInput, applyHealth, isHealthActive } from './25-health.js';
 import { cyclePart, cycleColor } from './35-doll.js';
 import { healthLine } from './25-health.js';
+import { copyDiagnostics } from './66-diag.js';
 const NEED_NAMES = { food: '🌾 採糧', wood: '🪵 採木', tasks: '✅ 做任務' };
 const BUILDING_NAMES = { market: '🏮 市集', well: '💧 水井', shed: '📦 倉庫' };
 const SEASON_NAMES = ['🌸 春', '☀️ 夏', '🍂 秋', '❄️ 冬'];
@@ -493,6 +494,23 @@ export function setupConsole(ctx) {
     setButton('hints', hintsOff ? '💡 開啟提示' : '💡 關閉提示', '', () => {
       setHintsEnabled(hintsOff);
       say(hintsOff ? '💡 提示已關閉，可在更多＞系統重開' : '💡 提示已開啟');
+    }, groupSystemEl);
+    // Diagnostics export (66-diag, same shape as TST): all local,
+    // nothing leaves the device until the player copies and pastes.
+    // Failure shows the JSON in the drawer for manual copy.
+    setButton('diag', '📋 複製診斷', '', async () => {
+      const { ok, text } = await copyDiagnostics();
+      if (ok) { say('📋 診斷已複製'); return; }
+      say('📋 複製失敗，下方文字可手動複製');
+      let out = document.getElementById('diag-output');
+      if (!out) {
+        out = document.createElement('pre');
+        out.id = 'diag-output';
+        out.style.cssText = 'user-select:text;-webkit-user-select:text;white-space:pre-wrap;word-break:break-all;color:#fff;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.35);border-radius:6px;padding:8px;font-size:11px;max-height:30vh;overflow:auto;touch-action:pan-y;margin:0';
+        if (drawerEl) drawerEl.appendChild(out);
+      }
+      out.textContent = text;
+      out.hidden = false;
     }, groupSystemEl);
     // Doll outfit: cycle the selected villager's part or color.
     // (P2-2 floating bar is out of scope; the group is hidden when no

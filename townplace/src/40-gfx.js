@@ -32,6 +32,7 @@ import { applyPost, createDynamicResolution } from './45-post.js';
 import { hudParts, setupConsole, createFeedback } from './60-ui.js';
 import { setupHotkeys } from './50-input.js';
 import { setupEventBanner } from './65-event-banner.js';
+import { markMilestone, markFunnel, noteFrame, setDiagProviders } from './66-diag.js';
 import { parseHealthInput, applyHealth, healthLine, HEALTH_PARAM } from './25-health.js';
 
 export function start(seedInput, regionId = 'main') {
@@ -59,6 +60,7 @@ export function start(seedInput, regionId = 'main') {
       return;
     }
   }
+  markFunnel('spawn'); // diagnostics funnel: first entry only (66-diag)
   const effectiveSeed = isIsland ? regionSeedFor(SHRINE_ISLAND_CARD, seed) : seed;
   const saveKey = isIsland ? SHRINE_SAVE_KEY : SAVE_KEY;
   let island, villagers, econ;
@@ -98,6 +100,11 @@ export function start(seedInput, regionId = 'main') {
     onChange: (st) => { if (dof) { dof.setEco(st.dofEco); dof.resize(); } applyConsoleOffset(); },
   });
   document.body.appendChild(renderer.domElement);
+  // Diagnostics providers (66-diag): live quality + renderer counters.
+  setDiagProviders({
+    quality: () => `dynres tier${dynRes.stats.tier} pr${dynRes.stats.pixelRatio}${dynRes.stats.dofEco ? ' dof-eco' : ''}${dynRes.stats.on ? '' : ' fixed'}`,
+    render: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
+  });
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x87b5d6);
@@ -2865,7 +2872,9 @@ export function start(seedInput, regionId = 'main') {
     updateLod();
     processGeoJobs();
     if (!proof) dynRes.frame(now);
+    noteFrame(now);
     renderFrame();
+    markMilestone('firstFrame');
     proofFrame(now);
   }
 
@@ -3003,6 +3012,7 @@ export function start(seedInput, regionId = 'main') {
     else renderer.render(scene, camera);
   }
   pruneGeometryAttributes(scene); // before first render: no upload
+  markMilestone('controllable'); // scene built, main button clickable
   requestAnimationFrame(frame);
 
   addEventListener('resize', () => {
