@@ -54,7 +54,7 @@ footer a{color:#333033;text-decoration:none;border-bottom:1px solid #c48287}
 #live2d-placeholder{display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:#9a8f8b;font-size:13px;text-align:center}
 #live2d-placeholder .ph-mini{display:none}
 #live2d-notice{position:fixed;right:16px;bottom:244px;width:180px;padding:6px;border:1px solid #e7ddd2;background:rgba(248,245,241,.92);color:#9a8f8b;font-size:9px;line-height:1.35;z-index:9}
-#live2d-bubble{display:none;position:fixed;right:16px;bottom:340px;max-width:180px;background:#fffefc;border:1px solid #c9bab0;padding:8px 12px;font-size:14px;color:#333033;z-index:10}
+#live2d-bubble{display:none!important;position:fixed;right:16px;bottom:340px;max-width:180px;background:#fffefc;border:1px solid #c9bab0;padding:8px 12px;font-size:14px;color:#333033;z-index:10}
 @media(max-width:1031px){#live2d-toggle{right:8px;bottom:calc(104px + env(safe-area-inset-bottom))}#live2d-box{width:72px;height:88px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom))}#live2d-placeholder{font-size:11px}#live2d-placeholder .ph-full{display:none}#live2d-placeholder .ph-mini{display:block}#live2d-notice{right:8px;bottom:calc(104px + env(safe-area-inset-bottom));width:150px;font-size:8px}#live2d-bubble{right:8px;bottom:calc(196px + env(safe-area-inset-bottom));max-width:220px}}
 
 @media (prefers-reduced-motion: reduce){#bg{display:none}}
@@ -121,7 +121,7 @@ requestAnimationFrame(draw)})(0)})();
 </script>
 <script>
 (()=>{const b=document.getElementById('live2d-toggle'),box=document.getElementById('live2d-box'),n=document.getElementById('live2d-notice'),bub=document.getElementById('live2d-bubble');let open=false;
-b.onclick=()=>{open=!open;box.style.display=open?'':'none';if(n)n.style.display=open?'':'none';if(bub&&!open)bub.style.display='none';b.textContent=open?'➖':'➕';b.setAttribute('aria-expanded',open);b.style.bottom=open?'':'calc(16px + env(safe-area-inset-bottom))'}})();
+b.onclick=()=>{open=!open;box.style.display=open?'':'none';if(n)n.style.display=open?'':'none';if(bub)bub.style.setProperty('display',open?'block':'none','important');b.textContent=open?'➖':'➕';b.setAttribute('aria-expanded',open);b.style.bottom=open?'':'calc(16px + env(safe-area-inset-bottom))'}})();
 </script>
 </body>
 </html>
