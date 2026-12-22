@@ -121,8 +121,8 @@ for(const p of pts){x.fillStyle=p.hub?'rgba(196,130,135,.55)':'rgba(147,167,216,
 requestAnimationFrame(draw)})(0)})();
 </script>
 <script>
-(()=>{const b=document.getElementById('live2d-toggle'),box=document.getElementById('live2d-box'),n=document.getElementById('live2d-notice'),bub=document.getElementById('live2d-bubble');let open=false;
-b.onclick=()=>{open=!open;box.style.display=open?'':'none';if(n)n.style.display=open?'':'none';if(bub)bub.style.setProperty('display',open?'block':'none','important');b.textContent=open?'➖':'➕';b.setAttribute('aria-expanded',open);b.style.bottom=open?'':'calc(16px + env(safe-area-inset-bottom))'}})();
+(()=>{const b=document.getElementById('live2d-toggle'),box=document.getElementById('live2d-box'),n=document.getElementById('live2d-notice'),bub=document.getElementById('live2d-bubble');let open=false;box.style.visibility='hidden';box.style.pointerEvents='none';if(n)n.style.visibility='hidden';if(bub)bub.style.setProperty('display','none','important');
+b.onclick=()=>{open=!open;box.style.visibility=open?'visible':'hidden';box.style.pointerEvents=open?'':'none';if(n)n.style.visibility=open?'visible':'hidden';if(bub)bub.style.setProperty('display',open?'block':'none','important');b.textContent=open?'➖':'➕';b.setAttribute('aria-expanded',open);b.style.bottom=open?'':'calc(16px + env(safe-area-inset-bottom))'}})();
 </script>
 </body>
 </html>
