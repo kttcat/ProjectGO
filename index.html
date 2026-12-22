@@ -93,12 +93,12 @@ footer a{color:#333033;text-decoration:none;border-bottom:1px solid #c48287}
 <!-- Live2D test area: Haru (receptionist version), a Live2D sample
      character. The Cubism runtime and model load only on click/idle. -->
 <button id="live2d-toggle" type="button" aria-expanded="false" aria-label="展開 Live2D">➕</button>
-<div id="live2d-box" style="display:none">
+<div id="live2d-box">
   <div id="live2d-placeholder"><span class="ph-full">點我載入<br>Live2D 測試角色</span><span class="ph-mini">Live2D</span></div>
   <canvas id="live2d-canvas" width="360" height="440"></canvas>
 </div>
 <div id="live2d-bubble" aria-live="polite"></div>
-<div id="live2d-notice" style="display:none">This content uses sample data owned and copyrighted by Live2D Inc. The sample data are utilized in accordance with terms and conditions set by Live2D Inc. This content itself is created at the author’s sole discretion.</div>
+<div id="live2d-notice">This content uses sample data owned and copyrighted by Live2D Inc. The sample data are utilized in accordance with terms and conditions set by Live2D Inc. This content itself is created at the author’s sole discretion.</div>
 <script type="module" src="./live2d-test/main.js"></script>
 <script>
 (()=>{const c=document.getElementById('bg'),x=c.getContext('2d');let w,h,pts=[],mx=-9999,my=-9999;
@@ -122,7 +122,7 @@ requestAnimationFrame(draw)})(0)})();
 </script>
 <script>
 (()=>{const b=document.getElementById('live2d-toggle'),box=document.getElementById('live2d-box'),n=document.getElementById('live2d-notice'),bub=document.getElementById('live2d-bubble');let open=false;box.style.visibility='hidden';box.style.pointerEvents='none';if(n)n.style.visibility='hidden';if(bub)bub.style.setProperty('display','none','important');
-b.onclick=()=>{open=!open;box.style.visibility=open?'visible':'hidden';box.style.pointerEvents=open?'':'none';if(n)n.style.visibility=open?'visible':'hidden';if(bub)bub.style.setProperty('display',open?'block':'none','important');b.textContent=open?'➖':'➕';b.setAttribute('aria-expanded',open);b.style.bottom=open?'':'calc(16px + env(safe-area-inset-bottom))'}})();
+new MutationObserver(()=>{if(!open)bub.style.setProperty('display','none','important')}).observe(bub,{attributes:true,childList:true});b.onclick=()=>{open=!open;box.style.visibility=open?'visible':'hidden';box.style.pointerEvents=open?'':'none';if(n)n.style.visibility=open?'visible':'hidden';if(bub)bub.style.setProperty('display',open?'block':'none','important');b.textContent=open?'➖':'➕';b.setAttribute('aria-expanded',open);b.style.bottom=open?'':'calc(16px + env(safe-area-inset-bottom))'}})();
 </script>
 </body>
 </html>
