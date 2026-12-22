@@ -215,6 +215,19 @@ def main():
     qcase("duplicate quest id", lambda d: d["quests"][1].update(id=d["quests"][0]["id"]), "quests[1].id")
     qcase("bad completion", lambda d: d["quests"][0].update(completion="teleport"), "quests[0].completion")
     qcase("quest empty chain", lambda d: d.update(quests=[]), "quests")
+    # skippable: boolean only. "yes" stays a string in the strict
+    # parser and 1 is an int, not a bool — both must be rejected.
+    qcase("skippable string yes", lambda d: d["quests"][0].update(skippable="yes"), "quests[0].skippable")
+    qcase("skippable number", lambda d: d["quests"][0].update(skippable=1), "quests[0].skippable")
+    # Guidance is optional by default: true, false and omitted all
+    # validate (omitted means skippable, see manifest-schema.md).
+    qok = []
+    def qokcase(name, mutate):
+        data = copy.deepcopy(qbase); mutate(data); qok.append((name, data))
+    qokcase("skippable true validates", lambda d: d["quests"][0].update(skippable=True))
+    qokcase("skippable false validates", lambda d: d["quests"][0].update(skippable=False))
+    qokcase("skippable omitted validates (default true)",
+            lambda d: [q.pop("skippable", None) for q in d["quests"]])
     okq = qcheck(qbase)
     if okq.errors:
         failed += 1; print("FAIL base quest.yaml should validate:", okq.errors)
@@ -223,6 +236,11 @@ def main():
     for name, data, field in qcases:
         c = qcheck(data)
         hit = any(field in e for e in c.errors)
+        print(("PASS" if hit else "FAIL"), name, "" if hit else f"(errors: {c.errors})")
+        failed += 0 if hit else 1
+    for name, data in qok:
+        c = qcheck(data)
+        hit = not c.errors
         print(("PASS" if hit else "FAIL"), name, "" if hit else f"(errors: {c.errors})")
         failed += 0 if hit else 1
 
@@ -281,7 +299,7 @@ def main():
         ("inconsistent indent", "a:\n    b: 1\n  c: 2\n",
          "unexpected indentation"),
     ]
-    total = len(cases) + 2 + prov_total + len(qcases) + 1 + len(parser_cases) + len(parser_rejects)
+    total = len(cases) + 2 + prov_total + len(qcases) + len(qok) + 1 + len(parser_cases) + len(parser_rejects)
     for name, text, expected in parser_cases:
         try:
             got = parse(text)
