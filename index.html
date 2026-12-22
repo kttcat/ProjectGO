@@ -32,7 +32,7 @@
 *{box-sizing:border-box}html,body{margin:0;padding:0;overflow-x:clip}
 body{font-family:"Jost","Noto Sans TC",sans-serif;background:#f8f5f1;color:#333033;min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
 ::selection{background:#dfaeb1;color:#333033}
-main{width:100%;max-width:880px}
+main{width:100%;max-width:880px;position:relative;z-index:1}#bg{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
 header{text-align:left;margin:24px 0 28px;border:1px solid #c9bab0;padding:clamp(24px,6vw,52px);background:#fffefc}
 h1{font-family:"Jost",sans-serif;font-weight:300;font-size:clamp(48px,12vw,96px);line-height:1;margin:0 0 16px;letter-spacing:.04em}
 .tag{font-size:13px;letter-spacing:.22em;text-transform:uppercase;line-height:1.9;margin:0;color:#9a8f8b}
@@ -59,6 +59,7 @@ footer a{color:#333033;text-decoration:none;border-bottom:1px solid #c48287}
 </style>
 </head>
 <body>
+<canvas id="bg" aria-hidden="true"></canvas>
 <main>
   <header>
     <h1>ProjectGO</h1>
@@ -95,5 +96,14 @@ footer a{color:#333033;text-decoration:none;border-bottom:1px solid #c48287}
 <div id="live2d-bubble" aria-live="polite"></div>
 <div id="live2d-notice">This content uses sample data owned and copyrighted by Live2D Inc. The sample data are utilized in accordance with terms and conditions set by Live2D Inc. This content itself is created at the author’s sole discretion.</div>
 <script type="module" src="./live2d-test/main.js"></script>
+<script>
+(()=>{const c=document.getElementById('bg'),x=c.getContext('2d');let w,h,pts=[];
+function rs(){w=c.width=innerWidth*devicePixelRatio;h=c.height=innerHeight*devicePixelRatio;pts=Array.from({length:900},()=>{const r=(0.12+Math.random()*0.34)*Math.min(w,h),a=Math.random()*6.283;return{x:w/2+Math.cos(a)*r,y:h*0.38+Math.sin(a)*r*0.72,s:Math.random()*2.2+0.6}})}
+addEventListener('resize',rs);rs();
+(function draw(t){x.clearRect(0,0,w,h);
+for(let s=0;s<6;s++){x.beginPath();for(let i=0;i<=80;i++){const u=i/80,px=w*(0.15+u*0.7),py=h*0.38+Math.sin(u*9+s+t*0.0002)*h*0.16+(s-2.5)*h*0.035;i?x.lineTo(px,py):x.moveTo(px,py)}x.strokeStyle=s===0?'rgba(196,130,135,.55)':'rgba(147,167,216,.4)';x.lineWidth=devicePixelRatio;x.stroke()}
+for(const p of pts){x.fillStyle='rgba(51,48,51,.55)';x.fillRect(p.x,p.y,p.s*devicePixelRatio,p.s*devicePixelRatio)}
+requestAnimationFrame(draw)})(0)})();
+</script>
 </body>
 </html>
