@@ -173,7 +173,14 @@ if (DEBUG) window.__pg = { renderer, scene };
 // hemisphere + sun). A RoomEnvironment PMREM gives every standard
 // material a neutral ambient to reflect. This is a visual fix, not a
 // perf fix (an envmap lookup costs slightly MORE per pixel).
-{
+// PMREM generation is the expensive part of module eval and is not
+// needed for the first frame (hemi + sun carry it), so by default it
+// is deferred until after firstFrame (main.js schedules a double rAF).
+// ?nodefer=1 restores the old synchronous behaviour (rollback).
+let environmentApplied = false;
+export function applyEnvironment() {
+  if (environmentApplied) return;
+  environmentApplied = true;
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
@@ -181,6 +188,7 @@ if (DEBUG) window.__pg = { renderer, scene };
   // 1.0) every time the lighting state is applied.
   scene.environmentIntensity = 1.4;
 }
+if (new URLSearchParams(location.search).get('nodefer') === '1') applyEnvironment();
 
 export const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 8000);
 camera.position.set(400, 260, 400);
