@@ -40,6 +40,7 @@ import {
   initRoom, WARDROBE_RANGE, inRoom, roomBed, roomWardrobe, openDressUp,
 } from './room.js';
 import { initTrain, updateTrain } from './train.js';
+import { initWeather, updateWeather } from './weather.js';
 import { initSound } from './sound.js';
 import { initProps, applyManifestSigns } from './props.js';
 import { markMilestone, noteFps, updateDebugOverlay, setDiagProviders } from './diag.js';
@@ -75,6 +76,7 @@ function animate() {
   updateEvent(); // waterfront event trigger / marker (after the goal check in updatePromptBar)
   updateShadowFocus();
   updateNavHud(dt);
+  updateWeather(dt); // no-op unless ?weather=rain|cloudy
   renderer.render(scene, camera);
   markMilestone('firstFrame');
 
@@ -157,6 +159,7 @@ async function boot() {
   initProps({ scene, groundHeight });
 
   startEntry();
+  initWeather(); // gated, default off (weather.js)
   animate();
   if (!manifest) showToast('城市資料載入失敗，使用內建預設', 4000);
 }

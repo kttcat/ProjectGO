@@ -16,6 +16,7 @@ yet — treat them as not reusable until verified.
 | Live2D Cubism Core runtime (`live2dcubismcore.min.js`, 150,388 B) | R2 `live2d/live2dcubismcore.min.js`, **removed from repo 2026-12-16** | Live2D Inc. | Live2D Proprietary Software License, Redistributable Code: may ship unmodified with a derivative work, not under MIT or any excluded licence | only as part of a derivative work, unmodified — not MIT |
 | Live2D loader bundle (`live2d-test/loader.js`) | repo | PixiJS + pixi-live2d-display, bundled | MIT (PixiJS / pixi-live2d-display); bundle also contains the project's own glue code | yes under MIT for those parts |
 | Townplace models, textures, props | repo / generated in code | Made by this project (procedural) | CC BY-SA 4.0 for assets, MIT for code | yes, share-alike for assets |
+| AllWeatherJS weather subset (`tst/vendor/allweatherjs/`, 32 files) | repo | AllWeatherJS by Max Liebscher, pin commit `8e715ff` | MIT (see `tst/vendor/allweatherjs/LICENSE`); peer three >=0.185.1 <0.188 | yes under MIT |
 | Sound | generated in code (WebAudio, no audio files) | Made by this project | MIT (code) | yes |
 | Fonts | system font stack, no font files shipped | — | — | — |
 | Train times | live API at runtime | MTR Next Train API via DATA.GOV.HK | DATA.GOV.HK terms | n/a (live data) |
