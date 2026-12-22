@@ -6,15 +6,15 @@
 // resident seam-neighbour stays within a 320m band so cross-seam
 // buildings never vanish whole. Prototype verified locally
 // 2026-12-22 (boundary three trips, zero reload churn); this is the
-// in-demo trial wiring, not the formal expansion: collision /
-// ground height still come from the hidden city, INFRA layer is
+// in-demo trial wiring, not the formal expansion: playable bounds + AABB collision cover all eight tiles;
+// ground height still comes from the hidden city, INFRA layer is
 // absent from the tiles. Default off = zero download, unchanged.
 // Tile frame = raw frame (x=E-835625, z=817700-N; manifest bounds
 // match the 4B+4D column), so the tile group takes the same
 // -modelCenter offset as the city model. Map data: HKSAR Lands
 // Department 3D-BIT00 via CSDI (credit line already in index.html).
 import * as THREE from 'three';
-import { scene, loader, params, isMobile, setCityVisible } from './engine.js';
+import { scene, loader, params, isMobile, setCityVisible, expandPlayableBounds, setTileCollisionBoxes } from './engine.js';
 import { model, modelCenter, charPos } from './state.js';
 import { R2_BASE } from './config.js';
 import { disposeGroup } from './dispose.js';
@@ -196,9 +196,54 @@ function unloadTile(name) {
   updateOverlay();
 }
 
+// Playable area = eight-tile union (raw x -375..2625, z -900..900),
+// margin 15m like the city bounds. The 25C gap cell north of 5A is
+// inside the rectangle (no tile loads there; ground height clamps
+// to the hidden-city heightfield edge -- trial limitation).
+const PLAYABLE_RAW = { minX: -360, maxX: 2610, minZ: -885, maxZ: 885 };
+let aabbLoaded = false, groundBase = null;
+function ensureGroundBase() {
+  if (groundBase) return;
+  // GENERIC ground has decimate holes (sky-through at street level,
+  // worst east of the old city where no terrain mesh covers). A
+  // base plane under the eight-tile union fills the holes; tile
+  // roads/ground sit above it.
+  groundBase = new THREE.Mesh(
+    new THREE.PlaneGeometry(3000, 1800),
+    new THREE.MeshStandardMaterial({ color: 0x4a5a5e, roughness: 1 }));
+  groundBase.rotation.x = -Math.PI / 2;
+  groundBase.position.set(1125 - modelCenter.x,
+    (model ? model.position.y : 0) + 1.5, -modelCenter.z);
+  groundBase.receiveShadow = true;
+  scene.add(groundBase);
+}
+function loadTileCollision() {
+  if (aabbLoaded) return;
+  aabbLoaded = true;
+  fetch('./tiles-aabb.json').then((r) => r.json()).then((j) => {
+    const out = [];
+    for (const b of j.boxes) {
+      // Ground-band boxes only; skip >150m complex AABBs whose box
+      // would block streets through the complex (footGrid still
+      // covers the old city area precisely).
+      if (b[1] > 8 || b[3] - b[0] > 150 || b[5] - b[2] > 150) continue;
+      out.push(b[0] - modelCenter.x, b[1], b[2] - modelCenter.z,
+        b[3] - modelCenter.x, b[4], b[5] - modelCenter.z);
+    }
+    setTileCollisionBoxes(new Float32Array(out));
+    window.__tilesCollisionBoxes = out.length / 6;
+  }).catch((e) => console.warn('[tiles] aabb load failed', e));
+}
+
 // One streaming evaluation at the player's raw-frame position.
 function step() {
   setCityVisible(false); // atlas/silhouette may land after us; keep hiding
+  expandPlayableBounds({
+    minX: PLAYABLE_RAW.minX - modelCenter.x, maxX: PLAYABLE_RAW.maxX - modelCenter.x,
+    minZ: PLAYABLE_RAW.minZ - modelCenter.z, maxZ: PLAYABLE_RAW.maxZ - modelCenter.z,
+  });
+  loadTileCollision();
+  ensureGroundBase();
   const x = charPos.x + modelCenter.x, z = charPos.z + modelCenter.z;
   const want = new Set(), pinned = new Set();
   for (const [n, t] of Object.entries(TILES)) {

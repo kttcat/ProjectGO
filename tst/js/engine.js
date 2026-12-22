@@ -352,6 +352,19 @@ export function setCityVisible(v) {
   for (const o of [model, atlasDisplay, silhouetteModel, procGroup, distantBands]) {
     if (o) o.visible = v;
   }
+  if (!v) for (const w of fogWalls) w.visible = false;
+}
+// ?tiles=1 eight-tile playable area: tiles.js widens the playable
+// bounds to the eight-tile union and supplies per-building AABBs
+// (scene coords, 6 numbers per box) for footprint collision outside
+// the baked footGrid area. Re-asserted every streaming tick because
+// buildFogWalls() recomputes bounds from the hidden city terrain.
+let tileBoxes = null;
+export function setTileCollisionBoxes(boxes) { tileBoxes = boxes; }
+export function expandPlayableBounds(b) {
+  bounds = b;
+  for (const w of fogWalls) w.visible = false;
+  if (distantBands) distantBands.visible = false;
 }
 let procGroup = null; // ?proc=1 generated buildings (replaces atlas)
 let procBoxes = null; // scene-coords AABBs behind procGroup (groundHeight)
@@ -1227,7 +1240,35 @@ export function roadHeight(x, z) {
 // blocked 2m cells. Returns true if pushed. Sliding along walls comes
 // free: the push is along the normal to the closest point.
 export function collideFootprint(pos, radius) {
-  if (!footGrid) return false;
+  let tileHit = false;
+  if (tileBoxes) {
+    for (let i = 0; i + 5 < tileBoxes.length; i += 6) {
+      const x0 = tileBoxes[i], z0 = tileBoxes[i + 2];
+      const x1 = tileBoxes[i + 3], z1 = tileBoxes[i + 5];
+      if (pos.x < x0 - radius || pos.x > x1 + radius ||
+          pos.z < z0 - radius || pos.z > z1 + radius) continue;
+      const cx = Math.max(x0, Math.min(pos.x, x1));
+      const cz = Math.max(z0, Math.min(pos.z, z1));
+      const dx = pos.x - cx, dz = pos.z - cz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= radius * radius) continue;
+      if (d2 > 1e-9) {
+        const d = Math.sqrt(d2);
+        pos.x = cx + dx / d * radius;
+        pos.z = cz + dz / d * radius;
+      } else {
+        const pl = pos.x - (x0 - radius), pr = (x1 + radius) - pos.x;
+        const pn = pos.z - (z0 - radius), ps = (z1 + radius) - pos.z;
+        const m = Math.min(pl, pr, pn, ps);
+        if (m === pl) pos.x = x0 - radius;
+        else if (m === pr) pos.x = x1 + radius;
+        else if (m === pn) pos.z = z0 - radius;
+        else pos.z = z1 + radius;
+      }
+      tileHit = true;
+    }
+  }
+  if (!footGrid) return tileHit;
   const g = footGrid, c = g.cell;
   let hit = false;
   for (let iter = 0; iter < 3; iter++) {
@@ -1268,7 +1309,7 @@ export function collideFootprint(pos, radius) {
     }
     if (!pushed) break;
   }
-  return hit;
+  return hit || tileHit;
 }
 
 // Car collision: two circles at the axles (the car is 4.5m long, one
