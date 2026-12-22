@@ -1943,7 +1943,7 @@ function loadFromUrl(url, name) {
   // still set on the NEXT page load means this load crashed (OOM) and
   // the entry block downgrades the quality instead of retrying blind.
   const q = url.includes('_ulite') ? 'ulite' : url.includes('_lite') ? 'lite'
-    : (url.includes('full_tst_tile') || url.includes('full-ktx2')) ? 'full' : null;
+    : (url.includes('full_tst_tile') || url.includes('full-ktx2') || url.includes('full-atlas')) ? 'full' : null;
   if (q) lsSet('projectgo_oom_pending', q);
   lastLoadAttempt = () => loadFromUrl(url, name);
   document.getElementById('retry-row').style.display = 'none';
@@ -2027,7 +2027,17 @@ export function startEntry() {
     //   'dual'/'lite' -> ulite single file (loadRecovery)
     //   'ulite'       -> nothing lighter exists: retry dual-load, warn
     if (!oomPending && lsGet('projectgo_quality') === 'full') {
-      tryCandidates([R2_BASE + '/full-ktx2-fixed.glb', R2_BASE + '/full_tst_tile.glb']);
+      // Full atlas (2026-12-22): offline atlas4096 ETC1S repack,
+      // 40.1MB vs 69.8MB, materials 1531->72 so draw calls drop
+      // sharply. Cost: single merged mesh, no per-building frustum
+      // culling (close-view renderTris up). ?fullatlas=0 rolls back
+      // to the previous Full file; atlas load failure also falls
+      // through to it via tryCandidates.
+      if (params.get('fullatlas') === '0') {
+        tryCandidates([R2_BASE + '/full-ktx2-fixed.glb', R2_BASE + '/full_tst_tile.glb']);
+      } else {
+        tryCandidates([R2_BASE + '/tst/full-atlas4096-etc1s.glb', R2_BASE + '/full-ktx2-fixed.glb', R2_BASE + '/full_tst_tile.glb']);
+      }
     } else if (oomPending === 'dual' || oomPending === 'lite') {
       showToast('上次載入未完成，這次改用超輕量版', 5000);
       loadRecovery('ulite');
