@@ -14,7 +14,7 @@ import { loadManifest, loadQuest, getManifestError } from './manifest.js';
 import { applyManifestQuest, applyQuestData } from './quest.js';
 import { model } from './state.js';
 import {
-  initEngine, startEntry, scene, camera, renderer, loader, gl,
+  initEngine, startEntry, applyEnvironment, scene, camera, renderer, loader, gl,
   SPAWN_RAW, lampHeadDimMat, params, fileInput, statsEl,
   lsGet, lsSet, lsDel, isMobile, setIsMobile, computeIsMobile,
   groundHeight, terrainHeight, roadHeight, collideFootprint,
@@ -53,7 +53,7 @@ import {
 } from './ui.js';
 
 const clock = { elapsedTime: 0, _last: performance.now() / 1000, getDelta() { const now = performance.now() / 1000; const dt = now - this._last; this._last = now; this.elapsedTime += dt; return dt; } }; // PERF-07: THREE.Clock deprecated in r183
-let frames = 0, fpsTime = 0;
+let frames = 0, fpsTime = 0, environmentScheduled = false;
 
 function animate() {
   requestAnimationFrame(animate);
@@ -80,6 +80,13 @@ function animate() {
   updateWeather(dt); // no-op unless ?weather=rain|cloudy
   renderer.render(scene, camera);
   markMilestone('firstFrame');
+  if (!environmentScheduled) {
+    environmentScheduled = true;
+    // PMREM env lighting deferred past first frame (see engine.js);
+    // double rAF so the first frame actually paints before the
+    // blocking generation runs. No-op under ?nodefer=1.
+    requestAnimationFrame(() => requestAnimationFrame(applyEnvironment));
+  }
 
   frames++; fpsTime += frameSeconds;
   if (fpsTime >= 0.5) {
