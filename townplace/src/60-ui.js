@@ -135,8 +135,21 @@ export function detailsLine(seed, econ) {
 // P0-3: HUD split into goal / resources / hint+feedback / collapsible
 // details. Same content as the old single stats wall, only re-layered;
 // goalLine/hintLine/say() behaviour is unchanged (PR #63 still applies).
+// Skippable hints (uyu 2026-12-22: 新手教學必須是可選項目、可以跳過).
+// The hint line never locks anything, but it must be dismissible:
+// ✕ 跳過提示 on the HUD turns it off for good (persisted like the
+// HUD-collapse state, same storage wrapper), 更多 > 系統 turns it
+// back on. Goal/resource/feedback lines and the primary button are
+// untouched; game logic reads none of this.
+const HINTS_OFF_KEY = 'townplace-hints-off';
+let hintsOff = storageGet(HINTS_OFF_KEY) === '1';
+export function hintsEnabled() { return !hintsOff; }
+export function setHintsEnabled(on) {
+  hintsOff = !on;
+  storageSet(hintsOff ? '1' : '0', HINTS_OFF_KEY);
+}
 export function hudParts(seed, econ, extra = {}) {
-  const hint = extra.hint ?? hintLine(econ);
+  const hint = hintsOff ? '' : (extra.hint ?? hintLine(econ));
   const feedback = extra.feedback ?? '';
   return {
     goal: [stageLine(econ), goalLine(econ)].filter(Boolean).join('\n'),
@@ -185,6 +198,14 @@ export function setupConsole(ctx) {
     }
   };
   applyHudCollapsed();
+  // ✕ 跳過提示 sits under the feed line; visible only while a hint is
+  // actually showing, so it never adds chrome once hints end or are off.
+  const hintSkipBtn = document.getElementById('hint-skip');
+  if (hintSkipBtn) hintSkipBtn.addEventListener('click', () => {
+    setHintsEnabled(false);
+    hintSkipBtn.hidden = true;
+    say('💡 提示已關閉，可在更多＞系統重開');
+  });
   if (hudCollapseBtn) hudCollapseBtn.addEventListener('click', () => {
     hudCollapsed = !hudCollapsed;
     storageSet(hudCollapsed ? '1' : '0', HUD_COLLAPSED_KEY);
@@ -364,6 +385,7 @@ export function setupConsole(ctx) {
   }
   function refreshConsole() {
     if (!consoleEl) return;
+    if (hintSkipBtn) hintSkipBtn.hidden = hintsOff || !hintLine(econ);
     if (econ.lastBuild && econ.lastBuild.seq > seenBuildSeq) {
       seenBuildSeq = econ.lastBuild.seq;
       const t = econ.lastBuild.type;
@@ -467,6 +489,11 @@ export function setupConsole(ctx) {
       input.click();
     }, groupSystemEl);
     setButton('feedback', '💬 意見回饋', '', () => { window.open(feedbackUrl(), '_blank', 'noopener'); }, groupSystemEl);
+    // Optional hints toggle: off via ✕ 跳過提示, back on here.
+    setButton('hints', hintsOff ? '💡 開啟提示' : '💡 關閉提示', '', () => {
+      setHintsEnabled(hintsOff);
+      say(hintsOff ? '💡 提示已關閉，可在更多＞系統重開' : '💡 提示已開啟');
+    }, groupSystemEl);
     // Doll outfit: cycle the selected villager's part or color.
     // (P2-2 floating bar is out of scope; the group is hidden when no
     // villager is selected so the drawer stays short.)
