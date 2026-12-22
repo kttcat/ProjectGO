@@ -41,6 +41,7 @@ import {
 } from './room.js';
 import { initTrain, updateTrain } from './train.js';
 import { initWeather, updateWeather } from './weather.js';
+import { initTile5a } from './tile5a.js';
 import { initSound } from './sound.js';
 import { initProps, applyManifestSigns } from './props.js';
 import { markMilestone, noteFps, updateDebugOverlay, setDiagProviders } from './diag.js';
@@ -160,6 +161,7 @@ async function boot() {
 
   startEntry();
   initWeather(); // gated, default off (weather.js)
+  initTile5a(); // gated ?tile5a=1, default off (tile5a.js)
   animate();
   if (!manifest) showToast('城市資料載入失敗，使用內建預設', 4000);
 }
