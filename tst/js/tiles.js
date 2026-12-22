@@ -124,7 +124,10 @@ async function loadTile(name) {
     root.position.set(-modelCenter.x, model ? model.position.y : 0, -modelCenter.z);
     root.traverse((o) => {
       if (!o.isMesh) return;
-      o.castShadow = true; o.receiveShadow = true;
+      // No castShadow on tiles: the merged GENERIC ground sheet
+      // self-shadowed the whole road blue-grey at street level
+      // (2026-12-22 phone shot after the +3.679m y alignment).
+      o.castShadow = false; o.receiveShadow = true;
       // Blank podium/side walls in the source tiles are untextured
       // near-white and blow out at street level (2026-12-22 phone
       // shot). Materials are already double-sided, so this is not
@@ -135,6 +138,15 @@ async function loadTile(name) {
         if (!m || m.userData.tileGraded) continue;
         m.userData.tileGraded = true;
         if (m.color) m.color.multiply(new (m.color.constructor)(0.78, 0.76, 0.72));
+        // Blue-dominant transparent keep material = GENERIC sea
+        // sheet; at the aligned height it sheets over roads as
+        // blue water (2026-12-22 phone shot). Drop it to a faint
+        // tint without depth write so road texture shows through;
+        // real harbour still reads blue over the bg colour.
+        if (m.color && m.transparent && m.color.b > m.color.r + 0.12) {
+          m.opacity = Math.min(m.opacity ?? 1, 0.3);
+          m.depthWrite = false;
+        }
         if ('envMapIntensity' in m) m.envMapIntensity = 0.45;
         if ('roughness' in m) m.roughness = Math.max(m.roughness ?? 1, 0.92);
       }
