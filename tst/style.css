@@ -148,9 +148,9 @@
   }
   /* map data attribution — always visible, outside #hud so UI collapse never hides it */
   #credit {
-    position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 9;
+    position: fixed; top: 12px; right: 12px; z-index: 9;
     color: rgba(255,255,255,0.65); text-shadow: 0 1px 4px rgba(0,0,0,0.8);
-    font-size: 11px; white-space: nowrap; pointer-events: none;
+    font-size: 11px; white-space: normal; text-align: right; max-width: min(560px, 50vw); pointer-events: none;
   }
   #nav-speed { font-size: 56px; font-weight: 200; line-height: 1; letter-spacing: -1px; }
   #nav-unit { font-size: 13px; color: #cbd5e1; margin-top: 2px; }
@@ -218,10 +218,9 @@
     #touch-ui { display: block; }
     .kb-help { display: none; }
     .touch-help { display: inline; }
-    /* portrait phones: hide the top-centre credit (attribution stays on
-       the menu / quality screens) and shrink the speed readout so the
-       top row stops colliding at 360-390px wide */
-    #credit { display: none; }
+    /* portrait phones: credit stays visible (attribution must be
+       readable on mobile), wraps to two centred lines at 10px */
+    #credit { font-size: 10px; top: 8px; }
     #nav-speed { font-size: 36px; }
     #nav-nav { font-size: 12px; margin-top: 4px; }
     /* touch buttons 64px -> 56px: three 64px buttons + joystick nearly
