@@ -1,19 +1,20 @@
-// Four-tile streaming trial (?tiles=1, default off): hides the
-// current city and streams the 11-SW-4B/5A/4D/5C atlas4096 ETC1S
+// Ten-tile streaming trial (?tiles=1, default off): hides the
+// current city and streams the 11-SW-4B/5A/4D/5C + 11-SW-5B/
+// 11-SE-1A/11-NW-25D/11-NE-21C (Whampoa) + 11-NW-25C/11-NW-24D atlas4096 ETC1S
 // tiles from R2 around the player. Rect distance <=120m loads,
 // >200m unloads (80m hysteresis band); a resident tile pinned by a
 // resident seam-neighbour stays within a 320m band so cross-seam
 // buildings never vanish whole. Prototype verified locally
 // 2026-12-22 (boundary three trips, zero reload churn); this is the
-// in-demo trial wiring, not the formal expansion: collision /
-// ground height still come from the hidden city, INFRA layer is
+// in-demo trial wiring, not the formal expansion: playable bounds + AABB collision cover all ten tiles (1,962 buildings);
+// ground height still comes from the hidden city, INFRA layer is
 // absent from the tiles. Default off = zero download, unchanged.
 // Tile frame = raw frame (x=E-835625, z=817700-N; manifest bounds
 // match the 4B+4D column), so the tile group takes the same
 // -modelCenter offset as the city model. Map data: HKSAR Lands
 // Department 3D-BIT00 via CSDI (credit line already in index.html).
 import * as THREE from 'three';
-import { scene, loader, params, isMobile, setCityVisible } from './engine.js';
+import { scene, loader, params, isMobile, setCityVisible, expandPlayableBounds, setTileCollisionBoxes } from './engine.js';
 import { model, modelCenter, charPos } from './state.js';
 import { R2_BASE } from './config.js';
 import { disposeGroup } from './dispose.js';
@@ -23,8 +24,21 @@ const TILES = {
   '5A': { file: '5a-atlas4096-etc1s.glb', bytes: 18739448, rect: [375, -300, 1125, 300] },
   '4D': { file: '4d-atlas4096-etc1s.glb', bytes: 8198704, rect: [-375, 300, 375, 900] },
   '5C': { file: '5c-atlas4096-etc1s.glb', bytes: 2326212, rect: [375, 300, 1125, 900] },
+  '5B': { file: '5b-atlas4096-etc1s.glb', bytes: 5135120, rect: [1125, -300, 1875, 300] },
+  '1A': { file: '1a-atlas4096-etc1s.glb', bytes: 136308, rect: [1875, -300, 2625, 300] },
+  '25D': { file: '25d-atlas4096-etc1s.glb', bytes: 30141496, rect: [1125, -900, 1875, -300] },
+  '21C': { file: '21c-atlas4096-etc1s.glb', bytes: 19491348, rect: [1875, -900, 2625, -300] },
+  '25C': { file: '25c-atlas4096-etc1s.glb', bytes: 19206308, rect: [375, -900, 1125, -300] },
+  '24D': { file: '24d-atlas4096-etc1s.glb', bytes: 29345836, rect: [-375, -900, 375, -300] },
 };
-const NEIGHBORS = { '4B': ['5A', '4D'], '5A': ['4B', '5C'], '4D': ['4B', '5C'], '5C': ['5A', '4D'] };
+// North row complete 2026-12-22: 24D/25C fill the cells north of
+// 4B/5A (6+4 ten-tile block, Jordan/Yau Ma Tei to Whampoa).
+const NEIGHBORS = {
+  '4B': ['5A', '4D', '24D'], '5A': ['4B', '5C', '5B', '25C'], '4D': ['4B', '5C'],
+  '5C': ['5A', '4D'], '5B': ['5A', '1A', '25D'], '1A': ['5B', '21C'],
+  '25D': ['5B', '21C', '25C'], '21C': ['25D', '1A'],
+  '25C': ['5A', '25D', '24D'], '24D': ['4B', '25C'],
+};
 const LOAD_R = 120, UNLOAD_R = 200, PIN_R = UNLOAD_R + 120;
 const distToRect = (x, z, [x0, z0, x1, z1]) =>
   Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
@@ -46,11 +60,12 @@ function buildOverlay() {
  z-index:40;pointer-events:none;transition:opacity .6s}
 #tiles-preheat.done{opacity:0}
 #tiles-preheat .title{font-weight:bold;letter-spacing:.08em;margin-bottom:8px}
-#tiles-minimap{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-bottom:8px}
-#tiles-minimap .tile{height:44px;border:2px solid #555;display:flex;align-items:center;
+#tiles-minimap{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin-bottom:8px}
+#tiles-minimap .tile{height:34px;font-size:11px;border:2px solid #555;display:flex;align-items:center;
  justify-content:center;color:#888;background:#1a2028;transition:all .5s}
 #tiles-minimap .tile.loading{border-color:#e8c832;color:#e8c832;animation:tiles-pulse .8s infinite alternate}
 #tiles-minimap .tile.on{border-color:#f2ead8;color:#111;background:#e8c832}
+#tiles-minimap .tile.gap{border-style:dashed;color:#555;background:transparent}
 @keyframes tiles-pulse{from{opacity:.45}to{opacity:1}}
 #tiles-barwrap{height:6px;background:#333;margin-bottom:6px}
 #tiles-bar{height:100%;width:0;background:#e8c832;transition:width .4s}
@@ -63,8 +78,12 @@ function buildOverlay() {
   overlay.innerHTML = `
  <div class="title">地圖預熱中 <button id="tiles-skip">跳過</button></div>
  <div id="tiles-minimap">
+  <div class="tile" data-tile="24D">24D</div><div class="tile" data-tile="25C">25C</div>
+  <div class="tile" data-tile="25D">25D</div><div class="tile" data-tile="21C">21C</div>
   <div class="tile" data-tile="4B">4B</div><div class="tile" data-tile="5A">5A</div>
+  <div class="tile" data-tile="5B">5B</div><div class="tile" data-tile="1A">1A</div>
   <div class="tile" data-tile="4D">4D</div><div class="tile" data-tile="5C">5C</div>
+  <div class="tile gap">—</div><div class="tile gap">—</div>
  </div>
  <canvas id="tiles-silk" width="276" height="22"></canvas>
  <div id="tiles-barwrap"><div id="tiles-bar"></div></div>
@@ -124,10 +143,7 @@ async function loadTile(name) {
     root.position.set(-modelCenter.x, model ? model.position.y : 0, -modelCenter.z);
     root.traverse((o) => {
       if (!o.isMesh) return;
-      // No castShadow on tiles: the merged GENERIC ground sheet
-      // self-shadowed the whole road blue-grey at street level
-      // (2026-12-22 phone shot after the +3.679m y alignment).
-      o.castShadow = false; o.receiveShadow = true;
+      o.castShadow = true; o.receiveShadow = true;
       // Blank podium/side walls in the source tiles are untextured
       // near-white and blow out at street level (2026-12-22 phone
       // shot). Materials are already double-sided, so this is not
@@ -138,15 +154,6 @@ async function loadTile(name) {
         if (!m || m.userData.tileGraded) continue;
         m.userData.tileGraded = true;
         if (m.color) m.color.multiply(new (m.color.constructor)(0.78, 0.76, 0.72));
-        // Blue-dominant transparent keep material = GENERIC sea
-        // sheet; at the aligned height it sheets over roads as
-        // blue water (2026-12-22 phone shot). Drop it to a faint
-        // tint without depth write so road texture shows through;
-        // real harbour still reads blue over the bg colour.
-        if (m.color && m.transparent && m.color.b > m.color.r + 0.12) {
-          m.opacity = Math.min(m.opacity ?? 1, 0.3);
-          m.depthWrite = false;
-        }
         if ('envMapIntensity' in m) m.envMapIntensity = 0.45;
         if ('roughness' in m) m.roughness = Math.max(m.roughness ?? 1, 0.92);
       }
@@ -191,9 +198,54 @@ function unloadTile(name) {
   updateOverlay();
 }
 
+// Playable area = ten-tile union (raw x -375..2625, z -900..900),
+// margin 15m like the city bounds. South-east cells under 5B/1A
+// have no tiles (water); ground height clamps to the hidden-city
+// heightfield edge there -- trial limitation.
+const PLAYABLE_RAW = { minX: -360, maxX: 2610, minZ: -885, maxZ: 885 };
+let aabbLoaded = false, groundBase = null;
+function ensureGroundBase() {
+  if (groundBase) return;
+  // GENERIC ground has decimate holes (sky-through at street level,
+  // worst east of the old city where no terrain mesh covers). A
+  // base plane under the ten-tile union fills the holes; tile
+  // roads/ground sit above it.
+  groundBase = new THREE.Mesh(
+    new THREE.PlaneGeometry(3000, 1800),
+    new THREE.MeshStandardMaterial({ color: 0x4a5a5e, roughness: 1 }));
+  groundBase.rotation.x = -Math.PI / 2;
+  groundBase.position.set(1125 - modelCenter.x,
+    (model ? model.position.y : 0) + 1.5, -modelCenter.z);
+  groundBase.receiveShadow = true;
+  scene.add(groundBase);
+}
+function loadTileCollision() {
+  if (aabbLoaded) return;
+  aabbLoaded = true;
+  fetch('./tiles-aabb.json').then((r) => r.json()).then((j) => {
+    const out = [];
+    for (const b of j.boxes) {
+      // Ground-band boxes only; skip >150m complex AABBs whose box
+      // would block streets through the complex (footGrid still
+      // covers the old city area precisely).
+      if (b[1] > 8 || b[3] - b[0] > 150 || b[5] - b[2] > 150) continue;
+      out.push(b[0] - modelCenter.x, b[1], b[2] - modelCenter.z,
+        b[3] - modelCenter.x, b[4], b[5] - modelCenter.z);
+    }
+    setTileCollisionBoxes(new Float32Array(out));
+    window.__tilesCollisionBoxes = out.length / 6;
+  }).catch((e) => console.warn('[tiles] aabb load failed', e));
+}
+
 // One streaming evaluation at the player's raw-frame position.
 function step() {
   setCityVisible(false); // atlas/silhouette may land after us; keep hiding
+  expandPlayableBounds({
+    minX: PLAYABLE_RAW.minX - modelCenter.x, maxX: PLAYABLE_RAW.maxX - modelCenter.x,
+    minZ: PLAYABLE_RAW.minZ - modelCenter.z, maxZ: PLAYABLE_RAW.maxZ - modelCenter.z,
+  });
+  loadTileCollision();
+  ensureGroundBase();
   const x = charPos.x + modelCenter.x, z = charPos.z + modelCenter.z;
   const want = new Set(), pinned = new Set();
   for (const [n, t] of Object.entries(TILES)) {
