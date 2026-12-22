@@ -57,7 +57,7 @@ footer a{color:#333033;text-decoration:none;border-bottom:1px solid #c48287}
 #live2d-bubble{display:none!important;position:fixed;right:16px;bottom:340px;max-width:180px;background:#fffefc;border:1px solid #c9bab0;padding:8px 12px;font-size:14px;color:#333033;z-index:10}
 @media(max-width:1031px){#live2d-toggle{right:8px;bottom:calc(104px + env(safe-area-inset-bottom))}#live2d-box{width:72px;height:88px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom))}#live2d-placeholder{font-size:11px}#live2d-placeholder .ph-full{display:none}#live2d-placeholder .ph-mini{display:block}#live2d-notice{right:8px;bottom:calc(104px + env(safe-area-inset-bottom));width:150px;font-size:8px}#live2d-bubble{right:8px;bottom:calc(196px + env(safe-area-inset-bottom));max-width:220px}}
 
-@media(max-width:640px){#bg{filter:blur(1px) opacity(.9)}}
+@media(max-width:640px){#bg{filter:none;opacity:1}}
 @media (prefers-reduced-motion: reduce){#bg{display:none}}
 </style>
 </head>
@@ -104,8 +104,8 @@ footer a{color:#333033;text-decoration:none;border-bottom:1px solid #c48287}
 (()=>{const c=document.getElementById('bg'),x=c.getContext('2d');let w,h,pts=[],mx=-9999,my=-9999;
 function rs(){const d=Math.min(devicePixelRatio||1,2);w=c.width=innerWidth*d;h=c.height=innerHeight*d;c.dataset.d=d;
 const hubs=Array.from({length:14},()=>({x:w*(0.12+Math.random()*0.76),y:h*(0.12+Math.random()*0.62)}));
-pts=Array.from({length:900},(_,i)=>{const hb=hubs[i%hubs.length],a=Math.random()*6.283,r=Math.pow(Math.random(),0.6)*Math.min(w,h)*0.16;
-return{x:hb.x+Math.cos(a)*r,y:hb.y+Math.sin(a)*r*0.72,vx:0,vy:0,hx:hb.x+Math.cos(a)*r,hy:hb.y+Math.sin(a)*r*0.72,s:Math.random()*2.4+0.8,hub:i<14}})}
+pts=Array.from({length:innerWidth<640?500:900},(_,i)=>{const hb=hubs[i%hubs.length],a=Math.random()*6.283,r=Math.pow(Math.random(),0.6)*Math.min(w,h)*0.16;
+return{x:hb.x+Math.cos(a)*r,y:hb.y+Math.sin(a)*r*0.72,vx:0,vy:0,hx:hb.x+Math.cos(a)*r,hy:hb.y+Math.sin(a)*r*0.72,s:Math.random()*3.2+1.4,hub:i<14}})}
 addEventListener('resize',rs);rs();
 addEventListener('pointermove',e=>{const d=+c.dataset.d;mx=e.clientX*d;my=e.clientY*d});
 addEventListener('pointerleave',()=>{mx=my=-9999});
