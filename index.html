@@ -33,12 +33,12 @@
 body{font-family:"Jost","Noto Sans TC",sans-serif;background:#f8f5f1;color:#333033;min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
 ::selection{background:#dfaeb1;color:#333033}
 main{width:100%;max-width:880px;position:relative;z-index:1}#bg{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
-header{text-align:left;margin:24px 0 28px;border:1px solid #c9bab0;padding:clamp(24px,6vw,52px);background:rgba(255,254,252,.55);backdrop-filter:blur(2px)}
+header{text-align:left;margin:24px 0 28px;border:1px solid #c9bab0;padding:clamp(24px,6vw,52px);background:rgba(255,254,252,.42);backdrop-filter:blur(14px) saturate(140%)}
 h1{font-family:"Jost",sans-serif;font-weight:300;font-size:clamp(48px,12vw,96px);line-height:1;margin:0 0 16px;letter-spacing:.04em}
 .tag{font-size:13px;letter-spacing:.22em;text-transform:uppercase;line-height:1.9;margin:0;color:#9a8f8b}
 .tag [lang="zh-Hant"]{display:block;margin-top:10px;font-family:"Noto Serif TC",serif;font-size:16px;letter-spacing:.08em;text-transform:none;color:#5c555a}
 .cards{display:flex;flex-direction:column;gap:16px}
-.card{display:block;padding:26px;background:rgba(255,254,252,.55);backdrop-filter:blur(2px);color:inherit;text-decoration:none;border:1px solid #c9bab0;border-radius:0}
+.card{display:block;padding:26px;background:rgba(255,254,252,.42);backdrop-filter:blur(14px) saturate(140%);color:inherit;text-decoration:none;border:1px solid #c9bab0;border-radius:0}
 .card:hover{border-color:#c48287}
 .card .kicker{display:block;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#93a7d8;margin-bottom:12px}
 .card .name{display:block;font-family:"Noto Serif TC",serif;font-weight:500;font-size:clamp(26px,6vw,34px);line-height:1.2;margin-bottom:10px}
@@ -56,6 +56,7 @@ footer a{color:#333033;text-decoration:none;border-bottom:1px solid #c48287}
 #live2d-notice{position:fixed;right:16px;bottom:244px;width:180px;padding:6px;border:1px solid #e7ddd2;background:rgba(248,245,241,.92);color:#9a8f8b;font-size:9px;line-height:1.35;z-index:9}
 #live2d-bubble{display:none;position:fixed;right:16px;bottom:340px;max-width:180px;background:#fffefc;border:1px solid #c9bab0;padding:8px 12px;font-size:14px;color:#333033;z-index:10}
 @media(max-width:1031px){#live2d-toggle{right:8px;bottom:calc(104px + env(safe-area-inset-bottom))}#live2d-box{width:72px;height:88px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom))}#live2d-placeholder{font-size:11px}#live2d-placeholder .ph-full{display:none}#live2d-placeholder .ph-mini{display:block}#live2d-notice{right:8px;bottom:calc(104px + env(safe-area-inset-bottom));width:150px;font-size:8px}#live2d-bubble{right:8px;bottom:calc(196px + env(safe-area-inset-bottom));max-width:220px}}
+@media (prefers-reduced-motion: reduce){#bg{display:none}}
 </style>
 </head>
 <body>
@@ -89,7 +90,7 @@ footer a{color:#333033;text-decoration:none;border-bottom:1px solid #c48287}
 </main>
 <!-- Live2D test area: Haru (receptionist version), a Live2D sample
      character. The Cubism runtime and model load only on click/idle. -->
-<button id="live2d-toggle" type="button" aria-expanded="true" aria-label="收合 Live2D">🙈</button>
+<button id="live2d-toggle" type="button" aria-expanded="true" aria-label="收合 Live2D">➖</button>
 <div id="live2d-box">
   <div id="live2d-placeholder"><span class="ph-full">點我載入<br>Live2D 測試角色</span><span class="ph-mini">Live2D</span></div>
   <canvas id="live2d-canvas" width="360" height="440"></canvas>
@@ -99,16 +100,16 @@ footer a{color:#333033;text-decoration:none;border-bottom:1px solid #c48287}
 <script type="module" src="./live2d-test/main.js"></script>
 <script>
 (()=>{const c=document.getElementById('bg'),x=c.getContext('2d');let w,h,pts=[];
-function rs(){w=c.width=innerWidth*devicePixelRatio;h=c.height=innerHeight*devicePixelRatio;pts=Array.from({length:900},()=>{const r=(0.12+Math.random()*0.34)*Math.min(w,h),a=Math.random()*6.283;return{x:w/2+Math.cos(a)*r,y:h*0.38+Math.sin(a)*r*0.72,s:Math.random()*2.2+0.6}})}
+function rs(){w=c.width=innerWidth*devicePixelRatio;h=c.height=innerHeight*devicePixelRatio;pts=Array.from({length:1600},()=>{const r=(0.12+Math.random()*0.34)*Math.min(w,h),a=Math.random()*6.283;return{x:w/2+Math.cos(a)*r,y:h*0.38+Math.sin(a)*r*0.72,s:Math.random()*3+1}})}
 addEventListener('resize',rs);rs();
 (function draw(t){x.clearRect(0,0,w,h);
-for(let s=0;s<6;s++){x.beginPath();for(let i=0;i<=80;i++){const u=i/80,px=w*(0.15+u*0.7),py=h*0.38+Math.sin(u*9+s+t*0.0002)*h*0.16+(s-2.5)*h*0.035;i?x.lineTo(px,py):x.moveTo(px,py)}x.strokeStyle=s===0?'rgba(196,130,135,.55)':'rgba(147,167,216,.4)';x.lineWidth=devicePixelRatio;x.stroke()}
-for(const p of pts){x.fillStyle='rgba(51,48,51,.55)';x.fillRect(p.x,p.y,p.s*devicePixelRatio,p.s*devicePixelRatio)}
+for(let s=0;s<6;s++){x.beginPath();for(let i=0;i<=80;i++){const u=i/80,px=w*(0.15+u*0.7),py=h*0.38+Math.sin(u*9+s+t*0.0002)*h*0.16+(s-2.5)*h*0.035;i?x.lineTo(px,py):x.moveTo(px,py)}x.strokeStyle=s===0?'rgba(196,130,135,.9)':'rgba(147,167,216,.75)';x.lineWidth=devicePixelRatio*1.6;x.stroke()}
+for(const p of pts){x.fillStyle='rgba(51,48,51,.8)';x.fillRect(p.x,p.y,p.s*devicePixelRatio,p.s*devicePixelRatio)}
 requestAnimationFrame(draw)})(0)})();
 </script>
 <script>
 (()=>{const b=document.getElementById('live2d-toggle'),box=document.getElementById('live2d-box'),n=document.getElementById('live2d-notice'),bub=document.getElementById('live2d-bubble');let open=true;
-b.onclick=()=>{open=!open;box.style.display=open?'':'none';if(n)n.style.display=open?'':'none';if(bub&&!open)bub.style.display='none';b.textContent=open?'🙈':'👀';b.setAttribute('aria-expanded',open);b.style.bottom=open?'':'calc(16px + env(safe-area-inset-bottom))'}})();
+b.onclick=()=>{open=!open;box.style.display=open?'':'none';if(n)n.style.display=open?'':'none';if(bub&&!open)bub.style.display='none';b.textContent=open?'➖':'➕';b.setAttribute('aria-expanded',open);b.style.bottom=open?'':'calc(16px + env(safe-area-inset-bottom))'}})();
 </script>
 </body>
 </html>
