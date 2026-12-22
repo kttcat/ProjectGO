@@ -398,6 +398,13 @@ def _check_quests(c, quests, poi_ids):
         if comp not in COMPLETIONS:
             c.err(f"{f}.completion", f"must be one of {sorted(COMPLETIONS)}",
                   "pick how the step completes")
+        # Guidance is optional by default (uyu 2026-12-22): omitted
+        # skippable means true. Only a real boolean may override it;
+        # "yes"/1/null are authoring mistakes, not spellings.
+        if "skippable" in q and not isinstance(q["skippable"], bool):
+            c.err(f"{f}.skippable", "must be a boolean (true/false)",
+                  "omit it for the default (skippable); set false only "
+                  "for a step that must not be skipped")
     return quest_ids
 
 

@@ -95,7 +95,18 @@ Each step:
 `id` (unique), `targetPoi` (a POI id, or `null` with a
 `targetNote` explaining an engine-resolved dynamic target),
 `radiusM` (0–100), `prompt` (language map), `completion`:
-`arrive` (default) | `event-card` | `proximity`.
+`arrive` (default) | `event-card` | `proximity`, `skippable`
+(boolean, optional).
+
+Guidance is optional (uyu 2026-12-22): a quest step is a
+suggestion, never a gate. `skippable` defaults to `true` when
+omitted; write `skippable: false` only for a step that genuinely
+must not be skipped. The validator rejects non-boolean values
+(`"yes"`, `1`, `null` are authoring mistakes, not spellings).
+Runtime contract for forked cities: every skippable step offers a
+visible skip; once skipped, the prompt does not reappear; and
+skipping is not completion — a skipped step must not be recorded
+in the done list or counted as finished.
 
 ### Signs
 
