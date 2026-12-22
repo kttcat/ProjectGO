@@ -117,7 +117,7 @@ p.vx+=(p.hx-p.x)*0.012;p.vy+=(p.hy-p.y)*0.012;p.vx*=0.88;p.vy*=0.88;p.x+=p.vx*0.
 x.lineWidth=d*0.7;
 for(let i=0;i<pts.length;i+=3){for(let j=i+3;j<Math.min(i+40,pts.length);j+=3){const a=pts[i],b=pts[j],dx=a.x-b.x,dy=a.y-b.y,dd=dx*dx+dy*dy,L=70*d;
 if(dd<L*L){x.strokeStyle='rgba(147,167,216,'+(0.28*(1-Math.sqrt(dd)/L))+')';x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke()}}}
-for(const p of pts){x.fillStyle=p.hub?'rgba(196,130,135,.95)':'rgba(51,48,51,.8)';const sz=p.s*d*(p.hub?2.2:1);x.beginPath();x.arc(p.x,p.y,sz,0,6.283);x.fill()}
+for(const p of pts){x.fillStyle=p.hub?'rgba(196,130,135,.55)':'rgba(147,167,216,.45)';const sz=p.s*d*(p.hub?2.2:1);x.beginPath();x.arc(p.x,p.y,sz,0,6.283);x.fill()}
 requestAnimationFrame(draw)})(0)})();
 </script>
 <script>
