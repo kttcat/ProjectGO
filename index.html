@@ -33,12 +33,12 @@
 body{font-family:"Jost","Noto Sans TC",sans-serif;background:#f8f5f1;color:#333033;min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
 ::selection{background:#dfaeb1;color:#333033}
 main{width:100%;max-width:880px;position:relative;z-index:1}#bg{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
-header{text-align:left;margin:24px 0 28px;border:1px solid #c9bab0;padding:clamp(24px,6vw,52px);background:#fffefc}
+header{text-align:left;margin:24px 0 28px;border:1px solid #c9bab0;padding:clamp(24px,6vw,52px);background:rgba(255,254,252,.55);backdrop-filter:blur(2px)}
 h1{font-family:"Jost",sans-serif;font-weight:300;font-size:clamp(48px,12vw,96px);line-height:1;margin:0 0 16px;letter-spacing:.04em}
 .tag{font-size:13px;letter-spacing:.22em;text-transform:uppercase;line-height:1.9;margin:0;color:#9a8f8b}
 .tag [lang="zh-Hant"]{display:block;margin-top:10px;font-family:"Noto Serif TC",serif;font-size:16px;letter-spacing:.08em;text-transform:none;color:#5c555a}
 .cards{display:flex;flex-direction:column;gap:16px}
-.card{display:block;padding:26px;background:#fffefc;color:inherit;text-decoration:none;border:1px solid #c9bab0;border-radius:0}
+.card{display:block;padding:26px;background:rgba(255,254,252,.55);backdrop-filter:blur(2px);color:inherit;text-decoration:none;border:1px solid #c9bab0;border-radius:0}
 .card:hover{border-color:#c48287}
 .card .kicker{display:block;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#93a7d8;margin-bottom:12px}
 .card .name{display:block;font-family:"Noto Serif TC",serif;font-weight:500;font-size:clamp(26px,6vw,34px);line-height:1.2;margin-bottom:10px}
@@ -49,7 +49,7 @@ h1{font-family:"Jost",sans-serif;font-weight:300;font-size:clamp(48px,12vw,96px)
 footer{margin-top:28px;border-top:1px solid #c9bab0;padding-top:16px;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#9a8f8b}
 footer a{color:#333033;text-decoration:none;border-bottom:1px solid #c48287}
 @media(min-width:640px){.cards{flex-direction:row}.card{flex:1}header{margin-top:48px}}
-#live2d-toggle{position:fixed;right:16px;bottom:calc(16px + 228px);z-index:11;background:#fffefc;border:1px solid #c9bab0;color:#333033;font-family:"Jost",sans-serif;font-size:11px;letter-spacing:.18em;padding:6px 10px;cursor:pointer}#live2d-box{position:fixed;right:16px;bottom:16px;width:180px;height:220px;border:1px solid #c9bab0;border-radius:0;background:#fffefc;cursor:pointer;overflow:hidden;touch-action:manipulation;z-index:10}
+#live2d-toggle{position:fixed;right:16px;bottom:calc(16px + 228px);z-index:11;background:#fffefc;border:1px solid #c9bab0;color:#333033;font-family:"Jost",sans-serif;font-size:18px;padding:4px 8px;line-height:1;cursor:pointer}#live2d-box{position:fixed;right:16px;bottom:16px;width:180px;height:220px;border:1px solid #c9bab0;border-radius:0;background:#fffefc;cursor:pointer;overflow:hidden;touch-action:manipulation;z-index:10}
 #live2d-canvas{display:none;width:100%;height:100%}
 #live2d-placeholder{display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:#9a8f8b;font-size:13px;text-align:center}
 #live2d-placeholder .ph-mini{display:none}
@@ -89,7 +89,7 @@ footer a{color:#333033;text-decoration:none;border-bottom:1px solid #c48287}
 </main>
 <!-- Live2D test area: Haru (receptionist version), a Live2D sample
      character. The Cubism runtime and model load only on click/idle. -->
-<button id="live2d-toggle" type="button" aria-expanded="true">收合</button>
+<button id="live2d-toggle" type="button" aria-expanded="true" aria-label="收合 Live2D">🙈</button>
 <div id="live2d-box">
   <div id="live2d-placeholder"><span class="ph-full">點我載入<br>Live2D 測試角色</span><span class="ph-mini">Live2D</span></div>
   <canvas id="live2d-canvas" width="360" height="440"></canvas>
@@ -108,7 +108,7 @@ requestAnimationFrame(draw)})(0)})();
 </script>
 <script>
 (()=>{const b=document.getElementById('live2d-toggle'),box=document.getElementById('live2d-box'),n=document.getElementById('live2d-notice'),bub=document.getElementById('live2d-bubble');let open=true;
-b.onclick=()=>{open=!open;box.style.display=open?'':'none';if(n)n.style.display=open?'':'none';if(bub&&!open)bub.style.display='none';b.textContent=open?'收合':'展開';b.setAttribute('aria-expanded',open);b.style.bottom=open?'':'calc(16px + env(safe-area-inset-bottom))'}})();
+b.onclick=()=>{open=!open;box.style.display=open?'':'none';if(n)n.style.display=open?'':'none';if(bub&&!open)bub.style.display='none';b.textContent=open?'🙈':'👀';b.setAttribute('aria-expanded',open);b.style.bottom=open?'':'calc(16px + env(safe-area-inset-bottom))'}})();
 </script>
 </body>
 </html>
