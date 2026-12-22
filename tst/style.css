@@ -103,9 +103,22 @@
   #prompt-bar {
     position: fixed; bottom: 110px; left: 50%; transform: translateX(-50%); z-index: 11;
     color: #fff; background: rgba(10, 16, 28, 0.85); border: 1px solid rgba(255,255,255,0.2);
-    border-radius: 999px; padding: 10px 20px; font-size: 14px; white-space: nowrap;
-    display: none; pointer-events: none;
+    border-radius: 999px; padding: 6px 20px; font-size: 14px; white-space: nowrap;
+    display: none; pointer-events: none; align-items: center; gap: 10px;
   }
+  /* 跳過引導鈕: only shown with quest-hint text (ui.js toggles it).
+     The bar itself stays pointer-events:none so it never blocks
+     camera drag; the button re-enables events for itself. 44px
+     touch target; the bar grows upward from its fixed bottom, so
+     on phones (bottom 360px) it stays clear of joystick/buttons. */
+  #prompt-skip {
+    pointer-events: auto; min-width: 44px; min-height: 44px; padding: 0 16px; margin-right: -12px;
+    border-radius: 999px; border: 1px solid rgba(255,255,255,0.35);
+    background: rgba(255,255,255,0.12); color: #fff; font-size: 14px;
+    cursor: pointer; touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #prompt-skip:active { background: rgba(255,255,255,0.28); }
   /* Waterfront event card (first-play P2): a phone-style message that
      lands when the player reaches the pier-deck viewpoint. Same dark
      pill family as #prompt-bar/#toast, one slot above the prompt bar
