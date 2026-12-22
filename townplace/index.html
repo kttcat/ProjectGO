@@ -31,12 +31,14 @@
   #hud-res { margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(255,255,255,.22); font-size: 14px; font-weight: 600; line-height: 1.4; white-space: pre-line; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
   #hud-feed { margin-top: 3px; font-size: 13px; line-height: 1.45; color: rgba(255,255,255,.92); white-space: pre-line; }
   #hud-res:empty, #hud-feed:empty { display: none; }
+  #hint-skip { margin-top: 4px; min-width: 44px; min-height: 44px; padding: 8px 12px; background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; font-size: 13px; cursor: pointer; }
+  #hint-skip[hidden] { display: none; }
   #hud-details-row { margin-top: 2px; font-size: 12px; line-height: 1.5; color: rgba(255,255,255,.78); }
   #hud-details-toggle { background: none; border: none; color: inherit; font-size: 12px; padding: 2px 0; cursor: pointer; }
   #hud-details { white-space: normal; }
   #hud-collapse { position: absolute; top: 4px; right: 6px; background: none; border: none; color: rgba(255,255,255,.85); font-size: 13px; padding: 6px 8px; cursor: pointer; min-height: 32px; }
   #hud.collapsed { left: auto; padding: 2px 6px; }
-  #hud.collapsed #hud-goal, #hud.collapsed #hud-res, #hud.collapsed #hud-feed, #hud.collapsed #hud-details-row { display: none; }
+  #hud.collapsed #hud-goal, #hud.collapsed #hud-res, #hud.collapsed #hud-feed, #hud.collapsed #hud-details-row, #hud.collapsed #hint-skip { display: none; }
   #hud.collapsed #hud-collapse { position: static; }
   #event-banner { position: fixed; top: calc(17vh + env(safe-area-inset-top)); left: 50%; transform: translate(-50%, -12px); background: rgba(255,248,230,.95); color: #5b3a1e; border: 2px solid #d9a441; padding: 10px 18px; border-radius: 999px; font-size: 16px; font-weight: 700; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; opacity: 0; pointer-events: none; transition: opacity .35s ease, transform .35s ease; z-index: 5; }
   #event-banner.show { opacity: 1; transform: translate(-50%, 0); }
@@ -53,6 +55,7 @@
   <div id="hud-goal">正在進入海港彼岸的據點縮影——一座用來驗證村落規則的小島。載入中…</div>
   <div id="hud-res"></div>
   <div id="hud-feed"></div>
+  <button id="hint-skip" hidden>✕ 跳過提示</button>
   <div id="hud-details-row"><button id="hud-details-toggle">詳情 ▸</button> <span id="hud-details" hidden></span></div>
 </div>
 <div id="event-banner" role="status" aria-live="polite"></div>
