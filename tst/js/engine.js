@@ -335,6 +335,7 @@ let dualLoadInFlight = false; // terrain done != dual load done: atlas still com
 let atlasModel = null;
 let atlasDisplay = null; // mergedGroup or atlasModel, whichever is in scene
 let atlasLoaded = false;
+export function isAtlasLoaded() { return atlasLoaded; }
 let procGroup = null; // ?proc=1 generated buildings (replaces atlas)
 let procBoxes = null; // scene-coords AABBs behind procGroup (groundHeight)
 let procMats = []; // facade/podium materials (night emissive)
