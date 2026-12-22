@@ -344,6 +344,15 @@ let atlasModel = null;
 let atlasDisplay = null; // mergedGroup or atlasModel, whichever is in scene
 let atlasLoaded = false;
 export function isAtlasLoaded() { return atlasLoaded; }
+// ?tiles=1 trial: hide/show the current city layers (terrain model,
+// atlas buildings, silhouette, proc buildings, distant bands) while
+// the streamed tiles stand in for them. Called repeatedly by
+// tiles.js because atlas/silhouette land asynchronously.
+export function setCityVisible(v) {
+  for (const o of [model, atlasDisplay, silhouetteModel, procGroup, distantBands]) {
+    if (o) o.visible = v;
+  }
+}
 let procGroup = null; // ?proc=1 generated buildings (replaces atlas)
 let procBoxes = null; // scene-coords AABBs behind procGroup (groundHeight)
 let procMats = []; // facade/podium materials (night emissive)
