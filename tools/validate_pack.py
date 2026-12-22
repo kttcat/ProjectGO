@@ -29,7 +29,12 @@ TOP_FIELDS = {
     "schemaVersion", "id", "name", "version", "description", "source",
     "assetsLicence", "origin", "bounds", "spawn", "assets", "pois",
     "questSchemaVersion", "quests", "quest", "signs", "environment", "liveData",
+    "provenance",
 }
+# Provenance answers "where did this data come from", strongest first.
+# It is orthogonal to any source-grading ("how thoroughly was it checked").
+PROVENANCE_LEVELS = ["measured", "mapped", "estimated", "generated"]
+PROVENANCE_RANK = {level: i for i, level in enumerate(PROVENANCE_LEVELS)}
 KEBAB = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 INT_RE = re.compile(r"^[-+]?[0-9]+$")
 FLOAT_RE = re.compile(
@@ -396,6 +401,244 @@ def _check_quests(c, quests, poi_ids):
     return quest_ids
 
 
+def _resolve_ref(data, ref):
+    """True when a dotted ref (assets.collision.aabb) exists in data."""
+    cur = data
+    for part in ref.split("."):
+        if not isinstance(cur, dict) or part not in cur:
+            return False
+        cur = cur[part]
+    return True
+
+
+def _weakest(levels):
+    return max(levels, key=lambda level: PROVENANCE_RANK[level])
+
+
+def _validate_provenance(c, data):
+    """Optional provenance block; absent means unknown, never a default.
+
+    Rules (schema-v1 prototype, local only):
+    - level is required and never inferred by the validator;
+    - evidence is required for every declared layer;
+    - ref must point at a path that exists in this manifest;
+    - when aspects are given, level must not be stronger than
+      their weakest entry (downgrading is always allowed);
+    - share is disclosure only (share-b) and does not constrain level;
+    - a derived layer (derivedFrom) cannot be stronger than its
+      weakest declared input layer, and derivation must be acyclic;
+    - generated content must carry a disclosure string.
+    """
+    prov = data.get("provenance")
+    if prov is None:
+        return
+    if not isinstance(prov, dict):
+        c.err("provenance", "must be a mapping",
+              "write provenance: { layers: [...] }")
+        return
+    for key in prov:
+        if key not in ("levels", "layers", "disclosure"):
+            c.err(f"provenance.{key}", "unknown provenance field",
+                  "use levels, layers or disclosure")
+    levels = prov.get("levels")
+    if levels is not None and levels != PROVENANCE_LEVELS:
+        c.err("provenance.levels",
+              f"must be exactly {PROVENANCE_LEVELS} when declared",
+              "the four levels are a closed enumeration; do not redefine")
+    disclosure = prov.get("disclosure")
+    if disclosure is not None and not (
+            isinstance(disclosure, str) and disclosure.strip()):
+        c.err("provenance.disclosure", "must be a non-empty string",
+              "say plainly which content is generated")
+
+    layers = prov.get("layers")
+    if not (isinstance(layers, list) and layers):
+        c.err("provenance.layers", "must be a non-empty list",
+              "declare at least one layer, or drop provenance entirely")
+        return
+
+    declared = {}  # ref -> level, for derivedFrom checks
+    pending_derived = []
+    for i, layer in enumerate(layers):
+        f = f"provenance.layers[{i}]"
+        if not isinstance(layer, dict):
+            c.err(f, "must be a mapping", "write ref, level and evidence")
+            continue
+        for key in layer:
+            if key not in ("ref", "level", "aspects", "evidence",
+                           "share", "derivedFrom", "disclosure"):
+                c.err(f"{f}.{key}", "unknown layer field",
+                      "use ref, level, aspects, evidence, share, "
+                      "derivedFrom or disclosure")
+
+        ref = c.req(layer, "ref", f"{f}.ref")
+        if ref is not None:
+            if not (isinstance(ref, str) and ref.strip()):
+                c.err(f"{f}.ref", "must be a non-empty dotted path",
+                      "point at a manifest path, e.g. assets.buildings")
+                ref = None
+            elif not _resolve_ref(data, ref):
+                c.err(f"{f}.ref", f"references unknown path {ref!r}",
+                      "add that path to the manifest or fix the ref")
+            elif ref in declared:
+                c.err(f"{f}.ref", f"duplicate provenance ref {ref!r}",
+                      "declare each layer once")
+
+        level = c.req(layer, "level", f"{f}.level")
+        if level is not None and level not in PROVENANCE_RANK:
+            c.err(f"{f}.level", f"must be one of {PROVENANCE_LEVELS}",
+                  "pick how the data actually came to be")
+            level = None
+
+        evidence = c.req(layer, "evidence", f"{f}.evidence")
+        if evidence is not None and not (
+                isinstance(evidence, str) and evidence.strip()):
+            c.err(f"{f}.evidence", "must be a non-empty string",
+                  "name the source and how far it was checked")
+
+        weakest_parts = []
+        aspects = layer.get("aspects")
+        if aspects is not None:
+            if not (isinstance(aspects, dict) and aspects):
+                c.err(f"{f}.aspects", "must be a non-empty mapping",
+                      "write aspects: { geometry: mapped, ... }")
+            else:
+                for aspect, aspect_level in aspects.items():
+                    if aspect_level not in PROVENANCE_RANK:
+                        c.err(f"{f}.aspects.{aspect}",
+                              f"must be one of {PROVENANCE_LEVELS}",
+                              "pick how that aspect came to be")
+                    else:
+                        weakest_parts.append(aspect_level)
+
+        share_levels = []
+        share = layer.get("share")
+        if share is not None:
+            if not (isinstance(share, dict) and share):
+                c.err(f"{f}.share", "must be a non-empty mapping",
+                      "write share: { mapped: 0.7, estimated: 0.3 }")
+            else:
+                total = 0.0
+                share_ok = True
+                for share_level, fraction in share.items():
+                    if share_level not in PROVENANCE_RANK:
+                        c.err(f"{f}.share.{share_level}",
+                              f"unknown level {share_level!r}",
+                              f"use one of {PROVENANCE_LEVELS}")
+                        share_ok = False
+                    elif not _is_number(fraction) or not (0 < fraction <= 1):
+                        c.err(f"{f}.share.{share_level}",
+                              "must be a finite number in (0, 1]",
+                              "give the fraction of the layer at this level")
+                        share_ok = False
+                    else:
+                        total += fraction
+                        # share-b (uyu 2026-12-22): share is disclosure
+                        # only and does not constrain level; keep it out
+                        # of weakest_parts. Generated share still needs
+                        # disclosure via share_levels below.
+                        share_levels.append(share_level)
+                if share_ok and abs(total - 1.0) > 1e-6:
+                    c.err(f"{f}.share", f"fractions sum to {total:g}, not 1",
+                          "make the shares add up to 1")
+
+        if level is not None and weakest_parts:
+            weakest = _weakest(weakest_parts)
+            if PROVENANCE_RANK[level] < PROVENANCE_RANK[weakest]:
+                c.err(f"{f}.level",
+                      f"level {level!r} is stronger than weakest part "
+                      f"{weakest!r}",
+                      "overall level cannot beat the weakest "
+                      "aspect; upgrade only with new evidence")
+
+        layer_disclosure = layer.get("disclosure")
+        if layer_disclosure is not None and not (
+                isinstance(layer_disclosure, str)
+                and layer_disclosure.strip()):
+            c.err(f"{f}.disclosure", "must be a non-empty string",
+                  "say plainly what is generated")
+        generated = (
+            level == "generated"
+            or "generated" in weakest_parts
+            or "generated" in share_levels)
+        if generated and not (disclosure or layer_disclosure):
+            c.err(f"{f}.disclosure",
+                  "generated content needs a disclosure",
+                  "add provenance.disclosure or this layer's disclosure; "
+                  "generated must never pass as surveyed")
+
+        derived = layer.get("derivedFrom")
+        if derived is not None:
+            if not (isinstance(derived, list) and derived
+                    and all(isinstance(x, str) and x.strip()
+                            for x in derived)):
+                c.err(f"{f}.derivedFrom",
+                      "must be a non-empty list of layer refs",
+                      "list the declared layers this one derives from")
+            else:
+                pending_derived.append((f, ref, level, derived))
+
+        if ref is not None and level is not None and ref not in declared:
+            declared[ref] = level
+
+    for f, ref, level, derived in pending_derived:
+        input_levels = []
+        for source_ref in derived:
+            if source_ref == ref:
+                c.err(f"{f}.derivedFrom", "a layer cannot derive from itself",
+                      "point at the input layer instead")
+            elif source_ref not in declared:
+                c.err(f"{f}.derivedFrom",
+                      f"references undeclared layer {source_ref!r}",
+                      "declare the input layer in provenance.layers first")
+            else:
+                input_levels.append(declared[source_ref])
+        if level is not None and input_levels:
+            weakest_input = _weakest(input_levels)
+            if PROVENANCE_RANK[level] < PROVENANCE_RANK[weakest_input]:
+                c.err(f"{f}.level",
+                      f"derived level {level!r} is stronger than weakest "
+                      f"input {weakest_input!r}",
+                      "derivation cannot upgrade provenance; "
+                      "re-measure or downgrade")
+
+    # Derivation must be acyclic: A from B from A is a false declaration
+    # even at equal levels, where the strength check above cannot see it.
+    graph = {}
+    field_of = {}
+    for f, ref, _level, derived in pending_derived:
+        if ref is not None and ref in declared:
+            graph[ref] = [s for s in derived if s in declared and s != ref]
+            field_of[ref] = f
+    WHITE, GREY, BLACK = 0, 1, 2
+    colour = {ref: WHITE for ref in graph}
+    reported = set()
+
+    def visit(node, stack):
+        colour[node] = GREY
+        stack.append(node)
+        for nxt in graph.get(node, []):
+            if nxt not in colour:
+                continue
+            if colour[nxt] == GREY:
+                cycle = stack[stack.index(nxt):] + [nxt]
+                key = frozenset(cycle)
+                if key not in reported:
+                    reported.add(key)
+                    c.err(f"{field_of[node]}.derivedFrom",
+                          "circular derivation: " + " -> ".join(cycle),
+                          "break the cycle; a layer cannot derive, "
+                          "directly or indirectly, from itself")
+            elif colour[nxt] == WHITE:
+                visit(nxt, stack)
+        stack.pop()
+        colour[node] = BLACK
+
+    for node in graph:
+        if colour[node] == WHITE:
+            visit(node, [])
+
+
 def validate(path, poi_ids=None):
     c = Checker(path)
     try:
@@ -551,6 +794,7 @@ def validate(path, poi_ids=None):
                 c.err(f"liveData[{i}].stations",
                       f"references unknown POI {st!r}",
                       "add the POI or fix the id")
+    _validate_provenance(c, data)
     return c
 
 
