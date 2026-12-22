@@ -27,44 +27,41 @@
 })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=Space+Mono:wght@400;700&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@200;300;400;500&family=Noto+Serif+TC:wght@300;500&family=Noto+Sans+TC:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}html,body{margin:0;padding:0;overflow-x:clip}
-body{font-family:"Archivo","Noto Sans TC",sans-serif;background:#060606;color:#f5f5f2;min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
-::selection{background:#f5f5f2;color:#060606}
+body{font-family:"Jost","Noto Sans TC",sans-serif;background:#f8f5f1;color:#333033;min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
+::selection{background:#dfaeb1;color:#333033}
 main{width:100%;max-width:880px}
-header{text-align:left;margin:24px 0 28px;border:3px solid #f5f5f2;padding:clamp(20px,5vw,44px);background:#0b0b0b}
-h1{font-size:clamp(44px,11vw,96px);font-weight:900;line-height:.95;margin:0 0 14px;letter-spacing:-.03em}
-.tag{font-family:"Space Mono",monospace;font-size:12px;letter-spacing:.18em;text-transform:uppercase;line-height:1.7;margin:0;color:#9c9c96}
-.tag [lang="zh-Hant"]{display:inline-block;margin-top:12px;background:#f5f5f2;color:#060606;font-family:"Archivo","Noto Sans TC",sans-serif;font-weight:800;font-size:16px;letter-spacing:0;text-transform:none;padding:6px 14px}
+header{text-align:left;margin:24px 0 28px;border:1px solid #c9bab0;padding:clamp(24px,6vw,52px);background:#fffefc}
+h1{font-family:"Jost",sans-serif;font-weight:300;font-size:clamp(48px,12vw,96px);line-height:1;margin:0 0 16px;letter-spacing:.04em}
+.tag{font-size:13px;letter-spacing:.22em;text-transform:uppercase;line-height:1.9;margin:0;color:#9a8f8b}
+.tag [lang="zh-Hant"]{display:block;margin-top:10px;font-family:"Noto Serif TC",serif;font-size:16px;letter-spacing:.08em;text-transform:none;color:#5c555a}
 .cards{display:flex;flex-direction:column;gap:16px}
-.card{display:block;min-height:44px;padding:22px;background:#0b0b0b;color:inherit;text-decoration:none;border:3px solid #f5f5f2;border-radius:0}
-.card:hover,.card:active{background:#f5f5f2;color:#060606}
-.card .kicker{display:block;font-family:"Space Mono",monospace;font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#9c9c96;margin-bottom:10px}
-.card:hover .kicker{color:#444}
-.card .name{display:block;font-size:clamp(26px,6vw,36px);font-weight:900;line-height:1.1;margin-bottom:10px}
-.card .desc{display:block;font-size:15px;line-height:1.6;color:#c9c9c2}
-.card:hover .desc{color:#222}
-.card .desc-zh{display:block;font-size:14px;line-height:1.65;color:#9c9c96;margin-top:6px}
-.card:hover .desc-zh{color:#444}
-.card .go{display:inline-block;margin-top:16px;font-family:"Space Mono",monospace;font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;border:3px solid #f5f5f2;padding:10px 18px}
-.card:hover .go{border-color:#060606}
-footer{text-align:left;margin-top:28px;border-top:3px solid #f5f5f2;padding-top:16px;font-family:"Space Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#9c9c96}
-footer a{color:#f5f5f2;text-decoration:none;border-bottom:3px solid #FFD60A}
+.card{display:block;padding:26px;background:#fffefc;color:inherit;text-decoration:none;border:1px solid #c9bab0;border-radius:0}
+.card:hover{border-color:#c48287}
+.card .kicker{display:block;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#93a7d8;margin-bottom:12px}
+.card .name{display:block;font-family:"Noto Serif TC",serif;font-weight:500;font-size:clamp(26px,6vw,34px);line-height:1.2;margin-bottom:10px}
+.card .desc{display:block;font-size:15px;line-height:1.7;color:#5c555a}
+.card .desc-zh{display:block;font-family:"Noto Serif TC",serif;font-size:14px;line-height:1.8;color:#9a8f8b;margin-top:6px}
+.card .go{display:inline-block;margin-top:18px;font-size:12px;letter-spacing:.22em;text-transform:uppercase;border:1px solid #333033;padding:10px 20px}
+.card:hover .go{background:#333033;color:#f8f5f1}
+footer{margin-top:28px;border-top:1px solid #c9bab0;padding-top:16px;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#9a8f8b}
+footer a{color:#333033;text-decoration:none;border-bottom:1px solid #c48287}
 @media(min-width:640px){.cards{flex-direction:row}.card{flex:1}header{margin-top:48px}}
-#live2d-box{position:fixed;right:16px;bottom:16px;width:180px;height:220px;border:3px solid #f5f5f2;border-radius:0;background:#0b0b0b;cursor:pointer;overflow:hidden;touch-action:manipulation;z-index:10}
+#live2d-box{position:fixed;right:16px;bottom:16px;width:180px;height:220px;border:1px solid #c9bab0;border-radius:0;background:#fffefc;cursor:pointer;overflow:hidden;touch-action:manipulation;z-index:10}
 #live2d-canvas{display:none;width:100%;height:100%}
-#live2d-placeholder{display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:#f5f5f2;font-family:"Space Mono",monospace;font-size:13px;text-align:center}
+#live2d-placeholder{display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:#9a8f8b;font-size:13px;text-align:center}
 #live2d-placeholder .ph-mini{display:none}
-#live2d-notice{position:fixed;right:16px;bottom:244px;width:180px;padding:6px;border:2px solid #f5f5f2;border-radius:0;background:#060606;color:#9c9c96;font-size:9px;line-height:1.35;z-index:9}
-#live2d-bubble{display:none;position:fixed;right:16px;bottom:340px;max-width:180px;background:#0b0b0b;border:3px solid #f5f5f2;border-radius:0;padding:8px 12px;font-size:14px;color:#f5f5f2;z-index:10}
+#live2d-notice{position:fixed;right:16px;bottom:244px;width:180px;padding:6px;border:1px solid #e7ddd2;background:rgba(248,245,241,.92);color:#9a8f8b;font-size:9px;line-height:1.35;z-index:9}
+#live2d-bubble{display:none;position:fixed;right:16px;bottom:340px;max-width:180px;background:#fffefc;border:1px solid #c9bab0;padding:8px 12px;font-size:14px;color:#333033;z-index:10}
 @media(max-width:1031px){#live2d-box{width:72px;height:88px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom))}#live2d-placeholder{font-size:11px}#live2d-placeholder .ph-full{display:none}#live2d-placeholder .ph-mini{display:block}#live2d-notice{right:8px;bottom:calc(104px + env(safe-area-inset-bottom));width:150px;font-size:8px}#live2d-bubble{right:8px;bottom:calc(196px + env(safe-area-inset-bottom));max-width:220px}}
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1>ProjectGO<span style="color:#FFD60A">.</span></h1>
+    <h1>ProjectGO</h1>
     <p class="tag">Interactive 3D city prototypes on Web + Three.js.
       <span lang="zh-Hant">互動 3D 城市原型，瀏覽器即開。</span>
     </p>
