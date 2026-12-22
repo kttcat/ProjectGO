@@ -152,6 +152,7 @@
     color: rgba(255,255,255,0.65); text-shadow: 0 1px 4px rgba(0,0,0,0.8);
     font-size: 11px; white-space: normal; text-align: right; max-width: min(560px, 50vw); pointer-events: none;
   }
+  #credit a, .note a { color: inherit; text-decoration: underline; pointer-events: auto; }
   #nav-speed { font-size: 56px; font-weight: 200; line-height: 1; letter-spacing: -1px; }
   #nav-unit { font-size: 13px; color: #cbd5e1; margin-top: 2px; }
   #nav-nav { font-size: 14px; color: #e2e8f0; margin-top: 8px; }
