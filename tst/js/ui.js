@@ -23,7 +23,7 @@ import {
   lightingAuto, setLightingAuto, nightMode,
 } from './state.js';
 import { pierDeck } from './world.js';
-import { initQuest, updateQuest, questHint, questAdvance, questStep, updateCheckins, checkinState, checkinCount, CHECKIN_POIS } from './quest.js';
+import { initQuest, updateQuest, questHint, questAdvance, questStep, questSkip, updateCheckins, checkinState, checkinCount, CHECKIN_POIS } from './quest.js';
 import { sfx, isSoundEnabled, setSoundEnabled } from './sound.js';
 import { setTrainActive } from './train.js';
 import { markFunnel, copyDiagnostics } from './diag.js';
@@ -545,6 +545,15 @@ interactBtnEl.addEventListener('click', doContextAction);
 // objective ("往海邊走") until the player reaches the pier deck; the
 // hint never shows while flying or inside the room.
 const promptBarEl = document.getElementById('prompt-bar');
+const promptTextEl = document.getElementById('prompt-text');
+const promptSkipEl = document.getElementById('prompt-skip');
+// 跳過引導 (uyu 2026-12-22: 新手教學可選、可跳過): the button only
+// rides quest-hint text (see updatePromptBar), never interaction
+// prompts. Skipping persists in the quest save; the hint is gone
+// for good, event card + check-ins stay free exploration.
+promptSkipEl.addEventListener('click', () => {
+  if (questSkip()) { lastPromptBar = undefined; updatePromptBar(); }
+});
 const PROMPT_TEXT = {
   wake: '按 E 起床', stand: '按 E 站起來',
   'exit-car': '按 F 下車', 'exit-bike': '按 F 下車',
@@ -585,13 +594,14 @@ export function updatePromptBar() {
   // actually walked to the sea, not just wandered the plaza.
   if (!inRoom) { updateQuest(); updateCheckins(); } // quest + check-in proximity判定 (free-fly counts too)
   let text = '';
+  let showSkip = false; // 跳過鈕只跟任務提示，不跟互動提示
   if (ctxAction) text = (getIsMobile() ? PROMPT_TEXT_TOUCH : PROMPT_TEXT)[ctxAction] || '';
   // flying: the bar doubles as the flight-status pill (audit: no
   // state indicator, player doesn't know how to come down) and
   // carries the objective in flight wording. Free-fly (uyu
   // 2026-12-12): reaching the deck by air completes the goal too.
   else if (getFlying() && !inRoom) {
-    if (questStep() !== 'done' && eventStage !== 'seek') text = '飛行中 · ' + questHint(objectiveHint);
+    if (questStep() !== 'done' && eventStage !== 'seek') { text = '飛行中 · ' + questHint(objectiveHint); showSkip = true; }
     else if (eventStage === 'seek') text = '飛行中 · 往觀景點盡頭的光點飛';
     else text = getIsMobile() ? '飛行中 · 按住「降」或點「回地面」' : '飛行中 · 按 G 回到地面';
   }
@@ -608,12 +618,14 @@ export function updatePromptBar() {
     // event's seek marker (only reachable after the first goal), then
     // the first-play goal itself.
     if (eventStage === 'seek') text = '往觀景點盡頭的光點走';
-    else if (questStep() !== 'done') text = questHint(objectiveHint);
+    else if (questStep() !== 'done') { text = questHint(objectiveHint); showSkip = true; }
   }
-  if (text !== lastPromptBar) {
-    lastPromptBar = text;
-    promptBarEl.textContent = text;
-    promptBarEl.style.display = text ? 'block' : 'none';
+  const barState = text + '|' + (showSkip ? 'skip' : '');
+  if (barState !== lastPromptBar) {
+    lastPromptBar = barState;
+    promptTextEl.textContent = text;
+    promptSkipEl.style.display = showSkip ? '' : 'none';
+    promptBarEl.style.display = text ? 'flex' : 'none';
   }
 }
 

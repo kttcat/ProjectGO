@@ -12,6 +12,14 @@
 // 2). A version-mismatched save keeps its done list (review 3);
 // legacy first-goal / waterfront-event saves migrate silently.
 // Health data never enters completion判定 (review 4).
+//
+// Skippable guidance (uyu 2026-12-22: 新手教學必須是可選項目、
+// 可以跳過): the prompt bar carries a 跳過 button while a quest
+// hint shows. Skipping stores `skipped: true`, ends the chain
+// without faking completion (done keeps only steps actually
+// walked, no 第一圈完成 toast), and the hint never returns.
+// The waterfront event card and check-ins are free-explore
+// content and stay available after a skip.
 
 export const QUEST_KEY = 'projectgo_quest';
 const QUEST_VERSION = 1;
@@ -32,9 +40,10 @@ export let QUEST_CHAIN = [
 let deps = null;
 let step = 'pier'; // current step id, or 'done'
 let done = [];
+let skipped = false; // guidance skipped: chain ended, not completed
 
 function save() {
-  deps.lsSet(QUEST_KEY, JSON.stringify({ v: QUEST_VERSION, step, done, checkins }));
+  deps.lsSet(QUEST_KEY, JSON.stringify({ v: QUEST_VERSION, step, done, checkins, skipped }));
 }
 
 function firstOpenStep() {
@@ -53,14 +62,19 @@ function load() {
     // without it load as empty, unknown ids dropped, version kept.
     checkins = Array.isArray(raw.checkins)
       ? raw.checkins.filter((id) => CHECKIN_POIS.some((p) => p.id === id)) : [];
-    step = (raw.v === QUEST_VERSION && QUEST_CHAIN.some((s) => s.id === raw.step) && !done.includes(raw.step))
-      ? raw.step : firstOpenStep();
+    // skipped is additive like checkins: old saves without it load
+    // as not skipped. A skipped chain stays ended on every load.
+    skipped = raw.skipped === true;
+    step = skipped ? 'done'
+      : (raw.v === QUEST_VERSION && QUEST_CHAIN.some((s) => s.id === raw.step) && !done.includes(raw.step))
+        ? raw.step : firstOpenStep();
     return;
   }
   // Legacy migration, silent (no toast): players who already walked
   // to the sea / finished the event start where they left off.
   done = [];
   checkins = [];
+  skipped = false;
   if (deps.lsGet(LEGACY_GOAL_KEY) === '1') done.push('pier');
   const ev = deps.lsGet(LEGACY_EVENT_KEY);
   if (ev === 'reported' || ev === 'investigated') {
@@ -75,7 +89,8 @@ export function initQuest(d) {
   deps = d;
   load();
   // ?event=0 rollback: the event step can never complete, skip it.
-  if (!deps.eventEnabled && step === 'event') {
+  // A guidance-skipped save must not gain a faked event completion.
+  if (!skipped && !deps.eventEnabled && step === 'event') {
     if (!done.includes('event')) done.push('event');
     step = firstOpenStep();
     save();
@@ -84,6 +99,20 @@ export function initQuest(d) {
 
 export function questStep() { return step; }
 export function questDone() { return step === 'done'; }
+export function questSkipped() { return skipped; }
+
+// Skip the guidance chain (prompt-bar 跳過 button). Ends the
+// chain honestly: done keeps only steps actually walked, the
+// completion toast/funnel never fire, and the hint never shows
+// again. Event card + check-ins are untouched free exploration.
+export function questSkip() {
+  if (step === 'done') return false;
+  skipped = true;
+  step = 'done';
+  save();
+  deps.showToast('已跳過引導，自由探索。', 3500);
+  return true;
+}
 
 function currentDef() { return QUEST_CHAIN.find((s) => s.id === step) || null; }
 
