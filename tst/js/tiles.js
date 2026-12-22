@@ -116,8 +116,29 @@ async function loadTile(name) {
   try {
     const gltf = await loader.loadAsync(R2_BASE + '/tst/tiles/' + TILES[name].file);
     const root = gltf.scene;
-    root.position.set(-modelCenter.x, 0, -modelCenter.z);
-    root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    // City frame y = raw y + model.position.y (frameModel shift,
+    // -box.min.y = +3.679m): player, trees and road heights live
+    // there. Tiles at y=0 sat 3.68m low, so Nathan Road fell
+    // below the walked ground and roadside trees floated
+    // (2026-12-22 phone shot, root cause per uyu).
+    root.position.set(-modelCenter.x, model ? model.position.y : 0, -modelCenter.z);
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true;
+      // Blank podium/side walls in the source tiles are untextured
+      // near-white and blow out at street level (2026-12-22 phone
+      // shot). Materials are already double-sided, so this is not
+      // backface culling: grade tile materials warm-grey and cut
+      // env reflection so blank walls read as concrete. Textured
+      // facades darken slightly too, acceptable trial-wide.
+      for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+        if (!m || m.userData.tileGraded) continue;
+        m.userData.tileGraded = true;
+        if (m.color) m.color.multiply(new (m.color.constructor)(0.78, 0.76, 0.72));
+        if ('envMapIntensity' in m) m.envMapIntensity = 0.45;
+        if ('roughness' in m) m.roughness = Math.max(m.roughness ?? 1, 0.92);
+      }
+    });
     if (isMobile) { // same no-mipmap strip as the city load (iOS memory)
       const seen = new Set();
       root.traverse((o) => {

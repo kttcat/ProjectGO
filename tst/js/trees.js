@@ -66,7 +66,12 @@ export function buildStreetTrees(roadGrid, footGrid, camBoxes, heightFn) {
       if (insideBox(x, z)) continue;
       taken.add(key);
       const r = hash2(ix * 3 + 1, iz * 5 + 2);
-      spots.push({ x, z, s: 0.8 + r * 0.55, rot: r * Math.PI * 2, tone: hash2(ix + 7, iz + 13) });
+      const gy = heightFn(x, z);
+      // heightGrid includes podium/roof tops: spots sampled there
+      // floated canopies against walls (2026-12-22 phone shot).
+      // Street trees only where ground is near street level.
+      if (gy > 4) continue;
+      spots.push({ x, z, y: gy, s: 0.8 + r * 0.55, rot: r * Math.PI * 2, tone: hash2(ix + 7, iz + 13) });
     }
   }
 
@@ -95,7 +100,7 @@ export function buildStreetTrees(roadGrid, footGrid, camBoxes, heightFn) {
   const cA = new THREE.Color(0x4a7c3a), cB = new THREE.Color(0x7fae4e), col = new THREE.Color();
   spots.forEach((t, i) => {
     e.set(0, t.rot, 0); q.setFromEuler(e);
-    v.set(t.x, heightFn(t.x, t.z) - 0.1, t.z);
+    v.set(t.x, t.y - 0.1, t.z);
     sc.set(t.s, t.s * (0.9 + t.tone * 0.35), t.s);
     m4.compose(v, q, sc);
     trunks.setMatrixAt(i, m4);
