@@ -13,7 +13,7 @@ let failures = 0;
 function fixture(files) {
   const dir = mkdtempSync(join(tmpdir(), 'wiring-'));
   const base = {
-    'tst/index.html': '<script src="./js/crash-guard.js"></script><script type="module" src="./js/main.js"></script>',
+    'tst/index.html': '<link rel="stylesheet" href="./style.css?v=2026-12-23-fixture"><script src="./js/crash-guard.js?v=2026-12-23-fixture"></script><script type="module" src="./js/main.js?v=2026-12-23-fixture"></script>',
     'townplace/index.html': '<script type="module" src="./src/90-main.js"></script>',
     'tst/js/crash-guard.js': '// classic script\n',
     'tst/js/compass.js': 'export function initCompass() {}\n',
@@ -66,7 +66,7 @@ expect('orphan module fails', {
   'tst/js/orphan.js': 'export {};\n',
 }, false);
 expect('entry claim without HTML reference fails', {
-  'tst/index.html': '<script type="module" src="./js/main.js"></script>',
+  'tst/index.html': '<link rel="stylesheet" href="./style.css?v=2026-12-23-fixture"><script type="module" src="./js/main.js?v=2026-12-23-fixture"></script>',
 }, false);
 
 expect('malformed BUILD_VERSION fails', {
@@ -79,5 +79,13 @@ expect('missing BUILD_VERSION fails', {
   'tst/js/config.js': 'export {};\n',
 }, false);
 
+expect('stale cache-bust ?v= fails', {
+  'tst/index.html': '<link rel="stylesheet" href="./style.css?v=2026-12-16-old"><script src="./js/crash-guard.js?v=2026-12-23-fixture"></script><script type="module" src="./js/main.js?v=2026-12-23-fixture"></script>',
+}, false);
+expect('unversioned main.js fails', {
+  'tst/index.html': '<link rel="stylesheet" href="./style.css?v=2026-12-23-fixture"><script src="./js/crash-guard.js?v=2026-12-23-fixture"></script><script type="module" src="./js/main.js"></script>',
+}, false);
+
 if (failures) { console.error(`${failures} wiring-guard test(s) failed`); process.exit(1); }
 console.log('wiring-guard tests: all pass');
+
