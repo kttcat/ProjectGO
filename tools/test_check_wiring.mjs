@@ -1,0 +1,72 @@
+#!/usr/bin/env node
+// Negative controls for check_wiring.mjs: each fixture must FAIL, and the
+// clean fixture must pass. Run: node tools/test_check_wiring.mjs
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const guard = join(dirname(fileURLToPath(import.meta.url)), 'check_wiring.mjs');
+let failures = 0;
+
+function fixture(files) {
+  const dir = mkdtempSync(join(tmpdir(), 'wiring-'));
+  const base = {
+    'tst/index.html': '<script src="./js/crash-guard.js"></script><script type="module" src="./js/main.js"></script>',
+    'townplace/index.html': '<script type="module" src="./src/90-main.js"></script>',
+    'tst/js/crash-guard.js': '// classic script\n',
+    'tst/js/compass.js': 'export function initCompass() {}\n',
+    'tst/js/main.js': "import { initCompass } from './compass.js';\ninitCompass({});\n",
+    'townplace/src/90-main.js': "import './60-ui.js';\n",
+    'townplace/src/60-ui.js': 'export {};\n',
+  };
+  for (const [path, text] of Object.entries({ ...base, ...files })) {
+    if (text === null) continue;
+    mkdirSync(join(dir, dirname(path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  return dir;
+}
+
+function run(dir) {
+  try {
+    execFileSync('node', [guard, dir], { stdio: 'pipe' });
+    return 0;
+  } catch (e) {
+    return e.status ?? 1;
+  }
+}
+
+function expect(name, files, wantPass) {
+  const code = run(fixture(files));
+  const pass = code === 0;
+  if (pass !== wantPass) {
+    console.error(`FAIL ${name}: exit=${code}, want ${wantPass ? 'pass' : 'fail'}`);
+    failures++;
+  } else {
+    console.log(`ok ${name}`);
+  }
+}
+
+expect('clean fixture passes', {}, true);
+// The 2026-12-23 compass case: import survives the merge, the call does not.
+expect('lost init wiring fails', {
+  'tst/js/main.js': "import { initCompass } from './compass.js';\n",
+}, false);
+// The duplicate initGamepad case.
+expect('duplicate init fails', {
+  'tst/js/main.js': "import { initCompass } from './compass.js';\ninitCompass({});\ninitCompass({});\n",
+}, false);
+expect('broken relative import fails', {
+  'tst/js/main.js': "import { initCompass } from './compass.js';\nimport './gone.js';\ninitCompass({});\n",
+}, false);
+expect('orphan module fails', {
+  'tst/js/orphan.js': 'export {};\n',
+}, false);
+expect('entry claim without HTML reference fails', {
+  'tst/index.html': '<script type="module" src="./js/main.js"></script>',
+}, false);
+
+if (failures) { console.error(`${failures} wiring-guard test(s) failed`); process.exit(1); }
+console.log('wiring-guard tests: all pass');
