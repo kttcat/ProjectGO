@@ -984,6 +984,49 @@ for (let seed = 1; seed <= 20; seed++) {
   for (let i = 0; i < JOURNAL_MAX + 5; i++) recordEntry(capped, { outcome: 'win', seed: 's' + i, time: 100 + i, tasks: i, food: 0, wood: 0, villagers: 1, at: '' });
   if (capped.entries.length !== JOURNAL_MAX || capped.entries[0].seed !== 's' + (JOURNAL_MAX + 4)) { console.log('FAIL: journal cap', capped.entries.length); failures++; }
 }
+
+{
+  // Daily island: HKT date key, shared seed, record once per day,
+  // faster replay keeps best, streak across month boundary.
+  const { dateKeyHKT, dailySeedFor, isDailySeed, parseDaily, recordDaily, dailyStreak, dailyLine } = await import('../src/69-daily.js');
+  if (dateKeyHKT(new Date('2026-12-23T15:59:00Z')) !== '2026-12-23') { console.log('FAIL: daily hkt before midnight'); failures++; }
+  if (dateKeyHKT(new Date('2026-12-23T16:00:00Z')) !== '2026-12-24') { console.log('FAIL: daily hkt midnight'); failures++; }
+  if (dailySeedFor('2026-12-23') !== 'daily-20261223' || dailySeedFor('nope') !== '') { console.log('FAIL: daily seed'); failures++; }
+  if (!isDailySeed('daily-20261223', '2026-12-23') || isDailySeed('daily-20261222', '2026-12-23')) { console.log('FAIL: daily seed match'); failures++; }
+  const daily = parseDaily('{bad json');
+  if (daily.days.length !== 0 || !dailyLine(daily, '2026-12-23').includes('尚未')) { console.log('FAIL: daily bad json'); failures++; }
+  const win = (time) => ({ outcome: 'win', time, stats: { tasksCompleted: 9 } });
+  if (recordDaily(daily, '2026-12-23', { outcome: null, time: 1 })) { console.log('FAIL: daily unfinished'); failures++; }
+  if (!recordDaily(daily, '2026-12-21', win(700))) { console.log('FAIL: daily record'); failures++; }
+  recordDaily(daily, '2026-12-22', win(650));
+  if (!recordDaily(daily, '2026-12-23', win(612))) { console.log('FAIL: daily record today'); failures++; }
+  if (recordDaily(daily, '2026-12-23', win(900))) { console.log('FAIL: daily slower replay'); failures++; }
+  if (!recordDaily(daily, '2026-12-23', win(600)) || daily.days[0].time !== 600) { console.log('FAIL: daily faster replay'); failures++; }
+  if (dailyStreak(daily, '2026-12-23') !== 3) { console.log('FAIL: daily streak', dailyStreak(daily, '2026-12-23')); failures++; }
+  if (dailyStreak(daily, '2026-12-24') !== 3) { console.log('FAIL: daily streak alive yesterday'); failures++; }
+  if (dailyStreak(daily, '2026-12-25') !== 0) { console.log('FAIL: daily streak broken'); failures++; }
+  const dirty = parseDaily(JSON.stringify({ days: [{ date: 'nope' }, { date: '2026-12-23', time: 5 }, { date: '2026-12-23', time: 9 }] }));
+  if (dirty.days.length !== 1 || dirty.days[0].time !== 5) { console.log('FAIL: daily parse filter', dirty); failures++; }
+  if (!dailyLine(daily, '2026-12-23').includes('連續 3 天')) { console.log('FAIL: daily line', dailyLine(daily, '2026-12-23')); failures++; }
+}
+
+{
+  // Crash guard: normalize/merge/benign/report pure helpers.
+  const { normalizeCrash, mergeCrash, isBenignError, crashReportText, installCrashGuard } = await import('../src/70-crash-guard.js');
+  const c1 = normalizeCrash(new Error('boom'), '2026-12-23T00:00:00Z');
+  if (c1.message !== 'boom' || c1.count !== 1 || !c1.stack.includes('boom')) { console.log('FAIL: crash normalize', c1); failures++; }
+  if (normalizeCrash('plain string').message !== 'plain string') { console.log('FAIL: crash string'); failures++; }
+  if (normalizeCrash(null).message !== 'unknown error') { console.log('FAIL: crash null'); failures++; }
+  const long = normalizeCrash(new Error('x'.repeat(999)));
+  if (long.message.length !== 300) { console.log('FAIL: crash cap', long.message.length); failures++; }
+  const merged = mergeCrash(c1, normalizeCrash(new Error('boom'), 'later'));
+  if (merged.count !== 2 || merged.at !== 'later') { console.log('FAIL: crash merge', merged); failures++; }
+  if (mergeCrash(c1, normalizeCrash(new Error('other'))).count !== 1) { console.log('FAIL: crash merge new'); failures++; }
+  if (!isBenignError('ResizeObserver loop limit exceeded') || isBenignError('boom')) { console.log('FAIL: crash benign'); failures++; }
+  const report = crashReportText(merged, 'https://example.test/?seed=1', 'UA');
+  if (!report.includes('error: boom') || !report.includes('count: 2') || !report.includes('seed=1')) { console.log('FAIL: crash report', report); failures++; }
+  if (installCrashGuard() !== false) { console.log('FAIL: crash guard node-safe'); failures++; }
+}
 console.log(`\nwins=${wins} losses=${losses} timeouts=${timeouts} failures=${failures}`);
 if (failures > 0 || wins === 0 || timeouts > 0) process.exit(1);
 console.log('PASS: loop closes, milestone layer runs, demand/milestone/stage respect boundaries, cap gate holds');
