@@ -468,6 +468,22 @@ let wins = 0, losses = 0, timeouts = 0;
   if (!importSaveText(exported, island2, e4, vs4, 3) || e4.food !== 42) { console.log('FAIL: export/import roundtrip'); failures++; }
   if (importSaveText('{broken json', island2, e4, vs4, 3) !== false || e4.food !== 42) { console.log('FAIL: broken import atomic'); failures++; }
   if (!importSaveText(JSON.stringify(v1), island2, e4, vs4, 3)) { console.log('FAIL: import v1 migrates'); failures++; }
+  // Autosave: own slot, same save shape + stamp, pure gate.
+  const { autosaveKeyFor, serializeAutosave, shouldAutosave, autosaveMeta, AUTOSAVE_INTERVAL_MS } = await import('../src/55-save.js');
+  if (autosaveKeyFor('townplace_save') !== 'townplace_save_autosave') { console.log('FAIL: autosave key'); failures++; }
+  e.time = 123;
+  const autoRaw = serializeAutosave(3, island, e, vs, undefined, 1700000000000);
+  const meta = autosaveMeta(autoRaw);
+  if (!(meta && meta.savedAt === 1700000000000 && meta.seed === 3 && meta.gameTime === 123)) { console.log('FAIL: autosave meta'); failures++; }
+  const e5 = createEcon(5, island2); const vs5 = createVillagers(5, island2.center);
+  if (!applySave(JSON.parse(autoRaw), island2, e5, vs5, 3) || e5.food !== 42) { console.log('FAIL: autosave roundtrip'); failures++; }
+  if (applySave(JSON.parse(autoRaw), island2, e5, vs5, 99) !== false) { console.log('FAIL: autosave cross-seed'); failures++; }
+  if (autosaveMeta('{broken') !== null || autosaveMeta(null) !== null || autosaveMeta('{"seed":3}') !== null) { console.log('FAIL: autosave meta guard'); failures++; }
+  // Gate: fresh run never overwrites, interval honoured, opt-out wins.
+  if (shouldAutosave({ now: 10 ** 12, gameTime: 5 })) { console.log('FAIL: autosave fresh-run guard'); failures++; }
+  if (shouldAutosave({ lastAt: 1000, now: 1000 + AUTOSAVE_INTERVAL_MS - 1, gameTime: 60 })) { console.log('FAIL: autosave interval'); failures++; }
+  if (!shouldAutosave({ lastAt: 1000, now: 1000 + AUTOSAVE_INTERVAL_MS, gameTime: 60 })) { console.log('FAIL: autosave due'); failures++; }
+  if (shouldAutosave({ enabled: false, now: 10 ** 12, gameTime: 60 })) { console.log('FAIL: autosave opt-out'); failures++; }
 }
 {
   const island = createIsland(1);
