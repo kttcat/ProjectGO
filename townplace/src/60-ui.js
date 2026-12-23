@@ -8,6 +8,7 @@ import { cyclePart, cycleColor } from './35-doll.js';
 import { healthLine } from './25-health.js';
 import { copyDiagnostics } from './66-diag.js';
 import { ACHIEVEMENTS, achievementLabels, earnedIds, parseAlbum, mergeAlbum, albumLine } from './67-achievements.js';
+import { entryFromEcon, parseJournal, recordEntry, journalStats, journalLine } from './68-journal.js';
 const NEED_NAMES = { food: '🌾 採糧', wood: '🪵 採木', tasks: '✅ 做任務' };
 const BUILDING_NAMES = { market: '🏮 市集', well: '💧 水井', shed: '📦 倉庫' };
 const SEASON_NAMES = ['🌸 春', '☀️ 夏', '🍂 秋', '❄️ 冬'];
@@ -235,6 +236,15 @@ export function setupConsole(ctx) {
     if (mergeAlbum(album, earnedIds(econ), new Date().toISOString()).length) storageSet(album, ACH_KEY);
   };
   seedAlbum();
+  // Island journal: cross-run run history, own storage key. Armed
+  // only while the run is unfinished, so a loaded already-finished
+  // save never re-records; refreshConsole records the finish once.
+  // ?nojournal=1 = rollback (read-only list, no writes).
+  const JOURNAL_KEY = 'townplace-journal-v1';
+  const journalEnabled = new URLSearchParams(location.search).get('nojournal') !== '1';
+  const journal = parseJournal(storageGet(JOURNAL_KEY));
+  let journalArmed = !econ.outcome;
+  const rearmJournal = () => { journalArmed = !econ.outcome; };
   // ✕ 跳過提示 sits under the feed line; visible only while a hint is
   // actually showing, so it never adds chrome once hints end or are off.
   const hintSkipBtn = document.getElementById('hint-skip');
@@ -435,6 +445,15 @@ export function setupConsole(ctx) {
         say(`🏆 成就解鎖：${newly.map((a) => a.label).join('、')}（${album.ids.length}/${ACHIEVEMENTS.length}）`, { hold: 6000 });
       }
     }
+    if (journalEnabled && journalArmed && econ.outcome) {
+      journalArmed = false;
+      const entry = entryFromEcon(econ, seedLabel ?? effectiveSeed, new Date().toISOString());
+      if (entry && recordEntry(journal, entry)) {
+        storageSet(journal, JOURNAL_KEY);
+        const st = journalStats(journal);
+        say(`📖 已記入島嶼日誌（第 ${st.runs} 局${st.fastestWin !== null ? `，最快完工 ${st.fastestWin}s` : ''}）`, { hold: 6000 });
+      }
+    }
     // P0-1 resident row: 採糧／採木／暫停／更多 (island: 淨化祭／暫停).
     // The island has no building gameplay (draft §3.2): orders, builds,
     // expansion, roads and commissions stay on the main island.
@@ -503,7 +522,7 @@ export function setupConsole(ctx) {
       else say('尚未同步健康：使用 iOS 捷徑開啟 ?health= 連結同步');
     }, groupSystemEl);
     setButton('save', '💾 存檔', '', () => { if (storageSet(serializeGame(effectiveSeed, island, econ, villagers, seedLabel), saveKey)) say('已存檔'); else { ctx.selected = '存檔失敗'; say('存檔失敗'); } }, groupSystemEl);
-    const loadFromRaw = (raw, okMsg) => { try { if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, effectiveSeed)) { ctx.selected = '讀檔失敗'; say('讀檔失敗'); return; } seenBuildSeq = econ.lastBuild?.seq || 0; lastAutosaveAt = Date.now(); seedAlbum(); say(okMsg); villagers.forEach((v, i) => { const doll = ctx.doll(); doll.dollSaves[i] = v.doll; if (doll.villagerMeshes[i]) doll.rebuildVillager(i); else doll.addVillagerMesh(i); }); } catch { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } };
+    const loadFromRaw = (raw, okMsg) => { try { if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, effectiveSeed)) { ctx.selected = '讀檔失敗'; say('讀檔失敗'); return; } seenBuildSeq = econ.lastBuild?.seq || 0; lastAutosaveAt = Date.now(); seedAlbum(); rearmJournal(); say(okMsg); villagers.forEach((v, i) => { const doll = ctx.doll(); doll.dollSaves[i] = v.doll; if (doll.villagerMeshes[i]) doll.rebuildVillager(i); else doll.addVillagerMesh(i); }); } catch { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } };
     const savedRaw = storageGet(saveKey);
     setButton('load', '📂 讀檔', savedRaw ? '' : '無存檔', () => loadFromRaw(storageGet(saveKey), '已讀檔'), groupSystemEl);
     const autoMeta = autosaveMeta(storageGet(autosaveKey));
@@ -530,7 +549,7 @@ export function setupConsole(ctx) {
           const text = await input.files[0].text();
           if (!importSaveText(text, island, econ, villagers, effectiveSeed)) { say('匯入失敗：存檔格式不正確'); return; }
           seenBuildSeq = econ.lastBuild?.seq || 0;
-          seedAlbum();
+          seedAlbum(); rearmJournal();
           villagers.forEach((v, i) => { const doll = ctx.doll(); doll.dollSaves[i] = v.doll; if (doll.villagerMeshes[i]) doll.rebuildVillager(i); else doll.addVillagerMesh(i); });
           say('已匯入存檔');
         } catch { say('匯入失敗：存檔格式不正確'); }
@@ -538,6 +557,7 @@ export function setupConsole(ctx) {
       input.click();
     }, groupSystemEl);
     setButton('achievements', `🏆 成就冊 ${album.ids.length}/${ACHIEVEMENTS.length}`, '', () => say(albumLine(album), { hold: 9000 }), groupSystemEl);
+    setButton('journal', `📖 島嶼日誌 ${journal.entries.length} 局`, '', () => say(journalLine(journal), { hold: 9000 }), groupSystemEl);
     setButton('feedback', '💬 意見回饋', '', () => { window.open(feedbackUrl(), '_blank', 'noopener'); }, groupSystemEl);
     // Share this island: Web Share sheet where available, clipboard
     // otherwise; the link carries only ?seed= (see shareUrlFor).
