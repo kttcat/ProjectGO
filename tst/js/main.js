@@ -183,7 +183,6 @@ async function boot() {
     _prevPos.copy(charPos); _prevCharPos.copy(charPos);
   } });
   initGamepad({ keys, showToast, getCamYaw: () => camYaw, getCamPitch: () => camPitch, setCamYaw, setCamPitch });
-  initGamepad({ keys, showToast, getCamYaw: () => camYaw, getCamPitch: () => camPitch, setCamYaw, setCamPitch });
   initProps({ scene, groundHeight });
 
   startEntry();
