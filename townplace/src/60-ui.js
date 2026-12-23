@@ -10,6 +10,7 @@ import { copyDiagnostics } from './66-diag.js';
 import { ACHIEVEMENTS, achievementLabels, earnedIds, parseAlbum, mergeAlbum, albumLine } from './67-achievements.js';
 import { entryFromEcon, parseJournal, recordEntry, journalStats, journalLine } from './68-journal.js';
 import { dateKeyHKT, dailySeedFor, isDailySeed, parseDaily, recordDaily, dailyStreak, dailyLine } from './69-daily.js';
+import { helpLine, helpEnabled } from './71-help.js';
 const NEED_NAMES = { food: '🌾 採糧', wood: '🪵 採木', tasks: '✅ 做任務' };
 const BUILDING_NAMES = { market: '🏮 市集', well: '💧 水井', shed: '📦 倉庫' };
 const SEASON_NAMES = ['🌸 春', '☀️ 夏', '🍂 秋', '❄️ 冬'];
@@ -604,6 +605,10 @@ export function setupConsole(ctx) {
       setHintsEnabled(hintsOff);
       say(hintsOff ? '💡 提示已關閉，可在更多＞系統重開' : '💡 提示已開啟');
     }, groupSystemEl);
+    // 操作說明冊 (71-help): hotkeys were undiscoverable in-game.
+    if (helpEnabled(location.search)) {
+      setButton('help', '⌨️ 操作說明', '', () => say(helpLine(isIsland), { hold: 12000 }), groupSystemEl);
+    }
     // Diagnostics export (66-diag, same shape as TST): all local,
     // nothing leaves the device until the player copies and pastes.
     // Failure shows the JSON in the drawer for manual copy.
@@ -632,5 +637,5 @@ export function setupConsole(ctx) {
       setButton('doll-color', '換顏色', '', () => { const doll = ctx.doll(); const vi = ctx.selectedVi; doll.dollSaves[vi] = cycleColor(doll.dollSaves[vi], 'top'); villagers[vi].doll = doll.dollSaves[vi]; doll.rebuildVillager(vi); say(`村民 ${vi + 1}：已換顏色`); }, groupDollEl);
     }
   }
-  return { refreshConsole, actions: { tryOrder, tryBuild, tryExpand, tryRoad, tryRite } };
+  return { refreshConsole, actions: { tryOrder, tryBuild, tryExpand, tryRoad, tryRite, tryHelp: () => { if (helpEnabled(location.search)) say(helpLine(isIsland), { hold: 12000 }); } } };
 }

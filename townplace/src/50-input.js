@@ -36,6 +36,7 @@ export function setupHotkeys(ctx, actions) {
     if (e.code === 'KeyW') tryOrder('wood', '採木');
     if (e.code === 'KeyB') tryOrder('build', '建造');
     if (e.code === 'KeyN') tryOrder('none', '無指令');
+    if (e.code === 'KeyH' && actions.tryHelp) actions.tryHelp();
     if (econ.outcome) return;
     // Shrine island: no build keys; G is the purification rite.
     if (isIsland) {
