@@ -19,6 +19,7 @@ yet — treat them as not reusable until verified.
 | AllWeatherJS weather subset (`tst/vendor/allweatherjs/`, 32 files) | repo | AllWeatherJS by Max Liebscher, pin commit `8e715ff` | MIT (see `tst/vendor/allweatherjs/LICENSE`); peer three >=0.185.1 <0.188 | yes under MIT |
 | Sound | generated in code (WebAudio, no audio files) | Made by this project | MIT (code) | yes |
 | Fonts | system font stack, no font files shipped | — | — | — |
+| OSM road centrelines, tile 4D (`tst/osm-4d.json`, `?osmroad=1` trial) | repo (`tst/`) | OpenStreetMap contributors, via OSM API extract; converted to the demo raw frame by `tools/osm-road/build_osm_tile.py` | ODbL 1.0; attribution shown in-demo under the CSDI credit while the trial is enabled | yes under ODbL with attribution; derivative-database obligations for wider redistribution not yet assessed |
 | Train times | live API at runtime | MTR Next Train API via DATA.GOV.HK | DATA.GOV.HK terms | n/a (live data) |
 | Homepage OG image | R2 | Made by this project | CC BY-SA 4.0 | yes, share-alike |
 
@@ -33,3 +34,4 @@ Notes:
   files are served for this demo, not as a redistribution channel.
 - Live2D terms: https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html
   and https://www.live2d.com/eula/live2d-sample-model-terms_en.html
+

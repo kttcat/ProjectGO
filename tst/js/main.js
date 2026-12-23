@@ -43,6 +43,7 @@ import { initTrain, updateTrain } from './train.js';
 import { initWeather, updateWeather } from './weather.js';
 import { initTile5a } from './tile5a.js';
 import { initTiles } from './tiles.js';
+import { initOsmRoad } from './osm-road.js';
 import { initSound } from './sound.js';
 import { initProps, applyManifestSigns } from './props.js';
 import { markMilestone, noteFps, updateDebugOverlay, setDiagProviders } from './diag.js';
@@ -171,6 +172,7 @@ async function boot() {
   initWeather(); // gated, default off (weather.js)
   initTile5a(); // gated ?tile5a=1, default off (tile5a.js)
   initTiles(); // gated ?tiles=1, default off (tiles.js)
+  initOsmRoad(); // gated ?osmroad=1, default off (osm-road.js)
   animate();
   if (!manifest) showToast('城市資料載入失敗，使用內建預設', 4000);
 }

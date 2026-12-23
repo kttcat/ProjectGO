@@ -13,7 +13,7 @@ import * as THREE from 'three';
 
 // Build label, shown on the main menu + the HUD stats line.
 // Bump on every push.
-export const BUILD_VERSION = '2026-12-22-tst-tiles10';
+export const BUILD_VERSION = '2026-12-23-tst-osmroad-4d';
 
 // Single source for the asset host (GLBs live on R2, not in the
 // repo); switch domain here.
