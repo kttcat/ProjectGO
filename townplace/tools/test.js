@@ -959,6 +959,31 @@ for (let seed = 1; seed <= 20; seed++) {
   const full = parseAlbum(JSON.stringify({ ids: ACHIEVEMENTS.map((a) => a.id) }));
   if (!albumLine(full).includes('全數解鎖')) { console.log('FAIL: ach full line'); failures++; }
 }
+
+{
+  // Island journal: record once, dedupe, cap, tolerant parse, stats.
+  const { JOURNAL_MAX, entryFromEcon, parseJournal, recordEntry, journalStats, journalLine } = await import('../src/68-journal.js');
+  const island = createIsland(1);
+  const e = createEcon(3, island);
+  if (entryFromEcon(e, 'x', '2026-12-23T00:00:00Z') !== null) { console.log('FAIL: journal unfinished'); failures++; }
+  e.outcome = 'win'; e.time = 612.9; e.stats.tasksCompleted = 21; e.stats.foodHarvested = 130; e.stats.woodGathered = 88; e.villagerCount = 7;
+  const entry = entryFromEcon(e, '元朗', '2026-12-23T00:00:00Z');
+  if (!entry || entry.time !== 612 || entry.seed !== '元朗' || entry.tasks !== 21) { console.log('FAIL: journal entry', entry); failures++; }
+  const journal = parseJournal('{bad json');
+  if (journal.entries.length !== 0 || !journalLine(journal).includes('尚未')) { console.log('FAIL: journal bad json'); failures++; }
+  if (!recordEntry(journal, entry)) { console.log('FAIL: journal record'); failures++; }
+  if (recordEntry(journal, entry)) { console.log('FAIL: journal dedupe'); failures++; }
+  const slower = { ...entry, seed: 'y', time: 900, tasks: 30 };
+  if (!recordEntry(journal, slower) || journal.entries[0].seed !== 'y') { console.log('FAIL: journal newest first'); failures++; }
+  const st = journalStats(journal);
+  if (st.runs !== 2 || st.wins !== 2 || st.fastestWin !== 612 || st.mostTasks !== 30) { console.log('FAIL: journal stats', st); failures++; }
+  if (!journalLine(journal).includes('最快完工 612s')) { console.log('FAIL: journal line', journalLine(journal)); failures++; }
+  const dirty = parseJournal(JSON.stringify({ entries: [{ outcome: 'nope' }, entry, { outcome: 'ended', seed: 'z', time: -5 }] }));
+  if (dirty.entries.length !== 2 || dirty.entries[1].time !== 0) { console.log('FAIL: journal parse filter', dirty); failures++; }
+  const capped = parseJournal(null);
+  for (let i = 0; i < JOURNAL_MAX + 5; i++) recordEntry(capped, { outcome: 'win', seed: 's' + i, time: 100 + i, tasks: i, food: 0, wood: 0, villagers: 1, at: '' });
+  if (capped.entries.length !== JOURNAL_MAX || capped.entries[0].seed !== 's' + (JOURNAL_MAX + 4)) { console.log('FAIL: journal cap', capped.entries.length); failures++; }
+}
 console.log(`\nwins=${wins} losses=${losses} timeouts=${timeouts} failures=${failures}`);
 if (failures > 0 || wins === 0 || timeouts > 0) process.exit(1);
 console.log('PASS: loop closes, milestone layer runs, demand/milestone/stage respect boundaries, cap gate holds');
