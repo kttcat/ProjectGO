@@ -177,7 +177,6 @@ async function boot() {
   initSound();
   initPhoto({ renderer, scene, camera, showToast });
   initGamepad({ keys, showToast, getCamYaw: () => camYaw, getCamPitch: () => camPitch, setCamYaw, setCamPitch });
-  initGamepad({ keys, showToast, getCamYaw: () => camYaw, getCamPitch: () => camPitch, setCamYaw, setCamPitch });
   initProps({ scene, groundHeight });
 
   startEntry();
