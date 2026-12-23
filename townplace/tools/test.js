@@ -1032,11 +1032,11 @@ for (let seed = 1; seed <= 20; seed++) {
   // Help catalog mirrors 50-input bindings.
   const { HOTKEY_GROUPS, helpLine, helpText, helpEnabled } = await import('../src/71-help.js');
   const flat = HOTKEY_GROUPS.flatMap((g) => g.keys.map(([k]) => k));
-  for (const k of ['Space', 'F', 'W', 'B', 'N', 'H', '4', '9', 'E', 'Q', 'T', 'Y', 'U', 'G']) {
+  for (const k of ['Space', 'F', 'W', 'B', 'N', 'H', '4', '9', 'E', 'Q', 'T', 'Y', 'U', 'G', 'R']) {
     if (!flat.includes(k)) { console.log('FAIL: help missing key', k); failures++; }
   }
   if (new Set(flat).size !== flat.length - 1) { console.log('FAIL: help dup keys (only G repeats)', flat); failures++; }
-  if (!helpLine(false).includes('Space 暫停') || !helpLine(false).includes('神社')) { console.log('FAIL: help line main'); failures++; }
+  if (!helpLine(false).includes('Space 暫停') || !helpLine(false).includes('神社') || !helpLine(false).includes('R 樹木/灌木重置')) { console.log('FAIL: help line main'); failures++; }
   if (!helpLine(true).includes('淨化儀式') || helpLine(true).includes('市集')) { console.log('FAIL: help line island'); failures++; }
   if (helpText().split('\n').length !== HOTKEY_GROUPS.length) { console.log('FAIL: help text groups'); failures++; }
   if (!helpEnabled('') || helpEnabled('?nohelp=1')) { console.log('FAIL: help enabled flag'); failures++; }
