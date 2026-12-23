@@ -17,6 +17,7 @@
 <meta name="twitter:description" content="A papercraft village rules validator — from Yuen Long farmland toward Shenzhen Bay.">
 <meta name="twitter:image" content="https://pub-416445574a884243bd824c17d0b5a289.r2.dev/townplace/og.jpg">
 <meta name="theme-color" content="#fdf3e3">
+<link rel="manifest" href="./manifest.webmanifest">
 <link rel="canonical" href="https://kttcat.github.io/ProjectGO/townplace/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232b2620'/%3E%3Ctext x='32' y='42' font-size='28' font-family='sans-serif' font-weight='700' fill='%23f4efe6' text-anchor='middle'%3EPG%3C/text%3E%3C/svg%3E">
 <style>
@@ -78,5 +79,10 @@
   <div id="console-resident"></div>
 </div>
 <script type="module" src="./src/90-main.js"></script>
+<script>
+if ('serviceWorker' in navigator && !location.search.includes('nosw=1')) {
+  addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
+</script>
 </body>
 </html>
