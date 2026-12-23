@@ -1041,6 +1041,23 @@ for (let seed = 1; seed <= 20; seed++) {
   if (helpText().split('\n').length !== HOTKEY_GROUPS.length) { console.log('FAIL: help text groups'); failures++; }
   if (!helpEnabled('') || helpEnabled('?nohelp=1')) { console.log('FAIL: help enabled flag'); failures++; }
 }
+{
+  // Closed loop: wiring guard (#300) must run in CI, but the workflow file
+  // cannot be pushed by the GitHub App. This test is a CI step, so run the
+  // guard here until uyu adds a dedicated workflow step; then remove this.
+  // Catches lost/duplicate init wiring from parallel merges (2026-12-23).
+  const { execFileSync } = await import('node:child_process');
+  const { dirname, join } = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+  try {
+    execFileSync(process.execPath, [join(repoRoot, 'tools/check_wiring.mjs'), repoRoot], { stdio: 'pipe' });
+    execFileSync(process.execPath, [join(repoRoot, 'tools/test_check_wiring.mjs')], { stdio: 'pipe' });
+  } catch (e) {
+    console.log('FAIL: wiring guard', String(e.stderr || e.stdout || e.message));
+    failures++;
+  }
+}
 console.log(`\nwins=${wins} losses=${losses} timeouts=${timeouts} failures=${failures}`);
 if (failures > 0 || wins === 0 || timeouts > 0) process.exit(1);
 console.log('PASS: loop closes, milestone layer runs, demand/milestone/stage respect boundaries, cap gate holds');
