@@ -19,6 +19,10 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://pub-416445574a884243bd824c17d0b5a289.r2.dev" crossorigin>
 <link rel="stylesheet" href="./style.css?v=2026-12-16-viewport">
+<!-- Cold start: fetch three + entry module in parallel with HTML parse
+     instead of discovering them after importmap/main.js (2026-12-23). -->
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js" crossorigin>
+<link rel="modulepreload" href="./js/main.js">
 </head>
 <body>
 <div id="app"></div>
