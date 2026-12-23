@@ -45,6 +45,7 @@ import { initTile5a } from './tile5a.js';
 import { initTiles } from './tiles.js';
 import { initOsmRoad } from './osm-road.js';
 import { initSound } from './sound.js';
+import { initGamepad, updateGamepad } from './gamepad.js';
 import { initProps, applyManifestSigns } from './props.js';
 import { markMilestone, noteFps, updateDebugOverlay, setDiagProviders } from './diag.js';
 import {
@@ -65,6 +66,7 @@ function animate() {
   const frameMs = rawDt * 1000;
   setLastFrameMs(frameMs);
 
+  updateGamepad(dt);
   if (model) updateWalk(dt);
   updateFerry(dt, clock.elapsedTime);
   updateTrain(dt);
@@ -171,6 +173,8 @@ async function boot() {
   });
   initTrain({ scene, groundHeight });
   initSound();
+  initGamepad({ keys, showToast, getCamYaw: () => camYaw, getCamPitch: () => camPitch, setCamYaw, setCamPitch });
+  initGamepad({ keys, showToast, getCamYaw: () => camYaw, getCamPitch: () => camPitch, setCamYaw, setCamPitch });
   initProps({ scene, groundHeight });
 
   startEntry();
