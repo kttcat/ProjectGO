@@ -23,7 +23,7 @@ import {
   applyLighting, applySolarLighting, setNightMode, setShadows,
   shadowsOn, shadowsUserSet, setShadowsUserSet, throttleLevel,
   updateFpsThrottle, setLastFps, setLastFrameMs, updateShadowFocus,
-  roadCollisionState, camCollisionState, gpuName,
+  roadCollisionState, camCollisionState, gpuName, ktx2DebugInfo,
 } from './engine.js';
 import {
   initPlayer, charGroup, keys, flying, bryce,
@@ -102,6 +102,11 @@ function animate() {
     statsEl.textContent = model
       ? 'FPS ' + fps + ' · 三角面 ' + renderer.info.render.triangles.toLocaleString() + ' · Draw Calls ' + renderer.info.render.calls.toLocaleString() + ' · 幾何 ' + renderer.info.memory.geometries.toLocaleString() + ' · 貼圖 ' + renderer.info.memory.textures.toLocaleString() + '\nQA frameMs ' + frameMs.toFixed(1) + ' · GLB ' + ((window.__pg && window.__pg.loadedGlb) || '-') + ' · 碰撞 路 ' + roadCollisionState.status + '/相機 ' + camCollisionState.status + ' · 陰影 ' + (shadowsOn ? '開' : '關') + ' · DPR ' + renderer.getPixelRatio().toFixed(2) + '\n顯示卡：' + gpuName + '\n版本 ' + BUILD_VERSION
       : '顯示卡：' + gpuName + '\n版本 ' + BUILD_VERSION;
+    if (new URLSearchParams(location.search).get('debug') === '1') {
+      const k = ktx2DebugInfo();
+      statsEl.textContent += '\nKTX2 支援 ' + k.support + ' · 壓縮貼圖format ' + JSON.stringify(k.compressedFormats)
+        + ' · resident ' + (k.tiles ? k.tiles.resident.join(',') + ' ' + k.tiles.residentMB + 'MB' : 'tiles未啟');
+    }
   }
 }
 

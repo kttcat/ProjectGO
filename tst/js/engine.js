@@ -232,6 +232,26 @@ ktx2.setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/
 ktx2.detectSupport(renderer);
 loader.setKTX2Loader(ktx2);
 
+// Debug only (?debug=1): which compressed-texture formats this GPU
+// reports, and the actual THREE format of loaded map textures, so a
+// phone screenshot settles ETC2-vs-RGBA fallback. Read-only.
+export function ktx2DebugInfo() {
+  const cfg = ktx2.workerConfig || {};
+  const support = ['astc','etc2','etc1','bptc','dxt','pvrtc']
+    .filter((k) => cfg[k + 'Supported']).join('/') || 'none(RGBA fallback)';
+  const formats = {};
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      const t = m && m.map;
+      if (t && t.isCompressedTexture) formats[t.format] = (formats[t.format] || 0) + 1;
+    }
+  });
+  return { support, compressedFormats: formats,
+    tiles: window.__tiles ? { resident: window.__tiles.resident, residentMB: window.__tiles.residentMB } : null };
+}
+
 // Map GLB textures: anisotropic filtering x4 (2026-12-16). Grazing-angle
 // surfaces (roads, facades seen obliquely) blur without it; x4 is the
 // cheap sweet spot props/baker canvas textures already use. Capped by
@@ -2215,6 +2235,7 @@ if (DEBUG) {
       cameraFar: sun.shadow.camera.far,
     },
     loadedGlb: window.__pg.loadedGlb || null,
+    ktx2: ktx2DebugInfo(),
     collision: window.__pg.collisionState(),
     camera: camera ? camera.position.toArray() : null,
   });
