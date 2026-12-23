@@ -170,6 +170,7 @@ async function boot() {
     quality: () => (lsGet('projectgo_quality') === 'full' ? 'full' : 'lite'),
     render: () => ({ calls: renderer.info.render.calls,
                      triangles: renderer.info.render.triangles }),
+    ktx2: () => ktx2DebugInfo(),
   });
   initTrain({ scene, groundHeight });
   initSound();
