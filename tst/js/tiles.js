@@ -181,8 +181,13 @@ async function loadTile(name) {
       for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
         if (!m || m.userData.tileGraded) continue;
         m.userData.tileGraded = true;
-        if (m.color) m.color.multiply(new (m.color.constructor)(0.78, 0.76, 0.72));
-        if ('envMapIntensity' in m) m.envMapIntensity = 0.45;
+        // Textured facades were reading near-black in the 2026-12-23
+        // browser test while untextured podium walls still blow out:
+        // grade by texture presence instead of one blanket cut.
+        const textured = !!m.map;
+        if (m.color) m.color.multiply(new (m.color.constructor)(
+          ...(textured ? [0.94, 0.93, 0.91] : [0.78, 0.76, 0.72])));
+        if ('envMapIntensity' in m) m.envMapIntensity = textured ? 0.8 : 0.45;
         if ('roughness' in m) m.roughness = Math.max(m.roughness ?? 1, 0.92);
       }
     });
