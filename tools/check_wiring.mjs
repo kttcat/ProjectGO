@@ -12,6 +12,12 @@
 //      named entry points below (each with its reason).
 //   3. In tst/js/main.js every imported init* function is called exactly
 //      once (zero = lost wiring, two+ = duplicate init).
+//   5. tst/index.html cache-bust refs (style.css, crash-guard.js,
+//      main.js preload + module) carry ?v=<BUILD_VERSION> exactly.
+//      Found 2026-12-23: style.css ?v= was stuck at 2026-12-16 and
+//      main.js had none, so the diagnostic BUILD_VERSION could claim
+//      a new build while the browser served cached entry/CSS —
+//      real-device reports unmatchable to what actually ran.
 //   4. BUILD_VERSION is defined exactly once (tst/js/config.js) in
 //      YYYY-MM-DD-<slug> form. Meeting leak point (2026-12-23): the bump
 //      relied on memory; a malformed/duplicated version makes real-device
@@ -88,6 +94,7 @@ if (existsSync(mainPath)) {
 }
 
 // BUILD_VERSION: single definition, dated slug form.
+let buildVersion = null;
 {
   const defs = [];
   for (const file of files) {
@@ -98,9 +105,27 @@ if (existsSync(mainPath)) {
     problems.push(`BUILD_VERSION defined ${defs.length} times (${defs.map(d => d[0]).join(', ') || 'nowhere'}), want exactly once in tst/js/config.js`);
   } else {
     const [file, value] = defs[0];
+    buildVersion = value;
     if (file !== 'tst/js/config.js') problems.push(`BUILD_VERSION defined in ${file}, want tst/js/config.js`);
     if (!/^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*$/.test(value)) {
       problems.push(`BUILD_VERSION '${value}' not in YYYY-MM-DD-<slug> form`);
+    }
+  }
+}
+
+// Cache-bust sync: every versioned ref in tst/index.html must equal
+// BUILD_VERSION, and the four known refs must be present versioned.
+{
+  const v = buildVersion;
+  const htmlPath = join(root, 'tst/index.html');
+  if (v && existsSync(htmlPath)) {
+    const html = readFileSync(htmlPath, 'utf8');
+    for (const ref of ['./style.css', './js/crash-guard.js', './js/main.js']) {
+      const refs = [...html.matchAll(new RegExp(ref.replace(/[./]/g, '\\$&') + '(\\?v=([^" ]+))?', 'g'))];
+      if (!refs.length) problems.push(`tst/index.html: ${ref} not referenced`);
+      for (const m of refs) {
+        if (m[2] !== v) problems.push(`tst/index.html: ${ref} ?v=${m[2] || '(none)'} != BUILD_VERSION ${v} (stale cache-bust)`);
+      }
     }
   }
 }
