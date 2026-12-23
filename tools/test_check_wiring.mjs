@@ -15,7 +15,7 @@ function fixture(files) {
   const base = {
     'tst/index.html': '<script type="importmap">{"imports":{"./js/compass.js":"./js/compass.js?v=2026-12-23-fixture","./js/config.js":"./js/config.js?v=2026-12-23-fixture"}}</script><link rel="stylesheet" href="./style.css?v=2026-12-23-fixture"><script src="./js/crash-guard.js?v=2026-12-23-fixture"></script><script type="module" src="./js/main.js?v=2026-12-23-fixture"></script>',
     'townplace/index.html': '<script type="importmap">{"imports":{"./src/00-util.js":"./src/00-util.js?v=2026-12-23-town-fixture","./src/60-ui.js":"./src/60-ui.js?v=2026-12-23-town-fixture"}}</script><script type="module" src="./src/90-main.js?v=2026-12-23-town-fixture"></script><script>navigator.serviceWorker.register(\'./sw.js?v=2026-12-23-town-fixture\')</script>',
-    'townplace/sw.js': "const CACHE = 'townplace-shell-2026-12-23-town-fixture'; const SHELL = ['./src/90-main.js?v=2026-12-23-town-fixture'];\n",
+    'townplace/sw.js': "const CACHE = 'townplace-shell-2026-12-23-town-fixture'; const SHELL = ['./index.html', './manifest.webmanifest', './src/00-util.js?v=2026-12-23-town-fixture', './src/60-ui.js?v=2026-12-23-town-fixture', './src/90-main.js?v=2026-12-23-town-fixture'];\n",
     'townplace/src/00-util.js': "export const BUILD_VERSION = '2026-12-23-town-fixture';\n",
     'tst/js/crash-guard.js': '// classic script\n',
     'tst/js/compass.js': 'export function initCompass() {}\n',
@@ -106,7 +106,17 @@ expect('townplace missing importmap submodule fails', {
   'townplace/index.html': '<script type="importmap">{"imports":{"./src/00-util.js":"./src/00-util.js?v=2026-12-23-town-fixture"}}</script><script type="module" src="./src/90-main.js?v=2026-12-23-town-fixture"></script><script>navigator.serviceWorker.register(\'./sw.js?v=2026-12-23-town-fixture\')</script>',
 }, false);
 expect('townplace stale sw cache name fails', {
-  'townplace/sw.js': "const CACHE = 'townplace-shell-v1'; const SHELL = ['./src/90-main.js?v=2026-12-23-town-fixture'];\n",
+  'townplace/sw.js': "const CACHE = 'townplace-shell-v1'; const SHELL = ['./index.html', './manifest.webmanifest', './src/00-util.js?v=2026-12-23-town-fixture', './src/60-ui.js?v=2026-12-23-town-fixture', './src/90-main.js?v=2026-12-23-town-fixture'];\n",
+}, false);
+
+expect('townplace sw missing precache submodule fails', {
+  'townplace/sw.js': "const CACHE = 'townplace-shell-2026-12-23-town-fixture'; const SHELL = ['./index.html', './manifest.webmanifest', './src/90-main.js?v=2026-12-23-town-fixture'];\n",
+}, false);
+expect('townplace sw stale precache entry fails', {
+  'townplace/sw.js': "const CACHE = 'townplace-shell-2026-12-23-town-fixture'; const SHELL = ['./index.html', './manifest.webmanifest', './src/00-util.js?v=2026-12-23-town-fixture', './src/60-ui.js?v=2026-12-23-town-fixture', './src/90-main.js?v=2026-12-23-town-fixture', './src/gone.js?v=2026-12-23-town-fixture'];\n",
+}, false);
+expect('townplace sw ignoreSearch fallback fails', {
+  'townplace/sw.js': "const CACHE = 'townplace-shell-2026-12-23-town-fixture'; const SHELL = ['./index.html', './manifest.webmanifest', './src/00-util.js?v=2026-12-23-town-fixture', './src/60-ui.js?v=2026-12-23-town-fixture', './src/90-main.js?v=2026-12-23-town-fixture']; caches.match(request, { ignoreSearch: true });\n",
 }, false);
 
 if (failures) { console.error(`${failures} wiring-guard test(s) failed`); process.exit(1); }

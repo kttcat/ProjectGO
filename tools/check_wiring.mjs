@@ -38,7 +38,10 @@
 //      (#303/#304) but Townplace had no version at all — entry and
 //      39 submodules unversioned, DIAG_VERSION stuck at 2026-12-22,
 //      plus a service-worker shell cache on top, so real-device
-//      reports could not be matched to what actually ran.
+//      reports could not be matched to what actually ran. The SW
+//      SHELL must precache index + manifest + every src submodule
+//      at the exact version, with no stale entries and no
+//      ignore-search fallback (mixed-version modules offline).
 // Usage: node tools/check_wiring.mjs [repoRoot]
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, dirname, normalize } from 'node:path';
@@ -263,8 +266,26 @@ let buildVersion = null;
     if (!sw.includes(`'townplace-shell-${v}'`)) {
       problems.push(`townplace/sw.js: CACHE name must be 'townplace-shell-${v}'`);
     }
-    if (!sw.includes(`'./src/90-main.js?v=${v}'`)) {
-      problems.push(`townplace/sw.js: shell must precache './src/90-main.js?v=${v}'`);
+    const shellMatch = sw.match(/const SHELL = \[([\s\S]*?)\];/);
+    const shell = shellMatch ? [...shellMatch[1].matchAll(/'([^']+)'/g)].map(m => m[1]) : [];
+    if (!shellMatch) problems.push('townplace/sw.js: no SHELL precache list');
+    for (const ref of ['./index.html', './manifest.webmanifest']) {
+      if (!shell.includes(ref)) problems.push(`townplace/sw.js: shell must precache '${ref}'`);
+    }
+    const wantShell = new Set();
+    for (const file of files) {
+      if (!file.startsWith('townplace/src/')) continue;
+      const entry = `./src/${file.split('/').pop()}?v=${v}`;
+      wantShell.add(entry);
+      if (!shell.includes(entry)) problems.push(`townplace/sw.js: shell must precache '${entry}' (offline first open)`);
+    }
+    for (const entry of shell) {
+      if (entry.startsWith('./src/') && !wantShell.has(entry)) {
+        problems.push(`townplace/sw.js: stale shell entry '${entry}'`);
+      }
+    }
+    if (sw.includes('ignoreSearch')) {
+      problems.push('townplace/sw.js: ignoreSearch fallback can serve old-version modules into a new build; exact match only');
     }
   }
 }
