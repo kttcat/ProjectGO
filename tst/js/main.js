@@ -46,6 +46,7 @@ import { initTiles } from './tiles.js';
 import { initOsmRoad } from './osm-road.js';
 import { initSound } from './sound.js';
 import { initGamepad, updateGamepad } from './gamepad.js';
+import { initPhoto } from './photo.js';
 import { initProps, applyManifestSigns } from './props.js';
 import { markMilestone, noteFps, updateDebugOverlay, setDiagProviders } from './diag.js';
 import {
@@ -174,6 +175,7 @@ async function boot() {
   });
   initTrain({ scene, groundHeight });
   initSound();
+  initPhoto({ renderer, scene, camera, showToast });
   initGamepad({ keys, showToast, getCamYaw: () => camYaw, getCamPitch: () => camPitch, setCamYaw, setCamPitch });
   initGamepad({ keys, showToast, getCamYaw: () => camYaw, getCamPitch: () => camPitch, setCamYaw, setCamPitch });
   initProps({ scene, groundHeight });
