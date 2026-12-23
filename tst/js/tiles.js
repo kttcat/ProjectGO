@@ -45,6 +45,13 @@ const distToRect = (x, z, [x0, z0, x1, z1]) =>
 
 const resident = new Map(); // name -> THREE.Group
 const loading = new Set();
+// #272: cap concurrent tile downloads at 2 (nearest first) so a
+// boundary crossing cannot fire every want tile at once; failed
+// loads back off exponentially instead of retrying every 500ms tick.
+const MAX_CONCURRENT = 2;
+let currentWant = new Set(); // tiles within LOAD_R at last step()
+const queue = []; // pending names, nearest first
+const retry = new Map(); // name -> { attempts, nextAt }
 let loadEvents = 0, unloadEvents = 0;
 const residentBytes = () => [...resident.keys()].reduce((s, n) => s + TILES[n].bytes, 0);
 
@@ -127,16 +134,28 @@ function updateOverlay(phase) {
     const n = el.dataset.tile;
     el.className = 'tile' + (resident.has(n) ? ' on' : loading.has(n) ? ' loading' : '');
   }
-  const done = resident.size, total = Object.keys(TILES).length;
-  overlay.querySelector('#tiles-bar').style.width = (done / total * 100) + '%';
+  // Denominator is the current want set (<=120m), not all ten
+  // tiles: standing still only ever loads the nearby subset, so
+  // resident/10 read as stuck at 1/10 forever (#272).
+  const total = currentWant.size;
+  const done = [...currentWant].filter((n) => resident.has(n)).length;
+  overlay.querySelector('#tiles-bar').style.width =
+    (total ? done / total * 100 : 0) + '%';
   overlay.querySelector('#tiles-ptext').textContent =
     phase || `已預熱 ${done}/${total} 磚 · 常駐 ${(residentBytes() / 1048576).toFixed(1)} MB`;
   clearTimeout(hideTimer);
-  if (loading.size === 0 && done > 0) {
+  if (loading.size === 0 && queue.length === 0 && total > 0 && done === total) {
     hideTimer = setTimeout(finishPreheat, 1500);
   }
 }
 
+function pumpQueue() {
+  while (loading.size < MAX_CONCURRENT && queue.length) {
+    const name = queue.shift();
+    if (!currentWant.has(name) || resident.has(name) || loading.has(name)) continue;
+    loadTile(name);
+  }
+}
 async function loadTile(name) {
   if (resident.has(name) || loading.has(name)) return;
   loading.add(name);
@@ -187,13 +206,18 @@ async function loadTile(name) {
     }
     scene.add(root);
     resident.set(name, root);
+    retry.delete(name);
     loadEvents++;
   } catch (err) {
     // Degrade quietly: trial keeps running without this tile; the
     // next streaming tick retries while the player stays in range.
-    console.warn('[tiles] load failed', name, err);
+    const attempts = (retry.get(name)?.attempts || 0) + 1;
+    const delay = Math.min(2000 * 2 ** (attempts - 1), 30000);
+    retry.set(name, { attempts, nextAt: Date.now() + delay });
+    console.warn('[tiles] load failed', name, 'retry in', delay, 'ms', err);
   } finally {
     loading.delete(name);
+    pumpQueue();
     updateOverlay();
   }
 }
@@ -257,9 +281,13 @@ function step() {
   ensureGroundBase();
   const x = charPos.x + modelCenter.x, z = charPos.z + modelCenter.z;
   const want = new Set(), pinned = new Set();
+  const wantByDist = [];
   for (const [n, t] of Object.entries(TILES)) {
-    if (distToRect(x, z, t.rect) <= LOAD_R) want.add(n);
+    const d = distToRect(x, z, t.rect);
+    if (d <= LOAD_R) { want.add(n); wantByDist.push([d, n]); }
   }
+  wantByDist.sort((a, b) => a[0] - b[0]); // nearest tile first
+  currentWant = want;
   for (const n of resident.keys()) {
     if (distToRect(x, z, TILES[n].rect) <= UNLOAD_R) pinned.add(n);
     else if (NEIGHBORS[n].some((m) => resident.has(m) &&
@@ -269,7 +297,17 @@ function step() {
   for (const n of [...resident.keys()]) {
     if (!want.has(n) && !pinned.has(n)) unloadTile(n);
   }
-  for (const n of want) loadTile(n);
+  // Rebuild queue each tick: drop tiles no longer wanted, honour
+  // retry backoff, keep nearest-first order, cap concurrency.
+  queue.length = 0;
+  const now = Date.now();
+  for (const [, n] of wantByDist) {
+    if (resident.has(n) || loading.has(n)) continue;
+    if ((retry.get(n)?.nextAt || 0) > now) continue;
+    queue.push(n);
+  }
+  pumpQueue();
+  updateOverlay();
 }
 
 export function initTiles() {
