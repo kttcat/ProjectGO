@@ -50,15 +50,25 @@ const residentBytes = () => [...resident.keys()].reduce((s, n) => s + TILES[n].b
 
 // --- preheat overlay: minimap tiles light up, silk threads, bar;
 // pointer-events none except the skip button (skippable, never
-// blocks play), fades 1.5s after a batch finishes loading. ---
-let overlay = null, skipped = false, hideTimer = null;
+// blocks play), fades 1.5s after the FIRST batch finishes and
+// never reappears: later streaming loads/unloads are silent
+// (2026-12-23: updateOverlay used to strip .done on every
+// load/unload, so the panel popped back forever while walking,
+// and the invisible skip button stayed clickable). ---
+let overlay = null, skipped = false, hideTimer = null, preheatDone = false;
+function finishPreheat() {
+  preheatDone = true;
+  clearTimeout(hideTimer);
+  if (overlay) overlay.classList.add('done');
+}
 function buildOverlay() {
   const style = document.createElement('style');
   style.textContent = `
 #tiles-preheat{position:fixed;right:16px;bottom:16px;width:min(300px,80vw);padding:12px;
  background:rgba(10,14,20,.78);color:#f2ead8;font:13px monospace;border:3px solid #f2ead8;
- z-index:40;pointer-events:none;transition:opacity .6s}
-#tiles-preheat.done{opacity:0}
+ z-index:40;pointer-events:none;transition:opacity .6s,visibility 0s .6s}
+#tiles-preheat.done{opacity:0;visibility:hidden}
+#tiles-preheat.done #tiles-skip{pointer-events:none}
 #tiles-preheat .title{font-weight:bold;letter-spacing:.08em;margin-bottom:8px}
 #tiles-minimap{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin-bottom:8px}
 #tiles-minimap .tile{height:34px;font-size:11px;border:2px solid #555;display:flex;align-items:center;
@@ -91,12 +101,12 @@ function buildOverlay() {
   document.body.appendChild(overlay);
   overlay.querySelector('#tiles-skip').onclick = () => {
     skipped = true;
-    overlay.classList.add('done');
+    finishPreheat();
   };
   const silk = overlay.querySelector('#tiles-silk').getContext('2d');
   let t = 0;
   (function drawSilk() {
-    if (skipped || overlay.classList.contains('done')) return;
+    if (skipped || preheatDone) return;
     silk.clearRect(0, 0, 276, 22);
     silk.strokeStyle = '#e8c832'; silk.lineWidth = 1.5;
     for (let i = 0; i < 3; i++) {
@@ -112,8 +122,7 @@ function buildOverlay() {
   })();
 }
 function updateOverlay(phase) {
-  if (!overlay || skipped) return;
-  overlay.classList.remove('done');
+  if (!overlay || skipped || preheatDone) return;
   for (const el of overlay.querySelectorAll('.tile')) {
     const n = el.dataset.tile;
     el.className = 'tile' + (resident.has(n) ? ' on' : loading.has(n) ? ' loading' : '');
@@ -124,7 +133,7 @@ function updateOverlay(phase) {
     phase || `已預熱 ${done}/${total} 磚 · 常駐 ${(residentBytes() / 1048576).toFixed(1)} MB`;
   clearTimeout(hideTimer);
   if (loading.size === 0 && done > 0) {
-    hideTimer = setTimeout(() => overlay.classList.add('done'), 1500);
+    hideTimer = setTimeout(finishPreheat, 1500);
   }
 }
 
