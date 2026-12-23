@@ -47,7 +47,7 @@ import { initOsmRoad } from './osm-road.js';
 import { initSound } from './sound.js';
 import { initGamepad, updateGamepad } from './gamepad.js';
 import { initPhoto } from './photo.js';
-import { initCompass } from './compass.js';
+import { initFastTravel } from './fast-travel.js';
 import { initProps, applyManifestSigns } from './props.js';
 import { markMilestone, noteFps, updateDebugOverlay, setDiagProviders } from './diag.js';
 import {
@@ -177,8 +177,13 @@ async function boot() {
   initTrain({ scene, groundHeight });
   initSound();
   initPhoto({ renderer, scene, camera, showToast });
+  initFastTravel({ showToast, teleport(x, z) {
+    charPos.x = x; charPos.z = z; charPos.y = streetGroundY(x, z);
+    charGroup.position.copy(charPos); if (bryce) bryce.group.position.copy(charPos);
+    _prevPos.copy(charPos); _prevCharPos.copy(charPos);
+  } });
   initGamepad({ keys, showToast, getCamYaw: () => camYaw, getCamPitch: () => camPitch, setCamYaw, setCamPitch });
-  initCompass({ getCamYaw: () => camYaw, showToast });
+  initGamepad({ keys, showToast, getCamYaw: () => camYaw, getCamPitch: () => camPitch, setCamYaw, setCamPitch });
   initProps({ scene, groundHeight });
 
   startEntry();
