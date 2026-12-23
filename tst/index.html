@@ -156,6 +156,10 @@
     <div class="ios-group"><button id="dressup-close" class="qc-btn ios-row">完成</button></div>
   </div>
 </div>
+<!-- Runtime crash guard: classic script before the module entry so
+     module-eval and post-boot errors get a recovery card instead of
+     a frozen page (2026-12-23). Rollback: ?nocrashguard=1 -->
+<script src="./js/crash-guard.js?v=2026-12-23-tst-crash-guard"></script>
 <script>
 // Boot watchdog: if three.js (CDN) fails to load, or WebGL is
 // unavailable, the module below never gets going and the page is
