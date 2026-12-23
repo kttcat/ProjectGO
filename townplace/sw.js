@@ -1,11 +1,11 @@
 // Townplace offline shell. Network-first: online always gets the fresh
 // build; the cache only serves when the network fails, so a stale shell
 // can never pin players to an old version while online.
-const CACHE = 'townplace-shell-v1';
+const CACHE = 'townplace-shell-2026-12-23-townplace-cache-bust';
 const SHELL = [
   './index.html',
   './manifest.webmanifest',
-  './src/90-main.js'
+  './src/90-main.js?v=2026-12-23-townplace-cache-bust'
 ];
 
 self.addEventListener('install', (event) => {

@@ -14,12 +14,14 @@ function fixture(files) {
   const dir = mkdtempSync(join(tmpdir(), 'wiring-'));
   const base = {
     'tst/index.html': '<script type="importmap">{"imports":{"./js/compass.js":"./js/compass.js?v=2026-12-23-fixture","./js/config.js":"./js/config.js?v=2026-12-23-fixture"}}</script><link rel="stylesheet" href="./style.css?v=2026-12-23-fixture"><script src="./js/crash-guard.js?v=2026-12-23-fixture"></script><script type="module" src="./js/main.js?v=2026-12-23-fixture"></script>',
-    'townplace/index.html': '<script type="module" src="./src/90-main.js"></script>',
+    'townplace/index.html': '<script type="importmap">{"imports":{"./src/00-util.js":"./src/00-util.js?v=2026-12-23-town-fixture","./src/60-ui.js":"./src/60-ui.js?v=2026-12-23-town-fixture"}}</script><script type="module" src="./src/90-main.js?v=2026-12-23-town-fixture"></script><script>navigator.serviceWorker.register(\'./sw.js?v=2026-12-23-town-fixture\')</script>',
+    'townplace/sw.js': "const CACHE = 'townplace-shell-2026-12-23-town-fixture'; const SHELL = ['./src/90-main.js?v=2026-12-23-town-fixture'];\n",
+    'townplace/src/00-util.js': "export const BUILD_VERSION = '2026-12-23-town-fixture';\n",
     'tst/js/crash-guard.js': '// classic script\n',
     'tst/js/compass.js': 'export function initCompass() {}\n',
     'tst/js/config.js': "export const BUILD_VERSION = '2026-12-23-fixture';\n",
     'tst/js/main.js': "import { initCompass } from './compass.js';\nimport { BUILD_VERSION } from './config.js';\ninitCompass({});\nconsole.log(BUILD_VERSION);\n",
-    'townplace/src/90-main.js': "import './60-ui.js';\n",
+    'townplace/src/90-main.js': "import './60-ui.js';\nimport './00-util.js';\n",
     'townplace/src/60-ui.js': 'export {};\n',
   };
   for (const [path, text] of Object.entries({ ...base, ...files })) {
@@ -95,6 +97,16 @@ expect('stale importmap submodule version fails', {
 
 expect('importmap after modulepreload fails', {
   'tst/index.html': '<link rel="modulepreload" href="./js/main.js?v=2026-12-23-fixture"><script type="importmap">{"imports":{"./js/compass.js":"./js/compass.js?v=2026-12-23-fixture","./js/config.js":"./js/config.js?v=2026-12-23-fixture"}}</script><link rel="stylesheet" href="./style.css?v=2026-12-23-fixture"><script src="./js/crash-guard.js?v=2026-12-23-fixture"></script><script type="module" src="./js/main.js?v=2026-12-23-fixture"></script>',
+}, false);
+
+expect('townplace unversioned entry fails', {
+  'townplace/index.html': '<script type="importmap">{"imports":{"./src/00-util.js":"./src/00-util.js?v=2026-12-23-town-fixture","./src/60-ui.js":"./src/60-ui.js?v=2026-12-23-town-fixture"}}</script><script type="module" src="./src/90-main.js"></script><script>navigator.serviceWorker.register(\'./sw.js?v=2026-12-23-town-fixture\')</script>',
+}, false);
+expect('townplace missing importmap submodule fails', {
+  'townplace/index.html': '<script type="importmap">{"imports":{"./src/00-util.js":"./src/00-util.js?v=2026-12-23-town-fixture"}}</script><script type="module" src="./src/90-main.js?v=2026-12-23-town-fixture"></script><script>navigator.serviceWorker.register(\'./sw.js?v=2026-12-23-town-fixture\')</script>',
+}, false);
+expect('townplace stale sw cache name fails', {
+  'townplace/sw.js': "const CACHE = 'townplace-shell-v1'; const SHELL = ['./src/90-main.js?v=2026-12-23-town-fixture'];\n",
 }, false);
 
 if (failures) { console.error(`${failures} wiring-guard test(s) failed`); process.exit(1); }

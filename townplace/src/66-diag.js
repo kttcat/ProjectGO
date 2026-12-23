@@ -21,7 +21,8 @@
 // regressions are visible across visits. Keys are townplace-
 // prefixed: /tst/ and /townplace/ share one origin's localStorage.
 
-export const DIAG_VERSION = '2026-12-22-townplace-diag';
+import { BUILD_VERSION } from './00-util.js';
+export const DIAG_VERSION = BUILD_VERSION;
 const MILESTONE_KEY = 'townplace_coldstart';
 const HISTORY_KEY = 'townplace_coldstart_history';
 const FUNNEL_KEY = 'townplace_funnel';
