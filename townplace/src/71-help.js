@@ -36,6 +36,7 @@ export const HOTKEY_GROUPS = [
       ['Y', '營火'],
       ['U', '土木工程／道路升級'],
       ['G', '神社'],
+      ['R', '樹木／灌木顯示重置'],
     ],
   },
   {
@@ -50,7 +51,7 @@ export function helpLine(isIsland) {
   const base = '⌨️ Space 暫停・1/2/3 速度・F 採糧・W 採木・B 建造・N 無指令';
   return isIsland
     ? base + '・G 淨化儀式'
-    : base + '・4 市集 5 水井 6 倉庫 7 擴張 8 農田 9 住宅・E 木工坊 Q 鐵工 T 水工 Y 營火 U 土木/路 G 神社';
+    : base + '・4 市集 5 水井 6 倉庫 7 擴張 8 農田 9 住宅・E 木工坊 Q 鐵工 T 水工 Y 營火 U 土木/路 G 神社・R 樹木/灌木重置';
 }
 
 // Full catalog text, one group per line.
