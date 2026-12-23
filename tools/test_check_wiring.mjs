@@ -13,7 +13,7 @@ let failures = 0;
 function fixture(files) {
   const dir = mkdtempSync(join(tmpdir(), 'wiring-'));
   const base = {
-    'tst/index.html': '<link rel="stylesheet" href="./style.css?v=2026-12-23-fixture"><script src="./js/crash-guard.js?v=2026-12-23-fixture"></script><script type="module" src="./js/main.js?v=2026-12-23-fixture"></script>',
+    'tst/index.html': '<script type="importmap">{"imports":{"./js/compass.js":"./js/compass.js?v=2026-12-23-fixture","./js/config.js":"./js/config.js?v=2026-12-23-fixture"}}</script><link rel="stylesheet" href="./style.css?v=2026-12-23-fixture"><script src="./js/crash-guard.js?v=2026-12-23-fixture"></script><script type="module" src="./js/main.js?v=2026-12-23-fixture"></script>',
     'townplace/index.html': '<script type="module" src="./src/90-main.js"></script>',
     'tst/js/crash-guard.js': '// classic script\n',
     'tst/js/compass.js': 'export function initCompass() {}\n',
@@ -84,6 +84,17 @@ expect('stale cache-bust ?v= fails', {
 }, false);
 expect('unversioned main.js fails', {
   'tst/index.html': '<link rel="stylesheet" href="./style.css?v=2026-12-23-fixture"><script src="./js/crash-guard.js?v=2026-12-23-fixture"></script><script type="module" src="./js/main.js"></script>',
+}, false);
+
+expect('missing importmap submodule entry fails', {
+  'tst/index.html': '<script type="importmap">{"imports":{"./js/config.js":"./js/config.js?v=2026-12-23-fixture"}}</script><link rel="stylesheet" href="./style.css?v=2026-12-23-fixture"><script src="./js/crash-guard.js?v=2026-12-23-fixture"></script><script type="module" src="./js/main.js?v=2026-12-23-fixture"></script>',
+}, false);
+expect('stale importmap submodule version fails', {
+  'tst/index.html': '<script type="importmap">{"imports":{"./js/compass.js":"./js/compass.js?v=2026-12-16-old","./js/config.js":"./js/config.js?v=2026-12-23-fixture"}}</script><link rel="stylesheet" href="./style.css?v=2026-12-23-fixture"><script src="./js/crash-guard.js?v=2026-12-23-fixture"></script><script type="module" src="./js/main.js?v=2026-12-23-fixture"></script>',
+}, false);
+
+expect('importmap after modulepreload fails', {
+  'tst/index.html': '<link rel="modulepreload" href="./js/main.js?v=2026-12-23-fixture"><script type="importmap">{"imports":{"./js/compass.js":"./js/compass.js?v=2026-12-23-fixture","./js/config.js":"./js/config.js?v=2026-12-23-fixture"}}</script><link rel="stylesheet" href="./style.css?v=2026-12-23-fixture"><script src="./js/crash-guard.js?v=2026-12-23-fixture"></script><script type="module" src="./js/main.js?v=2026-12-23-fixture"></script>',
 }, false);
 
 if (failures) { console.error(`${failures} wiring-guard test(s) failed`); process.exit(1); }

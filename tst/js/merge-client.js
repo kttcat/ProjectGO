@@ -14,8 +14,11 @@ let dispatched = false;
 export function prewarmMergeWorker() {
   if (worker) return true;
   try {
-    worker = new Worker(new URL('./merge-worker.js', import.meta.url),
-      { type: 'module' });
+    // Inherit ?v=BUILD_VERSION from this module's URL (importmap) so
+    // the worker script is cache-busted with the rest of the build.
+    const workerUrl = new URL('./merge-worker.js', import.meta.url);
+    workerUrl.search = new URL(import.meta.url).search;
+    worker = new Worker(workerUrl, { type: 'module' });
   } catch (e) { worker = null; }
   return !!worker;
 }

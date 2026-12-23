@@ -18,6 +18,13 @@
 //      main.js had none, so the diagnostic BUILD_VERSION could claim
 //      a new build while the browser served cached entry/CSS —
 //      real-device reports unmatchable to what actually ran.
+//   6. Importmap submodule cache-bust: every tst/js module except
+//      main.js / crash-guard.js (versioned in their HTML tags) and
+//      merge-worker.js (inherits ?v= via merge-client) is mapped in
+//      tst/index.html to ./js/<file>?v=<BUILD_VERSION> exactly, with
+//      no stale extra ./js/ entries. Closes the #303 leak: the entry
+//      was versioned but submodules still relied on HTTP revalidate,
+//      so a bump could serve a new entry over cached submodules.
 //   4. BUILD_VERSION is defined exactly once (tst/js/config.js) in
 //      YYYY-MM-DD-<slug> form. Meeting leak point (2026-12-23): the bump
 //      relied on memory; a malformed/duplicated version makes real-device
@@ -126,6 +133,56 @@ let buildVersion = null;
       for (const m of refs) {
         if (m[2] !== v) problems.push(`tst/index.html: ${ref} ?v=${m[2] || '(none)'} != BUILD_VERSION ${v} (stale cache-bust)`);
       }
+    }
+  }
+}
+
+
+// Importmap submodule cache-bust (check 6).
+{
+  const v = buildVersion;
+  const htmlPath = join(root, 'tst/index.html');
+  if (v && existsSync(htmlPath)) {
+    const html = readFileSync(htmlPath, 'utf8');
+    const m = html.match(/<script type="importmap">([\s\S]*?)<\/script>/);
+    let imports = null;
+    if (!m) problems.push('tst/index.html: no importmap (submodule cache-bust missing)');
+    else {
+      try { imports = JSON.parse(m[1]).imports || {}; }
+      catch { problems.push('tst/index.html: importmap is not valid JSON'); }
+    }
+    if (imports) {
+      const exempt = new Set(['main.js', 'crash-guard.js', 'merge-worker.js']);
+      const want = new Set();
+      for (const file of files) {
+        if (!file.startsWith('tst/js/')) continue;
+        const name = file.split('/').pop();
+        if (exempt.has(name)) continue;
+        want.add(`./js/${name}`);
+        const got = imports[`./js/${name}`];
+        if (got !== `./js/${name}?v=${v}`) {
+          problems.push(`tst/index.html importmap: ./js/${name} -> ${got || '(missing)'}, want ./js/${name}?v=${v}`);
+        }
+      }
+      for (const key of Object.keys(imports)) {
+        if (key.startsWith('./js/') && !want.has(key)) {
+          problems.push(`tst/index.html importmap: stale entry ${key} (no such submodule or exempt file)`);
+        }
+      }
+    }
+    // Importmap must precede the main.js modulepreload, else the
+    // preload graph fetches direct deps unversioned (measured
+    // 2026-12-23: 23 unversioned + split module identity).
+    const mapAt = html.indexOf('type="importmap"');
+    const preloadAt = html.indexOf('rel="modulepreload" href="./js/main.js');
+    if (preloadAt !== -1 && (mapAt === -1 || mapAt > preloadAt)) {
+      problems.push('tst/index.html: importmap must come before main.js modulepreload');
+    }
+    // merge-worker.js exemption is only true while merge-client
+    // propagates its own ?v= to the worker URL.
+    const mc = join(root, 'tst/js/merge-client.js');
+    if (existsSync(mc) && !readFileSync(mc, 'utf8').includes('workerUrl.search')) {
+      problems.push('tst/js/merge-client.js: worker ?v= propagation (workerUrl.search) missing');
     }
   }
 }
