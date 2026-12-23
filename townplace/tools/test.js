@@ -486,6 +486,11 @@ let wins = 0, losses = 0, timeouts = 0;
   if (shouldAutosave({ enabled: false, now: 10 ** 12, gameTime: 60 })) { console.log('FAIL: autosave opt-out'); failures++; }
 }
 {
+  const { shareUrlFor } = await import('../src/60-ui.js');
+  if (shareUrlFor(7, 'https://example.com/townplace/?debug=1&seed=3#x') !== 'https://example.com/townplace/?seed=7') { console.log('FAIL: share url numeric'); failures++; }
+  if (shareUrlFor('元朗', 'https://example.com/townplace/') !== 'https://example.com/townplace/?seed=%E5%85%83%E6%9C%97') { console.log('FAIL: share url label'); failures++; }
+}
+{
   const island = createIsland(1);
   const e = createEcon(5, island);
   e.wood = 100; e.built = { woodshop: true };
