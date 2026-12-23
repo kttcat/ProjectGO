@@ -40,6 +40,18 @@ export function createFeedback() {
   };
 }
 
+// Share link for this island: same page, ?seed=<label> only. Other
+// params (debug/rollback flags) are dropped so the recipient gets a
+// clean island; the seed label keeps string seeds (?seed=元朗) intact.
+// Pure for test.js.
+export function shareUrlFor(seedValue, href) {
+  const u = new URL(href);
+  u.search = '';
+  u.hash = '';
+  u.searchParams.set('seed', String(seedValue));
+  return u.toString();
+}
+
 export function achievementsFor(econ) {
   const list = [];
   if ((econ.houses ?? 1) >= 2) list.push('安居：蓋了第二棟住宅');
@@ -511,6 +523,19 @@ export function setupConsole(ctx) {
       input.click();
     }, groupSystemEl);
     setButton('feedback', '💬 意見回饋', '', () => { window.open(feedbackUrl(), '_blank', 'noopener'); }, groupSystemEl);
+    // Share this island: Web Share sheet where available, clipboard
+    // otherwise; the link carries only ?seed= (see shareUrlFor).
+    setButton('share-seed', '🔗 分享島嶼', '', async () => {
+      const url = shareUrlFor(seedLabel ?? effectiveSeed, location.href);
+      try {
+        if (navigator.share) { await navigator.share({ title: 'Townplace — 紙雕村落', url }); say('🔗 已分享'); return; }
+        await navigator.clipboard.writeText(url);
+        say('🔗 連結已複製');
+      } catch (err) {
+        if (err && err.name === 'AbortError') return; // user closed the sheet
+        say('🔗 ' + url);
+      }
+    }, groupSystemEl);
     // Optional hints toggle: off via ✕ 跳過提示, back on here.
     setButton('hints', hintsOff ? '💡 開啟提示' : '💡 關閉提示', '', () => {
       setHintsEnabled(hintsOff);
