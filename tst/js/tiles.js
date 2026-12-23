@@ -62,7 +62,8 @@ const residentBytes = () => [...resident.keys()].reduce((s, n) => s + TILES[n].b
 // (2026-12-23: updateOverlay used to strip .done on every
 // load/unload, so the panel popped back forever while walking,
 // and the invisible skip button stayed clickable). ---
-let overlay = null, skipped = false, hideTimer = null, preheatDone = false;
+let overlay = null, skipped = false, hideTimer = null, preheatDone = false, hideScheduled = false;
+const failed = new Set(); // tiles that exhausted retries (see loadTile)
 function finishPreheat() {
   preheatDone = true;
   clearTimeout(hideTimer);
@@ -143,8 +144,13 @@ function updateOverlay(phase) {
     (total ? done / total * 100 : 0) + '%';
   overlay.querySelector('#tiles-ptext').textContent =
     phase || `已預熱 ${done}/${total} 磚 · 常駐 ${(residentBytes() / 1048576).toFixed(1)} MB`;
-  clearTimeout(hideTimer);
-  if (loading.size === 0 && queue.length === 0 && total > 0 && done === total) {
+  // Schedule the fade exactly once: step() calls updateOverlay
+  // every 500ms, so clearing/re-arming here postponed the 1500ms
+  // hide forever. want=0 (spawn outside every LOAD_R) and tiles
+  // that exhausted retries count as settled, not stuck.
+  const settled = done + [...currentWant].filter((n) => failed.has(n)).length;
+  if (!hideScheduled && loading.size === 0 && queue.length === 0 && settled === total) {
+    hideScheduled = true;
     hideTimer = setTimeout(finishPreheat, 1500);
   }
 }
@@ -206,7 +212,7 @@ async function loadTile(name) {
     }
     scene.add(root);
     resident.set(name, root);
-    retry.delete(name);
+    retry.delete(name); failed.delete(name);
     loadEvents++;
   } catch (err) {
     // Degrade quietly: trial keeps running without this tile; the
@@ -214,6 +220,7 @@ async function loadTile(name) {
     const attempts = (retry.get(name)?.attempts || 0) + 1;
     const delay = Math.min(2000 * 2 ** (attempts - 1), 30000);
     retry.set(name, { attempts, nextAt: Date.now() + delay });
+    if (attempts >= 5) failed.add(name); // permanent-fail boundary: overlay settles, streaming keeps retrying at 30s cap
     console.warn('[tiles] load failed', name, 'retry in', delay, 'ms', err);
   } finally {
     loading.delete(name);
