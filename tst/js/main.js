@@ -47,6 +47,7 @@ import { initOsmRoad } from './osm-road.js';
 import { initSound } from './sound.js';
 import { initGamepad, updateGamepad } from './gamepad.js';
 import { initPhoto } from './photo.js';
+import { initCompass } from './compass.js';
 import { initProps, applyManifestSigns } from './props.js';
 import { markMilestone, noteFps, updateDebugOverlay, setDiagProviders } from './diag.js';
 import {
@@ -177,7 +178,7 @@ async function boot() {
   initSound();
   initPhoto({ renderer, scene, camera, showToast });
   initGamepad({ keys, showToast, getCamYaw: () => camYaw, getCamPitch: () => camPitch, setCamYaw, setCamPitch });
-  initGamepad({ keys, showToast, getCamYaw: () => camYaw, getCamPitch: () => camPitch, setCamYaw, setCamPitch });
+  initCompass({ getCamYaw: () => camYaw, showToast });
   initProps({ scene, groundHeight });
 
   startEntry();
