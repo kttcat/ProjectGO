@@ -7,6 +7,7 @@ import { parseHealthInput, applyHealth, isHealthActive } from './25-health.js';
 import { cyclePart, cycleColor } from './35-doll.js';
 import { healthLine } from './25-health.js';
 import { copyDiagnostics } from './66-diag.js';
+import { ACHIEVEMENTS, achievementLabels, earnedIds, parseAlbum, mergeAlbum, albumLine } from './67-achievements.js';
 const NEED_NAMES = { food: '🌾 採糧', wood: '🪵 採木', tasks: '✅ 做任務' };
 const BUILDING_NAMES = { market: '🏮 市集', well: '💧 水井', shed: '📦 倉庫' };
 const SEASON_NAMES = ['🌸 春', '☀️ 夏', '🍂 秋', '❄️ 冬'];
@@ -52,17 +53,10 @@ export function shareUrlFor(seedValue, href) {
   return u.toString();
 }
 
+// Catalog lives in 67-achievements (persistent album); the summary
+// line keeps the same labels, commission flavour included.
 export function achievementsFor(econ) {
-  const list = [];
-  if ((econ.houses ?? 1) >= 2) list.push('安居：蓋了第二棟住宅');
-  if (hasBridge(econ)) list.push('通橋：擴大到對岸');
-  if (econ.commission) list.push(econ.commission === 'harbor' ? '港邊早市' : '山腳木工坊');
-  if (econ.villagerCount >= 7) list.push('人丁興旺：人口 7');
-  if ((econ.trust || 0) >= 3) list.push('受信任：信任 3');
-  if ((econ.farms || 0) >= 1) list.push('開田：第一塊農田');
-  if (facilities(econ).shrine) list.push('參拜：蓋了神社');
-  if (econ.outcome === 'win') list.push('紀念碑完工');
-  return list;
+  return achievementLabels(econ);
 }
 export function summaryText(econ) {
   const ach = achievementsFor(econ);
@@ -228,6 +222,19 @@ export function setupConsole(ctx) {
     document.addEventListener('visibilitychange', () => { if (document.hidden) writeAutosave(true); });
     window.addEventListener('pagehide', () => writeAutosave(true));
   }
+  // Achievement album: cross-run, own storage key. Seeded silently
+  // at setup and after load/import so a loaded save never replays a
+  // burst of unlock toasts; refreshConsole toasts only genuinely
+  // new unlocks during play. ?noachievements=1 = rollback (read-only
+  // list, no tracking, no writes).
+  const ACH_KEY = 'townplace-achievements-v1';
+  const achievementsEnabled = new URLSearchParams(location.search).get('noachievements') !== '1';
+  const album = parseAlbum(storageGet(ACH_KEY));
+  const seedAlbum = () => {
+    if (!achievementsEnabled) return;
+    if (mergeAlbum(album, earnedIds(econ), new Date().toISOString()).length) storageSet(album, ACH_KEY);
+  };
+  seedAlbum();
   // ✕ 跳過提示 sits under the feed line; visible only while a hint is
   // actually showing, so it never adds chrome once hints end or are off.
   const hintSkipBtn = document.getElementById('hint-skip');
@@ -421,6 +428,13 @@ export function setupConsole(ctx) {
       const t = econ.lastBuild.type;
       say(`✅ ${BUILD_LABELS[t] ?? t}蓋好了：${BUILD_DESCS[t] ?? '完工'}`, { hold: 9000, protect: true });
     }
+    if (achievementsEnabled) {
+      const newly = mergeAlbum(album, earnedIds(econ), new Date().toISOString());
+      if (newly.length) {
+        storageSet(album, ACH_KEY);
+        say(`🏆 成就解鎖：${newly.map((a) => a.label).join('、')}（${album.ids.length}/${ACHIEVEMENTS.length}）`, { hold: 6000 });
+      }
+    }
     // P0-1 resident row: 採糧／採木／暫停／更多 (island: 淨化祭／暫停).
     // The island has no building gameplay (draft §3.2): orders, builds,
     // expansion, roads and commissions stay on the main island.
@@ -489,7 +503,7 @@ export function setupConsole(ctx) {
       else say('尚未同步健康：使用 iOS 捷徑開啟 ?health= 連結同步');
     }, groupSystemEl);
     setButton('save', '💾 存檔', '', () => { if (storageSet(serializeGame(effectiveSeed, island, econ, villagers, seedLabel), saveKey)) say('已存檔'); else { ctx.selected = '存檔失敗'; say('存檔失敗'); } }, groupSystemEl);
-    const loadFromRaw = (raw, okMsg) => { try { if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, effectiveSeed)) { ctx.selected = '讀檔失敗'; say('讀檔失敗'); return; } seenBuildSeq = econ.lastBuild?.seq || 0; lastAutosaveAt = Date.now(); say(okMsg); villagers.forEach((v, i) => { const doll = ctx.doll(); doll.dollSaves[i] = v.doll; if (doll.villagerMeshes[i]) doll.rebuildVillager(i); else doll.addVillagerMesh(i); }); } catch { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } };
+    const loadFromRaw = (raw, okMsg) => { try { if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, effectiveSeed)) { ctx.selected = '讀檔失敗'; say('讀檔失敗'); return; } seenBuildSeq = econ.lastBuild?.seq || 0; lastAutosaveAt = Date.now(); seedAlbum(); say(okMsg); villagers.forEach((v, i) => { const doll = ctx.doll(); doll.dollSaves[i] = v.doll; if (doll.villagerMeshes[i]) doll.rebuildVillager(i); else doll.addVillagerMesh(i); }); } catch { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } };
     const savedRaw = storageGet(saveKey);
     setButton('load', '📂 讀檔', savedRaw ? '' : '無存檔', () => loadFromRaw(storageGet(saveKey), '已讀檔'), groupSystemEl);
     const autoMeta = autosaveMeta(storageGet(autosaveKey));
@@ -516,12 +530,14 @@ export function setupConsole(ctx) {
           const text = await input.files[0].text();
           if (!importSaveText(text, island, econ, villagers, effectiveSeed)) { say('匯入失敗：存檔格式不正確'); return; }
           seenBuildSeq = econ.lastBuild?.seq || 0;
+          seedAlbum();
           villagers.forEach((v, i) => { const doll = ctx.doll(); doll.dollSaves[i] = v.doll; if (doll.villagerMeshes[i]) doll.rebuildVillager(i); else doll.addVillagerMesh(i); });
           say('已匯入存檔');
         } catch { say('匯入失敗：存檔格式不正確'); }
       };
       input.click();
     }, groupSystemEl);
+    setButton('achievements', `🏆 成就冊 ${album.ids.length}/${ACHIEVEMENTS.length}`, '', () => say(albumLine(album), { hold: 9000 }), groupSystemEl);
     setButton('feedback', '💬 意見回饋', '', () => { window.open(feedbackUrl(), '_blank', 'noopener'); }, groupSystemEl);
     // Share this island: Web Share sheet where available, clipboard
     // otherwise; the link carries only ?seed= (see shareUrlFor).

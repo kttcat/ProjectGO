@@ -935,6 +935,30 @@ for (let seed = 1; seed <= 20; seed++) {
   h2.buildOrder.progress = 29; buildPass(h2);
   if (h2.nextJoinAt !== 180) { console.log('FAIL: earlyeco later house pulled join', h2.nextJoinAt); failures++; }
 }
+
+{
+  // Achievement album: catalog predicates, tolerant parse, merge
+  // fires each unlock once, unknown ids never invent unlocks.
+  const { ACHIEVEMENTS, earnedIds, parseAlbum, mergeAlbum, albumLine } = await import('../src/67-achievements.js');
+  if (ACHIEVEMENTS.length !== 12) { console.log('FAIL: ach catalog size', ACHIEVEMENTS.length); failures++; }
+  const island = createIsland(1);
+  const e = createEcon(3, island);
+  if (earnedIds(e).length !== 0) { console.log('FAIL: ach fresh econ not empty', earnedIds(e)); failures++; }
+  e.farms = 1; e.houses = 2; e.stats.foodHarvested = 100; e.stats.tasksCompleted = 19;
+  const ids = earnedIds(e);
+  if (!ids.includes('farm1') || !ids.includes('house2') || !ids.includes('food100') || ids.includes('tasks20')) { console.log('FAIL: ach thresholds', ids); failures++; }
+  const album = parseAlbum('{bad json');
+  if (album.ids.length !== 0) { console.log('FAIL: ach bad json'); failures++; }
+  const album2 = parseAlbum(JSON.stringify({ ids: ['farm1', 'nope', 'farm1'], unlockedAt: { farm1: '2026-12-23T00:00:00Z' } }));
+  if (album2.ids.join() !== 'farm1' || album2.unlockedAt.farm1 !== '2026-12-23T00:00:00Z') { console.log('FAIL: ach parse filter', album2); failures++; }
+  const newly = mergeAlbum(album2, ids, '2026-12-23T01:00:00Z');
+  if (newly.map((a) => a.id).join() !== 'house2,food100') { console.log('FAIL: ach newly', newly); failures++; }
+  if (mergeAlbum(album2, ids).length !== 0) { console.log('FAIL: ach refire'); failures++; }
+  const line = albumLine(album2);
+  if (!line.includes('🏆 成就冊 3/12') || !line.includes('未解鎖')) { console.log('FAIL: ach line', line); failures++; }
+  const full = parseAlbum(JSON.stringify({ ids: ACHIEVEMENTS.map((a) => a.id) }));
+  if (!albumLine(full).includes('全數解鎖')) { console.log('FAIL: ach full line'); failures++; }
+}
 console.log(`\nwins=${wins} losses=${losses} timeouts=${timeouts} failures=${failures}`);
 if (failures > 0 || wins === 0 || timeouts > 0) process.exit(1);
 console.log('PASS: loop closes, milestone layer runs, demand/milestone/stage respect boundaries, cap gate holds');
