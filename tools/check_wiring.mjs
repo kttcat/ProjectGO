@@ -12,6 +12,11 @@
 //      named entry points below (each with its reason).
 //   3. In tst/js/main.js every imported init* function is called exactly
 //      once (zero = lost wiring, two+ = duplicate init).
+//   4. BUILD_VERSION is defined exactly once (tst/js/config.js) in
+//      YYYY-MM-DD-<slug> form. Meeting leak point (2026-12-23): the bump
+//      relied on memory; a malformed/duplicated version makes real-device
+//      reports unmatchable to a build. (Whether it changed in a given PR
+//      still needs diff review — CI here has no base ref.)
 // Usage: node tools/check_wiring.mjs [repoRoot]
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, dirname, normalize } from 'node:path';
@@ -79,6 +84,24 @@ if (existsSync(mainPath)) {
     const calls = [...main.matchAll(new RegExp(`\\b${name}\\s*\\(`, 'g'))].length;
     if (calls === 0) problems.push(`tst/js/main.js: ${name} imported but never called (lost wiring)`);
     if (calls > 1) problems.push(`tst/js/main.js: ${name} called ${calls} times (duplicate init)`);
+  }
+}
+
+// BUILD_VERSION: single definition, dated slug form.
+{
+  const defs = [];
+  for (const file of files) {
+    const text = readFileSync(join(root, file), 'utf8');
+    for (const m of text.matchAll(/BUILD_VERSION\s*=\s*['"]([^'"]+)['"]/g)) defs.push([file, m[1]]);
+  }
+  if (defs.length !== 1) {
+    problems.push(`BUILD_VERSION defined ${defs.length} times (${defs.map(d => d[0]).join(', ') || 'nowhere'}), want exactly once in tst/js/config.js`);
+  } else {
+    const [file, value] = defs[0];
+    if (file !== 'tst/js/config.js') problems.push(`BUILD_VERSION defined in ${file}, want tst/js/config.js`);
+    if (!/^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*$/.test(value)) {
+      problems.push(`BUILD_VERSION '${value}' not in YYYY-MM-DD-<slug> form`);
+    }
   }
 }
 

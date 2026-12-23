@@ -17,7 +17,8 @@ function fixture(files) {
     'townplace/index.html': '<script type="module" src="./src/90-main.js"></script>',
     'tst/js/crash-guard.js': '// classic script\n',
     'tst/js/compass.js': 'export function initCompass() {}\n',
-    'tst/js/main.js': "import { initCompass } from './compass.js';\ninitCompass({});\n",
+    'tst/js/config.js': "export const BUILD_VERSION = '2026-12-23-fixture';\n",
+    'tst/js/main.js': "import { initCompass } from './compass.js';\nimport { BUILD_VERSION } from './config.js';\ninitCompass({});\nconsole.log(BUILD_VERSION);\n",
     'townplace/src/90-main.js': "import './60-ui.js';\n",
     'townplace/src/60-ui.js': 'export {};\n',
   };
@@ -52,20 +53,30 @@ function expect(name, files, wantPass) {
 expect('clean fixture passes', {}, true);
 // The 2026-12-23 compass case: import survives the merge, the call does not.
 expect('lost init wiring fails', {
-  'tst/js/main.js': "import { initCompass } from './compass.js';\n",
+  'tst/js/main.js': "import { initCompass } from './compass.js';\nimport './config.js';\n",
 }, false);
 // The duplicate initGamepad case.
 expect('duplicate init fails', {
-  'tst/js/main.js': "import { initCompass } from './compass.js';\ninitCompass({});\ninitCompass({});\n",
+  'tst/js/main.js': "import { initCompass } from './compass.js';\nimport './config.js';\ninitCompass({});\ninitCompass({});\n",
 }, false);
 expect('broken relative import fails', {
-  'tst/js/main.js': "import { initCompass } from './compass.js';\nimport './gone.js';\ninitCompass({});\n",
+  'tst/js/main.js': "import { initCompass } from './compass.js';\nimport './config.js';\nimport './gone.js';\ninitCompass({});\n",
 }, false);
 expect('orphan module fails', {
   'tst/js/orphan.js': 'export {};\n',
 }, false);
 expect('entry claim without HTML reference fails', {
   'tst/index.html': '<script type="module" src="./js/main.js"></script>',
+}, false);
+
+expect('malformed BUILD_VERSION fails', {
+  'tst/js/config.js': "export const BUILD_VERSION = 'v2';\n",
+}, false);
+expect('duplicate BUILD_VERSION fails', {
+  'tst/js/compass.js': "export function initCompass() {}\nexport const BUILD_VERSION = '2026-12-23-other';\n",
+}, false);
+expect('missing BUILD_VERSION fails', {
+  'tst/js/config.js': 'export {};\n',
 }, false);
 
 if (failures) { console.error(`${failures} wiring-guard test(s) failed`); process.exit(1); }
