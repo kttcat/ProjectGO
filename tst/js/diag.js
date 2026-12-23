@@ -114,6 +114,7 @@ export function diagnostics() {
     quality: providers.quality ? providers.quality() : null,
     viewport: window.innerWidth + 'x' + window.innerHeight,
     dpr: window.devicePixelRatio || 1,
+    ktx2: providers.ktx2 ? providers.ktx2() : null,
     ua: navigator.userAgent,
   };
 }
@@ -174,7 +175,8 @@ function renderDebugOverlay() {
     ' (avg ' + (fpsAverage() == null ? '-' : fpsAverage()) + ')' +
     ' · Draw Calls ' + (render ? render.calls.toLocaleString() : '-') +
     ' · Tris ' + (render ? render.triangles.toLocaleString() : '-') +
-    '\n' + ms;
+    '\n' + ms +
+    (providers.ktx2 ? '\nKTX2 ' + providers.ktx2().support + ' · format ' + JSON.stringify(providers.ktx2().compressedFormats) + ' · resident ' + (providers.ktx2().tiles ? providers.ktx2().tiles.resident.join(',') + ' ' + providers.ktx2().tiles.residentMB + 'MB' : 'tiles未啟') : '');
 }
 if (DEBUG) {
   // body may not exist if this module is ever moved into <head>;
