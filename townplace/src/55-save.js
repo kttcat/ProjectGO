@@ -115,3 +115,38 @@ export function importSaveText(text, island, econ, villagers, expectedSeed) {
   try { parsed = JSON.parse(text); } catch { return false; }
   return applySave(parsed, island, econ, villagers, expectedSeed);
 }
+
+// Autosave (2026-12-23): Townplace only had a manual save button, so
+// closing the tab mid-run lost everything since the last tap. The
+// autosave lives in its OWN slot (manual save/load untouched) and is
+// the same save JSON plus an autosavedAt stamp, so applySave, the
+// migration table and cross-seed rejection all apply unchanged.
+export const AUTOSAVE_INTERVAL_MS = 30000;
+// A fresh run must not overwrite the previous session's autosave
+// before the player has had a chance to load it: no autosave until
+// the run is this old (game seconds).
+export const AUTOSAVE_MIN_GAME_TIME = 10;
+export function autosaveKeyFor(saveKey = SAVE_KEY) { return saveKey + '_autosave'; }
+export function serializeAutosave(seed, island, econ, villagers, seedLabel, nowMs) {
+  const save = JSON.parse(serializeGame(seed, island, econ, villagers, seedLabel));
+  save.autosavedAt = nowMs;
+  return JSON.stringify(save);
+}
+// Pure gate, clock-injected for test.js. outcome runs still autosave
+// (the settlement state is worth restoring); disabled = ?noautosave=1.
+export function shouldAutosave({ enabled = true, lastAt = 0, now = 0, gameTime = 0, intervalMs = AUTOSAVE_INTERVAL_MS } = {}) {
+  if (!enabled) return false;
+  if (!(gameTime >= AUTOSAVE_MIN_GAME_TIME)) return false;
+  return now - lastAt >= intervalMs;
+}
+// Label data for the load-autosave button; null on anything malformed
+// (the button then reads as no autosave instead of throwing).
+export function autosaveMeta(raw) {
+  try {
+    const save = JSON.parse(raw);
+    if (!save || typeof save !== 'object') return null;
+    if (!isNum(save.autosavedAt) || !isNum(save.seed)) return null;
+    if (!save.econ || !isNum(save.econ.time)) return null;
+    return { savedAt: save.autosavedAt, seed: save.seed, gameTime: save.econ.time };
+  } catch { return null; }
+}

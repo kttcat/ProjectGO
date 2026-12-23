@@ -2,7 +2,7 @@
 // out of 40-gfx; closure state arrives via ctx, logic verbatim).
 import { contentBuildings, needProgress, facilities, populationCap, canUpgradeStage, purifyNote, orderBuild, unlockExpansion, upgradeRoad, acceptCommission, commissionReady, buildCost, recommendedAction, hasBridge, milestoneProgress, woodCapFor, ROAD_COSTS, MAX_FARMS, MAX_HOUSES, FACILITY_PREREQS } from './20-econ.js';
 import { purificationRite } from './15-region.js';
-import { serializeGame, applySave, storageGet, storageSet, healthGet, exportSaveText, importSaveText } from './55-save.js';
+import { serializeGame, applySave, storageGet, storageSet, healthGet, exportSaveText, importSaveText, autosaveKeyFor, serializeAutosave, shouldAutosave, autosaveMeta } from './55-save.js';
 import { parseHealthInput, applyHealth, isHealthActive } from './25-health.js';
 import { cyclePart, cycleColor } from './35-doll.js';
 import { healthLine } from './25-health.js';
@@ -199,6 +199,23 @@ export function setupConsole(ctx) {
     }
   };
   applyHudCollapsed();
+  // Autosave: own slot, every 30s of wall time once the run is at
+  // least 10 game-seconds old, plus a flush when the tab hides or
+  // closes (mobile tab kill is the common loss). Manual save/load
+  // above is untouched; ?noautosave=1 disables (rollback).
+  const autosaveEnabled = new URLSearchParams(location.search).get('noautosave') !== '1';
+  const autosaveKey = autosaveKeyFor(saveKey);
+  let lastAutosaveAt = 0;
+  const writeAutosave = (force = false) => {
+    const now = Date.now();
+    if (!shouldAutosave({ enabled: autosaveEnabled, lastAt: force ? 0 : lastAutosaveAt, now, gameTime: econ.time })) return;
+    if (storageSet(serializeAutosave(effectiveSeed, island, econ, villagers, seedLabel, now), autosaveKey)) lastAutosaveAt = now;
+  };
+  if (autosaveEnabled) {
+    setInterval(() => writeAutosave(), 5000);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) writeAutosave(true); });
+    window.addEventListener('pagehide', () => writeAutosave(true));
+  }
   // ✕ 跳過提示 sits under the feed line; visible only while a hint is
   // actually showing, so it never adds chrome once hints end or are off.
   const hintSkipBtn = document.getElementById('hint-skip');
@@ -460,8 +477,12 @@ export function setupConsole(ctx) {
       else say('尚未同步健康：使用 iOS 捷徑開啟 ?health= 連結同步');
     }, groupSystemEl);
     setButton('save', '💾 存檔', '', () => { if (storageSet(serializeGame(effectiveSeed, island, econ, villagers, seedLabel), saveKey)) say('已存檔'); else { ctx.selected = '存檔失敗'; say('存檔失敗'); } }, groupSystemEl);
+    const loadFromRaw = (raw, okMsg) => { try { if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, effectiveSeed)) { ctx.selected = '讀檔失敗'; say('讀檔失敗'); return; } seenBuildSeq = econ.lastBuild?.seq || 0; lastAutosaveAt = Date.now(); say(okMsg); villagers.forEach((v, i) => { const doll = ctx.doll(); doll.dollSaves[i] = v.doll; if (doll.villagerMeshes[i]) doll.rebuildVillager(i); else doll.addVillagerMesh(i); }); } catch { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } };
     const savedRaw = storageGet(saveKey);
-    setButton('load', '📂 讀檔', savedRaw ? '' : '無存檔', () => { try { const raw = storageGet(saveKey); if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, effectiveSeed)) { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } else { seenBuildSeq = econ.lastBuild?.seq || 0; say('已讀檔'); villagers.forEach((v, i) => { const doll = ctx.doll(); doll.dollSaves[i] = v.doll; if (doll.villagerMeshes[i]) doll.rebuildVillager(i); else doll.addVillagerMesh(i); }); } } catch { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } }, groupSystemEl);
+    setButton('load', '📂 讀檔', savedRaw ? '' : '無存檔', () => loadFromRaw(storageGet(saveKey), '已讀檔'), groupSystemEl);
+    const autoMeta = autosaveMeta(storageGet(autosaveKey));
+    const autoUsable = autoMeta && autoMeta.seed === effectiveSeed;
+    setButton('load-autosave', autoUsable ? `🕘 讀自動存檔（${Math.floor(autoMeta.gameTime)}s）` : '🕘 讀自動存檔', autoUsable ? '' : '無自動存檔', () => loadFromRaw(storageGet(autosaveKey), '已讀自動存檔'), groupSystemEl);
     // Feedback entry (subtraction: one button, no form system): opens a
     // prefilled GitHub issue; the player edits before submitting, so
     // device/perf lines below are theirs to keep or delete.
