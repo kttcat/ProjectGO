@@ -30,6 +30,15 @@
 //      relied on memory; a malformed/duplicated version makes real-device
 //      reports unmatchable to a build. (Whether it changed in a given PR
 //      still needs diff review — CI here has no base ref.)
+//   7. Townplace parity: its own BUILD_VERSION (townplace/src/
+//      00-util.js, dated slug) drives townplace/index.html entry +
+//      sw.js registration, the importmap mapping of every
+//      townplace/src submodule except the 90-main entry, and the
+//      sw.js shell/cache name. Found 2026-12-23: TST was fixed
+//      (#303/#304) but Townplace had no version at all — entry and
+//      39 submodules unversioned, DIAG_VERSION stuck at 2026-12-22,
+//      plus a service-worker shell cache on top, so real-device
+//      reports could not be matched to what actually ran.
 // Usage: node tools/check_wiring.mjs [repoRoot]
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, dirname, normalize } from 'node:path';
@@ -105,6 +114,7 @@ let buildVersion = null;
 {
   const defs = [];
   for (const file of files) {
+    if (!file.startsWith('tst/js/')) continue;
     const text = readFileSync(join(root, file), 'utf8');
     for (const m of text.matchAll(/BUILD_VERSION\s*=\s*['"]([^'"]+)['"]/g)) defs.push([file, m[1]]);
   }
@@ -128,7 +138,7 @@ let buildVersion = null;
   if (v && existsSync(htmlPath)) {
     const html = readFileSync(htmlPath, 'utf8');
     for (const ref of ['./style.css', './js/crash-guard.js', './js/main.js']) {
-      const refs = [...html.matchAll(new RegExp(ref.replace(/[./]/g, '\\$&') + '(\\?v=([^" ]+))?', 'g'))];
+      const refs = [...html.matchAll(new RegExp(ref.replace(/[./]/g, '\\$&') + '(\\?v=([^"\' )]+))?', 'g'))];
       if (!refs.length) problems.push(`tst/index.html: ${ref} not referenced`);
       for (const m of refs) {
         if (m[2] !== v) problems.push(`tst/index.html: ${ref} ?v=${m[2] || '(none)'} != BUILD_VERSION ${v} (stale cache-bust)`);
@@ -183,6 +193,78 @@ let buildVersion = null;
     const mc = join(root, 'tst/js/merge-client.js');
     if (existsSync(mc) && !readFileSync(mc, 'utf8').includes('workerUrl.search')) {
       problems.push('tst/js/merge-client.js: worker ?v= propagation (workerUrl.search) missing');
+    }
+  }
+}
+
+// Townplace cache-bust parity (check 7).
+{
+  const defs = [];
+  for (const file of files) {
+    if (!file.startsWith('townplace/src/')) continue;
+    const text = readFileSync(join(root, file), 'utf8');
+    for (const m of text.matchAll(/BUILD_VERSION\s*=\s*['"]([^'"]+)['"]/g)) defs.push([file, m[1]]);
+  }
+  let v = null;
+  if (defs.length !== 1) {
+    problems.push(`townplace BUILD_VERSION defined ${defs.length} times (${defs.map(d => d[0]).join(', ') || 'nowhere'}), want exactly once in townplace/src/00-util.js`);
+  } else {
+    const [file, value] = defs[0];
+    v = value;
+    if (file !== 'townplace/src/00-util.js') problems.push(`townplace BUILD_VERSION defined in ${file}, want townplace/src/00-util.js`);
+    if (!/^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*$/.test(value)) {
+      problems.push(`townplace BUILD_VERSION '${value}' not in YYYY-MM-DD-<slug> form`);
+    }
+  }
+  const htmlPath = join(root, 'townplace/index.html');
+  if (v && existsSync(htmlPath)) {
+    const html = readFileSync(htmlPath, 'utf8');
+    for (const ref of ['./src/90-main.js', './sw.js']) {
+      const refs = [...html.matchAll(new RegExp(ref.replace(/[./]/g, '\\$&') + '(\\?v=([^"\' )]+))?', 'g'))];
+      if (!refs.length) problems.push(`townplace/index.html: ${ref} not referenced`);
+      for (const m of refs) {
+        if (m[2] !== v) problems.push(`townplace/index.html: ${ref} ?v=${m[2] || '(none)'} != BUILD_VERSION ${v} (stale cache-bust)`);
+      }
+    }
+    const m = html.match(/<script type="importmap">([\s\S]*?)<\/script>/);
+    let imports = null;
+    if (!m) problems.push('townplace/index.html: no importmap (submodule cache-bust missing)');
+    else {
+      try { imports = JSON.parse(m[1]).imports || {}; }
+      catch { problems.push('townplace/index.html: importmap is not valid JSON'); }
+    }
+    if (imports) {
+      const want = new Set();
+      for (const file of files) {
+        if (!file.startsWith('townplace/src/')) continue;
+        const name = file.split('/').pop();
+        if (name === '90-main.js') continue;
+        want.add(`./src/${name}`);
+        const got = imports[`./src/${name}`];
+        if (got !== `./src/${name}?v=${v}`) {
+          problems.push(`townplace/index.html importmap: ./src/${name} -> ${got || '(missing)'}, want ./src/${name}?v=${v}`);
+        }
+      }
+      for (const key of Object.keys(imports)) {
+        if (key.startsWith('./src/') && !want.has(key)) {
+          problems.push(`townplace/index.html importmap: stale entry ${key} (no such submodule or entry file)`);
+        }
+      }
+    }
+    const mapAt = html.indexOf('type="importmap"');
+    const preloadAt = html.indexOf('rel="modulepreload"');
+    if (preloadAt !== -1 && (mapAt === -1 || mapAt > preloadAt)) {
+      problems.push('townplace/index.html: importmap must come before modulepreload');
+    }
+  }
+  const swPath = join(root, 'townplace/sw.js');
+  if (v && existsSync(swPath)) {
+    const sw = readFileSync(swPath, 'utf8');
+    if (!sw.includes(`'townplace-shell-${v}'`)) {
+      problems.push(`townplace/sw.js: CACHE name must be 'townplace-shell-${v}'`);
+    }
+    if (!sw.includes(`'./src/90-main.js?v=${v}'`)) {
+      problems.push(`townplace/sw.js: shell must precache './src/90-main.js?v=${v}'`);
     }
   }
 }
