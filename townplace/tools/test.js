@@ -1009,6 +1009,24 @@ for (let seed = 1; seed <= 20; seed++) {
   if (dirty.days.length !== 1 || dirty.days[0].time !== 5) { console.log('FAIL: daily parse filter', dirty); failures++; }
   if (!dailyLine(daily, '2026-12-23').includes('連續 3 天')) { console.log('FAIL: daily line', dailyLine(daily, '2026-12-23')); failures++; }
 }
+
+{
+  // Crash guard: normalize/merge/benign/report pure helpers.
+  const { normalizeCrash, mergeCrash, isBenignError, crashReportText, installCrashGuard } = await import('../src/70-crash-guard.js');
+  const c1 = normalizeCrash(new Error('boom'), '2026-12-23T00:00:00Z');
+  if (c1.message !== 'boom' || c1.count !== 1 || !c1.stack.includes('boom')) { console.log('FAIL: crash normalize', c1); failures++; }
+  if (normalizeCrash('plain string').message !== 'plain string') { console.log('FAIL: crash string'); failures++; }
+  if (normalizeCrash(null).message !== 'unknown error') { console.log('FAIL: crash null'); failures++; }
+  const long = normalizeCrash(new Error('x'.repeat(999)));
+  if (long.message.length !== 300) { console.log('FAIL: crash cap', long.message.length); failures++; }
+  const merged = mergeCrash(c1, normalizeCrash(new Error('boom'), 'later'));
+  if (merged.count !== 2 || merged.at !== 'later') { console.log('FAIL: crash merge', merged); failures++; }
+  if (mergeCrash(c1, normalizeCrash(new Error('other'))).count !== 1) { console.log('FAIL: crash merge new'); failures++; }
+  if (!isBenignError('ResizeObserver loop limit exceeded') || isBenignError('boom')) { console.log('FAIL: crash benign'); failures++; }
+  const report = crashReportText(merged, 'https://example.test/?seed=1', 'UA');
+  if (!report.includes('error: boom') || !report.includes('count: 2') || !report.includes('seed=1')) { console.log('FAIL: crash report', report); failures++; }
+  if (installCrashGuard() !== false) { console.log('FAIL: crash guard node-safe'); failures++; }
+}
 console.log(`\nwins=${wins} losses=${losses} timeouts=${timeouts} failures=${failures}`);
 if (failures > 0 || wins === 0 || timeouts > 0) process.exit(1);
 console.log('PASS: loop closes, milestone layer runs, demand/milestone/stage respect boundaries, cap gate holds');
