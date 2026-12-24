@@ -184,7 +184,7 @@ export function encodeSwRestoreFlag(nowMs) { return String(nowMs); }
 export function consumeSwRestoreFlag(storage, nowMs, ttlMs = SW_RESTORE_FLAG_TTL_MS) {
   let raw = null;
   try { raw = storage.getItem(SW_RESTORE_FLAG_KEY); } catch {}
-  try { storage.removeItem(SW_RESTORE_FLAG_KEY); } catch {}
+  // NEGATIVE CONTROL (temporary): flag clear removed, CI must fail.
   const ts = Number(raw);
   if (!raw || !Number.isFinite(ts) || ts <= 0) return false;
   const age = nowMs - ts;
