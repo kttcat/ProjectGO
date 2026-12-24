@@ -134,14 +134,16 @@ export async function loadManifest(url = './manifest.yaml', timeoutMs = 2000) {
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-    let res;
+    let parsed;
     try {
-      res = await fetch(url, { signal: ctrl.signal });
+      // Timer covers fetch AND body: clearing it after headers let a
+      // stalled res.text() hang boot forever (P0, 2026-12-24).
+      const res = await fetch(url, { signal: ctrl.signal });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      parsed = parseManifestYaml(await res.text());
     } finally {
       clearTimeout(timer);
     }
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const parsed = parseManifestYaml(await res.text());
     if (!parsed || parsed.schemaVersion !== 0) {
       throw new Error('unsupported schemaVersion: ' + (parsed && parsed.schemaVersion));
     }
@@ -162,14 +164,16 @@ export async function loadQuest(url = './quest.yaml', timeoutMs = 2000) {
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-    let res;
+    let parsed;
     try {
-      res = await fetch(url, { signal: ctrl.signal });
+      // Timer covers fetch AND body: clearing it after headers let a
+      // stalled res.text() hang boot forever (P0, 2026-12-24).
+      const res = await fetch(url, { signal: ctrl.signal });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      parsed = parseManifestYaml(await res.text());
     } finally {
       clearTimeout(timer);
     }
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const parsed = parseManifestYaml(await res.text());
     if (!parsed || parsed.schemaVersion !== 1 ||
         !Array.isArray(parsed.quests) || !parsed.quests.length) {
       throw new Error('unsupported quest schemaVersion: ' +
