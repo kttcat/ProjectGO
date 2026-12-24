@@ -193,9 +193,14 @@ async function boot() {
   initTiles(); // gated ?tiles=1, default off (tiles.js)
   initOsmRoad(); // gated ?osmroad=1, default off (osm-road.js)
   animate();
+  window.__pgBooted = true;
+  if (window.__pgBootTimer) clearTimeout(window.__pgBootTimer);
   if (!manifest) showToast('城市資料載入失敗，使用內建預設', 4000);
 }
-boot();
+boot().catch((e) => {
+  console.error('boot failed', e);
+  // Leave watchdog armed: it shows reload card instead of dead page.
+});
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;

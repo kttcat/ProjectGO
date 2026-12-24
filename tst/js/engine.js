@@ -151,8 +151,8 @@ renderer.toneMappingExposure = 1.0;
 app.appendChild(renderer.domElement);
 // Boot watchdog handshake (inline script in index.html): reaching here
 // means three.js loaded AND WebGL works, so cancel the dead-menu timer.
-window.__pgBooted = true;
-if (window.__pgBootTimer) clearTimeout(window.__pgBootTimer);
+// Watchdog cancels only after boot() completes (main.js), not at
+// engine eval: a hang/throw in init must still surface (P0 A).
 // PERF-05: surface GPU context loss instead of freezing silently.
 renderer.domElement.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
