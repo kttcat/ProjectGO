@@ -58,7 +58,7 @@ export function serializeGame(seed, island, econ, villagers, seedLabel) {
     seed,
     ...(seedLabel !== undefined && String(seedLabel) !== String(seed) ? { seedLabel: String(seedLabel) } : {}),
     econ: { ...econRest, developedPlots: [...(econ.developedPlots || [])] },
-    trees: island.trees.map((t) => ({ id: t.id, alive: t.alive, locked: !!t.locked })),
+    trees: island.trees.map((t) => ({ id: t.id, alive: t.alive, locked: !!t.locked, regrowAt: t.regrowAt === Infinity ? null : (t.regrowAt ?? 0) })),
     bushes: island.bushes.map((b) => ({ id: b.id, food: b.food, locked: !!b.locked, regrowAt: b.regrowAt === Infinity ? null : b.regrowAt })),
     villagers: villagers.map((v, i) => ({ id: v.id, x: v.x, z: v.z, xp: v.xp || 0, doll: v.doll && validateSave(v.doll) ? v.doll : defaultSave(i) })),
   });
