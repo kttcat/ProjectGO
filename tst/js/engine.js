@@ -149,10 +149,9 @@ renderer.shadowMap.needsUpdate = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 app.appendChild(renderer.domElement);
-// Boot watchdog handshake (inline script in index.html): reaching here
-// means three.js loaded AND WebGL works, so cancel the dead-menu timer.
-window.__pgBooted = true;
-if (window.__pgBootTimer) clearTimeout(window.__pgBootTimer);
+// Boot watchdog handshake (inline script in index.html): __pgBooted is
+// set by main.js only after boot() succeeds and animate() starts
+// (P0 2026-12-24) — engine eval alone does not prove boot finished.
 // PERF-05: surface GPU context loss instead of freezing silently.
 renderer.domElement.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
