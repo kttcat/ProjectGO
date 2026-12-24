@@ -292,6 +292,7 @@ export function setupConsole(ctx) {
   // Build completion feedback: seed from current seq so a loaded
   // save never replays an old completion; load handler re-seeds.
   let seenBuildSeq = econ.lastBuild?.seq || 0;
+  let swRestoreChecked = false;
   primaryBtn.addEventListener('click', () => {
     if (ctx.frameFailed || !primaryAction) return;
     if (primaryAction.kind === 'build') tryBuild(primaryAction.type);
@@ -543,6 +544,13 @@ export function setupConsole(ctx) {
     }, groupSystemEl);
     setButton('save', '💾 存檔', '', () => { if (storageSet(serializeGame(effectiveSeed, island, econ, villagers, seedLabel), saveKey)) say('已存檔'); else { ctx.selected = '存檔失敗'; say('存檔失敗'); } }, groupSystemEl);
     const loadFromRaw = (raw, okMsg) => { try { if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, effectiveSeed)) { ctx.selected = '讀檔失敗'; say('讀檔失敗'); return; } seenBuildSeq = econ.lastBuild?.seq || 0; lastAutosaveAt = Date.now(); seedAlbum(); rearmJournal(); rearmDaily(); say(okMsg); villagers.forEach((v, i) => { const doll = ctx.doll(); doll.dollSaves[i] = v.doll; if (doll.villagerMeshes[i]) doll.rebuildVillager(i); else doll.addVillagerMesh(i); }); } catch { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } };
+    if (!swRestoreChecked) {
+      swRestoreChecked = true;
+      let swReload = false;
+      try { swReload = sessionStorage.getItem('townplace-sw-reload-restore') === '1'; sessionStorage.removeItem('townplace-sw-reload-restore'); } catch {}
+      const meta = swReload && autosaveEnabled ? autosaveMeta(storageGet(autosaveKey)) : null;
+      if (meta && meta.seed === effectiveSeed) loadFromRaw(storageGet(autosaveKey), '🔄 已更新並還原進度');
+    }
     const savedRaw = storageGet(saveKey);
     setButton('load', '📂 讀檔', savedRaw ? '' : '無存檔', () => loadFromRaw(storageGet(saveKey), '已讀檔'), groupSystemEl);
     const autoMeta = autosaveMeta(storageGet(autosaveKey));
