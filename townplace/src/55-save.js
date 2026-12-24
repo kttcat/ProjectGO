@@ -58,7 +58,7 @@ export function serializeGame(seed, island, econ, villagers, seedLabel) {
     seed,
     ...(seedLabel !== undefined && String(seedLabel) !== String(seed) ? { seedLabel: String(seedLabel) } : {}),
     econ: { ...econRest, developedPlots: [...(econ.developedPlots || [])] },
-    trees: island.trees.map((t) => ({ id: t.id, alive: t.alive, locked: !!t.locked })),
+    trees: island.trees.map((t) => ({ id: t.id, alive: t.alive, locked: !!t.locked, regrowAt: Number.isFinite(t.regrowAt) ? t.regrowAt : null })),
     bushes: island.bushes.map((b) => ({ id: b.id, food: b.food, locked: !!b.locked, regrowAt: b.regrowAt === Infinity ? null : b.regrowAt })),
     villagers: villagers.map((v, i) => ({ id: v.id, x: v.x, z: v.z, xp: v.xp || 0, doll: v.doll && validateSave(v.doll) ? v.doll : defaultSave(i) })),
   });
@@ -86,8 +86,10 @@ export function applySave(save, island, econ, villagers, expectedSeed) {
   if (se.weather !== undefined && !(Number.isInteger(se.weather) && se.weather >= 0 && se.weather < 3)) return false;
   if (se.developedPlots !== undefined && (!Array.isArray(se.developedPlots) || se.developedPlots.some((p) => typeof p !== 'string'))) return false;
   if (!Array.isArray(save.trees) || !Array.isArray(save.bushes) || !Array.isArray(save.villagers)) return false;
-  for (const st of save.trees) if (!st || typeof st.id !== 'string') return false;
-  for (const sb of save.bushes) if (!sb || typeof sb.id !== 'string' || !isNum(sb.food)) return false;
+  const regrowOk = (v) => v === undefined || v === null || (isNum(v) && v >= 0);
+  for (const st of save.trees) if (!st || typeof st.id !== 'string' || !regrowOk(st.regrowAt)) return false;
+  for (const sb of save.bushes) if (!sb || typeof sb.id !== 'string' || !isNum(sb.food) || !regrowOk(sb.regrowAt)) return false;
+  if (se.shrineRewardGranted !== undefined && typeof se.shrineRewardGranted !== 'boolean') return false;
   for (const sv of save.villagers) if (!sv || typeof sv.id !== 'string' || !isNum(sv.x) || !isNum(sv.z)) return false;
   const { island: _foreignIsland, ...seClean } = se; // never import a foreign island ref
   Object.assign(econ, seClean);
@@ -95,14 +97,26 @@ export function applySave(save, island, econ, villagers, expectedSeed) {
   // developedPlots ids are layout-bound too; drop on mismatch.
   econ.developedPlots = new Set(layoutOk ? (se.developedPlots || []) : []);
   if (!layoutOk) return true; // economy only; island rebuilt from seed stands
-  for (const st of save.trees) { const t = island.trees.find((x) => x.id === st.id); if (t) { t.alive = st.alive; t.locked = st.locked; } }
-  for (const sb of save.bushes) { const b = island.bushes.find((x) => x.id === sb.id); if (b) { b.food = sb.food; b.locked = sb.locked; b.regrowAt = sb.regrowAt === null ? Infinity : sb.regrowAt; } }
-  for (const sv of save.villagers) {
-    let v = villagers.find((x) => x.id === sv.id);
-    if (!v) { v = { id: sv.id, state: 'idle', task: null, target: null, carry: 0, timer: 0 }; villagers.push(v); }
+  // TP06 rebasing shape: overdue regrow is due now, never negative
+  // wait; future cap is a parked number (uyu), so no cap here.
+  // Idempotent: applying the same save twice yields the same state.
+  const rebase = (v, alive) => v === null ? Infinity
+    : isNum(v) ? Math.max(v, econ.time)
+    : (alive ? Infinity : econ.time); // old save, no field: shape pending uyu
+  for (const st of save.trees) { const t = island.trees.find((x) => x.id === st.id); if (t) { t.alive = st.alive; t.locked = st.locked; t.regrowAt = rebase(st.regrowAt, st.alive); } }
+  for (const sb of save.bushes) { const b = island.bushes.find((x) => x.id === sb.id); if (b) { b.food = sb.food; b.locked = sb.locked; b.regrowAt = rebase(sb.regrowAt, sb.food > 0); } }
+  // TP04 replace semantics: post-apply set == save set, in save order.
+  const kept = save.villagers.map((sv, i) => {
+    const v = villagers.find((x) => x.id === sv.id)
+      || { id: sv.id, state: 'idle', task: null, target: null, carry: 0, timer: 0 };
     v.x = sv.x; v.z = sv.z; v.xp = sv.xp || 0; v.state = 'idle'; v.target = null; v.carry = 0;
-    v.doll = validateSave(sv.doll) ? sv.doll : defaultSave(villagers.indexOf(v));
-  }
+    v.doll = validateSave(sv.doll) ? sv.doll : defaultSave(i);
+    return v;
+  });
+  villagers.length = 0;
+  villagers.push(...kept);
+  econ.villagerCount = villagers.length;
+  if (econ.shrineRewardGranted === undefined) econ.shrineRewardGranted = false;
   return true;
 }
 
