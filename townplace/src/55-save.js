@@ -58,7 +58,7 @@ export function serializeGame(seed, island, econ, villagers, seedLabel) {
     seed,
     ...(seedLabel !== undefined && String(seedLabel) !== String(seed) ? { seedLabel: String(seedLabel) } : {}),
     econ: { ...econRest, developedPlots: [...(econ.developedPlots || [])] },
-    trees: island.trees.map((t) => ({ id: t.id, alive: t.alive, locked: !!t.locked })),
+    trees: island.trees.map((t) => ({ id: t.id, alive: t.alive, locked: !!t.locked, regrowAt: t.regrowAt === Infinity ? null : (t.regrowAt ?? 0) })),
     bushes: island.bushes.map((b) => ({ id: b.id, food: b.food, locked: !!b.locked, regrowAt: b.regrowAt === Infinity ? null : b.regrowAt })),
     villagers: villagers.map((v, i) => ({ id: v.id, x: v.x, z: v.z, xp: v.xp || 0, doll: v.doll && validateSave(v.doll) ? v.doll : defaultSave(i) })),
   });
@@ -86,7 +86,11 @@ export function applySave(save, island, econ, villagers, expectedSeed) {
   if (se.weather !== undefined && !(Number.isInteger(se.weather) && se.weather >= 0 && se.weather < 3)) return false;
   if (se.developedPlots !== undefined && (!Array.isArray(se.developedPlots) || se.developedPlots.some((p) => typeof p !== 'string'))) return false;
   if (!Array.isArray(save.trees) || !Array.isArray(save.bushes) || !Array.isArray(save.villagers)) return false;
-  for (const st of save.trees) if (!st || typeof st.id !== 'string') return false;
+  if (se.shrineRewardGranted !== undefined && typeof se.shrineRewardGranted !== 'boolean') return false;
+  for (const st of save.trees) {
+    if (!st || typeof st.id !== 'string') return false;
+    if (st.regrowAt !== undefined && st.regrowAt !== null && !(isNum(st.regrowAt) && st.regrowAt >= 0)) return false;
+  }
   for (const sb of save.bushes) {
     if (!sb || typeof sb.id !== 'string' || !isNum(sb.food) || sb.food < 0) return false;
     // regrowAt: null = Infinity (locked/farm), else finite >=0.
@@ -105,9 +109,15 @@ export function applySave(save, island, econ, villagers, expectedSeed) {
   const layoutOk = save.layoutVersion === LAYOUT_VERSION;
   // developedPlots ids are layout-bound too; drop on mismatch.
   econ.developedPlots = new Set(layoutOk ? (se.developedPlots || []) : []);
+  econ.shrineRewardGranted = !!se.shrineRewardGranted; // TP03: old saves default false
   if (!layoutOk) return true; // economy only; island rebuilt from seed stands
-  for (const st of save.trees) { const t = island.trees.find((x) => x.id === st.id); if (t) { t.alive = !!st.alive; t.locked = !!st.locked; } }
-  for (const sb of save.bushes) { const b = island.bushes.find((x) => x.id === sb.id); if (b) { b.food = sb.food; b.locked = !!sb.locked; b.regrowAt = sb.regrowAt === null ? Infinity : (sb.regrowAt ?? 0); } }
+  // TP06 rebasing: overdue regrowAt -> due-now (econ.time), future kept,
+  // null -> Infinity; idempotent. Future cap parked (uyu). Bushes missing
+  // regrowAt keeps #311 default 0 (rebases to due-now); #312 proposed
+  // Infinity for food>0 -- shape awaiting uyu, not adopted here.
+  const rebase = (v, fallback) => (v === null ? Infinity : v === undefined ? fallback : Math.max(v, econ.time));
+  for (const st of save.trees) { const t = island.trees.find((x) => x.id === st.id); if (t) { t.alive = !!st.alive; t.locked = !!st.locked; t.regrowAt = rebase(st.regrowAt, st.alive ? Infinity : econ.time); } }
+  for (const sb of save.bushes) { const b = island.bushes.find((x) => x.id === sb.id); if (b) { b.food = sb.food; b.locked = !!sb.locked; b.regrowAt = rebase(sb.regrowAt, econ.time); } }
   // Exact set, not grow-only: loading a smaller save must drop
   // extra villagers, else re-apply drifts (P0 B idempotent).
   for (let i = villagers.length - 1; i >= 0; i--)

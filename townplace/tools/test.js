@@ -849,7 +849,27 @@ for (let seed = 1; seed <= 20; seed++) {
   const badRegrow = JSON.parse(raw); badRegrow.bushes[0].regrowAt = -5;
   if (applySave(badRegrow, island, e, vs) !== false) { console.log('FAIL: save regrowAt guard'); failures++; }
   const noRegrow = JSON.parse(raw); delete noRegrow.bushes[0].regrowAt;
-  if (!applySave(noRegrow, island, e, vs) || island.bushes[0].regrowAt !== 0) { console.log('FAIL: save regrowAt normalize'); failures++; }
+  if (!applySave(noRegrow, island, e, vs) || island.bushes[0].regrowAt !== e.time) { console.log('FAIL: save regrowAt normalize'); failures++; }
+  // TP01+TP06+TP03: tree regrowAt roundtrip, overdue rebasing, reward flag
+  const isl2 = createIsland(1); const e9 = createEcon(5, isl2); const vs9 = createVillagers(5, isl2.center);
+  e9.time = 100; e9.shrineRewardGranted = true;
+  isl2.trees[0].alive = false; isl2.trees[0].regrowAt = 150;
+  isl2.trees[1].alive = true; isl2.trees[1].regrowAt = Infinity;
+  isl2.bushes[0].food = 0; isl2.bushes[0].regrowAt = 50;
+  const raw9 = serializeGame(1, isl2, e9, vs9); const parsed9 = JSON.parse(raw9);
+  if (parsed9.trees[0].regrowAt !== 150 || parsed9.trees[1].regrowAt !== null) { console.log('FAIL: TP01 serialize'); failures++; }
+  const isl3 = createIsland(1); const e10 = createEcon(5, isl3); const vs10 = createVillagers(5, isl3.center);
+  if (!applySave(parsed9, isl3, e10, vs10) || isl3.trees[0].regrowAt !== 150 || isl3.trees[1].regrowAt !== Infinity) { console.log('FAIL: TP01 restore'); failures++; }
+  if (isl3.bushes[0].regrowAt !== 100) { console.log('FAIL: TP06 rebase overdue'); failures++; }
+  if (e10.shrineRewardGranted !== true) { console.log('FAIL: TP03 reward flag'); failures++; }
+  if (!applySave(JSON.parse(raw9), isl3, e10, vs10) || isl3.bushes[0].regrowAt !== 100 || isl3.trees[0].regrowAt !== 150) { console.log('FAIL: TP06 idempotent'); failures++; }
+  const old9 = JSON.parse(raw9);
+  delete old9.trees[0].regrowAt; delete old9.trees[1].regrowAt; delete old9.bushes[0].regrowAt; delete old9.econ.shrineRewardGranted;
+  if (!applySave(old9, isl3, e10, vs10) || isl3.trees[0].regrowAt !== 100 || isl3.trees[1].regrowAt !== Infinity || isl3.bushes[0].regrowAt !== 100 || e10.shrineRewardGranted !== false) { console.log('FAIL: TP01/03/06 old-save defaults'); failures++; }
+  const bad9 = JSON.parse(raw9); bad9.trees[0].regrowAt = -1;
+  if (applySave(bad9, isl3, e10, vs10) !== false) { console.log('FAIL: TP01 regrowAt guard'); failures++; }
+  const bad10 = JSON.parse(raw9); bad10.econ.shrineRewardGranted = 'yes';
+  if (applySave(bad10, isl3, e10, vs10) !== false) { console.log('FAIL: TP03 type guard'); failures++; }
 }
 
 {
