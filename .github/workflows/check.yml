@@ -84,3 +84,8 @@ jobs:
       - name: Townplace route validation
         working-directory: townplace
         run: node tools/route-validation.js
+
+      - name: Wiring check
+        run: node tools/check_wiring.mjs
+      - name: Wiring negative control
+        run: node tools/test_check_wiring.mjs
