@@ -484,6 +484,26 @@ let wins = 0, losses = 0, timeouts = 0;
   if (shouldAutosave({ lastAt: 1000, now: 1000 + AUTOSAVE_INTERVAL_MS - 1, gameTime: 60 })) { console.log('FAIL: autosave interval'); failures++; }
   if (!shouldAutosave({ lastAt: 1000, now: 1000 + AUTOSAVE_INTERVAL_MS, gameTime: 60 })) { console.log('FAIL: autosave due'); failures++; }
   if (shouldAutosave({ enabled: false, now: 10 ** 12, gameTime: 60 })) { console.log('FAIL: autosave opt-out'); failures++; }
+  // Pre-reload flush bypasses only the fresh-run guard, not opt-out.
+  if (!shouldAutosave({ now: 10 ** 12, gameTime: 5, bypassMinGameTime: true })) { console.log('FAIL: autosave prereload bypass'); failures++; }
+  if (shouldAutosave({ enabled: false, now: 10 ** 12, gameTime: 5, bypassMinGameTime: true })) { console.log('FAIL: autosave prereload opt-out'); failures++; }
+  // SW restore flag: fresh restores, stale/legacy/malformed do not,
+  // and the flag is ALWAYS cleared (one-shot) in every case.
+  const { consumeSwRestoreFlag, encodeSwRestoreFlag, SW_RESTORE_FLAG_KEY, SW_RESTORE_FLAG_TTL_MS } = await import('../src/55-save.js');
+  const fakeStorage = (v) => { const m = new Map(v === undefined ? [] : [[SW_RESTORE_FLAG_KEY, v]]); return { getItem: (k) => (m.has(k) ? m.get(k) : null), removeItem: (k) => m.delete(k), has: () => m.has(SW_RESTORE_FLAG_KEY) }; };
+  const t0 = 1700000000000;
+  let st = fakeStorage(encodeSwRestoreFlag(t0));
+  if (!consumeSwRestoreFlag(st, t0 + 1000) || st.has()) { console.log('FAIL: sw flag fresh+clear'); failures++; }
+  st = fakeStorage(encodeSwRestoreFlag(t0));
+  if (consumeSwRestoreFlag(st, t0 + SW_RESTORE_FLAG_TTL_MS + 1) || st.has()) { console.log('FAIL: sw flag expiry+clear'); failures++; }
+  st = fakeStorage('1');
+  if (consumeSwRestoreFlag(st, t0) || st.has()) { console.log('FAIL: sw flag legacy+clear'); failures++; }
+  st = fakeStorage('garbage');
+  if (consumeSwRestoreFlag(st, t0) || st.has()) { console.log('FAIL: sw flag malformed+clear'); failures++; }
+  st = fakeStorage();
+  if (consumeSwRestoreFlag(st, t0) || st.has()) { console.log('FAIL: sw flag missing'); failures++; }
+  st = fakeStorage(encodeSwRestoreFlag(t0 + 60000));
+  if (consumeSwRestoreFlag(st, t0) || st.has()) { console.log('FAIL: sw flag future+clear'); failures++; }
 }
 {
   const { shareUrlFor } = await import('../src/60-ui.js');
