@@ -22,7 +22,7 @@ Play in your browser, no install:
 
 ⌨️ WASD move · Shift run · Space fly · F vehicle · E interact · J punch
 
-Map data: building geometry from the Hong Kong Lands Department Open3Dhk 3D map data (CSDI / Hong Kong Map Service 2.0), free to use with attribution to the Government of the Hong Kong Special Administrative Region.
+Map data: building geometry from the Hong Kong Lands Department Open3Dhk 3D map data (CSDI / Hong Kong Map Service 2.0), free to use with attribution to the Government of the Hong Kong Special Administrative Region. Train data: MTR Corporation Limited, via DATA.GOV.HK (the Hong Kong Special Administrative Region Government open data portal); intellectual property belongs to MTR Corporation Limited, provided under the [DATA.GOV.HK Terms of Use](https://data.gov.hk/en/terms-and-conditions).
 
 ## Townplace
 
@@ -54,7 +54,7 @@ The city-specific parts live in data, not engine code. To point the demo at anot
 
 ## Tech
 
-Three.js r160, Blender (map cleanup), GitHub Pages. 3D models are served to the demo from Cloudflare R2 and are not stored in this repo.
+Three.js per surface — TST r187 (`three@0.187.0`), Townplace r160 (`three@0.160.0`) — Blender (map cleanup), GitHub Pages. 3D models are served to the demo from Cloudflare R2 and are not stored in this repo.
 
 ## License
 
@@ -94,7 +94,7 @@ Bug or idea: [Issues](https://github.com/kttcat/ProjectGO/issues) / [Discussions
 
 ⌨️ WASD 移動 · Shift 奔跑 · Space 飛行 · F 上下車 · E 互動 · J 出拳
 
-地圖資料：建築幾何取自香港地政總署 Open3Dhk 3D 地圖資料（空間數據共享平台 CSDI／香港地圖服務 2.0），註明來源為香港特別行政區政府即可免費使用（商業與非商業皆可）。
+地圖資料：建築幾何取自香港地政總署 Open3Dhk 3D 地圖資料（空間數據共享平台 CSDI／香港地圖服務 2.0），註明來源為香港特別行政區政府即可免費使用（商業與非商業皆可）。列車資料：香港鐵路有限公司（MTR Corporation Limited），經 DATA.GOV.HK（香港特別行政區政府開放數據平台）提供；知識產權屬香港鐵路有限公司所有，資料依 [DATA.GOV.HK 使用條款](https://data.gov.hk/tc/terms-and-conditions)提供。
 
 ## Townplace
 
@@ -126,7 +126,7 @@ Bug or idea: [Issues](https://github.com/kttcat/ProjectGO/issues) / [Discussions
 
 ## 技術
 
-Three.js r160、Blender（地圖修補）、GitHub Pages；3D 模型由 Cloudflare R2 提供給 demo 使用，不存放在這個 repo 裡。
+Three.js 逐 surface——TST r187（`three@0.187.0`）、Townplace r160（`three@0.160.0`）——Blender（地圖修補）、GitHub Pages；3D 模型由 Cloudflare R2 提供給 demo 使用，不存放在這個 repo 裡。
 
 ## 授權
 
