@@ -89,7 +89,3 @@ jobs:
         run: node tools/check_wiring.mjs
       - name: Wiring negative control
         run: node tools/test_check_wiring.mjs
-
-
-
-
