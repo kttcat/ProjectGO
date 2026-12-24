@@ -2637,7 +2637,8 @@ export function start(seedInput, regionId = 'main') {
   let last = performance.now();
   let frameFailed = false;
   // Shrine-island visit end: grant the bring-back reward once.
-  let rewardGranted = false;
+  // TP03: granted flag lives in econ (serialized), not a closure, so a
+  // reload/re-apply cannot re-grant. Old saves default false (55-save).
   let visitSaid = false;
   function frame(now) {
     if (frameFailed) return;
@@ -2841,9 +2842,9 @@ export function start(seedInput, regionId = 'main') {
     if (consoleTimer <= 0) { consoleTimer = 0.25; refreshConsole(); applyConsoleOffset(); }
     // Shrine island: miko idle bob, and the fulfilled-visit reward.
     if (isIsland && mikoMesh) mikoMesh.position.y = heightAt(mikoMesh.position.x, mikoMesh.position.z) + Math.sin(now / 500) * 0.03;
-    if (isIsland && econ.visitOutcome === 'fulfilled' && !rewardGranted) {
-      rewardGranted = true;
-      try { localStorage.setItem(SHRINE_REWARD_KEY, JSON.stringify(shrineReward())); } catch { /* ignore */ }
+    if (isIsland && econ.visitOutcome === 'fulfilled' && !econ.shrineRewardGranted) {
+      econ.shrineRewardGranted = true;
+      try { if (!localStorage.getItem(SHRINE_REWARD_KEY)) localStorage.setItem(SHRINE_REWARD_KEY, JSON.stringify(shrineReward())); } catch { /* ignore */ }
       say('滿願！帶回信任 +1（返回主島生效）');
     }
     if (isIsland && econ.visitOutcome === 'ended' && !visitSaid) {
