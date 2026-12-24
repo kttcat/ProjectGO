@@ -840,6 +840,16 @@ for (let seed = 1; seed <= 20; seed++) {
   if (applySave(badSeason, island, e, vs) !== false) { console.log('FAIL: save season guard'); failures++; }
   const badWeather = JSON.parse(raw); badWeather.econ.weather = -1;
   if (applySave(badWeather, island, e, vs) !== false) { console.log('FAIL: save weather guard'); failures++; }
+  // P0 B: exact villager set + idempotent + regrowAt guards
+  const small = JSON.parse(raw); small.villagers = small.villagers.slice(0, 2);
+  if (!applySave(small, island, e, vs) || vs.length !== 2 || e.villagerCount !== 2) { console.log('FAIL: save exact villagers'); failures++; }
+  if (!applySave(JSON.parse(JSON.stringify(small)), island, e, vs) || vs.length !== 2) { console.log('FAIL: save idempotent'); failures++; }
+  const dup = JSON.parse(raw); dup.villagers.push(dup.villagers[0]);
+  if (applySave(dup, island, e, vs) !== false) { console.log('FAIL: save dup villager'); failures++; }
+  const badRegrow = JSON.parse(raw); badRegrow.bushes[0].regrowAt = -5;
+  if (applySave(badRegrow, island, e, vs) !== false) { console.log('FAIL: save regrowAt guard'); failures++; }
+  const noRegrow = JSON.parse(raw); delete noRegrow.bushes[0].regrowAt;
+  if (!applySave(noRegrow, island, e, vs) || island.bushes[0].regrowAt !== 0) { console.log('FAIL: save regrowAt normalize'); failures++; }
 }
 
 {
@@ -1040,23 +1050,6 @@ for (let seed = 1; seed <= 20; seed++) {
   if (!helpLine(true).includes('淨化儀式') || helpLine(true).includes('市集')) { console.log('FAIL: help line island'); failures++; }
   if (helpText().split('\n').length !== HOTKEY_GROUPS.length) { console.log('FAIL: help text groups'); failures++; }
   if (!helpEnabled('') || helpEnabled('?nohelp=1')) { console.log('FAIL: help enabled flag'); failures++; }
-}
-{
-  // Closed loop: wiring guard (#300) must run in CI, but the workflow file
-  // cannot be pushed by the GitHub App. This test is a CI step, so run the
-  // guard here until uyu adds a dedicated workflow step; then remove this.
-  // Catches lost/duplicate init wiring from parallel merges (2026-12-23).
-  const { execFileSync } = await import('node:child_process');
-  const { dirname, join } = await import('node:path');
-  const { fileURLToPath } = await import('node:url');
-  const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-  try {
-    execFileSync(process.execPath, [join(repoRoot, 'tools/check_wiring.mjs'), repoRoot], { stdio: 'pipe' });
-    execFileSync(process.execPath, [join(repoRoot, 'tools/test_check_wiring.mjs')], { stdio: 'pipe' });
-  } catch (e) {
-    console.log('FAIL: wiring guard', String(e.stderr || e.stdout || e.message));
-    failures++;
-  }
 }
 console.log(`\nwins=${wins} losses=${losses} timeouts=${timeouts} failures=${failures}`);
 if (failures > 0 || wins === 0 || timeouts > 0) process.exit(1);

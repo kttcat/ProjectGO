@@ -87,22 +87,39 @@ export function applySave(save, island, econ, villagers, expectedSeed) {
   if (se.developedPlots !== undefined && (!Array.isArray(se.developedPlots) || se.developedPlots.some((p) => typeof p !== 'string'))) return false;
   if (!Array.isArray(save.trees) || !Array.isArray(save.bushes) || !Array.isArray(save.villagers)) return false;
   for (const st of save.trees) if (!st || typeof st.id !== 'string') return false;
-  for (const sb of save.bushes) if (!sb || typeof sb.id !== 'string' || !isNum(sb.food)) return false;
-  for (const sv of save.villagers) if (!sv || typeof sv.id !== 'string' || !isNum(sv.x) || !isNum(sv.z)) return false;
+  for (const sb of save.bushes) {
+    if (!sb || typeof sb.id !== 'string' || !isNum(sb.food) || sb.food < 0) return false;
+    // regrowAt: null = Infinity (locked/farm), else finite >=0.
+    // Missing (old saves) normalizes to 0 below, not reject.
+    if (sb.regrowAt !== undefined && sb.regrowAt !== null && !(isNum(sb.regrowAt) && sb.regrowAt >= 0)) return false;
+  }
+  const seenVillager = new Set();
+  for (const sv of save.villagers) {
+    if (!sv || typeof sv.id !== 'string' || !isNum(sv.x) || !isNum(sv.z)) return false;
+    if (sv.xp !== undefined && !(isNum(sv.xp) && sv.xp >= 0)) return false;
+    if (seenVillager.has(sv.id)) return false;
+    seenVillager.add(sv.id);
+  }
   const { island: _foreignIsland, ...seClean } = se; // never import a foreign island ref
   Object.assign(econ, seClean);
   const layoutOk = save.layoutVersion === LAYOUT_VERSION;
   // developedPlots ids are layout-bound too; drop on mismatch.
   econ.developedPlots = new Set(layoutOk ? (se.developedPlots || []) : []);
   if (!layoutOk) return true; // economy only; island rebuilt from seed stands
-  for (const st of save.trees) { const t = island.trees.find((x) => x.id === st.id); if (t) { t.alive = st.alive; t.locked = st.locked; } }
-  for (const sb of save.bushes) { const b = island.bushes.find((x) => x.id === sb.id); if (b) { b.food = sb.food; b.locked = sb.locked; b.regrowAt = sb.regrowAt === null ? Infinity : sb.regrowAt; } }
+  for (const st of save.trees) { const t = island.trees.find((x) => x.id === st.id); if (t) { t.alive = !!st.alive; t.locked = !!st.locked; } }
+  for (const sb of save.bushes) { const b = island.bushes.find((x) => x.id === sb.id); if (b) { b.food = sb.food; b.locked = !!sb.locked; b.regrowAt = sb.regrowAt === null ? Infinity : (sb.regrowAt ?? 0); } }
+  // Exact set, not grow-only: loading a smaller save must drop
+  // extra villagers, else re-apply drifts (P0 B idempotent).
+  for (let i = villagers.length - 1; i >= 0; i--)
+    if (!seenVillager.has(villagers[i].id)) villagers.splice(i, 1);
   for (const sv of save.villagers) {
     let v = villagers.find((x) => x.id === sv.id);
     if (!v) { v = { id: sv.id, state: 'idle', task: null, target: null, carry: 0, timer: 0 }; villagers.push(v); }
     v.x = sv.x; v.z = sv.z; v.xp = sv.xp || 0; v.state = 'idle'; v.target = null; v.carry = 0;
     v.doll = validateSave(sv.doll) ? sv.doll : defaultSave(villagers.indexOf(v));
   }
+  econ.villagerCount = villagers.length;
+  econ.starving = !!econ.starving;
   return true;
 }
 
