@@ -287,6 +287,15 @@ let buildVersion = null;
     if (sw.includes('ignoreSearch')) {
       problems.push('townplace/sw.js: ignoreSearch fallback can serve old-version modules into a new build; exact match only');
     }
+    // Update lifecycle: skipWaiting+claim without a page-side
+    // controllerchange reload leaves the running page on old modules.
+    if (!sw.includes('skipWaiting') || !sw.includes('clients.claim')) {
+      problems.push('townplace/sw.js: install must skipWaiting and activate must clients.claim (update lifecycle)');
+    }
+    const html = readFileSync(htmlPath, 'utf8');
+    if (!html.includes('controllerchange') || !html.includes('hadController')) {
+      problems.push('townplace/index.html: SW update must reload once on controllerchange, guarded by hadController (no first-install reload loop)');
+    }
   }
 }
 
