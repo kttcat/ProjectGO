@@ -193,9 +193,23 @@ async function boot() {
   initTiles(); // gated ?tiles=1, default off (tiles.js)
   initOsmRoad(); // gated ?osmroad=1, default off (osm-road.js)
   animate();
+  window.__pgBooted = true;
+  if (window.__pgBootTimer) clearTimeout(window.__pgBootTimer);
   if (!manifest) showToast('城市資料載入失敗，使用內建預設', 4000);
 }
-boot();
+boot().catch((e) => {
+  // P0 exit: never a silent dead menu. Reload (not re-call boot:
+  // init* idempotency is unproven — retry shape pending uyu).
+  console.error('boot failed', e);
+  if (window.__pgBootTimer) clearTimeout(window.__pgBootTimer);
+  const box = document.createElement('div');
+  box.setAttribute('style', 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,14,26,0.92);z-index:60;padding:24px;box-sizing:border-box;');
+  box.innerHTML = '<div style="max-width:420px;text-align:center;color:#e5e7eb;font-family:system-ui,sans-serif;">'
+    + '<h1 style="font-size:22px;margin:0 0 12px;">載入失敗</h1>'
+    + '<p style="line-height:1.6;margin:0 0 20px;">啟動階段發生錯誤，請重整頁面再試。</p>'
+    + '<button onclick="location.reload()" style="font-size:17px;padding:12px 32px;border:0;border-radius:10px;background:#2e6fd8;color:#fff;cursor:pointer;min-height:44px;">重整頁面</button></div>';
+  document.body.appendChild(box);
+});
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
