@@ -161,10 +161,34 @@ export function serializeAutosave(seed, island, econ, villagers, seedLabel, nowM
 }
 // Pure gate, clock-injected for test.js. outcome runs still autosave
 // (the settlement state is worth restoring); disabled = ?noautosave=1.
-export function shouldAutosave({ enabled = true, lastAt = 0, now = 0, gameTime = 0, intervalMs = AUTOSAVE_INTERVAL_MS } = {}) {
+export function shouldAutosave({ enabled = true, lastAt = 0, now = 0, gameTime = 0, intervalMs = AUTOSAVE_INTERVAL_MS, bypassMinGameTime = false } = {}) {
   if (!enabled) return false;
-  if (!(gameTime >= AUTOSAVE_MIN_GAME_TIME)) return false;
+  // bypassMinGameTime is only for the explicit pre-reload flush: the
+  // current run (even <10 game-seconds) is exactly what the new build
+  // must restore, so the fresh-run overwrite guard does not apply.
+  if (!bypassMinGameTime && !(gameTime >= AUTOSAVE_MIN_GAME_TIME)) return false;
   return now - lastAt >= intervalMs;
+}
+// SW update reload -> restore flag. The flag carries the reload
+// timestamp and expires: a flag left behind by a load that failed
+// before refreshConsole must not restore a stale autosave over later
+// progress in the same tab. Legacy '1' flags (pre-timestamp builds)
+// have unknown age, so they are treated as expired; the autosave
+// itself is kept and stays manually loadable.
+export const SW_RESTORE_FLAG_KEY = 'townplace-sw-reload-restore';
+export const SW_RESTORE_FLAG_TTL_MS = 5 * 60 * 1000;
+export function encodeSwRestoreFlag(nowMs) { return String(nowMs); }
+// Reads and ALWAYS clears the flag (one-shot, even when expired or
+// malformed); returns true only for a fresh timestamp. Storage is
+// injected (sessionStorage-shaped) so test.js can assert clearing.
+export function consumeSwRestoreFlag(storage, nowMs, ttlMs = SW_RESTORE_FLAG_TTL_MS) {
+  let raw = null;
+  try { raw = storage.getItem(SW_RESTORE_FLAG_KEY); } catch {}
+  try { storage.removeItem(SW_RESTORE_FLAG_KEY); } catch {}
+  const ts = Number(raw);
+  if (!raw || !Number.isFinite(ts) || ts <= 0) return false;
+  const age = nowMs - ts;
+  return age >= 0 && age <= ttlMs;
 }
 // Label data for the load-autosave button; null on anything malformed
 // (the button then reads as no autosave instead of throwing).

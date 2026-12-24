@@ -2,7 +2,7 @@
 // out of 40-gfx; closure state arrives via ctx, logic verbatim).
 import { contentBuildings, needProgress, facilities, populationCap, canUpgradeStage, purifyNote, orderBuild, unlockExpansion, upgradeRoad, acceptCommission, commissionReady, buildCost, recommendedAction, hasBridge, milestoneProgress, woodCapFor, ROAD_COSTS, MAX_FARMS, MAX_HOUSES, FACILITY_PREREQS } from './20-econ.js';
 import { purificationRite } from './15-region.js';
-import { serializeGame, applySave, storageGet, storageSet, healthGet, exportSaveText, importSaveText, autosaveKeyFor, serializeAutosave, shouldAutosave, autosaveMeta } from './55-save.js';
+import { serializeGame, applySave, storageGet, storageSet, healthGet, exportSaveText, importSaveText, autosaveKeyFor, serializeAutosave, shouldAutosave, autosaveMeta, consumeSwRestoreFlag } from './55-save.js';
 import { parseHealthInput, applyHealth, isHealthActive } from './25-health.js';
 import { cyclePart, cycleColor } from './35-doll.js';
 import { healthLine } from './25-health.js';
@@ -215,15 +215,19 @@ export function setupConsole(ctx) {
   const autosaveEnabled = new URLSearchParams(location.search).get('noautosave') !== '1';
   const autosaveKey = autosaveKeyFor(saveKey);
   let lastAutosaveAt = 0;
-  const writeAutosave = (force = false) => {
+  const writeAutosave = (force = false, bypassMinGameTime = false) => {
     const now = Date.now();
-    if (!shouldAutosave({ enabled: autosaveEnabled, lastAt: force ? 0 : lastAutosaveAt, now, gameTime: econ.time })) return;
+    if (!shouldAutosave({ enabled: autosaveEnabled, lastAt: force ? 0 : lastAutosaveAt, now, gameTime: econ.time, bypassMinGameTime })) return;
     if (storageSet(serializeAutosave(effectiveSeed, island, econ, villagers, seedLabel, now), autosaveKey)) lastAutosaveAt = now;
   };
   if (autosaveEnabled) {
     setInterval(() => writeAutosave(), 5000);
     document.addEventListener('visibilitychange', () => { if (document.hidden) writeAutosave(true); });
     window.addEventListener('pagehide', () => writeAutosave(true));
+    // SW update reload (index.html dispatches before location.reload):
+    // flush explicitly instead of relying on pagehide firing during
+    // reload (unverified on Safari), bypassing the fresh-run guard.
+    window.addEventListener('townplace-sw-prereload', () => writeAutosave(true, true));
   }
   // Achievement album: cross-run, own storage key. Seeded silently
   // at setup and after load/import so a loaded save never replays a
@@ -546,8 +550,9 @@ export function setupConsole(ctx) {
     const loadFromRaw = (raw, okMsg) => { try { if (!raw || !applySave(JSON.parse(raw), island, econ, villagers, effectiveSeed)) { ctx.selected = '讀檔失敗'; say('讀檔失敗'); return; } seenBuildSeq = econ.lastBuild?.seq || 0; lastAutosaveAt = Date.now(); seedAlbum(); rearmJournal(); rearmDaily(); say(okMsg); villagers.forEach((v, i) => { const doll = ctx.doll(); doll.dollSaves[i] = v.doll; if (doll.villagerMeshes[i]) doll.rebuildVillager(i); else doll.addVillagerMesh(i); }); } catch { ctx.selected = '讀檔失敗'; say('讀檔失敗'); } };
     if (!swRestoreChecked) {
       swRestoreChecked = true;
-      let swReload = false;
-      try { swReload = sessionStorage.getItem('townplace-sw-reload-restore') === '1'; sessionStorage.removeItem('townplace-sw-reload-restore'); } catch {}
+      // One-shot + expiry: consumeSwRestoreFlag always clears the
+      // flag; a stale/legacy flag does not restore (autosave kept).
+      const swReload = consumeSwRestoreFlag(sessionStorage, Date.now());
       const meta = swReload && autosaveEnabled ? autosaveMeta(storageGet(autosaveKey)) : null;
       if (meta && meta.seed === effectiveSeed) loadFromRaw(storageGet(autosaveKey), '🔄 已更新並還原進度');
     }
