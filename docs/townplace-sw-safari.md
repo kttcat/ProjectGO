@@ -6,7 +6,8 @@
 
 | 缺口 | 症狀 | 處置 | 狀態 |
 |---|---|---|---|
-| 凍結／隱藏分頁收不到 `controllerchange`（Safari 會暫停背景分頁） | 回前景後仍跑舊模組 | 每次 `visibilitychange`／`pageshow` 由 controller `scriptURL` 的 `?v=` 重新判斷是否過期，不依賴事件 | 已修 |
+| 凍結／隱藏分頁收不到 `controllerchange`（Safari 會暫停背景分頁） | 回前景後仍跑舊模組 | 每次 `visibilitychange`／`pageshow` 重新判斷：controller `scriptURL` 的 `?v=`，或 shell 快取名稱 `townplace-shell-<v>` 已不是本頁版本（`reg.update()` 更新後 scriptURL 仍是舊 `?v=`，快取名才可靠） | 已修 |
+| 首次安裝那個 session 之後再更新不重載（既有） | `hadController` 為 const false，整個首 session 忽略所有 controllerchange | 首次 claim 時改設 true、不重載；之後的更新照常重載 | 已修（Chromium 實測） |
 | bfcache 還原（`pageshow.persisted`） | 中斷的 reload 讓 `reloading=true` 卡死；還原頁不收任何 SW 事件 | `pageshow.persisted` 時重設 `reloading` 並重判 | 已修 |
 | 隱藏舊版分頁混寫版本戳 | 舊版分頁 5 秒自動存檔／hidden flush 蓋掉新版分頁的共用 slot | 過期分頁收到 `townplace-sw-stale` 後轉唯讀：slot 已被別人寫過就不寫（`staleWriteAllowed`） | 已修 |
 | 舊版分頁降級 SW | 過期分頁 `register('./sw.js?v=舊')` 會把舊 worker 裝回所有分頁 | 過期分頁只 `getRegistration()`，不 register | 已修 |
