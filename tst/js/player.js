@@ -197,7 +197,7 @@ export function updateWalkCamera() {
     desired.y = THREE.MathUtils.clamp(desired.y, ROOM_Y + 0.5, ROOM_Y + 2.85);
     desired.z = THREE.MathUtils.clamp(desired.z, roomCenter.z - 3.8, roomCenter.z + 3.8);
   }
-  camera.position.copy(desired);
+  if (camera.position.distanceTo(desired) > 60) camera.position.copy(desired); else camera.position.lerp(desired, flying ? 0.18 : 0.45);
   camera.lookAt(target);
 }
 
@@ -331,6 +331,7 @@ document.addEventListener('click', (e) => {
 const UP = new THREE.Vector3(0, 1, 0);
 
 export let flying = false;
+let flyVel = new THREE.Vector3(); // smoothed flight velocity (accel curve + slide)
 
 // ---------- martial arts (procedural moves on the character) ----------
 // The boss wants martial-arts moves as animated models — first try on
@@ -654,7 +655,10 @@ export function updateWalk(dt) {
     const mag = Math.min(1, move.length());
     move.normalize();
     const speed = (flying ? (running ? 60 : 30) : (running ? 10 : 6)) * mag;
-    charPos.addScaledVector(move, speed * dt);
+    if (flying) {
+      flyVel.lerp(move.clone().multiplyScalar(speed), Math.min(1, dt * 3));
+      charPos.addScaledVector(flyVel, dt);
+    } else { flyVel.set(0,0,0); charPos.addScaledVector(move, speed * dt); }
     // face the movement direction (smooth turn)
     const targetYaw = Math.atan2(move.x, move.z);
     let d = targetYaw - charYaw;
@@ -722,7 +726,13 @@ export function updateWalk(dt) {
   // 3D building collision: flying, or walking on a building surface.
   // Ground-level walking keeps the footprint grid only (unchanged).
   if (!inRoom && (flying || onBuildingSurface) && sitState === 'stand' && carState === 'none' && bikeState === 'none' && sleepState === 'awake') {
-    resolvePlayerAABB(_prevCharPos, charPos, getCamBoxes());
+    const _preHit = charPos.clone();
+    if (resolvePlayerAABB(_prevCharPos, charPos, getCamBoxes()) && flying) {
+      // slide: remove velocity component into the wall so we glide
+      // along it instead of re-colliding every frame (touch jitter)
+      const push = charPos.clone().sub(_preHit); push.y = 0;
+      if (push.lengthSq() > 1e-8) { push.normalize(); flyVel.addScaledVector(push, -flyVel.dot(push)); }
+    }
   }
   charGroup.position.copy(charPos);
   charGroup.rotation.y = charYaw;
