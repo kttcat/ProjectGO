@@ -99,6 +99,8 @@ jobs:
 
       - name: Wiring check
         run: node tools/check_wiring.mjs
+      - name: Boot guard policy (+ negative controls)
+        run: node tools/test_boot_guard.mjs
       - name: Wiring negative control
         run: node tools/test_check_wiring.mjs
       - name: Townplace SW client (simulated Safari gaps + negative controls)

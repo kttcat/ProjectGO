@@ -133,10 +133,19 @@ document.body.classList.add(isMobile ? 'is-mobile' : 'is-desktop');
 export function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 export function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
 export function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } }
-export const renderer = new THREE.WebGLRenderer({ antialias: !isMobile });
-renderer.setPixelRatio(isMobile ? 1 : Math.min(window.devicePixelRatio, 1.5));
+// P0-3: boot-guard.js（classic，先於本模組）決定的 lite 0/1/2 畫質級；
+// 不在時（?nobootguard=1 / 檔案失敗）等同 0，行為與舊版相同。
+export const liteProfile = (window.__pgBootGuard && window.__pgBootGuard.enabled && window.__pgBootGuard.profile) || null;
+export const liteLevel = liteProfile ? liteProfile.level : 0;
+// 開機/旋轉時的基準 pixelRatio：手機 1、桌機 ≤1.5，再被 lite 上限壓。
+export function basePixelRatio() {
+  const base = isMobile ? 1 : Math.min(window.devicePixelRatio, 1.5);
+  return liteProfile ? Math.min(base, liteProfile.pixelRatioCap) : base;
+}
+export const renderer = new THREE.WebGLRenderer({ antialias: !isMobile && (!liteProfile || liteProfile.antialias) });
+renderer.setPixelRatio(basePixelRatio());
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = !isMobile;
+renderer.shadowMap.enabled = !isMobile && (!liteProfile || liteProfile.shadowsDefault);
 renderer.shadowMap.type = THREE.PCFShadowMap;
 // Static-shadow trial (floor-041 lesson, adapted): a full bake-once
 // does not fit TST — the shadow camera follows the character, the
@@ -198,7 +207,8 @@ const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x8a7a5a, 0.9);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff2dd, 2.0);
 sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
+const SHADOW_MAP = liteProfile ? liteProfile.shadowMapSize : 1024;
+sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
 sun.shadow.bias = -0.0005;
 sun.shadow.normalBias = 0.3; // PERF-03: large-building acne guard (world units)
 scene.add(sun);
@@ -2174,7 +2184,7 @@ export function startEntry() {
 
 // shadow on/off (helps diagnose fill-rate / GPU bottlenecks). Toggled
 // from the settings screen (the HUD shortcut was removed 2026-11-23).
-export let shadowsOn = !isMobile;
+export let shadowsOn = !isMobile && (!liteProfile || liteProfile.shadowsDefault);
 // shadowsUserSet: once the player toggles it by hand, the resize
 // re-evaluation stops overriding their choice with the mobile default.
 export let shadowsUserSet = false;

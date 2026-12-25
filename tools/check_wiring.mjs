@@ -30,6 +30,13 @@
 //      relied on memory; a malformed/duplicated version makes real-device
 //      reports unmatchable to a build. (Whether it changed in a given PR
 //      still needs diff review — CI here has no base ref.)
+//   8. Boot guard order (P0-3, only when tst/js/boot-guard.js exists):
+//      tst/index.html loads ./js/boot-guard.js?v=<BUILD_VERSION> as a
+//      classic script BEFORE crash-guard.js and the main.js module
+//      (engine.js reads the lite level at module eval; loaded later it
+//      silently stays level 0 and crash downgrade never applies), and
+//      diag.js still calls __pgBootGuard.done() on 'controllable'
+//      (otherwise every boot looks unfinished -> false lite lock-in).
 //   7. Townplace parity: its own BUILD_VERSION (townplace/src/
 //      00-util.js, dated slug) drives townplace/index.html entry +
 //      sw.js registration, the importmap mapping of every
@@ -52,6 +59,7 @@ const SCOPES = ['tst/js', 'townplace/src'];
 const ENTRIES = new Map([
   ['tst/js/main.js', 'module entry, loaded by tst/index.html'],
   ['tst/js/crash-guard.js', 'classic script, loaded by tst/index.html before the module entry'],
+  ['tst/js/boot-guard.js', 'classic script, loaded by tst/index.html before crash-guard and the module entry'],
   ['townplace/src/90-main.js', 'module entry, loaded by townplace/index.html'],
 ]);
 
@@ -86,6 +94,7 @@ for (const file of files) {
 
 // Entry-point claims must stay true: the HTML really loads them.
 for (const [file, reason] of ENTRIES) {
+  if (file === 'tst/js/boot-guard.js' && !existsSync(join(root, file))) continue; // optional (check 8)
   const html = file.startsWith('tst/') ? 'tst/index.html' : 'townplace/index.html';
   const base = file.split('/').pop();
   const htmlPath = join(root, html);
@@ -151,6 +160,30 @@ let buildVersion = null;
 }
 
 
+// Boot guard order (check 8).
+{
+  const v = buildVersion;
+  const bgPath = join(root, 'tst/js/boot-guard.js');
+  const htmlPath = join(root, 'tst/index.html');
+  if (v && existsSync(bgPath) && existsSync(htmlPath)) {
+    const html = readFileSync(htmlPath, 'utf8');
+    const tag = html.indexOf(`<script src="./js/boot-guard.js?v=${v}"></script>`);
+    const cg = html.indexOf('<script src="./js/crash-guard.js');
+    const mainTag = html.indexOf('<script type="module" src="./js/main.js');
+    const preload = html.indexOf('rel="modulepreload" href="./js/main.js');
+    if (tag === -1) problems.push(`tst/index.html: boot-guard.js not loaded as classic script ?v=${v}`);
+    else {
+      if (cg !== -1 && cg < tag) problems.push('tst/index.html: boot-guard.js must load before crash-guard.js');
+      if (mainTag !== -1 && mainTag < tag) problems.push('tst/index.html: boot-guard.js must load before main.js module');
+    }
+    const diagPath = join(root, 'tst/js/diag.js');
+    if (existsSync(diagPath) && !/__pgBootGuard\.done\(\)/.test(readFileSync(diagPath, 'utf8'))) {
+      problems.push("tst/js/diag.js: 'controllable' no longer calls __pgBootGuard.done() (every boot would look crashed)");
+    }
+  }
+}
+
+
 // Importmap submodule cache-bust (check 6).
 {
   const v = buildVersion;
@@ -165,7 +198,7 @@ let buildVersion = null;
       catch { problems.push('tst/index.html: importmap is not valid JSON'); }
     }
     if (imports) {
-      const exempt = new Set(['main.js', 'crash-guard.js', 'merge-worker.js']);
+      const exempt = new Set(['main.js', 'crash-guard.js', 'boot-guard.js', 'merge-worker.js']);
       const want = new Set();
       for (const file of files) {
         if (!file.startsWith('tst/js/')) continue;
