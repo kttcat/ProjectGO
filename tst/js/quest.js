@@ -184,9 +184,9 @@ export function questHint(objectiveHint) {
 export let CHECKIN_POIS = [
   { id: 'ferry',     name: '海濱觀景點', raw: [256, 502],  radius: 25 },
   { id: 'salisbury', name: '梳士巴利道',   raw: [220, 426],  radius: 25 },
-  { id: 'canton',    name: '廣東道',       raw: [-266, 465], radius: 40 },
+  { id: 'canton',    name: '廣東道',       raw: [-258, 190], radius: 40 },
   { id: 'haiphong',  name: '海防道',       raw: [160, 162],  radius: 25 },
-  { id: 'tst-station', name: '尖沙咀站',   raw: [14, 426],   radius: 25 },
+  { id: 'tst-station', name: '尖沙咀站',   raw: [22, 423],   radius: 25 },
   { id: 'ets-station', name: '尖東站',     raw: [300, 426],  radius: 25 },
 ];
 
