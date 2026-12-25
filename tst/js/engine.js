@@ -184,7 +184,7 @@ export function applyEnvironment() {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
-  // Day value; applyLighting() re-sets it per preset (day 1.4, night
+  // Day value; applyLighting() re-sets it per preset (day 0.8, legacy 1.4; night
   // 1.0) every time the lighting state is applied.
   scene.environmentIntensity = 1.4;
 }
@@ -1800,6 +1800,15 @@ const DAY_PRESET = {
   // near-white), so 1.4 is the measured sweet spot, not a guess.
   envI: 1.4,
 };
+// Day washout fix (2026-12-25): with env 1.4 + hemi 0.9 + sun 2.0 on a
+// 1.3x terrain, the ground sits on the ACES shoulder: switching off any
+// ONE light moved spawn-ground mean only 209 -> 204..207 (sandbox A/B,
+// pure canvas, no HUD), i.e. the stack is saturated, not one bad light.
+// Cut the fill (env/hemi; terrain multiplier is left to PR #334), keep the sun slightly
+// up so lit vs shaded faces separate. Rollback: ?light=legacy.
+if (new URLSearchParams(location.search).get('light') !== 'legacy') {
+  Object.assign(DAY_PRESET, { envI: 0.8, hemi: 0.4, sun: 2.2 });
+}
 const NIGHT_PRESET = {
   bg: new THREE.Color(0x0a0e1a), fog: new THREE.Color(0x0a0e1a),
   hemiSky: new THREE.Color(0x334466), hemiGround: new THREE.Color(0x2a2620),
