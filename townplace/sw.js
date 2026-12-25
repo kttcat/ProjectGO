@@ -44,6 +44,7 @@ const SHELL = [
   './src/62-diamond.js?v=2026-12-24-townplace-sw-restore-debt',
   './src/63-valley.js?v=2026-12-24-townplace-sw-restore-debt',
   './src/65-event-banner.js?v=2026-12-24-townplace-sw-restore-debt',
+  './src/66-funnel.js?v=2026-12-24-townplace-sw-restore-debt',
   './src/66-diag.js?v=2026-12-24-townplace-sw-restore-debt',
   './src/67-achievements.js?v=2026-12-24-townplace-sw-restore-debt',
   './src/68-journal.js?v=2026-12-24-townplace-sw-restore-debt',
