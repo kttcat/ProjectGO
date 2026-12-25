@@ -14,6 +14,29 @@
 // ============================================================
 import * as THREE from 'three';
 
+// Blob contact shadow for characters: terrain receiveShadow=false and
+// mobile/L2 shadows off left feet visually cut on near-white ground
+// (ASDA 2026-12-25). A radial-gradient disc is always on, 1 draw call
+// per character, shared texture/geometry/material. ?blob=0 rolls back.
+let blobTex=null, blobGeo=null, blobMat=null;
+export function makeBlobShadow(radius=0.55){
+  if(new URLSearchParams(location.search).get('blob')==='0') return null;
+  if(!blobTex){
+    const c=document.createElement('canvas'); c.width=c.height=128;
+    const ctx=c.getContext('2d');
+    const g=ctx.createRadialGradient(64,64,4,64,64,62);
+    g.addColorStop(0,'rgba(0,0,0,0.42)'); g.addColorStop(0.65,'rgba(0,0,0,0.28)'); g.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=g; ctx.fillRect(0,0,128,128);
+    blobTex=new THREE.CanvasTexture(c);
+    blobGeo=new THREE.PlaneGeometry(2,2);
+    blobMat=new THREE.MeshBasicMaterial({map:blobTex,transparent:true,depthWrite:false});
+  }
+  const m=new THREE.Mesh(blobGeo,blobMat);
+  m.rotation.x=-Math.PI/2; m.scale.setScalar(radius);
+  m.renderOrder=2; m.name='blob-shadow';
+  return m;
+}
+
 const RADIUS = 420;       // wall band extent from spawn (m)
 const CURB_RADIUS = 320;  // curb extent from spawn (m)
 const BAND = 1.2;         // each darkening step width (m)
