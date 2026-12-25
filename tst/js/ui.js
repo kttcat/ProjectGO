@@ -69,10 +69,14 @@ export function initUi(deps) {
     targets: {
       pier: () => pierDeck ? pierDeck.entry : null,
       event: () => eventTriggerCentre(),
-      // Canton Road sign anchor raw [-258, 190] (on-road cell).
-      // Old [-266, 465] mixed Canton x with harbourfront z and
-      // landed in the sea west of the ferry pier (2026-12-25).
-      canton: () => ({ x: -258 - modelCenter.x, z: 190 - modelCenter.z }),
+      // Canton Road: same point as the canton check-in / fast-travel
+      // POI (quest.js CHECKIN_POIS, guarded by check_fast_travel.mjs),
+      // so the quest target and the teleport can never drift apart.
+      // History: [-266, 465] sea; [-258, 190] 1 m from a wall.
+      canton: () => {
+        const p = CHECKIN_POIS.find((c) => c.id === 'canton');
+        return { x: p.raw[0] - modelCenter.x, z: p.raw[1] - modelCenter.z };
+      },
       bench: () => bench ? bench.pos : null,
     },
   });

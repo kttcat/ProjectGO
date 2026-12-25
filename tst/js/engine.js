@@ -265,6 +265,11 @@ export function ktx2DebugInfo() {
 // no extra texture memory. ?noaniso=1 rolls back for A/B.
 function applyMapAnisotropy(root) {
   if (new URLSearchParams(location.search).get('noaniso') === '1') return 0;
+  // Mobile: skip outright. The no-mipmap strip below makes it a no-op
+  // there, yet the first getMaxAnisotropy() query was a 2.5 s sync
+  // stall inside onLoaded (sandbox CPU profile, 2026-12-25), and every
+  // touched texture got needsUpdate (re-upload) for nothing.
+  if (isMobile) return 0;
   const level = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   if (level <= 1) return 0;
   const seen = new Set();

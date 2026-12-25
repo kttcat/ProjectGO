@@ -40,8 +40,15 @@ export function initCompass({ getCamYaw, showToast } = {}) {
   ].join(';');
 
   const tape = document.createElement('div');
+  // Labels fade out before the degree chip on the right, so 西南/東南
+  // never show half-cut against the chip edge (390x844 screenshot).
   tape.style.cssText = 'position:absolute;inset:0;will-change:transform';
-  bar.appendChild(tape);
+  const fade = 'linear-gradient(to right,transparent 0,#000 18px,#000 calc(100% - 62px),transparent calc(100% - 46px))';
+  const win = document.createElement('div'); // static mask window; tape scrolls inside
+  win.style.cssText = 'position:absolute;inset:0;overflow:hidden';
+  win.style.maskImage = fade; win.style.webkitMaskImage = fade;
+  win.appendChild(tape);
+  bar.appendChild(win);
 
   // Build one 360° tape; render() shifts it and wraps by re-centring
   // on the copy nearest the current heading (tape drawn 3x wide).
