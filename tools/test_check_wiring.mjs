@@ -57,6 +57,23 @@ function expect(name, files, wantPass) {
 }
 
 expect('clean fixture passes', {}, true);
+// P0-3 check 8: boot-guard present -> must load first, versioned, and
+// diag.js must still close the boot record.
+const BG_FILES = (htmlTail, diagText) => ({
+  'tst/index.html': '<script type="importmap">{"imports":{"./js/compass.js":"./js/compass.js?v=2026-12-23-fixture","./js/config.js":"./js/config.js?v=2026-12-23-fixture"}}</script><link rel="stylesheet" href="./style.css?v=2026-12-23-fixture">' + htmlTail,
+  'tst/js/boot-guard.js': '// classic\n',
+  'tst/js/diag.js': diagText,
+  'tst/js/main.js': "import { initCompass } from './compass.js';\nimport { BUILD_VERSION } from './config.js';\nimport './diag.js';\ninitCompass({});\nconsole.log(BUILD_VERSION);\n",
+});
+const DIAG_OK = 'export function m() { window.__pgBootGuard.done(); }\n';
+const IMPORTMAP_DIAG = (h) => h.replace('"./js/config.js":', '"./js/diag.js":"./js/diag.js?v=2026-12-23-fixture","./js/config.js":');
+const bg = (tail, d) => { const f = BG_FILES(tail, d); f['tst/index.html'] = IMPORTMAP_DIAG(f['tst/index.html']); return f; };
+expect('boot-guard clean order passes', bg('<script src="./js/boot-guard.js?v=2026-12-23-fixture"></script><script src="./js/crash-guard.js?v=2026-12-23-fixture"></script><script type="module" src="./js/main.js?v=2026-12-23-fixture"></script>', DIAG_OK), true);
+expect('boot-guard after crash-guard fails', bg('<script src="./js/crash-guard.js?v=2026-12-23-fixture"></script><script src="./js/boot-guard.js?v=2026-12-23-fixture"></script><script type="module" src="./js/main.js?v=2026-12-23-fixture"></script>', DIAG_OK), false);
+expect('boot-guard after main.js fails', bg('<script src="./js/crash-guard.js?v=2026-12-23-fixture"></script><script type="module" src="./js/main.js?v=2026-12-23-fixture"></script><script src="./js/boot-guard.js?v=2026-12-23-fixture"></script>', DIAG_OK), false);
+expect('boot-guard stale ?v= fails', bg('<script src="./js/boot-guard.js?v=2026-12-23-fixture"></script><script src="./js/crash-guard.js?v=2026-12-23-fixture"></script><script type="module" src="./js/main.js?v=2026-12-23-fixture"></script>'.replace('boot-guard.js?v=2026-12-23-fixture', 'boot-guard.js?v=2026-12-01-old'), DIAG_OK), false);
+expect('diag without boot done() fails', bg('<script src="./js/boot-guard.js?v=2026-12-23-fixture"></script><script src="./js/crash-guard.js?v=2026-12-23-fixture"></script><script type="module" src="./js/main.js?v=2026-12-23-fixture"></script>', 'export function m() {}\n'), false);
+
 // The 2026-12-23 compass case: import survives the merge, the call does not.
 expect('lost init wiring fails', {
   'tst/js/main.js': "import { initCompass } from './compass.js';\nimport './config.js';\n",
