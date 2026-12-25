@@ -162,8 +162,6 @@ const stage = (name, fn) => (BG && BG.enabled ? BG.stage(name, fn) : Promise.res
 function startOptional() {
   initWeather(); // gated, default off (weather.js)
   initTile5a(); // gated ?tile5a=1, default off (tile5a.js)
-  initOsmRoad(); // gated ?osmroad=0 off, default on (osm-road.js)
-  initMinimap(); // OSM minimap trial, ?minimap=0 off
 }
 
 async function boot() {
@@ -251,6 +249,7 @@ async function boot() {
   await stage('entry', () => {
   startEntry();
   initTiles(); // gated ?tiles=1, default off (tiles.js); lite 縮半徑/併發
+  initOsmRoad(); initMinimap(); // default-on, not lite-skipped
   if (!LITE || !LITE.deferOptional) startOptional();
   });
   await stage('loop', () => {
