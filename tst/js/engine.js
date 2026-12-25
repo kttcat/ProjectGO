@@ -45,6 +45,7 @@ import {
   createBench, createCar, createBike, createStall, createBed,
 } from './vehicles.js';
 import { createRoom, dressupMenuEl, inRoom } from './room.js';
+import { applyBlankFacades, blankFacadeStats } from './blank-facade.js';
 import {
   showToast, showBoundaryToast, setUICollapsed, syncSettingsUI,
   pauseOpen, settingsOpen, pauseMenuEl, settingsMenuEl,
@@ -413,6 +414,7 @@ if (DEBUG) {
     get procLoaded() { return !!procGroup; },
     get chunkStats() { return chunkStats; },
     get silhouetteLoaded() { return silhouetteLoaded; },
+    get blankFacade() { return blankFacadeStats; },
     get bryceLoaded() { return !!getBryce(); },
     // fixed camera for measurement views (spawn is the default walk view).
     // camOverride freezes the walk camera until spawn/G/reset clears it.
@@ -616,6 +618,7 @@ function onAtlasLoaded(gltf) {
     mergeAtlasBuildings(atlasModel).then((mergedGroup) => {
       if (atlasModel !== mergingModel) { if (mergedGroup) disposeModel(mergedGroup); return; }
       atlasDisplay = mergedGroup || atlasModel;
+      applyBlankFacades(atlasDisplay); // 白模修復：無貼圖白盒換程序立面
       scene.add(atlasDisplay);
       if (!mergedGroup) {
         atlasModel.traverse((o) => { if (o.isMesh) buildingMeshes.push(o); });
@@ -627,6 +630,7 @@ function onAtlasLoaded(gltf) {
     return;
   }
   atlasDisplay = atlasModel;
+  applyBlankFacades(atlasModel); // 白模修復
   scene.add(atlasModel);
   // Podium stepping (groundHeight) raycasts buildingMeshes: the atlas
   // buildings must join them, then rebuild the raycast targets.
@@ -1962,6 +1966,7 @@ function onLoaded(gltf, name) {
   frameModel();
   setStatus('準備場景…'); // frameModel already said 載入完成; not yet
   mergePatchGrey();
+  applyBlankFacades(model, (o) => o.material.name === 'PatchGrey'); // 白模修復
   buildGround();
   buildRaycastTargets();
   buildFogWalls();
