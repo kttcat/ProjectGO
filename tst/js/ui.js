@@ -27,6 +27,8 @@ import { initQuest, updateQuest, questHint, questAdvance, questStep, questSkip, 
 import { sfx, isSoundEnabled, setSoundEnabled } from './sound.js';
 import { setTrainActive } from './train.js';
 import { markFunnel, copyDiagnostics } from './diag.js';
+import { BUILD_VERSION } from './config.js';
+document.getElementById('build-version').textContent = BUILD_VERSION;
 import { nearestTalkNpc, talkToNpc } from './npc.js';
 import {
   bench, sitState, SIT_RANGE, toggleSit, car, CAR_RANGE, toggleCar,
