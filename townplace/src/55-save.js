@@ -177,18 +177,48 @@ export function shouldAutosave({ enabled = true, lastAt = 0, now = 0, gameTime =
 // itself is kept and stays manually loadable.
 export const SW_RESTORE_FLAG_KEY = 'townplace-sw-reload-restore';
 export const SW_RESTORE_FLAG_TTL_MS = 5 * 60 * 1000;
-export function encodeSwRestoreFlag(nowMs) { return String(nowMs); }
-// Reads and ALWAYS clears the flag (one-shot, even when expired or
-// malformed); returns true only for a fresh timestamp. Storage is
-// injected (sessionStorage-shaped) so test.js can assert clearing.
-export function consumeSwRestoreFlag(storage, nowMs, ttlMs = SW_RESTORE_FLAG_TTL_MS) {
+// Flag format: "<reloadMs>" (legacy-ish, no owner token) or
+// "<reloadMs>:<autosavedAt>" where autosavedAt is the slot stamp THIS
+// tab wrote in its pre-reload flush. Two visible windows reloading at
+// once both flush the shared slot; the token lets each reloaded page
+// restore only its own write instead of the other window's progress.
+export function encodeSwRestoreFlag(nowMs, ownSavedAt) {
+  return isNum(ownSavedAt) && ownSavedAt > 0 ? `${nowMs}:${ownSavedAt}` : String(nowMs);
+}
+// Reads and ALWAYS clears the flag (one-shot). Returns
+// { fresh, token } — token is the owner autosavedAt or null.
+export function consumeSwRestore(storage, nowMs, ttlMs = SW_RESTORE_FLAG_TTL_MS) {
   let raw = null;
   try { raw = storage.getItem(SW_RESTORE_FLAG_KEY); } catch {}
   try { storage.removeItem(SW_RESTORE_FLAG_KEY); } catch {}
-  const ts = Number(raw);
-  if (!raw || !Number.isFinite(ts) || ts <= 0) return false;
+  const m = /^(\d+)(?::(\d+))?$/.exec(raw || '');
+  if (!m) return { fresh: false, token: null };
+  const ts = Number(m[1]);
   const age = nowMs - ts;
-  return age >= 0 && age <= ttlMs;
+  const fresh = ts > 0 && age >= 0 && age <= ttlMs;
+  return { fresh, token: fresh && m[2] ? Number(m[2]) : null };
+}
+export function consumeSwRestoreFlag(storage, nowMs, ttlMs = SW_RESTORE_FLAG_TTL_MS) {
+  return consumeSwRestore(storage, nowMs, ttlMs).fresh;
+}
+// Restore decision after an SW reload. With an owner token the slot
+// must still hold exactly that write (another window overwrote it =>
+// do not auto-restore someone else's run; the autosave stays manually
+// loadable). Without a token (flush skipped / old page) seed match.
+export function shouldSwRestore(consumed, meta, seed) {
+  if (!consumed || !consumed.fresh || !meta || meta.seed !== seed) return false;
+  if (consumed.token == null) return true;
+  return meta.savedAt === consumed.token;
+}
+// Stale-writer guard: a tab still running an old build (SW already
+// switched to a newer version, reload deferred while hidden) must not
+// write the shared autosave slot — that stamps old-build state over a
+// newer tab's progress. It may only write while the slot still holds
+// its own last write (or is empty).
+export function staleWriteAllowed({ stale = false, slotSavedAt = null, ownLastSavedAt = 0 } = {}) {
+  if (!stale) return true;
+  if (slotSavedAt == null) return true;
+  return slotSavedAt === ownLastSavedAt;
 }
 // Label data for the load-autosave button; null on anything malformed
 // (the button then reads as no autosave instead of throwing).

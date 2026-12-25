@@ -91,6 +91,8 @@ jobs:
         run: node tools/check_wiring.mjs
       - name: Wiring negative control
         run: node tools/test_check_wiring.mjs
+      - name: Townplace SW client (simulated Safari gaps + negative controls)
+        run: node tools/test_townplace_sw_client.mjs
       - name: Version tools negative control
         run: node tools/test_version_tools.mjs
       - name: BUILD_VERSION bump guard

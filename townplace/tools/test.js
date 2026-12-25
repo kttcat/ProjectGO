@@ -504,6 +504,23 @@ let wins = 0, losses = 0, timeouts = 0;
   if (consumeSwRestoreFlag(st, t0) || st.has()) { console.log('FAIL: sw flag missing'); failures++; }
   st = fakeStorage(encodeSwRestoreFlag(t0 + 60000));
   if (consumeSwRestoreFlag(st, t0) || st.has()) { console.log('FAIL: sw flag future+clear'); failures++; }
+  // Owner token (two visible windows): restore only our own write.
+  const { consumeSwRestore, shouldSwRestore, staleWriteAllowed } = await import('../src/55-save.js');
+  st = fakeStorage(encodeSwRestoreFlag(t0, t0 - 5));
+  let c = consumeSwRestore(st, t0 + 10);
+  if (!c.fresh || c.token !== t0 - 5 || st.has()) { console.log('FAIL: sw flag token parse+clear'); failures++; }
+  if (!shouldSwRestore(c, { seed: 3, savedAt: t0 - 5 }, 3)) { console.log('FAIL: sw restore own write'); failures++; }
+  if (shouldSwRestore(c, { seed: 3, savedAt: t0 - 1 }, 3)) { console.log('FAIL: sw restore must skip other window write'); failures++; }
+  if (shouldSwRestore(c, { seed: 4, savedAt: t0 - 5 }, 3)) { console.log('FAIL: sw restore seed mismatch'); failures++; }
+  if (!shouldSwRestore({ fresh: true, token: null }, { seed: 3, savedAt: 1 }, 3)) { console.log('FAIL: sw restore tokenless compat'); failures++; }
+  st = fakeStorage(encodeSwRestoreFlag(t0, t0 - 5));
+  if (consumeSwRestore(st, t0 + SW_RESTORE_FLAG_TTL_MS + 1).fresh || shouldSwRestore(consumeSwRestore(fakeStorage(encodeSwRestoreFlag(t0, 9)), t0 + SW_RESTORE_FLAG_TTL_MS + 1), { seed: 3, savedAt: 9 }, 3)) { console.log('FAIL: sw token flag expiry'); failures++; }
+  if (!consumeSwRestoreFlag(fakeStorage(encodeSwRestoreFlag(t0, 9)), t0)) { console.log('FAIL: legacy bool api on token flag'); failures++; }
+  // Stale-writer guard (hidden old-build tab).
+  if (!staleWriteAllowed({ stale: false, slotSavedAt: 99, ownLastSavedAt: 1 })) { console.log('FAIL: fresh tab write'); failures++; }
+  if (staleWriteAllowed({ stale: true, slotSavedAt: 99, ownLastSavedAt: 1 })) { console.log('FAIL: stale tab must not overwrite newer slot'); failures++; }
+  if (!staleWriteAllowed({ stale: true, slotSavedAt: 1, ownLastSavedAt: 1 })) { console.log('FAIL: stale tab own slot'); failures++; }
+  if (!staleWriteAllowed({ stale: true, slotSavedAt: null, ownLastSavedAt: 0 })) { console.log('FAIL: stale tab empty slot'); failures++; }
 }
 {
   const { shareUrlFor } = await import('../src/60-ui.js');
