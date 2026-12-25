@@ -294,6 +294,33 @@ async function build() {
     else if (deg === 1) { addDisc(roadB, p, (nodeHalf.get(ref) || 3) * 0.85, 0.08); caps++; }
   }
 
+  // Elevated ways (layer>0, bridge): deck ribbon at layer*5.5m
+  // (ele absent in OSM extract 0/132, ASDA 2026-12-25; clearance
+  // estimate, provisional) + piers every ~25m. Separates elevated
+  // road from ground (Haiphong/Kowloon Park Drive issue).
+  const deckB = new GeoBucket(), pierB = new GeoBucket();
+  for (const w of data.ways.filter((x) => !x.tunnel && x.layer > 0)) {
+    const pts = w.refs.map((r) => nodes[r]).filter(Boolean);
+    if (pts.length < 2) continue;
+    const half = ribbonWidth(w) / 2, yOff = w.layer * 5.5;
+    for (const line of prepareLine(pts, rect)) {
+      addRibbon(deckB, line, half, yOff);
+      let carry = 0;
+      for (let i = 0; i + 1 < line.length; i++) {
+        const a = line[i], b = line[i + 1];
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        for (let d = 12.5 - carry; d < len; d += 25) {
+          const t = d / len, px = a[0] + (b[0] - a[0]) * t - modelCenter.x, pz = a[1] + (b[1] - a[1]) * t - modelCenter.z;
+          const gy = heightAt(px, pz), top = gy + yOff;
+          const c = [[-0.8,-0.8],[0.8,-0.8],[0.8,0.8],[-0.8,0.8]].map(([dx,dz]) => [pierB.vert(px+dx, gy, pz+dz), pierB.vert(px+dx, top, pz+dz)]);
+          for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; pierB.tri(c[k][0], c[n][0], c[k][1]); pierB.tri(c[n][0], c[n][1], c[k][1]); }
+        }
+        carry = (carry + len) % 25;
+      }
+    }
+  }
+  group.add(deckB.build(mat(0x3a3f45, -3), 3));
+  group.add(pierB.build(mat(0x6b7280, 0), 3));
   group.add(parkB.build(mat(0x4e7d3e, -1), 1));
   group.add(paveB.build(mat(0x848b91, -2), 2));
   group.add(pedB.build(mat(0xb8a88f, -3), 3));
