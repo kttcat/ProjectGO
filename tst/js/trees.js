@@ -10,6 +10,9 @@
 // canopies), so the whole layer costs 2 draw calls (+shadow).
 // Placement audit 2026-12-17: all 689 spots verified off road
 // cells, off footprint wall cells, outside ground-level AABBs.
+// Height gate 2026-12-25: relative to adjacent road surface
+// (<= 2m above it), replacing the absolute gy > 4 gate that
+// rejected all 689 candidates on the public page.
 // Any failure just leaves the scene treeless.
 // ============================================================
 import * as THREE from 'three';
@@ -17,6 +20,7 @@ import * as THREE from 'three';
 const SPACING = 11;      // min metres between trees
 const MAX_TREES = 700;   // hard cap, deterministic order
 const KEEP_PCT = 62;     // hash keep-rate among spaced candidates
+const MAX_ABOVE_ROAD = 2; // max metres above the adjacent road surface
 
 function hash2(x, z) {
   let h = Math.imul(x | 0, 374761393) + Math.imul(z | 0, 668265263);
@@ -69,8 +73,28 @@ export function buildStreetTrees(roadGrid, footGrid, camBoxes, heightFn) {
       const gy = heightFn(x, z);
       // heightGrid includes podium/roof tops: spots sampled there
       // floated canopies against walls (2026-12-22 phone shot).
-      // Street trees only where ground is near street level.
-      if (gy > 4) continue;
+      // Judge against the adjacent road surface, not an absolute
+      // height: the old gy > 4 gate rejected every candidate once
+      // the scene datum sat above 4m (public page trees = 0).
+      // Sampling: the 4-neighbour road cells only (one 2m cell
+      // away, the same cells that qualified the spot as sidewalk
+      // edge); at least 1 finite road height is required, and a
+      // spot with no finite sample is excluded (fallback: no
+      // tree rather than an unverified one). The lowest sample
+      // is the conservative reference — a spot more than
+      // MAX_ABOVE_ROAD above it is on a podium/platform/roof,
+      // not a sidewalk. Known distortion: on a slope the lowest
+      // neighbour sits downhill, so a steep sidewalk can read
+      // up to ~2m above it and be excluded; that errs toward
+      // fewer trees, never toward roof trees. gy (terrainHeight)
+      // and road heights share the scene datum in metres —
+      // candidate diffs centre near 0 (measured 2026-12-25).
+      const roadYs = [i - 1, i + 1, i - g.nx, i + g.nx]
+        .filter((j) => bit(g.cover, j))
+        .map((j) => g.heights[j])
+        .filter(Number.isFinite);
+      if (!roadYs.length) continue;
+      if (gy - Math.min(...roadYs) > MAX_ABOVE_ROAD) continue;
       spots.push({ x, z, y: gy, s: 0.8 + r * 0.55, rot: r * Math.PI * 2, tone: hash2(ix + 7, iz + 13) });
     }
   }
