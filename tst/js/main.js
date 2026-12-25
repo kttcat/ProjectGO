@@ -162,7 +162,7 @@ const stage = (name, fn) => (BG && BG.enabled ? BG.stage(name, fn) : Promise.res
 function startOptional() {
   initWeather(); // gated, default off (weather.js)
   initTile5a(); // gated ?tile5a=1, default off (tile5a.js)
-  initOsmRoad(); // gated ?osmroad=1, default off (osm-road.js)
+  initOsmRoad(); // gated ?osmroad=0 off, default on (osm-road.js)
   initMinimap(); // OSM minimap trial, ?minimap=0 off
 }
 
