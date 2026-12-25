@@ -63,7 +63,11 @@ pois:
     kind: checkin
   - id: canton
     name: { zh-Hant: 廣東道, en: Canton Road }
-    raw: [-258, 190]
+    # On the OSM Canton Road centreline (osm-4d.json way 廣東道), road
+    # cell, 8 m from walls, >40 m from water: tools/check_fast_travel.mjs.
+    # [-258, 190] (sign anchor) was 1 m from a wall and ~100 m west of
+    # the OSM centreline; [-266, 465] before that was harbour water.
+    raw: [-144, 230]
     radiusM: 40
     kind: checkin
   - id: haiphong

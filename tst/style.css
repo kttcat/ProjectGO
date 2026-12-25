@@ -235,9 +235,12 @@
     .swatch { width: 44px; height: 44px; }
     #help { bottom: calc(210px + env(safe-area-inset-bottom)); white-space: normal; max-width: 92vw; text-align: center; }
     #toast { bottom: calc(160px + env(safe-area-inset-bottom)); white-space: normal; max-width: 92vw; text-align: center; }
-    #prompt-bar { bottom: calc(360px + env(safe-area-inset-bottom)); }
+    /* 2026-12-25: 360px 槽位在 390x844 直向正好落在第三人稱角色身上
+       （膠囊壓住角色，截圖親看）；改放頂部 credit 下方。credit 在 360px
+       寬時底緣約 118px，留 8px。事件卡同時出現時再往下一格。 */
+    #prompt-bar { bottom: auto; top: calc(126px + env(safe-area-inset-top)); }
     #interact-row { bottom: calc(300px + env(safe-area-inset-bottom)); }
-    #event-card { bottom: auto; top: calc(104px + env(safe-area-inset-top)); } /* below credit */
+    #event-card { bottom: auto; top: calc(186px + env(safe-area-inset-top)); } /* below credit + prompt bar */
     /* 📷 / 🧭 原以 inline style 疊在右側 手機/回地面 欄（bottom 96/148），
        觸控版移到左側搖桿（頂緣 140px）上方，右欄只留 手機/收合/回地面 */
     #photoBtn { left: max(20px, env(safe-area-inset-left)) !important; right: auto !important; bottom: calc(156px + env(safe-area-inset-bottom)) !important; }

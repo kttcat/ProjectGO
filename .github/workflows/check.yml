@@ -97,6 +97,11 @@ jobs:
         working-directory: townplace
         run: node tools/route-validation.js
 
+      - name: Fast-travel POIs on dry walkable ground
+        run: node tools/check_fast_travel.mjs
+      - name: Fast-travel guard negative control
+        run: node tools/test_check_fast_travel.mjs
+
       - name: Wiring check
         run: node tools/check_wiring.mjs
       - name: Wiring negative control
