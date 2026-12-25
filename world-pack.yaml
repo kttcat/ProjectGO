@@ -1,4 +1,7 @@
 # Townplace world-pack — The Seed ecosystem world pack #002.
+# CANONICAL COPY: this root world-pack.yaml is the single source of truth.
+# world-pack/world-pack.yaml is a byte-identical mirror for pack-local
+# tooling (validate_pack.py reads it); edit this file, then re-copy.
 # Schema: waterdolphinkiller/the-seed kernel/world-pack.schema.yaml
 #         + templates/world-pack.yaml (checked 2026-12-19, main b1a9a9b).
 # Public name is Townplace; ProjectGO is the repository name only.

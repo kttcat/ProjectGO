@@ -1,0 +1,30 @@
+# Sensory-bus style environment. Schema source: the-seed templates/environment.yaml
+# PROVISIONAL: every value below is a placeholder, NOT measured from the
+# live Tsim Sha Tsui build and NOT copied from zone-01 as a measurement.
+# Replace with measured values before treating any of this as fact.
+schema: "the-seed/sensory-bus/v1"
+zone_id: "zone-02-tst"
+zone_name: "Tsim Sha Tsui Demonstration City"
+diameter_km: 1.2  # provisional, from the 750 x 1200 m map extent in README.md
+gravity_g: 1.0
+
+atmosphere:  # provisional, unmeasured
+  temperature_c: 26.0
+  humidity_pct: 78
+  wind_speed_ms: 4.0
+  wind_direction: "SE"
+
+sight:  # provisional, unmeasured
+  sky_preset: "rayleigh_clear"
+  fog_density: 0.0022
+
+hearing:  # provisional, unmeasured
+  acoustic_profile: "urban_harbour"
+  layers: ["harbour_water", "city_traffic", "ferry_horn"]
+
+touch:  # provisional, unmeasured
+  ground_materials: ["pavement_stone", "asphalt_road", "harbour_deck"]
+  surface_friction: 0.8
+
+smell:  # provisional, unmeasured
+  primary_notes: ["sea_salt", "warm_asphalt", "street_food"]
