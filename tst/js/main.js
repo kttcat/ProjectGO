@@ -46,6 +46,7 @@ import { initWeather, updateWeather } from './weather.js';
 import { initTile5a } from './tile5a.js';
 import { initTiles } from './tiles.js';
 import { initOsmRoad } from './osm-road.js';
+import { initMinimap } from './minimap.js';
 import { initSound } from './sound.js';
 import { initGamepad, updateGamepad } from './gamepad.js';
 import { initPhoto } from './photo.js';
@@ -162,6 +163,7 @@ function startOptional() {
   initWeather(); // gated, default off (weather.js)
   initTile5a(); // gated ?tile5a=1, default off (tile5a.js)
   initOsmRoad(); // gated ?osmroad=1, default off (osm-road.js)
+  initMinimap(); // OSM minimap trial, ?minimap=0 off
 }
 
 async function boot() {
