@@ -14,7 +14,7 @@
 // -modelCenter offset as the city model. Map data: HKSAR Lands
 // Department 3D-BIT00 via CSDI (credit line already in index.html).
 import * as THREE from 'three';
-import { scene, loader, params, isMobile, setCityVisible, expandPlayableBounds, setTileCollisionBoxes } from './engine.js';
+import { scene, loader, params, isMobile, liteProfile, setCityVisible, expandPlayableBounds, setTileCollisionBoxes } from './engine.js';
 import { model, modelCenter, charPos } from './state.js';
 import { R2_BASE } from './config.js';
 import { disposeGroup } from './dispose.js';
@@ -39,7 +39,8 @@ const NEIGHBORS = {
   '25D': ['5B', '21C', '25C'], '21C': ['25D', '1A'],
   '25C': ['5A', '25D', '24D'], '24D': ['4B', '25C'],
 };
-const LOAD_R = 120, UNLOAD_R = 200, PIN_R = UNLOAD_R + 120;
+// P0-3: lite 1/2 縮載入半徑（120→90→60m），卸載保持 80m 遲滯帶。
+const LOAD_R = liteProfile ? liteProfile.tileLoadRadius : 120, UNLOAD_R = LOAD_R + 80, PIN_R = UNLOAD_R + 120;
 const distToRect = (x, z, [x0, z0, x1, z1]) =>
   Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
 
@@ -48,7 +49,7 @@ const loading = new Set();
 // #272: cap concurrent tile downloads at 2 (nearest first) so a
 // boundary crossing cannot fire every want tile at once; failed
 // loads back off exponentially instead of retrying every 500ms tick.
-const MAX_CONCURRENT = 2;
+const MAX_CONCURRENT = liteProfile ? liteProfile.tileConcurrency : 2;
 let currentWant = new Set(); // tiles within LOAD_R at last step()
 const queue = []; // pending names, nearest first
 const retry = new Map(); // name -> { attempts, nextAt }
