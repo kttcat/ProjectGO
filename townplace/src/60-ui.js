@@ -3,7 +3,7 @@
 import { contentBuildings, needProgress, facilities, populationCap, canUpgradeStage, purifyNote, orderBuild, unlockExpansion, upgradeRoad, acceptCommission, commissionReady, buildCost, recommendedAction, hasBridge, milestoneProgress, woodCapFor, ROAD_COSTS, MAX_FARMS, MAX_HOUSES, FACILITY_PREREQS } from './20-econ.js';
 import { purificationRite } from './15-region.js';
 import { funnelMark } from './66-funnel.js';
-import { serializeGame, applySave, storageGet, storageSet, healthGet, exportSaveText, importSaveText, autosaveKeyFor, serializeAutosave, shouldAutosave, autosaveMeta, consumeSwRestoreFlag } from './55-save.js';
+import { serializeGame, applySave, storageGet, storageSet, healthGet, exportSaveText, importSaveText, autosaveKeyFor, serializeAutosave, shouldAutosave, autosaveMeta, consumeSwRestore, shouldSwRestore, staleWriteAllowed } from './55-save.js';
 import { parseHealthInput, applyHealth, isHealthActive } from './25-health.js';
 import { cyclePart, cycleColor } from './35-doll.js';
 import { healthLine } from './25-health.js';
@@ -216,11 +216,19 @@ export function setupConsole(ctx) {
   const autosaveEnabled = new URLSearchParams(location.search).get('noautosave') !== '1';
   const autosaveKey = autosaveKeyFor(saveKey);
   let lastAutosaveAt = 0;
+  // Stamp of the slot as last written by THIS tab (staleWriteAllowed).
+  let ownSlotSavedAt = 0;
+  // index.html sets this when the SW controller moved to a newer build
+  // while this tab still runs old modules (hidden-tab deferred reload).
+  let swStale = false;
   const writeAutosave = (force = false, bypassMinGameTime = false) => {
     const now = Date.now();
-    if (!shouldAutosave({ enabled: autosaveEnabled, lastAt: force ? 0 : lastAutosaveAt, now, gameTime: econ.time, bypassMinGameTime })) return;
-    if (storageSet(serializeAutosave(effectiveSeed, island, econ, villagers, seedLabel, now), autosaveKey)) lastAutosaveAt = now;
+    if (!shouldAutosave({ enabled: autosaveEnabled, lastAt: force ? 0 : lastAutosaveAt, now, gameTime: econ.time, bypassMinGameTime })) return 0;
+    if (!staleWriteAllowed({ stale: swStale, slotSavedAt: autosaveMeta(storageGet(autosaveKey))?.savedAt ?? null, ownLastSavedAt: ownSlotSavedAt })) return 0;
+    if (storageSet(serializeAutosave(effectiveSeed, island, econ, villagers, seedLabel, now), autosaveKey)) { lastAutosaveAt = now; ownSlotSavedAt = now; return now; }
+    return 0;
   };
+  window.addEventListener('townplace-sw-stale', () => { swStale = true; });
   if (autosaveEnabled) {
     setInterval(() => writeAutosave(), 5000);
     document.addEventListener('visibilitychange', () => { if (document.hidden) writeAutosave(true); });
@@ -228,7 +236,12 @@ export function setupConsole(ctx) {
     // SW update reload (index.html dispatches before location.reload):
     // flush explicitly instead of relying on pagehide firing during
     // reload (unverified on Safari), bypassing the fresh-run guard.
-    window.addEventListener('townplace-sw-prereload', () => writeAutosave(true, true));
+    // detail.savedAt reports the stamp back synchronously so the
+    // restore flag can carry an owner token (two-window race).
+    window.addEventListener('townplace-sw-prereload', (e) => {
+      const at = writeAutosave(true, true);
+      if (e && e.detail && at) e.detail.savedAt = at;
+    });
   }
   // Achievement album: cross-run, own storage key. Seeded silently
   // at setup and after load/import so a loaded save never replays a
@@ -553,9 +566,9 @@ export function setupConsole(ctx) {
       swRestoreChecked = true;
       // One-shot + expiry: consumeSwRestoreFlag always clears the
       // flag; a stale/legacy flag does not restore (autosave kept).
-      const swReload = consumeSwRestoreFlag(sessionStorage, Date.now());
-      const meta = swReload && autosaveEnabled ? autosaveMeta(storageGet(autosaveKey)) : null;
-      if (meta && meta.seed === effectiveSeed) loadFromRaw(storageGet(autosaveKey), '🔄 已更新並還原進度');
+      const swReload = consumeSwRestore(sessionStorage, Date.now());
+      const meta = swReload.fresh && autosaveEnabled ? autosaveMeta(storageGet(autosaveKey)) : null;
+      if (shouldSwRestore(swReload, meta, effectiveSeed)) loadFromRaw(storageGet(autosaveKey), '🔄 已更新並還原進度');
     }
     const savedRaw = storageGet(saveKey);
     setButton('load', '📂 讀檔', savedRaw ? '' : '無存檔', () => loadFromRaw(storageGet(saveKey), '已讀檔'), groupSystemEl);

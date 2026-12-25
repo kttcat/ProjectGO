@@ -296,6 +296,17 @@ let buildVersion = null;
     if (!html.includes('controllerchange') || !html.includes('hadController') || !html.includes('townplace-sw-reload-restore') || !html.includes('pendingReload')) {
       problems.push('townplace/index.html: SW update must reload once on controllerchange, guarded by hadController, and flag sessionStorage restore, hidden tabs defer via pendingReload (no first-install loop, no multi-tab autosave race)');
     }
+    // Safari hardening (docs/townplace-sw-safari.md): each token is one
+    // guard; removing any reopens a known gap.
+    const safari = [
+      ['pageshow', 'bfcache restore gets no controllerchange; re-check on pageshow'],
+      ['persisted', 'pageshow must branch on e.persisted (bfcache) and reset reloading'],
+      ['townplace-sw-stale', 'hidden old-build tab must go autosave read-only (mixed version stamp)'],
+      ['getRegistration', 'stale tab must reuse registration, never register old SW_URL (downgrade)'],
+      ['detail.savedAt', 'restore flag must carry own autosave token (two visible windows race)'],
+    ];
+    for (const [tok, why] of safari) if (!html.includes(tok)) problems.push(`townplace/index.html: missing '${tok}' — ${why}`);
+    if (!/cache:\s*'reload'/.test(sw)) problems.push("townplace/sw.js: precache must use cache:'reload' (Safari HTTP cache can feed old index.html into a new shell)");
   }
 }
 

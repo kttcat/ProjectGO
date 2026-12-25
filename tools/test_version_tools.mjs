@@ -53,8 +53,8 @@ expect('townplace/tools change needs no bump', (d) => write(d, { 'townplace/tool
     'townplace/src/60-ui.js': "import { funnelMark } from './66-funnel.js';\nfunnelMark();\nexport {};\n",
     'townplace/src/66-funnel.js': 'export function funnelMark() {}\n',
     'townplace/src/90-main.js': "import './60-ui.js';\nimport './00-util.js';\n",
-    'townplace/index.html': `<script type="importmap">{\n "imports": {\n  "./src/00-util.js": "./src/00-util.js?v=${old}",\n  "./src/60-ui.js": "./src/60-ui.js?v=${old}"\n }\n}</script><script type="module" src="./src/90-main.js?v=${old}"></script><script>navigator.serviceWorker.register('./sw.js?v=${old}'); const hadController=1; let pendingReload; 'controllerchange'; 'townplace-sw-reload-restore'</script>`,
-    'townplace/sw.js': `const CACHE = 'townplace-shell-${old}';\nconst SHELL = [\n  './index.html',\n  './manifest.webmanifest',\n  './src/00-util.js?v=${old}',\n];\nself.skipWaiting(); self.clients.claim();\n`,
+    'townplace/index.html': `<script type="importmap">{\n "imports": {\n  "./src/00-util.js": "./src/00-util.js?v=${old}",\n  "./src/60-ui.js": "./src/60-ui.js?v=${old}"\n }\n}</script><script type="module" src="./src/90-main.js?v=${old}"></script><script>navigator.serviceWorker.register('./sw.js?v=${old}'); const hadController=1; let pendingReload; 'controllerchange'; 'townplace-sw-reload-restore'; 'pageshow persisted townplace-sw-stale getRegistration detail.savedAt'</script>`,
+    'townplace/sw.js': `const CACHE = 'townplace-shell-${old}';\nconst SHELL = [\n  './index.html',\n  './manifest.webmanifest',\n  './src/00-util.js?v=${old}',\n];\ncache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })));\nself.skipWaiting(); self.clients.claim();\n`,
   });
   const guard = join(here, 'check_wiring.mjs');
   const before = sh(d, 'node', [guard, d]);

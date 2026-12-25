@@ -10,12 +10,16 @@ import { fileURLToPath } from 'node:url';
 const guard = join(dirname(fileURLToPath(import.meta.url)), 'check_wiring.mjs');
 let failures = 0;
 
+const SAFARI_HTML = "; addEventListener('pageshow',e=>{if(e.persisted)reloading=false}); dispatchEvent(new Event('townplace-sw-stale')); navigator.serviceWorker.getRegistration(); const flag=detail.savedAt;";
+const CLEAN_SW = "const CACHE = 'townplace-shell-2026-12-23-town-fixture'; const SHELL = ['./index.html', './manifest.webmanifest', './src/00-util.js?v=2026-12-23-town-fixture', './src/60-ui.js?v=2026-12-23-town-fixture', './src/90-main.js?v=2026-12-23-town-fixture']; cache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))); self.skipWaiting(); self.clients.claim();\n";
+const BASE_TOWN_HTML = '<script type="importmap">{"imports":{"./src/00-util.js":"./src/00-util.js?v=2026-12-23-town-fixture","./src/60-ui.js":"./src/60-ui.js?v=2026-12-23-town-fixture"}}</script><script type="module" src="./src/90-main.js?v=2026-12-23-town-fixture"></script><script>navigator.serviceWorker.register(\'./sw.js?v=2026-12-23-town-fixture\'); const hadController=!!navigator.serviceWorker.controller; let pendingReload=false; navigator.serviceWorker.addEventListener(\'controllerchange\',()=>{if(hadController){sessionStorage.setItem(\'townplace-sw-reload-restore\',\'1\');location.reload()}})';
+
 function fixture(files) {
   const dir = mkdtempSync(join(tmpdir(), 'wiring-'));
   const base = {
     'tst/index.html': '<script type="importmap">{"imports":{"./js/compass.js":"./js/compass.js?v=2026-12-23-fixture","./js/config.js":"./js/config.js?v=2026-12-23-fixture"}}</script><link rel="stylesheet" href="./style.css?v=2026-12-23-fixture"><script src="./js/crash-guard.js?v=2026-12-23-fixture"></script><script type="module" src="./js/main.js?v=2026-12-23-fixture"></script>',
-    'townplace/index.html': '<script type="importmap">{"imports":{"./src/00-util.js":"./src/00-util.js?v=2026-12-23-town-fixture","./src/60-ui.js":"./src/60-ui.js?v=2026-12-23-town-fixture"}}</script><script type="module" src="./src/90-main.js?v=2026-12-23-town-fixture"></script><script>navigator.serviceWorker.register(\'./sw.js?v=2026-12-23-town-fixture\'); const hadController=!!navigator.serviceWorker.controller; let pendingReload=false; navigator.serviceWorker.addEventListener(\'controllerchange\',()=>{if(hadController){sessionStorage.setItem(\'townplace-sw-reload-restore\',\'1\');location.reload()}})</script>',
-    'townplace/sw.js': "const CACHE = 'townplace-shell-2026-12-23-town-fixture'; const SHELL = ['./index.html', './manifest.webmanifest', './src/00-util.js?v=2026-12-23-town-fixture', './src/60-ui.js?v=2026-12-23-town-fixture', './src/90-main.js?v=2026-12-23-town-fixture']; self.skipWaiting(); self.clients.claim();\n",
+    'townplace/index.html': '<script type="importmap">{"imports":{"./src/00-util.js":"./src/00-util.js?v=2026-12-23-town-fixture","./src/60-ui.js":"./src/60-ui.js?v=2026-12-23-town-fixture"}}</script><script type="module" src="./src/90-main.js?v=2026-12-23-town-fixture"></script><script>navigator.serviceWorker.register(\'./sw.js?v=2026-12-23-town-fixture\'); const hadController=!!navigator.serviceWorker.controller; let pendingReload=false; navigator.serviceWorker.addEventListener(\'controllerchange\',()=>{if(hadController){sessionStorage.setItem(\'townplace-sw-reload-restore\',\'1\');location.reload()}})' + SAFARI_HTML + '</script>',
+    'townplace/sw.js': CLEAN_SW,
     'townplace/src/00-util.js': "export const BUILD_VERSION = '2026-12-23-town-fixture';\n",
     'tst/js/crash-guard.js': '// classic script\n',
     'tst/js/compass.js': 'export function initCompass() {}\n',
@@ -126,6 +130,12 @@ expect('townplace sw reload without multitab defer fails', {
 expect('townplace sw without update lifecycle fails', {
   'townplace/index.html': '<script type="importmap">{"imports":{"./src/00-util.js":"./src/00-util.js?v=2026-12-23-town-fixture","./src/60-ui.js":"./src/60-ui.js?v=2026-12-23-town-fixture"}}</script><script type="module" src="./src/90-main.js?v=2026-12-23-town-fixture"></script><script>navigator.serviceWorker.register(\'./sw.js?v=2026-12-23-town-fixture\')</script>',
 }, false);
+
+// Safari hardening negative controls: drop one guard token each.
+for (const [tok, label] of [['pageshow', 'bfcache pageshow'], ['persisted', 'pageshow persisted'], ['townplace-sw-stale', 'hidden stale tab read-only'], ['getRegistration', 'stale tab downgrade'], ['detail.savedAt', 'two-window owner token']]) {
+  expect(`townplace safari guard missing ${label} fails`, { 'townplace/index.html': BASE_TOWN_HTML + SAFARI_HTML.split(tok).join('x') + '</script>' }, false);
+}
+expect("townplace sw precache without cache:'reload' fails", { 'townplace/sw.js': CLEAN_SW.replace("{ cache: 'reload' }", '{}') }, false);
 
 if (failures) { console.error(`${failures} wiring-guard test(s) failed`); process.exit(1); }
 console.log('wiring-guard tests: all pass');
