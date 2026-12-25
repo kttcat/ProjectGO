@@ -8,16 +8,19 @@
 // With --against, also prints added/removed cell counts vs the old mask
 // (grid geometry must match).
 // With --roads, also counts road cells blocked by the footprint (roadBlk)
-// and their 8-connectivity clusters, and fails if roadBlk rises above the
-// baseline below (only decreases allowed). Cluster count is reported, not
-// capped: clearing cells can split one cluster into two, so a cap would
-// block legitimate fixes. Exit 1 on any inconsistency.
+// and their clusters, and diffs the overlap cell set against
+// road-blk-baseline.json beside this script: any overlap cell not in the
+// baseline fails, even if the total decreases (a net drop must not hide
+// newly blocked cells). Cluster count is reported, not capped: clearing
+// cells can split one cluster into two, so a cap would block legitimate
+// fixes. 8-connectivity merges clusters that touch only diagonally, so
+// clusters4 is printed alongside; neither is capped. Exit 1 on failure.
 import fs from 'node:fs';
 
-// Baseline measured on main data (2026-12-25): roadBlk 1205 cells in
-// 96 clusters (8-connectivity; 4-connectivity gives 136). Lower this
-// number when a fix lands; never raise it to make the check pass.
-const ROAD_BLK_BASELINE = 1205;
+// Baseline pinned in road-blk-baseline.json: measured 2026-12-25 on main
+// bf1b1cd (collision blob 97eb43f, roads blob ba972f1): roadBlk 1205
+// cells, 96 clusters at 8-connectivity, 136 at 4-connectivity. The cell
+// list only shrinks as fixes land; never add cells to make it pass.
 
 const args = process.argv.slice(2);
 const againstIdx = args.indexOf('--against');
@@ -116,36 +119,72 @@ if (roadsPath) {
     if (cx < 0 || cx >= cur.d.nx || cz < 0 || cz >= cur.d.nz) continue;
     if (bit(cur.bytes, cz * cur.d.nx + cx)) overlap.add(cz * cur.d.nx + cx);
   }
-  // 8-connectivity clusters of blocked road cells.
-  const seen = new Set(), sizes = [];
-  let largest = null;
-  for (const start of overlap) {
-    if (seen.has(start)) continue;
-    const stack = [start]; seen.add(start);
-    let n = 0, sx = 0, sz = 0;
-    while (stack.length) {
-      const i = stack.pop(), x = i % cur.d.nx, z = (i / cur.d.nx) | 0;
-      n++; sx += x; sz += z;
-      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-        if (!dx && !dz) continue;
-        const jx = x + dx, jz = z + dz;
-        if (jx < 0 || jx >= cur.d.nx || jz < 0 || jz >= cur.d.nz) continue;
-        const j = jz * cur.d.nx + jx;
-        if (overlap.has(j) && !seen.has(j)) { seen.add(j); stack.push(j); }
+  const clustersOf = (cells, conn) => {
+    const seen = new Set(), out = [];
+    for (const start of cells) {
+      if (seen.has(start)) continue;
+      const stack = [start]; seen.add(start); const members = [];
+      while (stack.length) {
+        const i = stack.pop(), x = i % cur.d.nx, z = (i / cur.d.nx) | 0;
+        members.push(i);
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dz) continue;
+          if (conn === 4 && Math.abs(dx) + Math.abs(dz) !== 1) continue;
+          const jx = x + dx, jz = z + dz;
+          if (jx < 0 || jx >= cur.d.nx || jz < 0 || jz >= cur.d.nz) continue;
+          const j = jz * cur.d.nx + jx;
+          if (cells.has(j) && !seen.has(j)) { seen.add(j); stack.push(j); }
+        }
       }
+      out.push(members);
     }
-    sizes.push(n);
-    if (!largest || n > largest.n)
-      largest = { n, x: cur.d.originX + (sx / n + 0.5) * cur.d.cell,
-                  z: cur.d.originZ + (sz / n + 0.5) * cur.d.cell };
+    return out.sort((a, b) => b.length - a.length);
+  };
+  const cl8 = clustersOf(overlap, 8), cl4 = clustersOf(overlap, 4);
+  const centroid = members => {
+    let sx = 0, sz = 0;
+    for (const i of members) { sx += i % cur.d.nx; sz += (i / cur.d.nx) | 0; }
+    return [cur.d.originX + (sx / members.length + 0.5) * cur.d.cell,
+            cur.d.originZ + (sz / members.length + 0.5) * cur.d.cell];
+  };
+  const cellXY = i => [cur.d.originX + (i % cur.d.nx + 0.5) * cur.d.cell,
+                       cur.d.originZ + (((i / cur.d.nx) | 0) + 0.5) * cur.d.cell];
+  console.log(`align cell=${cur.d.cell}m collision ${cur.d.nx}x${cur.d.nz} ` +
+    `origin=(${cur.d.originX}, ${cur.d.originZ}) roads ${r.nx}x${r.nz} ` +
+    `origin=(${r.originX}, ${r.originZ}) offset=(${dxF}, ${dzF}) cells`);
+  console.log(`roads ${roadsPath} v${r.version}: roadCells=${r.roadCells} ` +
+    `roadBlk=${overlap.size} clusters8=${cl8.length} clusters4=${cl4.length} ` +
+    `largest8=${cl8.length ? `${cl8[0].length} cells @ (${centroid(cl8[0]).map(v => v.toFixed(1)).join(', ')})` : 'none'}`);
+
+  const basePath = new URL('./road-blk-baseline.json', import.meta.url);
+  const base = JSON.parse(fs.readFileSync(basePath, 'utf8'));
+  if (base.cell !== cur.d.cell || base.nx !== cur.d.nx || base.nz !== cur.d.nz ||
+      base.originX !== cur.d.originX || base.originZ !== cur.d.originZ) {
+    console.error('FAIL baseline grid geometry differs from collision grid; ' +
+      'regenerate the baseline deliberately, do not reuse cell indices');
+    process.exit(1);
   }
-  sizes.sort((a, b) => b - a);
-  console.log(`roads ${roadsPath}: roadCells=${r.roadCells} roadBlk=${overlap.size} ` +
-    `(baseline <=${ROAD_BLK_BASELINE}) clusters8=${sizes.length} ` +
-    `largest=${largest ? `${largest.n} cells @ (${largest.x.toFixed(1)}, ${largest.z.toFixed(1)})` : 'none'}`);
-  if (overlap.size > ROAD_BLK_BASELINE) {
-    console.error(`FAIL roadBlk ${overlap.size} > baseline ${ROAD_BLK_BASELINE}: ` +
-      'new road cells are blocked by collision; fix the mask, do not raise the baseline');
+  const baseCells = new Set(base.cells);
+  const added = [...overlap].filter(i => !baseCells.has(i)).sort((a, b) => a - b);
+  const removed = [...baseCells].filter(i => !overlap.has(i)).sort((a, b) => a - b);
+  console.log(`baseline ${base.sourceCommit.slice(0, 7)} (${base.measured}): ` +
+    `roadBlk ${base.roadBlk} -> ${overlap.size}, removed ${removed.length}, added ${added.length}`);
+  if (removed.length)
+    console.log(`removed cells (fix landed; shrink baseline in same PR): ` +
+      removed.slice(0, 20).map(i => `(${cellXY(i).map(v => v.toFixed(0)).join(',')})`).join(' ') +
+      (removed.length > 20 ? ` ... +${removed.length - 20} more` : ''));
+  if (added.length) {
+    const addedSet = new Set(added);
+    console.error(`FAIL ${added.length} newly blocked road cell(s) not in baseline:`);
+    for (const i of added.slice(0, 20))
+      console.error(` - cell ${i} @ (${cellXY(i).map(v => v.toFixed(1)).join(', ')})`);
+    if (added.length > 20) console.error(` - ... +${added.length - 20} more`);
+    for (const members of cl8) {
+      const nNew = members.filter(i => addedSet.has(i)).length;
+      if (nNew) console.error(` - in cluster8 of ${members.length} cells @ ` +
+        `(${centroid(members).map(v => v.toFixed(1)).join(', ')}): ${nNew} new`);
+    }
+    console.error('Fix the mask; do not add cells to the baseline to pass.');
     process.exit(1);
   }
 }
