@@ -18,7 +18,7 @@ Play in your browser, no install:
 - 🚶🚗✈️ Walk, drive, fly (cars, motorcycles)
 - 🍜🛏 Eat, sleep, wander; a room, outfits, NPCs, a dog
 - ☀️🌙 Day/night, real sun position
-- 🎚 Quality: Full / Lite / uLite
+- 🎚 Quality: Full / Lite (uLite = load-failure fallback)
 
 ⌨️ WASD move · Shift run · Space fly · F vehicle · E interact · J punch
 
@@ -50,7 +50,7 @@ The city-specific parts live in data, not engine code. To point the demo at anot
 
 1. **Fork and publish.** Fork this repo and enable GitHub Pages on your fork; the demo runs as static files, no build step.
 2. **Rebake the city data.** Prepare your city's building/terrain GLBs plus `roads.json`, `buildings-collision.json`, and `buildings-aabb.json` in the same shapes as the Tsim Sha Tsui pack, and host the GLBs on your own static host (they are not stored in the repo). There is no one-click importer yet — this step is manual data work, and the licence/redistribution terms of your source data are yours to verify.
-3. **Declare the city in `tst/manifest.yaml`.** Set the city id/name, `source` licence and attribution, `origin`/`spawn` coordinates, `assets.baseUrl`, POIs, and signs (schema: [`docs/manifest-schema.md`](docs/manifest-schema.md)), then check it with `python3 tools/validate_pack.py tst/manifest.yaml`. The engine reads the manifest at load and falls back to built-in defaults if it fails.
+3. **Declare the city in `tst/manifest.yaml`.** Set the city id/name, `source` licence and attribution, `origin`/`spawn` coordinates, `assets.baseUrl`, POIs, and signs (schema: [`docs/manifest-schema.md`](docs/manifest-schema.md)), then check it with `python3 tools/validate_pack.py tst/manifest.yaml tst/quest.yaml`. The engine reads the manifest at load and falls back to built-in defaults if it fails.
 
 ## Tech
 
@@ -90,7 +90,7 @@ Bug or idea: [Issues](https://github.com/kttcat/ProjectGO/issues) / [Discussions
 - 🚶🚗✈️ 步行、開車、飛行（汽車、摩托車）
 - 🍜🛏 吃飯、睡覺、閒逛；有房間、換裝、NPC、一隻狗
 - ☀️🌙 日夜循環，太陽位置依真實位置
-- 🎚 畫質三檔：Full／Lite／uLite
+- 🎚 畫質兩檔：Full／Lite（uLite為載入失敗降級）
 
 ⌨️ WASD 移動 · Shift 奔跑 · Space 飛行 · F 上下車 · E 互動 · J 出拳
 
@@ -102,7 +102,7 @@ Bug or idea: [Issues](https://github.com/kttcat/ProjectGO/issues) / [Discussions
 
 示範世界目前包含：
 
-- 🌾 **村落循環**：採集、建造、季節。❄️ 冬天食物消耗較多，淨化可減半懲罰。
+- 🌾 **村落循環**：採集、建造、季節。❄️ 冬天食物交付0.6倍，淨化可減半懲罰。
 - ⛩️ **神社＋神道島**：營火後建造神社；造訪流程與 DNA 卡已完成。
 - ❤️ **健康（可選）**：Apple 健康經 iOS 捷徑同步換加成。不計入勝負，不連結也能玩。
 - 🏔 **遠景**：三層景深（深圳灣剪影、主島霧層；神社那一層製作中）。
@@ -122,7 +122,7 @@ Bug or idea: [Issues](https://github.com/kttcat/ProjectGO/issues) / [Discussions
 
 1. **Fork 並發佈。** Fork 這個 repo，在你的 fork 開 GitHub Pages；demo 是純靜態檔案，沒有 build 步驟。
 2. **重烤城市資料。** 準備你城市的建築／地形 GLB，以及同格式的 `roads.json`、`buildings-collision.json`、`buildings-aabb.json`，GLB 放你自己的靜態主機（不進 repo）。目前沒有一鍵匯入工具——這一步是手動資料工作，來源資料的授權與再分發條款要自己核實。
-3. **在 `tst/manifest.yaml` 宣告城市。** 填城市 id／名稱、`source` 授權與標示、`origin`／`spawn` 座標、`assets.baseUrl`、POI 與標示牌（schema 見 [`docs/manifest-schema.md`](docs/manifest-schema.md)），再跑 `python3 tools/validate_pack.py tst/manifest.yaml` 驗證。引擎載入時讀 manifest，失敗會降級用內建預設。
+3. **在 `tst/manifest.yaml` 宣告城市。** 填城市 id／名稱、`source` 授權與標示、`origin`／`spawn` 座標、`assets.baseUrl`、POI 與標示牌（schema 見 [`docs/manifest-schema.md`](docs/manifest-schema.md)），再跑 `python3 tools/validate_pack.py tst/manifest.yaml tst/quest.yaml` 驗證。引擎載入時讀 manifest，失敗會降級用內建預設。
 
 ## 技術
 
