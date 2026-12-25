@@ -231,6 +231,7 @@ async function boot() {
     render: () => ({ calls: renderer.info.render.calls,
                      triangles: renderer.info.render.triangles }),
     ktx2: () => ktx2DebugInfo(),
+    player: () => stateMod.modelCenter ? { raw: [Math.round((charPos.x+stateMod.modelCenter.x)*10)/10, Math.round((charPos.z+stateMod.modelCenter.z)*10)/10], y: Math.round(charPos.y*10)/10 } : null,
   });
   });
   await stage('extras', () => {
