@@ -1,0 +1,87 @@
+# 尖沙咀空間拓撲與座標規格（TST Spatial Map Spec）
+# 學 SAO repo floors/floor-007/map.yaml 形狀（uyu 2026-12-25）：
+# coordinate_system + landmarks(id/name/kind/x/y/floor_z/note/provisional)。
+# 座標系：raw frame，x = HK1980E-835625（東+），y = 817700-HK1980N（南+，
+# 與 SAO 北+ 相反，特此標明），z 向上（公尺）。
+# Three.js 轉換：scene.x = raw.x - modelCenter.x，scene.z = raw.y - modelCenter.z。
+# 座標來源：manifest.yaml / quest.js CHECKIN_POIS 已驗錨點；未驗標 provisional。
+map_version: "0.1"
+name_zh: "尖沙咀"
+name_en: "Tsim Sha Tsui"
+human_curator: "@kttcat"
+ai_assisted: true
+
+coordinate_system:
+  origin: "hk1980_grid_offset"
+  x_axis: "east"
+  y_axis: "south"
+  z_axis: "up"
+  unit: "m"
+  bounds_raw: { min: [-375, -300], max: [375, 900] }
+  spawn_raw: [220, 465]
+
+data_sources:
+  buildings: "CSDI 3D-BIT00 (Lands Department, attribution resident)"
+  roads_osm: "osm-4d.json one-tile trial (?osmroad=1); minimap reads same file"
+  roads_gov: "roads.json INFRA raster 2m cells"
+
+landmarks:
+  - id: "spawn"
+    name_zh: "出生點（梳士巴利道）"
+    kind: "spawn"
+    x: 220
+    y: 465
+    floor_z: 0
+    note: "manifest.yaml spawn.raw"
+  - id: "ferry"
+    name_zh: "海濱觀景點"
+    kind: "checkin_poi"
+    x: 256
+    y: 502
+    floor_z: 0
+    radius_m: 25
+  - id: "salisbury"
+    name_zh: "梳士巴利道"
+    kind: "checkin_poi"
+    x: 220
+    y: 426
+    floor_z: 0
+    radius_m: 25
+  - id: "canton"
+    name_zh: "廣東道"
+    kind: "checkin_poi"
+    x: -144
+    y: 230
+    floor_z: 0
+    radius_m: 40
+  - id: "haiphong"
+    name_zh: "海防道"
+    kind: "checkin_poi"
+    x: 160
+    y: 162
+    floor_z: 0
+    radius_m: 25
+    note: "高架段（海港城—九龍公園—彌敦道）建模為實心路堤厚板待分離，uyu 2026-12-25；deck 高度 provisional"
+    provisional: true
+  - id: "tst-station"
+    name_zh: "尖沙咀站"
+    kind: "checkin_poi"
+    x: 22
+    y: 423
+    floor_z: 0
+    radius_m: 25
+  - id: "ets-station"
+    name_zh: "尖東站"
+    kind: "checkin_poi"
+    x: 300
+    y: 426
+    floor_z: 0
+    radius_m: 25
+
+known_issues:
+  - id: "flight-touch-object"
+    note: "飛行模式一直 touch 到建築物件、飛行不順，調查中（uyu 2026-12-25）"
+  - id: "haiphong-elevated-merged"
+    note: "海防道高架與地面黏成一體，要分離（uyu 2026-12-25）"
+  - id: "empty-edge-spawn"
+    note: "邊緣傳送點空曠+懸浮板，修法移入覆蓋區（ASDA 2026-12-25）"
