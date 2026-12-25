@@ -37,10 +37,9 @@ Verifies decoded byte length equals `ceil(nx*nz/8)`, set-bit count equals
 added/removed cell counts so a mask change is reviewable in numbers even
 though the file itself is one line of base64.
 
-## CI snippet (manual paste)
+## CI snippet (already in check.yml)
 
-The GitHub App cannot push `.github/workflows/` changes, so this step is
-added by hand to `.github/workflows/check.yml`:
+This step is already in `.github/workflows/check.yml`:
 
 ```yaml
       - name: Collision mask consistency
