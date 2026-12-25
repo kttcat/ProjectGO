@@ -42,7 +42,7 @@ function rebuildImportmap(html, dir, prefix, exempt) {
 if (target === 'tst') {
   setDef('tst/js/config.js');
   let html = rd('tst/index.html').replace(VER, `?v=${v}`);
-  html = rebuildImportmap(html, 'tst/js', './js/', new Set(['main.js', 'crash-guard.js', 'merge-worker.js']));
+  html = rebuildImportmap(html, 'tst/js', './js/', new Set(['main.js', 'crash-guard.js', 'boot-guard.js', 'merge-worker.js']));
   writeFileSync(P('tst/index.html'), html);
 } else {
   setDef('townplace/src/00-util.js');

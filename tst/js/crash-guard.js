@@ -119,6 +119,8 @@
 
   function showCard(crash) {
     if (!document.body || dismissed[crash.message]) return;
+    // 開機錯誤畫面（boot-guard.js）已在顯示：不再疊一張卡。
+    if (document.getElementById('boot-fail')) return;
     if (cardEl) cardEl.remove();
     var box = document.createElement('div');
     box.id = 'crash-card';
