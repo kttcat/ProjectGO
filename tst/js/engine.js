@@ -224,6 +224,10 @@ const draco = new DRACOLoader();
 draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/');
 export const loader = new GLTFLoader();
 loader.setDRACOLoader(draco);
+// Cold start (2026-12-25): fetch the Draco decoder now, in parallel
+// with terrain-only.glb, instead of after the GLB finishes downloading
+// (sandbox trace: decoder started only at +5.0s, after the 3s GLB).
+draco.preload();
 // C-3 KTX2 pilot: KTX2/Basis textures (lite-ktx2.glb). Transcoder WASM
 // comes from the same jsDelivr CDN as three.js. No-op for JPEG/PNG
 // models (Bryce, bike, non-KTX2 maps load exactly as before).
@@ -1204,14 +1208,28 @@ function maybeBuildGrounding() {
 // on our own (the dual-load path has no visible retry button to
 // point at), and if it still fails reset roadDataTried so a later
 // map reload refetches instead of remembering the failure forever.
+// Cold start: collision JSON is static per build, so start the first
+// download at module eval (parallel with the map GLB) instead of after
+// onLoaded. Each warm promise is consumed once; retries fetch fresh.
+const warmJson = {};
+function fetchJsonWarm(url) {
+  const w = warmJson[url];
+  if (w) { delete warmJson[url]; return w; }
+  return fetch(url).then((r) => { if (!r.ok) throw new Error(url.slice(2) + ' ' + r.status); return r.json(); });
+}
+for (const u of ['./roads.json', './buildings-collision.json', './buildings-aabb.json']) {
+  const pr = fetchJsonWarm(u);
+  pr.catch(() => {}); // a failure surfaces when consumed, not as unhandled
+  warmJson[u] = pr;
+}
 let roadDataAttempts = 0;
 function loadRoadData() {
   if (roadDataTried) { tryActivateRoadData(); return; }
   roadDataTried = true;
   roadDataAttempts++;
   Promise.all([
-    fetch('./roads.json').then((r) => { if (!r.ok) throw new Error('roads.json ' + r.status); return r.json(); }),
-    fetch('./buildings-collision.json').then((r) => { if (!r.ok) throw new Error('buildings-collision.json ' + r.status); return r.json(); }),
+    fetchJsonWarm('./roads.json'),
+    fetchJsonWarm('./buildings-collision.json'),
   ]).then(([rj, fj]) => {
     const recovered = roadDataAttempts > 1;
     roadDataAttempts = 0;
@@ -1438,8 +1456,7 @@ function loadCamAABBs() {
   if (camBoxesTried) { tryActivateCamBoxes(); return; }
   camBoxesTried = true;
   camBoxesAttempts++;
-  fetch('./buildings-aabb.json')
-    .then((r) => { if (!r.ok) throw new Error('buildings-aabb.json ' + r.status); return r.json(); })
+  fetchJsonWarm('./buildings-aabb.json')
     .then((j) => {
       const recovered = camBoxesAttempts > 1;
       camBoxesAttempts = 0;
@@ -1960,7 +1977,15 @@ function onLoaded(gltf, name) {
   createBed();
   createPet();
   createPierDeck();
-  createPlaceProps();
+  // Cold start: street signs (canvas text, ~490ms of the ~1.2s sync
+  // onLoaded block in the sandbox trace) are decoration, not needed
+  // to move. Build them right after the first controllable frame.
+  // createPlaceProps disposes any previous group and reads the current
+  // model, so a reload in between is safe; gen guard skips stale runs.
+  { const propsGen = loadGeneration;
+    const runProps = () => { if (propsGen === loadGeneration) createPlaceProps(); };
+    if (new URLSearchParams(location.search).get('nodefer') === '1') runProps();
+    else requestAnimationFrame(() => requestAnimationFrame(runProps)); }
   // road + collision data is baked for this map: reset on every load
   // (a different .glb must not inherit the old map's data), then
   // (re)activate if the model matches
