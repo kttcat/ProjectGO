@@ -1,4 +1,4 @@
-// OSM road one-tile trial (?osmroad=1, default off): procedural
+// OSM road one-tile trial (?osmroad=0 off, default on): procedural
 // road surface from OpenStreetMap centrelines for tile 4D only
 // (the spawn tile, raw rect x -375..375 / z 300..900), following
 // the hk-drive mechanism study (borrow the mechanism, not assets):
@@ -420,7 +420,7 @@ async function build() {
 }
 
 export function initOsmRoad() {
-  if (params.get('osmroad') !== '1') return;
+  if (params.get('osmroad') === '0') return;
   // Wait for the city model (modelCenter/terrain) and, briefly, the
   // government road grid so ribbon heights sit on the road surface;
   // terrain fallback after 20s so the trial never blocks on it.
