@@ -18,7 +18,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232b2620'/%3E%3Ctext x='32' y='42' font-size='28' font-family='sans-serif' font-weight='700' fill='%23f4efe6' text-anchor='middle'%3EPG%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://pub-416445574a884243bd824c17d0b5a289.r2.dev" crossorigin>
-<link rel="stylesheet" href="./style.css?v=2026-12-25-tst-hud-overlap">
+<link rel="stylesheet" href="./style.css?v=2026-12-25-tst-ground-detail">
 <!-- Submodule cache-bust: every tst/js module except the entry
      (main.js, versioned in its script tag), the classic crash-guard
      (versioned likewise) and merge-worker.js (inherits ?v= from
@@ -31,36 +31,36 @@
   "imports": {
     "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-    "./js/baker.js": "./js/baker.js?v=2026-12-25-tst-hud-overlap",
-    "./js/compass.js": "./js/compass.js?v=2026-12-25-tst-hud-overlap",
-    "./js/config.js": "./js/config.js?v=2026-12-25-tst-hud-overlap",
-    "./js/diag.js": "./js/diag.js?v=2026-12-25-tst-hud-overlap",
-    "./js/dispose.js": "./js/dispose.js?v=2026-12-25-tst-hud-overlap",
-    "./js/engine.js": "./js/engine.js?v=2026-12-25-tst-hud-overlap",
-    "./js/fast-travel.js": "./js/fast-travel.js?v=2026-12-25-tst-hud-overlap",
-    "./js/gamepad.js": "./js/gamepad.js?v=2026-12-25-tst-hud-overlap",
-    "./js/grounding.js": "./js/grounding.js?v=2026-12-25-tst-hud-overlap",
-    "./js/manifest.js": "./js/manifest.js?v=2026-12-25-tst-hud-overlap",
-    "./js/merge-client.js": "./js/merge-client.js?v=2026-12-25-tst-hud-overlap",
-    "./js/npc.js": "./js/npc.js?v=2026-12-25-tst-hud-overlap",
-    "./js/osm-road.js": "./js/osm-road.js?v=2026-12-25-tst-hud-overlap",
-    "./js/photo.js": "./js/photo.js?v=2026-12-25-tst-hud-overlap",
-    "./js/player.js": "./js/player.js?v=2026-12-25-tst-hud-overlap",
-    "./js/proc-buildings.js": "./js/proc-buildings.js?v=2026-12-25-tst-hud-overlap",
-    "./js/props.js": "./js/props.js?v=2026-12-25-tst-hud-overlap",
-    "./js/quest.js": "./js/quest.js?v=2026-12-25-tst-hud-overlap",
-    "./js/room.js": "./js/room.js?v=2026-12-25-tst-hud-overlap",
-    "./js/sound.js": "./js/sound.js?v=2026-12-25-tst-hud-overlap",
-    "./js/state.js": "./js/state.js?v=2026-12-25-tst-hud-overlap",
-    "./js/street-props.js": "./js/street-props.js?v=2026-12-25-tst-hud-overlap",
-    "./js/tile5a.js": "./js/tile5a.js?v=2026-12-25-tst-hud-overlap",
-    "./js/tiles.js": "./js/tiles.js?v=2026-12-25-tst-hud-overlap",
-    "./js/train.js": "./js/train.js?v=2026-12-25-tst-hud-overlap",
-    "./js/trees.js": "./js/trees.js?v=2026-12-25-tst-hud-overlap",
-    "./js/ui.js": "./js/ui.js?v=2026-12-25-tst-hud-overlap",
-    "./js/vehicles.js": "./js/vehicles.js?v=2026-12-25-tst-hud-overlap",
-    "./js/weather.js": "./js/weather.js?v=2026-12-25-tst-hud-overlap",
-    "./js/world.js": "./js/world.js?v=2026-12-25-tst-hud-overlap"
+    "./js/baker.js": "./js/baker.js?v=2026-12-25-tst-ground-detail",
+    "./js/compass.js": "./js/compass.js?v=2026-12-25-tst-ground-detail",
+    "./js/config.js": "./js/config.js?v=2026-12-25-tst-ground-detail",
+    "./js/diag.js": "./js/diag.js?v=2026-12-25-tst-ground-detail",
+    "./js/dispose.js": "./js/dispose.js?v=2026-12-25-tst-ground-detail",
+    "./js/engine.js": "./js/engine.js?v=2026-12-25-tst-ground-detail",
+    "./js/fast-travel.js": "./js/fast-travel.js?v=2026-12-25-tst-ground-detail",
+    "./js/gamepad.js": "./js/gamepad.js?v=2026-12-25-tst-ground-detail",
+    "./js/grounding.js": "./js/grounding.js?v=2026-12-25-tst-ground-detail",
+    "./js/manifest.js": "./js/manifest.js?v=2026-12-25-tst-ground-detail",
+    "./js/merge-client.js": "./js/merge-client.js?v=2026-12-25-tst-ground-detail",
+    "./js/npc.js": "./js/npc.js?v=2026-12-25-tst-ground-detail",
+    "./js/osm-road.js": "./js/osm-road.js?v=2026-12-25-tst-ground-detail",
+    "./js/photo.js": "./js/photo.js?v=2026-12-25-tst-ground-detail",
+    "./js/player.js": "./js/player.js?v=2026-12-25-tst-ground-detail",
+    "./js/proc-buildings.js": "./js/proc-buildings.js?v=2026-12-25-tst-ground-detail",
+    "./js/props.js": "./js/props.js?v=2026-12-25-tst-ground-detail",
+    "./js/quest.js": "./js/quest.js?v=2026-12-25-tst-ground-detail",
+    "./js/room.js": "./js/room.js?v=2026-12-25-tst-ground-detail",
+    "./js/sound.js": "./js/sound.js?v=2026-12-25-tst-ground-detail",
+    "./js/state.js": "./js/state.js?v=2026-12-25-tst-ground-detail",
+    "./js/street-props.js": "./js/street-props.js?v=2026-12-25-tst-ground-detail",
+    "./js/tile5a.js": "./js/tile5a.js?v=2026-12-25-tst-ground-detail",
+    "./js/tiles.js": "./js/tiles.js?v=2026-12-25-tst-ground-detail",
+    "./js/train.js": "./js/train.js?v=2026-12-25-tst-ground-detail",
+    "./js/trees.js": "./js/trees.js?v=2026-12-25-tst-ground-detail",
+    "./js/ui.js": "./js/ui.js?v=2026-12-25-tst-ground-detail",
+    "./js/vehicles.js": "./js/vehicles.js?v=2026-12-25-tst-ground-detail",
+    "./js/weather.js": "./js/weather.js?v=2026-12-25-tst-ground-detail",
+    "./js/world.js": "./js/world.js?v=2026-12-25-tst-ground-detail"
   }
 }
 </script>
@@ -69,7 +69,7 @@
 <!-- Cold start: fetch three + entry module in parallel with HTML parse
      instead of discovering them after importmap/main.js (2026-12-23). -->
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js" crossorigin>
-<link rel="modulepreload" href="./js/main.js?v=2026-12-25-tst-hud-overlap">
+<link rel="modulepreload" href="./js/main.js?v=2026-12-25-tst-ground-detail">
 </head>
 <body>
 <div id="app"></div>
@@ -206,7 +206,7 @@
 <!-- Runtime crash guard: classic script before the module entry so
      module-eval and post-boot errors get a recovery card instead of
      a frozen page (2026-12-23). Rollback: ?nocrashguard=1 -->
-<script src="./js/crash-guard.js?v=2026-12-25-tst-hud-overlap"></script>
+<script src="./js/crash-guard.js?v=2026-12-25-tst-ground-detail"></script>
 <script>
 // Boot watchdog: if three.js (CDN) fails to load, or WebGL is
 // unavailable, the module below never gets going and the page is
@@ -232,6 +232,6 @@ window.__pgBootTimer = setTimeout(function () {
 </script>
 
 
-<script type="module" src="./js/main.js?v=2026-12-25-tst-hud-overlap"></script>
+<script type="module" src="./js/main.js?v=2026-12-25-tst-ground-detail"></script>
 </body>
 </html>

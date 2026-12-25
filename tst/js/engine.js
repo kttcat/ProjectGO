@@ -399,6 +399,71 @@ let silhouetteModel = null;
 let silhouetteLoaded = false;
 let silhouetteMats = []; // tinted by applyLighting (day/night)
 let terrainMats = []; // terrain brightening, lerped day/night
+
+// ---------- near-ground detail (close-range quality pass, 2026-12-25) ----------
+// Measured: the walkable terrain is the CSDI photo mesh whose ground
+// texture is ~128x102 px per tile, so at street level it stretches to
+// a flat, featureless near-white sheet (ground probe mean 223/255).
+// This layers a procedural paving texture in WORLD space (xz, 0.5m
+// slabs on a 4m tile) plus a ~37m macro grime field onto the terrain
+// diffuse, faded out by camera distance (full <22m, gone >90m) so the
+// aerial look is untouched from the air. No new meshes, draw calls or
+// triangles: one onBeforeCompile on the existing terrain materials
+// (shared program cache key). ?tdetail=0 disables (rollback / A-B).
+const TDETAIL_ON = new URLSearchParams(location.search).get('tdetail') !== '0';
+let tdetailTex = null;
+function makeTerrainDetailTex() {
+  const N = 256; // 4m tile -> 64 px/m
+  const c = document.createElement('canvas'); c.width = c.height = N;
+  const x = c.getContext('2d'); const img = x.createImageData(N, N); const d = img.data;
+  const h = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
+  const vn = (u, v, f) => { // tileable value noise, period f cells
+    const X = u * f, Y = v * f, i = Math.floor(X), j = Math.floor(Y), fx = X - i, fy = Y - j;
+    const g = (a, b) => h(((a % f) + f) % f, ((b % f) + f) % f);
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    return (g(i, j) * (1 - sx) + g(i + 1, j) * sx) * (1 - sy) + (g(i, j + 1) * (1 - sx) + g(i + 1, j + 1) * sx) * sy;
+  };
+  const SL = N / 8; // 8 slabs per tile = 0.5m
+  for (let y = 0; y < N; y++) for (let xx = 0; xx < N; xx++) {
+    const sx = Math.floor(xx / SL), sy = Math.floor(y / SL);
+    const lx = xx % SL, ly = y % SL;
+    const edge = Math.min(lx, ly, SL - 1 - lx, SL - 1 - ly);
+    const joint = edge < 1 ? 0.62 : edge < 2 ? 0.8 : 1.0;       // grout line
+    const slab = 0.86 + 0.1 * h(sx + 3, sy + 7);                // per-slab tone
+    const grain = 0.94 + 0.08 * vn(xx / N, y / N, 32) + 0.04 * h(xx, y);
+    const v = Math.min(1, joint * slab * grain);
+    const i = (y * N + xx) * 4;
+    d[i] = v * 255; d[i + 1] = v * 252; d[i + 2] = v * 246;   // slight warm stone
+    d[i + 3] = (0.55 + 0.45 * (0.6 * vn(xx / N, y / N, 4) + 0.4 * vn(xx / N, y / N, 9))) * 255; // macro grime
+  }
+  x.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c); // linear data: multiplied into diffuse
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  return t;
+}
+function applyTerrainDetail(m) {
+  if (!TDETAIL_ON || !m || m.userData.tdetail) return;
+  m.userData.tdetail = true;
+  if (!tdetailTex) tdetailTex = makeTerrainDetailTex();
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.tdMap = { value: tdetailTex };
+    sh.vertexShader = 'varying vec3 vTDWorld;\n' + sh.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n  vTDWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'uniform sampler2D tdMap;\nvarying vec3 vTDWorld;\n' + sh.fragmentShader.replace('#include <map_fragment>',
+      `#include <map_fragment>
+  {
+    float tdD = length(vTDWorld - cameraPosition);
+    float tdNear = 1.0 - smoothstep(22.0, 90.0, tdD);
+    vec4 tdS = texture2D(tdMap, vTDWorld.xz * 0.25);
+    float tdMacro = texture2D(tdMap, vTDWorld.xz * 0.027 + 0.37).a;
+    vec3 tdMul = mix(vec3(1.0), tdS.rgb, tdNear * 0.85) * mix(1.0, tdMacro * 1.18, 0.75 * (1.0 - smoothstep(60.0, 260.0, tdD)));
+    diffuseColor.rgb *= tdMul;
+  }`);
+  };
+  m.customProgramCacheKey = () => 'tdetail1';
+  m.needsUpdate = true;
+}
 let lastDayness = 1;
 
 if (DEBUG) {
@@ -969,7 +1034,7 @@ function buildGround() {
     t.receiveShadow = false;
     const mats = Array.isArray(t.material) ? t.material : [t.material];
     for (const m of mats) {
-      if (m && m.color && !terrainMats.includes(m)) terrainMats.push(m);
+      if (m && m.color && !terrainMats.includes(m)) { terrainMats.push(m); applyTerrainDetail(m); }
     }
   }
   // day 1.3 / night 0.5 (see presets): the multiplier follows the
@@ -1787,7 +1852,9 @@ const DAY_PRESET = {
   hemiSky: new THREE.Color(0xbfd9ff), hemiGround: new THREE.Color(0x8a7a5a),
   hemi: 0.9, sunColor: new THREE.Color(0xfff2dd), sun: 2.0,
   fogWall: new THREE.Color(0xffffff), exposure: 1.0,
-  terrain: 1.3, silhouette: new THREE.Color(0x93a9bd),
+  // 1.3 -> 1.1 (2026-12-25 near-ground pass): with the paving detail
+  // layer the ground no longer needs to read as flat bright pavement.
+  terrain: 1.1, silhouette: new THREE.Color(0x93a9bd),
   deck: new THREE.Color(0x9a9a9a),
   // environmentIntensity 1.0 -> 1.4 (2026-12-10 visual fix): the spawn
   // view looks into the shade, so most facades get ~0 direct sun and
