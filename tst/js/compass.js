@@ -59,7 +59,7 @@ export function initCompass({ getCamYaw, showToast } = {}) {
         const label = POINTS.find(p => p[0] === deg)[1];
         const el = document.createElement('div');
         el.textContent = label;
-        el.style.cssText = 'position:absolute;top:3px;transform:translateX(-50%);' +
+        el.style.cssText = 'position:absolute;top:3px;transform:translateX(-50%);white-space:nowrap;' +
           'left:' + x + 'px;' + (deg === 0 ? 'color:#ffd166' : '');
         frag.appendChild(el);
       }
@@ -74,8 +74,11 @@ export function initCompass({ getCamYaw, showToast } = {}) {
   bar.appendChild(needle);
 
   const readout = document.createElement('div');
-  readout.style.cssText = 'position:absolute;right:8px;bottom:3px;' +
-    'font-size:10px;opacity:.85;font-variant-numeric:tabular-nums';
+  // Opaque chip above the tape (z-index) so 東南/西南 labels scrolling
+  // past never print over the degree number (#325 known overlap).
+  readout.style.cssText = 'position:absolute;right:4px;top:50%;transform:translateY(-50%);' +
+    'z-index:1;padding:2px 6px;border-radius:9px;background:rgba(10,14,20,.92);' +
+    'font-size:10px;line-height:1.2;font-variant-numeric:tabular-nums';
   bar.appendChild(readout);
 
   document.body.appendChild(bar);
