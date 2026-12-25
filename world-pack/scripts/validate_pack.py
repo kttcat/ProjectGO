@@ -4,6 +4,7 @@
 Note: the-seed scripts/validate_world.py validates the the-seed core repo
 itself, not external packs, so this local mirror exists for the draft pack.
 """
+import os
 import re
 import sys
 from pathlib import Path
@@ -55,7 +56,12 @@ try:
             yaml.safe_load((ROOT / rel).read_text(encoding="utf-8"))
     print("yaml parse: OK (PyYAML)")
 except ImportError:
-    print("yaml parse: SKIPPED (PyYAML not installed)")
+    # CI sets WORLD_PACK_REQUIRE_YAML=1 so a missing PyYAML cannot pass silently.
+    if os.environ.get("WORLD_PACK_REQUIRE_YAML") == "1":
+        errors.append("PyYAML not installed but WORLD_PACK_REQUIRE_YAML=1 "
+                      "(pip install pyyaml)")
+    else:
+        print("yaml parse: SKIPPED (PyYAML not installed)")
 except Exception as exc:
     errors.append(f"yaml parse failed: {exc}")
 

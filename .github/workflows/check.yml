@@ -78,8 +78,18 @@ jobs:
         run: python3 tools/validate_pack.py tst/manifest.yaml tst/quest.yaml
       - name: Validate pack mutation tests
         run: python3 tools/test_validate_pack.py
-      - name: Collision mask consistency
-        run: node tools/collision/check_collision.mjs tst/buildings-collision.json
+      - name: Collision mask consistency + road-block baseline (only shrinks)
+        run: node tools/collision/check_collision.mjs tst/buildings-collision.json --roads
+      - name: Install PyYAML for world-pack parse
+        run: python3 -m pip install --quiet pyyaml
+      - name: World-pack mirror identical to root world-pack.yaml
+        run: cmp world-pack.yaml world-pack/world-pack.yaml
+      - name: World-pack validate (PyYAML required, no SKIPPED)
+        env:
+          WORLD_PACK_REQUIRE_YAML: "1"
+        run: python3 world-pack/scripts/validate_pack.py
+      - name: Collision / world-pack guards negative control
+        run: node tools/test_ci_guards.mjs
       - name: Townplace balance test
         working-directory: townplace
         run: node tools/test.js
