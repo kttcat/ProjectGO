@@ -117,6 +117,7 @@ export function diagnostics() {
     viewport: window.innerWidth + 'x' + window.innerHeight,
     dpr: window.devicePixelRatio || 1,
     ktx2: providers.ktx2 ? providers.ktx2() : null,
+    player: providers.player ? providers.player() : null,
     ua: navigator.userAgent,
   };
 }
