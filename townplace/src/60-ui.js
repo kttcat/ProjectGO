@@ -2,6 +2,7 @@
 // out of 40-gfx; closure state arrives via ctx, logic verbatim).
 import { contentBuildings, needProgress, facilities, populationCap, canUpgradeStage, purifyNote, orderBuild, unlockExpansion, upgradeRoad, acceptCommission, commissionReady, buildCost, recommendedAction, hasBridge, milestoneProgress, woodCapFor, ROAD_COSTS, MAX_FARMS, MAX_HOUSES, FACILITY_PREREQS } from './20-econ.js';
 import { purificationRite } from './15-region.js';
+import { funnelMark } from './66-funnel.js';
 import { serializeGame, applySave, storageGet, storageSet, healthGet, exportSaveText, importSaveText, autosaveKeyFor, serializeAutosave, shouldAutosave, autosaveMeta, consumeSwRestoreFlag } from './55-save.js';
 import { parseHealthInput, applyHealth, isHealthActive } from './25-health.js';
 import { cyclePart, cycleColor } from './35-doll.js';
@@ -350,7 +351,7 @@ export function setupConsole(ctx) {
   const PREREQ_NAMES = { woodshop: '木工', metal: '鐵工', water: '水工', fire: '營火', earth: '土木' };
   function tryBuild(type) {
     const cost = buildCost(econ, type);
-    if (orderBuild(econ, type)) { say(`🔨 建造${BUILD_LABELS[type] ?? type}（-${cost}🪵，完成後通知你）`); return; }
+    if (orderBuild(econ, type)) { funnelMark('first_build'); say(`🔨 建造${BUILD_LABELS[type] ?? type}（-${cost}🪵，完成後通知你）`); return; }
     const reason = buildReason(type);
     say(reason ? `${BUILD_LABELS[type] ?? type}：${reason}` : `${BUILD_LABELS[type] ?? type}：現在無法建造`);
   }
@@ -386,7 +387,7 @@ export function setupConsole(ctx) {
   }
   function tryOrder(order, label) {
     if (econ.outcome) { say('已結算'); return; }
-    econ.order = order;
+    econ.order = order; if(order!=='none') funnelMark('first_order');
     // P0 blind-test fix: immediate visible confirmation, not a bare
     // order echo the player cannot tell apart from nothing happening.
     say(order === 'food' ? '🌾 已派去採集食物' : order === 'wood' ? '🪵 已派去採集木材' : order === 'build' ? '🔨 已派去建造' : '已取消指令');

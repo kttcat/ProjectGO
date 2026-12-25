@@ -1,4 +1,5 @@
 import { clamp } from './00-util.js';
+import { funnelMark } from './66-funnel.js';
 import { healthFoodUseBonus } from './25-health.js';
 import { shrineBoundaryPass } from './15-region.js';
 // 20-econ: resources, CityRT touchpoints, win/starving (pure logic).
@@ -231,7 +232,7 @@ export function nextRng(r) {
 }
 
 export function chainPass(econ) {
-  econ.season = (econ.season + 1) % 4;
+  econ.season = (econ.season + 1) % 4; if(econ.season===3) funnelMark('first_winter');
   econ.chainRng = nextRng(econ.chainRng);
   econ.weather = econ.chainRng % 3;
   // Separate RNG stream so the weather sequence (and its balance tuning)

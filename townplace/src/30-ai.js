@@ -1,4 +1,5 @@
 // 30-ai: scoring-based villager task assignment (pure logic).
+import { funnelMark } from './66-funnel.js';
 import { deliverFood, deliverWood, populationCap, facilities, woodCapFor, hasBridge } from './20-econ.js';
 import { healthSpeedBonus, healthWorkBonus, healthBondUnlocked } from './25-health.js';
 import { nearRiver } from './10-island.js';
@@ -226,7 +227,7 @@ export function maybeJoinVillager(island, econ, villagers) {
     state: 'idle', task: null, target: null, carry: 0, timer: 0, xp: 0,
   });
   econ.villagerCount = villagers.length;
-  econ.stats.joins = (econ.stats.joins || 0) + 1;
+  econ.stats.joins = (econ.stats.joins || 0) + 1; funnelMark('first_villager');
   // Visible-feedback record, same shape family as econ.lastEvent:
   // banner shows name/role once per seq; loading a save never replays.
   econ.lastJoin = { seq: econ.stats.joins, name, role, at: econ.time, count: villagers.length };
