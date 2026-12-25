@@ -5,10 +5,14 @@
 # reference manifest pois. Engine behaviour stays in tst/js/.
 # Guidance is optional: every step is skippable (the schema default
 # when omitted); skipping is not completion.
+# NOTE: completion/skippable below are declaration only — the
+# engine (applyQuestData in tst/js/quest.js) reads id/radiusM/
+# prompt only and does not consume them yet. Behaviour unchanged.
 schemaVersion: 1
 quests:
   - id: pier
-    targetPoi: ferry
+    targetPoi: null
+    targetNote: "engine-resolved pier deck box (ui.js targets.pier); not the ferry / 海濱觀景點 check-in POI"
     radiusM: 0
     prompt: { zh-Hant: 往海邊走 }
     completion: arrive
@@ -29,6 +33,6 @@ quests:
     targetPoi: null
     targetNote: "engine-resolved bench object position (world.js), no verified raw anchor"
     radiusM: 6
-    prompt: { zh-Hant: 找張長椅坐下 }
+    prompt: { zh-Hant: 找張長椅 }
     completion: proximity
     skippable: true

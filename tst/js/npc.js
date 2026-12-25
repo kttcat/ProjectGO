@@ -167,8 +167,10 @@ export function spawnNpcs() {
 // ---------- NPC dialogue (minimal: prompt + a few lines + gesture) ----------
 const NPC_TALK_RANGE = 2.5;
 const NPC_LINES = [
-  ['天氣不錯，海風很舒服。', '碼頭那邊的船快開了。', '這附近的茶餐廳不錯。'],
-  ['我剛下班，來海邊走走。', '維港的夜景最漂亮。', '你也是來散步的嗎？']
+  ['天氣不錯，海風很舒服。', '碼頭那邊的船快開了。', '這附近的茶餐廳不錯。',
+   '沿海邊走，風景最好。', '慢慢走，不用趕。'],
+  ['我剛下班，來海邊走走。', '維港的夜景最漂亮。', '你也是來散步的嗎？',
+   '坐在長椅上看海很放鬆。', '這裡晚上燈光很美。']
 ];
 const NPC_TALK_CLIPS = ['TalkAgree', 'TalkAsk', 'TalkNod'];
 export function nearestTalkNpc() {
@@ -187,7 +189,7 @@ export function talkToNpc() {
   if (!tn) return;
   const npc = tn.npc;
   const idx = npcs.indexOf(npc);
-  npc.lineIdx = ((npc.lineIdx || 0) + 1) % NPC_LINES[idx % NPC_LINES.length].length;
+  npc.lineIdx = npc.lineIdx == null ? 0 : (npc.lineIdx + 1) % NPC_LINES[idx % NPC_LINES.length].length; // first talk = line 0
   const line = NPC_LINES[idx % NPC_LINES.length][npc.lineIdx];
   npc.state = 'talk';
   npc.idleTimer = 3;

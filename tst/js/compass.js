@@ -35,7 +35,7 @@ export function initCompass({ getCamYaw, showToast } = {}) {
     'border-radius:15px', 'background:rgba(10,14,20,.42)',
     'backdrop-filter:blur(6px)', '-webkit-backdrop-filter:blur(6px)',
     'color:#fff', 'font:600 12px/1 system-ui,sans-serif',
-    'pointer-events:none', 'z-index:40',
+    'pointer-events:none', 'z-index:30', // below menus/settings (31-33): titles stay visible
     visible ? '' : 'display:none',
   ].join(';');
 
