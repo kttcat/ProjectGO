@@ -63,7 +63,7 @@ pois:
     kind: checkin
   - id: canton
     name: { zh-Hant: 廣東道, en: Canton Road }
-    raw: [-266, 465]
+    raw: [-258, 190]
     radiusM: 40
     kind: checkin
   - id: haiphong
@@ -73,7 +73,7 @@ pois:
     kind: checkin
   - id: tst-station
     name: { zh-Hant: 尖沙咀站, en: Tsim Sha Tsui Station }
-    raw: [14, 426]
+    raw: [22, 423]
     radiusM: 25
     kind: station
   - id: ets-station
@@ -100,10 +100,8 @@ signs:
     raw: [220, 426]
     yawDeg: 0
     poi: salisbury
-  # Canton Road sign stands at the street mouth (raw [-258, 190]),
-  # ~275 m from the canton check-in POI ([-266, 465]): deliberate
-  # anchors, not a copied coordinate. `poi:` is a declaration link
-  # only; the engine does not read it.
+  # Canton Road sign / check-in POI share the street-mouth anchor
+  # raw [-258, 190] (on-road). Old POI [-266, 465] was in the sea.
   - title: "廣東道"
     sub: "Canton Road"
     raw: [-258, 190]

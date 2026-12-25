@@ -69,10 +69,10 @@ export function initUi(deps) {
     targets: {
       pier: () => pierDeck ? pierDeck.entry : null,
       event: () => eventTriggerCentre(),
-      // Canton Road: raw x -266 (same frame as the nav-HUD area
-      // check), at spawn latitude so the return leg heads west
-      // across the plaza; arrival radius 40m is the area band.
-      canton: () => ({ x: -266 - modelCenter.x, z: 465 - modelCenter.z }),
+      // Canton Road sign anchor raw [-258, 190] (on-road cell).
+      // Old [-266, 465] mixed Canton x with harbourfront z and
+      // landed in the sea west of the ferry pier (2026-12-25).
+      canton: () => ({ x: -258 - modelCenter.x, z: 190 - modelCenter.z }),
       bench: () => bench ? bench.pos : null,
     },
   });
