@@ -59,6 +59,8 @@ export function markMilestone(name) {
   if (milestones[name] !== undefined) return;
   milestones[name] = Math.round(performance.now()) / 1000;
   persistMilestones();
+  // P0-3: 可操作 = 本次開機結案（boot-guard 不再視為崩潰）。
+  if (name === 'controllable' && window.__pgBootGuard) window.__pgBootGuard.done();
   if (name === 'controllable' && !historySaved) {
     historySaved = true;
     const history = lsJson(HISTORY_KEY, []);

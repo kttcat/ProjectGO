@@ -13,6 +13,8 @@ import { BUILD_VERSION, applyManifestConfig } from './config.js';
 import { loadManifest, loadQuest, getManifestError } from './manifest.js';
 import { applyManifestQuest, applyQuestData } from './quest.js';
 import { model } from './state.js';
+import * as stateMod from './state.js';
+import { createDynres } from './dynres.js';
 import {
   initEngine, startEntry, applyEnvironment, scene, camera, renderer, loader, gl,
   SPAWN_RAW, lampHeadDimMat, params, fileInput, statsEl,
@@ -23,7 +25,7 @@ import {
   applyLighting, applySolarLighting, setNightMode, setShadows,
   shadowsOn, shadowsUserSet, setShadowsUserSet, throttleLevel,
   updateFpsThrottle, setLastFps, setLastFrameMs, updateShadowFocus,
-  roadCollisionState, camCollisionState, gpuName, ktx2DebugInfo,
+  roadCollisionState, camCollisionState, gpuName, ktx2DebugInfo, basePixelRatio,
 } from './engine.js';
 import {
   initPlayer, charGroup, keys, flying, bryce,
@@ -61,6 +63,29 @@ import {
 const clock = { elapsedTime: 0, _last: performance.now() / 1000, getDelta() { const now = performance.now() / 1000; const dt = now - this._last; this._last = now; this.elapsedTime += dt; return dt; } }; // PERF-07: THREE.Clock deprecated in r183
 let frames = 0, fpsTime = 0, environmentScheduled = false;
 
+// P0-1 動態解析度：上限 = 既有畫質設定的 pixelRatio（basePixelRatio），
+// 既有 FPS 節流 level≥1 時上限壓到 1；?dynres=0 不掛（回滾）。
+// basePixelRatio 由 engine.js import（lite 上限感知，#339）；dynres 上限同源。
+const DYNRES_ON = new URLSearchParams(location.search).get('dynres') !== '0';
+const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+const dynres = DYNRES_ON ? createDynres({
+  touch: isTouch || isMobile,
+  base: basePixelRatio(),
+  apply: (r) => renderer.setPixelRatio(r), // 只改 drawing buffer；CSS 尺寸不變，HUD DOM 不受影響
+}) : null;
+const _camPrev = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+function cameraMoved() {
+  const p = camera.position, qn = camera.quaternion, c = _camPrev;
+  const d = Math.abs(p.x - c.x) + Math.abs(p.y - c.y) + Math.abs(p.z - c.z)
+    + Math.abs(qn.x - c.qx) + Math.abs(qn.y - c.qy) + Math.abs(qn.z - c.qz) + Math.abs(qn.w - c.qw);
+  c.x = p.x; c.y = p.y; c.z = p.z; c.qx = qn.x; c.qy = qn.y; c.qz = qn.z; c.qw = qn.w;
+  return d > 1e-4;
+}
+if (dynres) {
+  window.__pg = window.__pg || {};
+  window.__pg.dynres = () => dynres.state();
+}
+
 function animate() {
   requestAnimationFrame(animate);
   const rawDt = clock.getDelta();
@@ -85,6 +110,10 @@ function animate() {
   updateShadowFocus();
   updateNavHud(dt);
   updateWeather(dt); // no-op unless ?weather=rain|cloudy
+  if (dynres) {
+    dynres.setCap(throttleLevel >= 1 ? 1 : Infinity);
+    dynres.tick(frameMs, stateMod.moving || cameraMoved());
+  }
   renderer.render(scene, camera);
   markMilestone('firstFrame');
   if (!environmentScheduled) {
@@ -92,7 +121,7 @@ function animate() {
     // PMREM env lighting deferred past first frame (see engine.js);
     // double rAF so the first frame actually paints before the
     // blocking generation runs. No-op under ?nodefer=1.
-    requestAnimationFrame(() => requestAnimationFrame(applyEnvironment));
+    if (!LITE || LITE.environment) requestAnimationFrame(() => requestAnimationFrame(applyEnvironment));
   }
 
   frames++; fpsTime += frameSeconds;
@@ -105,7 +134,7 @@ function animate() {
     frames = 0; fpsTime = 0;
     updateFpsThrottle(fps, fpsWindow);
     statsEl.textContent = model
-      ? 'FPS ' + fps + ' · 三角面 ' + renderer.info.render.triangles.toLocaleString() + ' · Draw Calls ' + renderer.info.render.calls.toLocaleString() + ' · 幾何 ' + renderer.info.memory.geometries.toLocaleString() + ' · 貼圖 ' + renderer.info.memory.textures.toLocaleString() + '\nQA frameMs ' + frameMs.toFixed(1) + ' · GLB ' + ((window.__pg && window.__pg.loadedGlb) || '-') + ' · 碰撞 路 ' + roadCollisionState.status + '/相機 ' + camCollisionState.status + ' · 陰影 ' + (shadowsOn ? '開' : '關') + ' · DPR ' + renderer.getPixelRatio().toFixed(2) + '\n顯示卡：' + gpuName + '\n版本 ' + BUILD_VERSION
+      ? 'FPS ' + fps + ' · 三角面 ' + renderer.info.render.triangles.toLocaleString() + ' · Draw Calls ' + renderer.info.render.calls.toLocaleString() + ' · 幾何 ' + renderer.info.memory.geometries.toLocaleString() + ' · 貼圖 ' + renderer.info.memory.textures.toLocaleString() + '\nQA frameMs ' + frameMs.toFixed(1) + ' · GLB ' + ((window.__pg && window.__pg.loadedGlb) || '-') + ' · 碰撞 路 ' + roadCollisionState.status + '/相機 ' + camCollisionState.status + ' · 陰影 ' + (shadowsOn ? '開' : '關') + ' · DPR ' + renderer.getPixelRatio().toFixed(2) + (dynres ? ' · 動態解析度 ' + dynres.ratio.toFixed(2) + '/' + dynres.state().max.toFixed(2) + ' EMA ' + (dynres.ema || 0).toFixed(1) + 'ms' : ' · 動態解析度 關') + '\n顯示卡：' + gpuName + '\n版本 ' + BUILD_VERSION
       : '顯示卡：' + gpuName + '\n版本 ' + BUILD_VERSION;
     if (new URLSearchParams(location.search).get('debug') === '1') {
       const k = ktx2DebugInfo();
@@ -120,16 +149,37 @@ function animate() {
 // the entry load (dual-load / Full / ?model= / OOM recovery).
 // Ticket B: manifest first (2s timeout, built-in defaults on
 // failure), then the same init sequence as before.
+// P0-3 分段開機：每段經 boot-guard stage() 記錄＋量時＋讓出主執行緒
+// （進度依實測耗時校正）。段落順序與舊的單 tick 序列完全相同，只是
+// 段間 yield；開機期間 boot-guard 遮罩攔截輸入，所以 init 之間不會
+// 有半接線的輸入事件。boot-guard 不在（?nobootguard=1 或檔案載入失敗）
+// 時退回直接執行。
+const BG = window.__pgBootGuard || null;
+const LITE = (BG && BG.enabled) ? BG.profile : null;
+const stage = (name, fn) => (BG && BG.enabled ? BG.stage(name, fn) : Promise.resolve().then(fn));
+// 非必要模組（全部預設關、靠網址開）：lite 1 延到首幀後、lite 2 跳過。
+function startOptional() {
+  initWeather(); // gated, default off (weather.js)
+  initTile5a(); // gated ?tile5a=1, default off (tile5a.js)
+  initOsmRoad(); // gated ?osmroad=1, default off (osm-road.js)
+}
+
 async function boot() {
-  const [manifest, questData] = await Promise.all([loadManifest(), loadQuest()]);
-  applyManifestConfig(manifest);
-  applyManifestQuest(manifest);
-  applyQuestData(questData); // quest.yaml wins; null keeps built-in/legacy
-  applyManifestSigns(manifest);
-  if (manifest && manifest.spawn && Array.isArray(manifest.spawn.raw)) {
-    SPAWN_RAW.x = manifest.spawn.raw[0];
-    SPAWN_RAW.z = manifest.spawn.raw[1];
-  }
+  if (BG && !BG.hasWebGL2) return; // boot-guard 已顯示「無法顯示 3D」
+  if (BG && BG.enabled) BG.plan(['manifest', 'engine', 'systems', 'ui', 'extras', 'entry', 'loop']);
+  const [manifest] = await stage('manifest', async () => {
+    const [manifest, questData] = await Promise.all([loadManifest(), loadQuest()]);
+    applyManifestConfig(manifest);
+    applyManifestQuest(manifest);
+    applyQuestData(questData); // quest.yaml wins; null keeps built-in/legacy
+    applyManifestSigns(manifest);
+    if (manifest && manifest.spawn && Array.isArray(manifest.spawn.raw)) {
+      SPAWN_RAW.x = manifest.spawn.raw[0];
+      SPAWN_RAW.z = manifest.spawn.raw[1];
+    }
+    return [manifest];
+  });
+  await stage('engine', () => {
   initEngine({ spawnCharacter, loadBryce,
                getBryce: () => bryce, resetBryceAttempts, setCamOverride });
   initPlayer({ scene, camera, renderer, loader, clock, SPAWN_RAW,
@@ -137,6 +187,8 @@ async function boot() {
     resolvePlayerAABB, clampCameraToBuildings,
     getCamBoxes: () => camBoxes, getFootGrid: () => footGrid,
     getIsMobile: () => isMobile });
+  });
+  await stage('systems', () => {
   initWorld({ scene, clock, SPAWN_RAW, lampHeadDimMat,
               groundHeight, applyLighting, applySolarLighting });
   initNpc({ scene, camera, clock, SPAWN_RAW, groundHeight, showToast,
@@ -159,7 +211,9 @@ async function boot() {
     getCamYaw: () => camYaw, getCamPitch: () => camPitch,
     getCamDist: () => camDist,
     setCamYaw, setCamPitch, setCamDist });
+  });
 
+  await stage('ui', () => {
   initUi({ scene, keys, fileInput, params, lsGet, lsSet, lsDel,
     returnToGround, streetGroundY, terrainHeight, startAction,
     setShadows, setNightMode, applySolarLighting, resetView,
@@ -171,10 +225,13 @@ async function boot() {
   setDiagProviders({
     version: BUILD_VERSION,
     quality: () => (lsGet('projectgo_quality') === 'full' ? 'full' : 'lite'),
+    lite: () => (BG ? { level: BG.level, reason: BG.reason } : null),
     render: () => ({ calls: renderer.info.render.calls,
                      triangles: renderer.info.render.triangles }),
     ktx2: () => ktx2DebugInfo(),
   });
+  });
+  await stage('extras', () => {
   initTrain({ scene, groundHeight });
   initSound();
   initPhoto({ renderer, scene, camera, showToast });
@@ -186,26 +243,39 @@ async function boot() {
   initGamepad({ keys, showToast, getCamYaw: () => camYaw, getCamPitch: () => camPitch, setCamYaw, setCamPitch });
   initCompass({ getCamYaw: () => camYaw, showToast });
   initProps({ scene, groundHeight });
+  });
 
+  await stage('entry', () => {
   startEntry();
-  initWeather(); // gated, default off (weather.js)
-  initTile5a(); // gated ?tile5a=1, default off (tile5a.js)
-  initTiles(); // gated ?tiles=1, default off (tiles.js)
-  initOsmRoad(); // gated ?osmroad=1, default off (osm-road.js)
+  initTiles(); // gated ?tiles=1, default off (tiles.js); lite 縮半徑/併發
+  if (!LITE || !LITE.deferOptional) startOptional();
+  });
+  await stage('loop', () => {
   animate();
   window.__pgBooted = true;
   if (window.__pgBootTimer) clearTimeout(window.__pgBootTimer);
+  });
+  if (BG && BG.enabled) BG.ready();
+  if (LITE && LITE.deferOptional && !LITE.skipOptional) setTimeout(startOptional, 1500);
+  if (BG && BG.level && BG.reason !== 'normal') {
+    showToast(BG.reason === 'crash' ? '上次開機未完成，已自動降低畫質' : '低畫質模式 ' + BG.level, 4000);
+  }
   if (!manifest) showToast('城市資料載入失敗，使用內建預設', 4000);
 }
 boot().catch((e) => {
   console.error('boot failed', e);
-  // Leave watchdog armed: it shows reload card instead of dead page.
+  // 開機拋錯：直接給繁中錯誤畫面＋重試（不等 20 秒 watchdog）；
+  // boot-guard 不在時 watchdog 仍會接手。
+  if (BG) BG.fail('boot', e && e.message);
 });
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  // 旋轉/縮放：DPR 可能變（拖到另一螢幕），上限跟著更新；dynres 只會降不會超上限。
+  // （跨 768px 的 isMobile 變更在下方處理後再呼叫一次。）
+  if (dynres) dynres.setBase(basePixelRatio());
   // Re-evaluate the mobile definition (rotate / window resized across
   // the 768px line): layout class, pixel ratio and the shadow default
   // follow the new value. The one-way FPS throttle keeps ownership of
@@ -217,14 +287,15 @@ window.addEventListener('resize', () => {
     setIsMobile(nowMobile);
     document.body.classList.toggle('is-mobile', isMobile);
     document.body.classList.toggle('is-desktop', !isMobile);
-    if (throttleLevel === 0) {
-      renderer.setPixelRatio(isMobile ? 1 : Math.min(window.devicePixelRatio, 1.5));
+    if (throttleLevel === 0 && !dynres) {
+      renderer.setPixelRatio(basePixelRatio());
       renderer.setSize(window.innerWidth, window.innerHeight);
     }
     if (throttleLevel < 2 && !shadowsUserSet) {
-      setShadows(!isMobile);
+      setShadows(!isMobile && (!LITE || LITE.shadowsDefault));
       syncSettingsUI();
     }
+    if (dynres) dynres.setBase(basePixelRatio());
   }
 });
 
