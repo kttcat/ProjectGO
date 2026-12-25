@@ -248,6 +248,37 @@
     #uiToggle { bottom: calc(100px + env(safe-area-inset-bottom)); right: max(20px, env(safe-area-inset-right)); } /* above the 56px touch buttons on mobile (top edge 76px) */
     #menuBtn { bottom: calc(158px + env(safe-area-inset-bottom)); right: max(20px, env(safe-area-inset-right)); } /* above #uiToggle (100 + 48 + 10) */
   }
+  /* is-mobile (narrow window) gets same HUD layout as coarse pointer */
+  body.is-mobile #touch-ui { display: block; }
+  body.is-mobile .kb-help { display: none; }
+  body.is-mobile .touch-help { display: inline; }
+    /* portrait phones: credit stays visible (attribution must be
+       readable on mobile), wraps to two centred lines at 10px */
+    /* 2026-12-25 HUD 重疊修正：credit 移到羅盤列（top 8px, 30px 高）下方，
+       不再與羅盤字樣互疊；底色加深提高對比 */
+  body.is-mobile #credit { font-size: 9px; line-height: 1.35; top: calc(46px + env(safe-area-inset-top)); right: 8px; max-width: 62vw; padding: 4px 6px; background: rgba(10,14,20,0.62); border-radius: 6px; color: rgba(255,255,255,0.94); }
+  body.is-mobile #nav-speed { font-size: 36px; }
+  body.is-mobile #nav-nav { font-size: 12px; margin-top: 4px; }
+    /* touch buttons 64px -> 56px: three 64px buttons + joystick nearly
+       fill a 360px screen; 56px leaves breathing room */
+  body.is-mobile .touch-btn { width: 56px; height: 56px; font-size: 15px; }
+    /* B2: every touch target at least 44px */
+  body.is-mobile button { min-height: 44px; min-width: 44px; }
+  body.is-mobile .swatch { width: 44px; height: 44px; }
+  body.is-mobile #help { bottom: calc(210px + env(safe-area-inset-bottom)); white-space: normal; max-width: 92vw; text-align: center; }
+  body.is-mobile #toast { bottom: calc(160px + env(safe-area-inset-bottom)); white-space: normal; max-width: 92vw; text-align: center; }
+    /* 2026-12-25: 360px 槽位在 390x844 直向正好落在第三人稱角色身上
+       （膠囊壓住角色，截圖親看）；改放頂部 credit 下方。credit 在 360px
+       寬時底緣約 118px，留 8px。事件卡同時出現時再往下一格。 */
+  body.is-mobile #prompt-bar { bottom: auto; top: calc(126px + env(safe-area-inset-top)); }
+  body.is-mobile #interact-row { bottom: calc(300px + env(safe-area-inset-bottom)); }
+  body.is-mobile #event-card { bottom: auto; top: calc(186px + env(safe-area-inset-top)); } /* below credit + prompt bar */
+    /* 📷 / 🧭 原以 inline style 疊在右側 手機/回地面 欄（bottom 96/148），
+       觸控版移到左側搖桿（頂緣 140px）上方，右欄只留 手機/收合/回地面 */
+  body.is-mobile #photoBtn { left: max(20px, env(safe-area-inset-left)) !important; right: auto !important; bottom: calc(156px + env(safe-area-inset-bottom)) !important; }
+  body.is-mobile #fastTravelBtn { left: max(20px, env(safe-area-inset-left)) !important; right: auto !important; bottom: calc(210px + env(safe-area-inset-bottom)) !important; }
+  body.is-mobile #uiToggle { bottom: calc(100px + env(safe-area-inset-bottom)); right: max(20px, env(safe-area-inset-right)); } /* above the 56px touch buttons on mobile (top edge 76px) */
+  body.is-mobile #menuBtn { bottom: calc(158px + env(safe-area-inset-bottom)); right: max(20px, env(safe-area-inset-right)); } /* above #uiToggle (100 + 48 + 10) */
 
   /* iOS Settings-style grouped list (手機 menu UIUX fix 2026-12-14,
      apple-design/mobile-native spec): grouped dark backdrop, inset
