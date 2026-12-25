@@ -11,6 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -89,3 +91,7 @@ jobs:
         run: node tools/check_wiring.mjs
       - name: Wiring negative control
         run: node tools/test_check_wiring.mjs
+      - name: Version tools negative control
+        run: node tools/test_version_tools.mjs
+      - name: BUILD_VERSION bump guard
+        run: node tools/check_version_bump.mjs origin/${{ github.base_ref }}
