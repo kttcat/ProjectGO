@@ -115,7 +115,7 @@ class GeoBucket {
 }
 
 // Miter-joined ribbon strip for one raw polyline.
-function addRibbon(bucket, line, halfW, yOff) {
+function addRibbon(bucket, line, halfW, yOff, deck=false) {
   const dense = [];
   for (let i = 0; i + 1 < line.length; i++) {
     const [ax, az] = line[i], [bx, bz] = line[i + 1];
@@ -145,7 +145,13 @@ function addRibbon(bucket, line, halfW, yOff) {
     // per-edge sampling let the wider pavement underlay poke
     // through the asphalt where edge vertices hit pavement height
     // in the road grid (junction blotches, 2026-12-23 sandbox shot).
-    const y = heightAt(p[0], p[1]) + yOff;
+    let y = heightAt(p[0], p[1]) + yOff;
+    if (deck) { // a: ramp taper ends 25m; b: align existing slab top if roadHeight already elevated
+      const dEnd = Math.min(i, pts.length - 1 - i) * 4;
+      const ramp = Math.min(1, dEnd / 25);
+      const th = terrainHeight(p[0], p[1]), rh = roadHeight(p[0], p[1]);
+      y = (rh !== null && rh !== undefined && rh > th + 2) ? rh + 0.08 : th + yOff * ramp;
+    }
     left.push(bucket.vert(lx, y, lz));
     right.push(bucket.vert(rx, y, rz));
   }
@@ -309,9 +315,9 @@ async function build() {
   for (const w of data.ways.filter((x) => !x.tunnel && x.layer > 0)) {
     const pts = w.refs.map((r) => nodes[r]).filter(Boolean);
     if (pts.length < 2) continue;
-    const half = ribbonWidth(w) / 2, yOff = w.layer * 5.5;
+    const half = ribbonWidth(w) / 2, yOff = w.layer * ((w.hw==='footway'||w.hw==='pedestrian'||w.hw==='steps') ? 4.5 : 5.5);
     for (const line of prepareLine(pts, rect)) {
-      addRibbon(deckB, line, half, yOff);
+      addRibbon(deckB, line, half, yOff, true);
       let carry = 0;
       for (let i = 0; i + 1 < line.length; i++) {
         const a = line[i], b = line[i + 1];
