@@ -22,7 +22,7 @@ coordinate_system:
 
 data_sources:
   buildings: "CSDI 3D-BIT00 (Lands Department, attribution resident)"
-  roads_osm: "osm-4d.json one-tile trial (?osmroad=0 off, default on); minimap reads same file"
+  roads_osm: "osm-full.json full-map 451 ways (?osmroad=0 off, default on); minimap reads same file"
   roads_gov: "roads.json INFRA raster 2m cells"
 
 landmarks:

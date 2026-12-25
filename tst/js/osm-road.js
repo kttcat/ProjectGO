@@ -5,7 +5,7 @@
 // one centreline dataset drives rendering (offset ribbon mesh),
 // the junction node graph (navigation), and road-name display.
 //
-// Data: tst/osm-4d.json, built by tools/osm-road/build_osm_tile.py
+// Data: tst/osm-full.json (full map, uyu 2026-12-25), built by tools/osm-road/build_osm_tile.py
 // from an OSM API extract. (c) OpenStreetMap contributors, ODbL 1.0;
 // the credit line is appended under the CSDI credit (same screen,
 // separate line) only while this trial is enabled.
@@ -116,7 +116,14 @@ class GeoBucket {
 
 // Miter-joined ribbon strip for one raw polyline.
 function addRibbon(bucket, line, halfW, yOff) {
-  const pts = line.map(([x, z]) => [x - modelCenter.x, z - modelCenter.z]);
+  const dense = [];
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [ax, az] = line[i], [bx, bz] = line[i + 1];
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 4));
+    for (let k = 0; k < n; k++) dense.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]);
+  }
+  dense.push(line[line.length - 1]);
+  const pts = dense.map(([x, z]) => [x - modelCenter.x, z - modelCenter.z]);
   const left = [], right = [];
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i];
@@ -205,7 +212,7 @@ function makeLabel(zh, en) {
 }
 
 async function build() {
-  const data = await (await fetch('./osm-4d.json')).json();
+  const data = await (await fetch('./osm-full.json')).json();
   const nodes = data.nodes;
   const rect = data.rectRaw;
   const group = new THREE.Group();

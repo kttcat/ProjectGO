@@ -1,4 +1,4 @@
-// OSM minimap trial (uyu 2026-12-25): canvas roads from osm-4d.json
+// OSM minimap trial (uyu 2026-12-25): canvas roads from osm-full.json
 // (one tile), player arrow, north-up. ?minimap=0 rolls back.
 // Data (c) OpenStreetMap contributors, ODbL 1.0.
 import { modelCenter, charPos, charYaw } from './state.js';
@@ -17,7 +17,7 @@ export function initMinimap() {
   document.body.append(box);
   const ctx = cv.getContext('2d');
   let data = null;
-  fetch('osm-4d.json').then(r => r.json()).then(d => { data = d; }).catch(() => { box.remove(); });
+  fetch('osm-full.json').then(r => r.json()).then(d => { data = d; }).catch(() => { box.remove(); });
   const W = { motorway: 3, trunk: 3, primary: 2.5, secondary: 2, tertiary: 1.5 };
   setInterval(() => {
     if (!data || !modelCenter) return;
