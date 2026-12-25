@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { charPos, charYaw, modelCenter } from './state.js';
+import { makeBlobShadow } from './grounding.js';
 
 // Injected by main.js (see initNpc call there, before animate()).
 let scene, camera, clock, SPAWN_RAW;
@@ -153,6 +154,8 @@ export function spawnNpcs() {
     const x = sx + Math.cos(a) * r, z = sz + Math.sin(a) * r;
     group.position.set(x, groundHeight(x, z, 50), z);
     group.rotation.y = npc.yaw;
+    const blob = makeBlobShadow(0.5);
+    if (blob) { blob.position.y = 0.03; group.add(blob); }
     const tag = makeNameTagSprite(NPC_TAG_TEXT);
     tag.position.y = NPC_TAG_HEIGHT;
     group.add(tag);
@@ -474,7 +477,7 @@ function npcCombatStep(npc, dt) {
       // rotation.x is negative = head toward local -Z = on the back.
       npc.fallT = Math.min(1, npc.fallT + dt / NPC_FALL_TIME);
       const t = npc.fallT * npc.fallT * (3 - 2 * npc.fallT);
-      npc.group.rotation.x = -Math.PI / 2 * t;
+      npc.group.rotation.x = -Math.PI / 2 * t; const b=npc.group.getObjectByName('blob-shadow'); if(b) b.visible=t<0.2;
     } else {
       npc.stateTimer -= dt;
       if (npc.stateTimer <= 0) {
@@ -498,7 +501,7 @@ function npcCombatStep(npc, dt) {
     }
     npc.fallT = Math.min(1, npc.fallT + dt / NPC_RISE_TIME);
     const t = npc.fallT * npc.fallT * (3 - 2 * npc.fallT);
-    npc.group.rotation.x = -Math.PI / 2 * (1 - t);
+    npc.group.rotation.x = -Math.PI / 2 * (1 - t); const b=npc.group.getObjectByName('blob-shadow'); if(b) b.visible=t>0.8;
     if (npc.fallT >= 1) {
       npc.group.rotation.x = 0;
       npc.hits = 0; // getting up resets the combo count

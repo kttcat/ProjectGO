@@ -25,6 +25,7 @@ import {
   modelCenter, carState, bikeState,
 } from './state.js';
 import { pierDeck } from './world.js';
+import { makeBlobShadow } from './grounding.js';
 import { sfx } from './sound.js';
 import {
   spawnNpcs, checkNpcHits, isAttackOneShot, ATTACK_CLIPS,
@@ -86,6 +87,7 @@ export function resetBryceAttempts() { bryceAttempts = 0; }
 
 // ---------- character (built from primitives, ~2m tall) ----------
 export const charGroup = new THREE.Group();
+let blobShadow = null;
 let legL, legR, charBody, armL, armR;
 let swingPhase = 0;
 let stepTimer = 0; // footstep sfx cadence (sound minimal pack)
@@ -122,6 +124,8 @@ function createCharacter() {
   charGroup.add(charBody, legL, legR);
   charGroup.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
   scene.add(charGroup);
+  blobShadow = makeBlobShadow(0.55);
+  if (blobShadow) scene.add(blobShadow);
 }
 export const _prevCharPos = new THREE.Vector3();
 
@@ -722,6 +726,13 @@ export function updateWalk(dt) {
   }
   charGroup.position.copy(charPos);
   charGroup.rotation.y = charYaw;
+  if (blobShadow) {
+    const h = Math.max(0, charPos.y - gy);
+    blobShadow.visible = !inRoom && sitState === 'stand' && carState === 'none' && bikeState === 'none' && sleepState === 'awake' && h < 12;
+    blobShadow.position.set(charPos.x, gy + 0.03, charPos.z);
+    const fade = Math.max(0.35, 1 - h / 14);
+    blobShadow.scale.setScalar(0.55 * (1 + h * 0.04) * fade + 0.2);
+  }
   // rigged character: same position/yaw, locomotion clip by state
   if (bryce) {
     bryce.group.position.copy(charPos);
