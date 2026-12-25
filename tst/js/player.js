@@ -729,7 +729,7 @@ export function updateWalk(dt) {
   if (blobShadow) {
     const h = Math.max(0, charPos.y - gy);
     blobShadow.visible = !inRoom && sitState === 'stand' && carState === 'none' && bikeState === 'none' && sleepState === 'awake' && h < 12;
-    blobShadow.position.set(charPos.x, gy + 0.03, charPos.z);
+    blobShadow.position.set(charPos.x, gy + 0.08, charPos.z);
     const fade = Math.max(0.35, 1 - h / 14);
     blobShadow.scale.setScalar(0.55 * (1 + h * 0.04) * fade + 0.2);
   }

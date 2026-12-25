@@ -155,7 +155,7 @@ export function spawnNpcs() {
     group.position.set(x, groundHeight(x, z, 50), z);
     group.rotation.y = npc.yaw;
     const blob = makeBlobShadow(0.5);
-    if (blob) { blob.position.y = 0.03; group.add(blob); }
+    if (blob) { blob.position.y = 0.08; group.add(blob); }
     const tag = makeNameTagSprite(NPC_TAG_TEXT);
     tag.position.y = NPC_TAG_HEIGHT;
     group.add(tag);
