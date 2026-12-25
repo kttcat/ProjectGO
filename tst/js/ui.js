@@ -682,7 +682,7 @@ function showEventCard(kind, body, buttons) {
   eventCardEl.innerHTML = '';
   const head = document.createElement('div');
   head.className = 'event-head';
-  head.textContent = '📱 PROJECT:GO · 尖沙咀海濱監測';
+  head.textContent = '📱 ProjectGO · 尖沙咀海濱監測';
   const text = document.createElement('div');
   text.className = 'event-body';
   text.textContent = body;

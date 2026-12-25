@@ -187,7 +187,7 @@ export function talkToNpc() {
   if (!tn) return;
   const npc = tn.npc;
   const idx = npcs.indexOf(npc);
-  npc.lineIdx = ((npc.lineIdx || 0) + 1) % NPC_LINES[idx % NPC_LINES.length].length;
+  npc.lineIdx = npc.lineIdx == null ? 0 : (npc.lineIdx + 1) % NPC_LINES[idx % NPC_LINES.length].length; // first talk = line 0
   const line = NPC_LINES[idx % NPC_LINES.length][npc.lineIdx];
   npc.state = 'talk';
   npc.idleTimer = 3;

@@ -29,6 +29,6 @@ quests:
     targetPoi: null
     targetNote: "engine-resolved bench object position (world.js), no verified raw anchor"
     radiusM: 6
-    prompt: { zh-Hant: 找張長椅坐下 }
+    prompt: { zh-Hant: 找張長椅 }
     completion: proximity
     skippable: true

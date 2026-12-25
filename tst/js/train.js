@@ -331,7 +331,7 @@ function feedFallbackSims() {
 
 function trainScoreLine() {
   const parts = [];
-  if (simSourceLabel) parts.push(simSourceLabel + ' · 相對位置模擬');
+  if (simSourceLabel) parts.push(simSourceLabel);
   for (const key of ['UP', 'DOWN']) {
     const sc = sims[key].lastScore;
     if (sc) parts.push('往' + sc.dest + '停站 ' + sc.total + ' 分（精準 '

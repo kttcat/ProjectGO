@@ -34,7 +34,7 @@ export let QUEST_CHAIN = [
   { id: 'pier',   target: 'pier',   radius: 0,  prompt: '往海邊走' },
   { id: 'event',  target: 'event',  radius: 16, prompt: '去海濱看看訊號' },
   { id: 'canton', target: 'canton', radius: 40, prompt: '回廣東道看看' },
-  { id: 'bench',  target: 'bench',  radius: 6,  prompt: '找張長椅坐下' },
+  { id: 'bench',  target: 'bench',  radius: 6,  prompt: '找張長椅' },
 ];
 
 let deps = null;
