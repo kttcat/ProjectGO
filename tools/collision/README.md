@@ -30,12 +30,23 @@ GLB and data files it reproduces the shipped mask byte-for-byte
 ```sh
 node tools/collision/check_collision.mjs tst/buildings-collision.json
 node tools/collision/check_collision.mjs tst/buildings-collision.json --against <old-copy.json>
+node tools/collision/check_collision.mjs tst/buildings-collision.json --roads
 ```
 
 Verifies decoded byte length equals `ceil(nx*nz/8)`, set-bit count equals
 `footprintCells`, and no set bits beyond the grid. `--against` prints
 added/removed cell counts so a mask change is reviewable in numbers even
 though the file itself is one line of base64.
+
+`--roads` (default `tst/roads.json`) counts road cells blocked by the
+footprint (`roadBlk`) and their 8-connectivity clusters, aligning the two
+grids by origin offset in whole cells. It fails if `roadBlk` rises above
+the baseline in the script (1205 cells / 96 clusters on 2026-12-25 main
+data; 4-connectivity would give 136 clusters). The baseline only moves
+down as fixes land. Cluster count is reported, not capped, because
+clearing cells can split a cluster. `roadFar` (blocked road cells far
+from any visible wall) is not computed here; it needs visible-geometry
+data these two files do not carry.
 
 ## CI snippet (manual paste)
 
@@ -44,5 +55,5 @@ added by hand to `.github/workflows/check.yml`:
 
 ```yaml
       - name: Collision mask consistency
-        run: node tools/collision/check_collision.mjs tst/buildings-collision.json
+        run: node tools/collision/check_collision.mjs tst/buildings-collision.json --roads
 ```
