@@ -29,11 +29,11 @@ export function makeBlobShadow(radius=0.55){
     ctx.fillStyle=g; ctx.fillRect(0,0,128,128);
     blobTex=new THREE.CanvasTexture(c);
     blobGeo=new THREE.PlaneGeometry(2,2);
-    blobMat=new THREE.MeshBasicMaterial({map:blobTex,transparent:true,depthWrite:false});
+    blobMat=new THREE.MeshBasicMaterial({map:blobTex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
   }
   const m=new THREE.Mesh(blobGeo,blobMat);
   m.rotation.x=-Math.PI/2; m.scale.setScalar(radius);
-  m.renderOrder=2; m.name='blob-shadow';
+  m.renderOrder=5; m.name='blob-shadow';
   return m;
 }
 

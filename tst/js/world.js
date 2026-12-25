@@ -16,6 +16,7 @@ import {
 } from './state.js';
 import { Baker, BAKER_ENABLED } from './baker.js';
 import { disposeGroup } from './dispose.js';
+import { makeBlobShadow } from './grounding.js';
 
 // Injected by main.js (see initWorld call there, before animate()).
 let scene, clock, SPAWN_RAW, lampHeadDimMat;
@@ -172,6 +173,7 @@ export function createPet() {
   const sz = SPAWN_RAW.z - modelCenter.z;
   const px = sx + 1.5, pz = sz + 1.2;
   const g = new THREE.Group();
+  const blob = makeBlobShadow(0.4); if (blob) { blob.position.y = 0.08; g.add(blob); }
   const tan = new THREE.MeshStandardMaterial({ color: 0xb08954, roughness: 0.9 });
   const brown = new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 0.9 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.6 });
