@@ -13,6 +13,8 @@ import { BUILD_VERSION, applyManifestConfig } from './config.js';
 import { loadManifest, loadQuest, getManifestError } from './manifest.js';
 import { applyManifestQuest, applyQuestData } from './quest.js';
 import { model } from './state.js';
+import * as stateMod from './state.js';
+import { createDynres } from './dynres.js';
 import {
   initEngine, startEntry, applyEnvironment, scene, camera, renderer, loader, gl,
   SPAWN_RAW, lampHeadDimMat, params, fileInput, statsEl,
@@ -61,6 +63,29 @@ import {
 const clock = { elapsedTime: 0, _last: performance.now() / 1000, getDelta() { const now = performance.now() / 1000; const dt = now - this._last; this._last = now; this.elapsedTime += dt; return dt; } }; // PERF-07: THREE.Clock deprecated in r183
 let frames = 0, fpsTime = 0, environmentScheduled = false;
 
+// P0-1 動態解析度：上限 = 既有畫質設定的 pixelRatio（basePixelRatio），
+// 既有 FPS 節流 level≥1 時上限壓到 1；?dynres=0 不掛（回滾）。
+const basePixelRatio = () => (isMobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
+const DYNRES_ON = new URLSearchParams(location.search).get('dynres') !== '0';
+const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+const dynres = DYNRES_ON ? createDynres({
+  touch: isTouch || isMobile,
+  base: basePixelRatio(),
+  apply: (r) => renderer.setPixelRatio(r), // 只改 drawing buffer；CSS 尺寸不變，HUD DOM 不受影響
+}) : null;
+const _camPrev = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+function cameraMoved() {
+  const p = camera.position, qn = camera.quaternion, c = _camPrev;
+  const d = Math.abs(p.x - c.x) + Math.abs(p.y - c.y) + Math.abs(p.z - c.z)
+    + Math.abs(qn.x - c.qx) + Math.abs(qn.y - c.qy) + Math.abs(qn.z - c.qz) + Math.abs(qn.w - c.qw);
+  c.x = p.x; c.y = p.y; c.z = p.z; c.qx = qn.x; c.qy = qn.y; c.qz = qn.z; c.qw = qn.w;
+  return d > 1e-4;
+}
+if (dynres) {
+  window.__pg = window.__pg || {};
+  window.__pg.dynres = () => dynres.state();
+}
+
 function animate() {
   requestAnimationFrame(animate);
   const rawDt = clock.getDelta();
@@ -85,6 +110,10 @@ function animate() {
   updateShadowFocus();
   updateNavHud(dt);
   updateWeather(dt); // no-op unless ?weather=rain|cloudy
+  if (dynres) {
+    dynres.setCap(throttleLevel >= 1 ? 1 : Infinity);
+    dynres.tick(frameMs, stateMod.moving || cameraMoved());
+  }
   renderer.render(scene, camera);
   markMilestone('firstFrame');
   if (!environmentScheduled) {
@@ -105,7 +134,7 @@ function animate() {
     frames = 0; fpsTime = 0;
     updateFpsThrottle(fps, fpsWindow);
     statsEl.textContent = model
-      ? 'FPS ' + fps + ' · 三角面 ' + renderer.info.render.triangles.toLocaleString() + ' · Draw Calls ' + renderer.info.render.calls.toLocaleString() + ' · 幾何 ' + renderer.info.memory.geometries.toLocaleString() + ' · 貼圖 ' + renderer.info.memory.textures.toLocaleString() + '\nQA frameMs ' + frameMs.toFixed(1) + ' · GLB ' + ((window.__pg && window.__pg.loadedGlb) || '-') + ' · 碰撞 路 ' + roadCollisionState.status + '/相機 ' + camCollisionState.status + ' · 陰影 ' + (shadowsOn ? '開' : '關') + ' · DPR ' + renderer.getPixelRatio().toFixed(2) + '\n顯示卡：' + gpuName + '\n版本 ' + BUILD_VERSION
+      ? 'FPS ' + fps + ' · 三角面 ' + renderer.info.render.triangles.toLocaleString() + ' · Draw Calls ' + renderer.info.render.calls.toLocaleString() + ' · 幾何 ' + renderer.info.memory.geometries.toLocaleString() + ' · 貼圖 ' + renderer.info.memory.textures.toLocaleString() + '\nQA frameMs ' + frameMs.toFixed(1) + ' · GLB ' + ((window.__pg && window.__pg.loadedGlb) || '-') + ' · 碰撞 路 ' + roadCollisionState.status + '/相機 ' + camCollisionState.status + ' · 陰影 ' + (shadowsOn ? '開' : '關') + ' · DPR ' + renderer.getPixelRatio().toFixed(2) + (dynres ? ' · 動態解析度 ' + dynres.ratio.toFixed(2) + '/' + dynres.state().max.toFixed(2) + ' EMA ' + (dynres.ema || 0).toFixed(1) + 'ms' : ' · 動態解析度 關') + '\n顯示卡：' + gpuName + '\n版本 ' + BUILD_VERSION
       : '顯示卡：' + gpuName + '\n版本 ' + BUILD_VERSION;
     if (new URLSearchParams(location.search).get('debug') === '1') {
       const k = ktx2DebugInfo();
@@ -206,6 +235,9 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  // 旋轉/縮放：DPR 可能變（拖到另一螢幕），上限跟著更新；dynres 只會降不會超上限。
+  // （跨 768px 的 isMobile 變更在下方處理後再呼叫一次。）
+  if (dynres) dynres.setBase(basePixelRatio());
   // Re-evaluate the mobile definition (rotate / window resized across
   // the 768px line): layout class, pixel ratio and the shadow default
   // follow the new value. The one-way FPS throttle keeps ownership of
@@ -217,7 +249,7 @@ window.addEventListener('resize', () => {
     setIsMobile(nowMobile);
     document.body.classList.toggle('is-mobile', isMobile);
     document.body.classList.toggle('is-desktop', !isMobile);
-    if (throttleLevel === 0) {
+    if (throttleLevel === 0 && !dynres) {
       renderer.setPixelRatio(isMobile ? 1 : Math.min(window.devicePixelRatio, 1.5));
       renderer.setSize(window.innerWidth, window.innerHeight);
     }
@@ -225,6 +257,7 @@ window.addEventListener('resize', () => {
       setShadows(!isMobile);
       syncSettingsUI();
     }
+    if (dynres) dynres.setBase(basePixelRatio());
   }
 });
 
