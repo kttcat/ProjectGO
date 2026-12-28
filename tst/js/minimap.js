@@ -5,6 +5,7 @@ import { modelCenter, charPos, charYaw } from './state.js';
 
 export function initMinimap() {
   if (new URLSearchParams(location.search).get('minimap') === '0') return;
+  if (document.getElementById('minimap')) return; // one poller only
   const box = document.createElement('div');
   box.id = 'minimap';
   box.style.cssText = 'position:fixed;left:max(12px,env(safe-area-inset-left));top:calc(64px + env(safe-area-inset-top));z-index:9;background:rgba(10,14,20,0.55);border:1px solid rgba(255,255,255,0.25);border-radius:8px;padding:4px;pointer-events:none';
@@ -17,9 +18,11 @@ export function initMinimap() {
   document.body.append(box);
   const ctx = cv.getContext('2d');
   let data = null;
-  fetch('osm-full.json').then(r => r.json()).then(d => { data = d; }).catch(() => { box.remove(); });
+  fetch('osm-full.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(d => { data = d; })
+    .catch(() => { clearInterval(timer); box.remove(); });
   const W = { motorway: 3, trunk: 3, primary: 2.5, secondary: 2, tertiary: 1.5 };
-  setInterval(() => {
+  const timer = setInterval(() => {
     if (!data || !modelCenter) return;
     const [x0, z0, x1, z1] = data.rectRaw;
     const s = 150 / Math.max(x1 - x0, z1 - z0);

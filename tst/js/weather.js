@@ -17,7 +17,7 @@ import { scene, camera, renderer, groundHeight, isAtlasLoaded } from './engine.j
 const params = new URLSearchParams(location.search);
 const phase = params.get('weather');
 const quality = params.get('wq') === 'low' ? 'low' : 'medium';
-let weather = null, sky = null, drops = null, canopyDone = false;
+let weather = null, sky = null, drops = null, canopyMat = null;
 const windU = { uWind: { value: new THREE.Vector2(0, 0) }, uTime: { value: 0 }, uGust: { value: 0 } };
 const eye = new THREE.Vector3();
 
@@ -51,15 +51,18 @@ export async function initWeather() {
     // the demo. Baseline sky/lighting stay as they were.
     console.warn('weather disabled:', e);
     weather = sky = drops = null;
+    canopyMat = null; // allow re-inject if weather is retried
   }
 }
 
 function injectCanopy() {
-  if (canopyDone) return;
   const group = scene.getObjectByName('street-trees');
   if (!group || group.children.length < 2) return;
   const canopy = group.children[1]; // trunks, canopies (trees.js)
   const mat = canopy.material;
+  // Keyed on the material, not a one-shot flag: if street-trees is
+  // rebuilt with a fresh material, the wind bend must re-inject.
+  if (mat === canopyMat) return;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, windU);
     sh.vertexShader = 'uniform vec2 uWind;\nuniform float uTime;\nuniform float uGust;\n' +
@@ -69,7 +72,7 @@ function injectCanopy() {
           + vec2(sin(uTime * 1.7 + position.x * 2.1 + position.z), cos(uTime * 1.3 + position.y)) * 0.03 * hf;`);
   };
   mat.needsUpdate = true;
-  canopyDone = true;
+  canopyMat = mat;
 }
 
 export function updateWeather(dt) {
