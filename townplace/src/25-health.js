@@ -37,7 +37,8 @@ export function parseHealthInput(raw) {
 export function isHealthActive(health, today = todayString()) {
   return !!health && health.date === today &&
     (health.steps !== null || health.exerciseMinutes !== null ||
-      health.sleepHours !== null || health.consecutiveActiveDays !== null);
+      health.sleepHours !== null || health.restingHeartRate != null ||
+      health.consecutiveActiveDays !== null);
 }
 
 // Steps -> move speed: +2% per 1,000 steps, capped at +10%.
@@ -90,6 +91,6 @@ export function healthLine(econ) {
   if (wk > 0) parts.push(`運動 ${h.exerciseMinutes}分（工作-${Math.round(wk * 100)}%）`);
   if (healthFoodUseBonus(econ) > 0) parts.push(`睡眠 ${h.sleepHours}h（糧耗-5%）`);
   if ((h.consecutiveActiveDays || 0) >= 3) parts.push(`連續 ${h.consecutiveActiveDays} 天（羈絆）`);
-  if (h.restingHeartRate !== null) parts.push(`靜止心率 ${h.restingHeartRate}`);
+  if (h.restingHeartRate != null) parts.push(`靜止心率 ${h.restingHeartRate}`);
   return parts.length ? '健康：' + parts.join('・') : '';
 }
