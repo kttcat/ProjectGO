@@ -28,6 +28,12 @@ export function setupHotkeys(ctx, actions) {
   const { tryOrder, tryBuild, tryExpand, tryRoad, tryRite } = actions;
   addEventListener('keydown', (e) => {
     if (ctx.frameFailed) return;
+    // Cmd/Ctrl/Alt combos (R reload, F find, W close…) are the
+    // browser's, never game hotkeys; typing in a field likewise.
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' ||
+      t.tagName === 'SELECT' || t.isContentEditable)) return;
     if (e.code === 'Space') { ctx.paused = !ctx.paused; e.preventDefault(); }
     if (e.key === '1') ctx.speed = 1;
     if (e.key === '2') ctx.speed = 1.5;

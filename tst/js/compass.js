@@ -104,6 +104,8 @@ export function initCompass({ getCamYaw, showToast } = {}) {
   requestAnimationFrame(render);
 
   window.addEventListener('keydown', (e) => {
+    // Cmd/Ctrl/Alt+C is copy etc., never the compass toggle.
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.code !== 'KeyC' || e.repeat) return;
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;

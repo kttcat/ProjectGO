@@ -9,8 +9,11 @@
 //   sync re-merge would read zeros — never pretend otherwise. The
 //   promise rejects and the caller keeps the original per-building
 //   meshes (they are only removed after a successful merge).
+// - Timeout AFTER dispatch (2026-12-28 P1): same ownership fact, so
+//   terminate()+reject, never a sync fallback on detached buffers.
+//   Terminating also frees the stuck worker; the next merge call
+//   runs sync-no-worker until prewarmMergeWorker() spawns a fresh one.
 let worker = null;
-let dispatched = false;
 export function prewarmMergeWorker() {
   if (worker) return true;
   try {
@@ -73,17 +76,31 @@ export function mergeBuildings(chunks, timeoutMs = 10000) {
     return Promise.resolve({ merged: mergeSync(chunks), via: 'sync-no-worker' });
   }
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(
-      () => console.warn('merge worker slow >', timeoutMs, 'ms'), timeoutMs);
+    // Per-call state (was module-level and never reset: a second
+    // call's pre-dispatch error was misread as post-dispatch).
+    let dispatched = false;
+    let settled = false;
+    const w = worker;
     const cleanup = () => {
       clearTimeout(timer);
-      worker.removeEventListener('message', onMsg);
-      worker.removeEventListener('error', onErr);
+      w.removeEventListener('message', onMsg);
+      w.removeEventListener('error', onErr);
     };
-    const onMsg = (e) => { cleanup(); resolve({ merged: e.data, via: 'worker' }); };
-    const onErr = (err) => {
+    const killWorker = () => {
+      try { w.terminate(); } catch (e) { /* already gone */ }
+      if (worker === w) worker = null;
+    };
+    const onMsg = (e) => {
+      if (settled) return;
+      settled = true;
       cleanup();
-      worker = null;
+      resolve({ merged: e.data, via: 'worker' });
+    };
+    const onErr = (err) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      killWorker();
       if (!dispatched) {
         resolve({ merged: mergeSync(chunks), via: 'sync-pre-dispatch-error' });
       } else {
@@ -91,12 +108,20 @@ export function mergeBuildings(chunks, timeoutMs = 10000) {
           : new Error('merge worker failed after dispatch'));
       }
     };
-    worker.addEventListener('message', onMsg);
-    worker.addEventListener('error', onErr);
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      killWorker();
+      console.warn('merge worker timeout >', timeoutMs, 'ms, terminated');
+      reject(new Error('merge worker timeout after dispatch'));
+    }, timeoutMs);
+    w.addEventListener('message', onMsg);
+    w.addEventListener('error', onErr);
     try {
       const transfer = chunks.flatMap(
         (c) => [c.pos.buffer, c.nor.buffer, c.uv.buffer, c.idx.buffer]);
-      worker.postMessage(chunks, transfer);
+      w.postMessage(chunks, transfer);
       dispatched = true; // buffers are the worker's now
     } catch (e) { onErr(e); }
   });

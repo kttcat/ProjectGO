@@ -56,6 +56,18 @@ function heightAt(sx, sz) {
   return rh !== null && rh !== undefined ? rh : terrainHeight(sx, sz);
 }
 
+// Elevated deck surface height at a centreline point. Shared by the
+// deck ribbon and its piers so pier tops cannot drift from the deck
+// (2026-12-28 P1: piers used heightAt()+yOff, ignoring both the
+// ramp taper and the existing-slab alignment below).
+// ramp: 0 at the way ends -> 1 after 25m (caller computes dEnd).
+// a: ramp taper ends 25m; b: align existing slab top if roadHeight
+// already elevated.
+function deckY(sx, sz, yOff, ramp) {
+  const th = terrainHeight(sx, sz), rh = roadHeight(sx, sz);
+  return (rh !== null && rh !== undefined && rh > th + 2) ? rh + 0.08 : th + yOff * ramp;
+}
+
 // Clip a raw-frame segment to the tile rect (Liang-Barsky).
 function clipSeg(a, b, rect) {
   let t0 = 0, t1 = 1;
@@ -146,11 +158,9 @@ function addRibbon(bucket, line, halfW, yOff, deck=false) {
     // through the asphalt where edge vertices hit pavement height
     // in the road grid (junction blotches, 2026-12-23 sandbox shot).
     let y = heightAt(p[0], p[1]) + yOff;
-    if (deck) { // a: ramp taper ends 25m; b: align existing slab top if roadHeight already elevated
+    if (deck) {
       const dEnd = Math.min(i, pts.length - 1 - i) * 4;
-      const ramp = Math.min(1, dEnd / 25);
-      const th = terrainHeight(p[0], p[1]), rh = roadHeight(p[0], p[1]);
-      y = (rh !== null && rh !== undefined && rh > th + 2) ? rh + 0.08 : th + yOff * ramp;
+      y = deckY(p[0], p[1], yOff, Math.min(1, dEnd / 25));
     }
     left.push(bucket.vert(lx, y, lz));
     right.push(bucket.vert(rx, y, rz));
@@ -318,17 +328,30 @@ async function build() {
     const half = ribbonWidth(w) / 2, yOff = w.layer * ((w.hw==='footway'||w.hw==='pedestrian'||w.hw==='steps') ? 4.5 : 5.5);
     for (const line of prepareLine(pts, rect)) {
       addRibbon(deckB, line, half, yOff, true);
-      let carry = 0;
+      // Pier top = deckY() at the same centreline point (shared
+      // formula with the ribbon, incl. ramp taper + slab align);
+      // bottom = terrain, so a pier never floats on the road grid
+      // or pokes through the deck. Too short (<1.5m, e.g. inside
+      // the ramp taper) = no pier, the deck is near ground there.
+      let total = 0;
+      for (let i = 0; i + 1 < line.length; i++) {
+        total += Math.hypot(line[i + 1][0] - line[i][0], line[i + 1][1] - line[i][1]);
+      }
+      let carry = 0, arc = 0;
       for (let i = 0; i + 1 < line.length; i++) {
         const a = line[i], b = line[i + 1];
         const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
         for (let d = 12.5 - carry; d < len; d += 25) {
           const t = d / len, px = a[0] + (b[0] - a[0]) * t - modelCenter.x, pz = a[1] + (b[1] - a[1]) * t - modelCenter.z;
-          const gy = heightAt(px, pz), top = gy + yOff;
+          const dEnd = Math.min(arc + d, total - (arc + d));
+          const gy = terrainHeight(px, pz);
+          const top = deckY(px, pz, yOff, Math.min(1, dEnd / 25));
+          if (top - gy < 1.5) continue;
           const c = [[-0.8,-0.8],[0.8,-0.8],[0.8,0.8],[-0.8,0.8]].map(([dx,dz]) => [pierB.vert(px+dx, gy, pz+dz), pierB.vert(px+dx, top, pz+dz)]);
           for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; pierB.tri(c[k][0], c[n][0], c[k][1]); pierB.tri(c[n][0], c[n][1], c[k][1]); }
         }
         carry = (carry + len) % 25;
+        arc += len;
       }
     }
   }
