@@ -12,7 +12,7 @@ export function initMinimap() {
   const cv = document.createElement('canvas');
   cv.width = cv.height = 150;
   const credit = document.createElement('div');
-  credit.textContent = '© OpenStreetMap';
+  credit.textContent = '© OpenStreetMap contributors';
   credit.style.cssText = 'color:rgba(255,255,255,0.75);font-size:8px;text-align:right';
   box.append(cv, credit);
   document.body.append(box);
