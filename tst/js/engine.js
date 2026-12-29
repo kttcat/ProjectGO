@@ -883,9 +883,10 @@ function frameModel() {
   updateShadowFocus();
 
   // fog (harbour, west of the model)
-  // L2 (2026-12-10): fog locks the ridge waist — near 1.6->1.25, far
-  // 4.5->3.6 x maxDim; DAY fog/bg greyed 0x87b5d6->0x9fb4c6 (low-sat,
-  // morning-after-rain haze). Skyline rows (<~1500m) stay before fog near.
+  // L2 (2026-12-10): fog locks the ridge waist; DAY fog/bg greyed
+  // 0x87b5d6->0x9fb4c6 (low-sat, morning-after-rain haze).
+  // Current near/far: 0.95/3.2 x maxDim — the code below is canonical
+  // (an older 1.25/3.6 comment no longer matched it).
   scene.fog = new THREE.Fog(0x9fb4c6, maxDim * 0.95, maxDim * 3.2);
   // No added ground/water planes: user wants native terrain only
   // (2026-12-01); the procedural outer city went the same way in
