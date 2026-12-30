@@ -3,10 +3,9 @@
 // (verified 2026-12-13: Access-Control-Allow-Origin *).
 // 資料來源：港鐵／DATA.GOV.HK
 // The board lives in the 手機 (pause) menu as a grouped card
-// (moved out of #hud 2026-12-14, uyu: HUD stays clean). Polling
-// only runs while that menu is open — opening it polls at once,
-// closing it stops all timers (the power-saving choice; nobody
-// reads a board they cannot see). While open: every 18s, hidden
+// (moved out of #hud 2026-12-14, uyu: HUD stays clean). Opening
+// it polls at once; while open every 18s, while closed a 60s
+// background poll keeps the 3D trains on real ETAs, hidden
 // pages stop, failures back off 20s -> 40s -> 80s (cap). The 1s
 // countdown tick is local only and never hits the network.
 // Errors are read from the status field, not the HTTP code (the
@@ -19,6 +18,7 @@ const API = 'https://rt.data.gov.hk/v1/transport/mtr/getSchedule.php';
 const POLL_MS = 18000;
 const BG_POLL_MS = 60000; // menu closed: keep ETA for the 3D trains
 const BACKOFF_MS = [20000, 40000, 80000];
+const FETCH_TIMEOUT_MS = 10000; // < POLL_MS: a stalled fetch must fail into backoff, not freeze polling forever (same class manifest.js timeout guards)
 
 // Station labels + destination names (TC). dest codes come from the
 // API; unknown codes fall back to the raw code, never invented.
@@ -35,7 +35,9 @@ let failCount = 0;
 let clockOffsetMs = 0; // server sys_time minus local clock, at fetch
 let lastData = null;   // { [sta]: { UP: [...], DOWN: [...] } }
 let alertText = null;  // special-arrangement / absence message
-let active = false;    // menu open: polling + tick run only then
+let active = false;    // menu open: 18s poll + 1s tick; closed: 60s bg poll
+let pollInFlight = false;
+let pollQueued = false; // a poll asked for mid-flight runs once after, never concurrently
 
 function parseApiTime(s) {
   // "2026-12-13 23:25:00" local HK time; parse as local fields.
@@ -111,12 +113,24 @@ function render() {
 
 async function fetchStation(st) {
   const url = API + '?line=' + st.line + '&sta=' + st.sta + '&lang=TC';
-  const res = await fetch(url);
-  const json = await res.json();
-  return json;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    // Timeout covers body too: clear only after json() settles,
+    // else a stalled body hangs poll() and schedule() never runs.
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function poll() {
+  // Menu-open / visibility-return / timer can all ask at once;
+  // concurrent polls race and the older response can overwrite
+  // the newer board. Queue one rerun instead of overlapping.
+  if (pollInFlight) { pollQueued = true; return; }
+  pollInFlight = true;
   try {
     const results = await Promise.all(STATIONS.map(fetchStation));
     const data = {};
@@ -149,6 +163,12 @@ async function poll() {
     const wait = BACKOFF_MS[Math.min(failCount, BACKOFF_MS.length - 1)];
     failCount++;
     schedule(wait);
+  } finally {
+    pollInFlight = false;
+    if (pollQueued) {
+      pollQueued = false;
+      if (!document.hidden) poll();
+    }
   }
   render();
 }
