@@ -39,6 +39,7 @@ function run({ reduced, hidden }) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
+  // codeql[js/code-injection] test harness runs this repo's own inline script in a stub sandbox, same pattern as test_townplace_sw_client.mjs
   vm.runInContext(bg, sandbox);
   return { raf: () => rafScheduled, frames: () => frames, listeners, mq, sandbox };
 }
