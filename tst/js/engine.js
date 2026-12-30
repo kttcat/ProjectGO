@@ -1297,10 +1297,24 @@ function maybeBuildGrounding() {
 // download at module eval (parallel with the map GLB) instead of after
 // onLoaded. Each warm promise is consumed once; retries fetch fresh.
 const warmJson = {};
-function fetchJsonWarm(url) {
+// Same timeout class as manifest.js/train.js: a stalled fetch must
+// reject into the retry/toast path below, not hang Promise.all
+// forever (silent no-collision is exactly what the note above
+// forbids). 10s is generous for <100KB same-origin JSON; the timer
+// clears only after json() settles so a stalled body also fails.
+const FETCH_TIMEOUT_MS = 10000;
+async function fetchJsonWarm(url) {
   const w = warmJson[url];
   if (w) { delete warmJson[url]; return w; }
-  return fetch(url).then((r) => { if (!r.ok) throw new Error(url.slice(2) + ' ' + r.status); return r.json(); });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const r = await fetch(url, { signal: ctrl.signal });
+    if (!r.ok) throw new Error(url.slice(2) + ' ' + r.status);
+    return await r.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 for (const u of ['./roads.json', './buildings-collision.json', './buildings-aabb.json']) {
   const pr = fetchJsonWarm(u);
@@ -2186,10 +2200,19 @@ function tryCandidates(candidates) {
     // and the fetch rejects even though the file exists (this broke the
     // R2 switch in build -8). Range is a CORS-safelisted header, so this
     // stays a simple request; R2 answers 206 + ACAO.
-    fetch(candidates[i], { headers: { Range: 'bytes=0-0' } }).then((r) => {
+    // Timeout too: a stalled probe must fall through to the next
+    // candidate, not hang boot with no model and no status (same
+    // class as manifest.js/train.js). Headers settle the probe;
+    // cancel the 1-byte body so it cannot hold a connection slot
+    // against the real GLB download.
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS);
+    fetch(candidates[i], { headers: { Range: 'bytes=0-0' }, signal: ctrl.signal }).then((r) => {
+      clearTimeout(timer);
+      if (r.body) r.body.cancel().catch(() => {});
       if (r.ok) loadFromUrl(candidates[i], candidates[i].split('/').pop());
       else tryNext(i + 1);
-    }).catch(() => tryNext(i + 1));
+    }).catch(() => { clearTimeout(timer); tryNext(i + 1); });
   })(0);
 }
 const oomPending = lsGet('projectgo_oom_pending');
