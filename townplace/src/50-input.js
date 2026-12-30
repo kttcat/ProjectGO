@@ -28,6 +28,11 @@ export function setupHotkeys(ctx, actions) {
   const { tryOrder, tryBuild, tryExpand, tryRoad, tryRite } = actions;
   addEventListener('keydown', (e) => {
     if (ctx.frameFailed) return;
+    // Every hotkey here is one-shot: holding Space must not flip
+    // pause at key-repeat rate (release state would depend on
+    // repeat parity), and holding an order/build key must not
+    // spam tryOrder/tryBuild. Same guard as TST compass/player.
+    if (e.repeat) return;
     // Cmd/Ctrl/Alt combos (R reload, F find, W close…) are the
     // browser's, never game hotkeys; typing in a field likewise.
     if (e.metaKey || e.ctrlKey || e.altKey) return;
