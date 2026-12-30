@@ -72,8 +72,12 @@ export function initFastTravel(deps) {
   btn.addEventListener('click', () => (panel ? closePanel() : openPanel()));
   document.body.appendChild(btn);
   addEventListener('keydown', (e) => {
-    if (e.code === 'KeyM' && !e.metaKey && !e.ctrlKey &&
-        !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) {
+    // Same guards as compass.js KeyC: holding M must not flicker the
+    // panel at key-repeat rate, Alt+M / typing in an editable field
+    // is not the toggle.
+    if (e.code === 'KeyM' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey &&
+        !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '') &&
+        !document.activeElement?.isContentEditable) {
       panel ? closePanel() : openPanel();
     } else if (e.code === 'Escape') closePanel();
   });
