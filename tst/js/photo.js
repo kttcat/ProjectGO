@@ -47,6 +47,11 @@ export function initPhoto(deps) {
   btn.addEventListener('click', capture);
   document.body.appendChild(btn);
   addEventListener('keydown', e => {
-    if (e.code === 'KeyP' && !e.metaKey && !e.ctrlKey && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) capture();
+    // Same guards as compass.js KeyC: holding P must not re-capture
+    // at key-repeat rate, Alt+P / typing in an editable field is
+    // not the shutter.
+    if (e.code === 'KeyP' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey &&
+        !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '') &&
+        !document.activeElement?.isContentEditable) capture();
   });
 }
