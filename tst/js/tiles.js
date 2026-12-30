@@ -15,7 +15,7 @@
 // Department 3D-BIT00 via CSDI (credit line already in index.html).
 import * as THREE from 'three';
 import { scene, loader, params, isMobile, liteProfile, setCityVisible, expandPlayableBounds, setTileCollisionBoxes } from './engine.js';
-import { model, modelCenter, charPos } from './state.js';
+import { model, modelCenter, charPos, fetchJsonWithTimeout } from './state.js';
 import { R2_BASE } from './config.js';
 import { disposeGroup } from './dispose.js';
 
@@ -242,7 +242,7 @@ function unloadTile(name) {
 // have no tiles (water); ground height clamps to the hidden-city
 // heightfield edge there -- trial limitation.
 const PLAYABLE_RAW = { minX: -360, maxX: 2610, minZ: -885, maxZ: 885 };
-let aabbLoaded = false, groundBase = null;
+let aabbLoaded = false, aabbRetryAt = 0, groundBase = null;
 function ensureGroundBase() {
   if (groundBase) return;
   // GENERIC ground has decimate holes (sky-through at street level,
@@ -259,9 +259,12 @@ function ensureGroundBase() {
   scene.add(groundBase);
 }
 function loadTileCollision() {
-  if (aabbLoaded) return;
+  if (aabbLoaded || Date.now() < aabbRetryAt) return;
   aabbLoaded = true;
-  fetch('./tiles-aabb.json').then((r) => r.json()).then((j) => {
+  // Timeout + !ok (via helper): a stalled/404 AABB fetch must fail
+  // into the catch below instead of hanging with aabbLoaded stuck
+  // true (collision silently off for the whole trial session).
+  fetchJsonWithTimeout('./tiles-aabb.json').then((j) => {
     const out = [];
     for (const b of j.boxes) {
       // Ground-band boxes only; skip >150m complex AABBs whose box
@@ -273,7 +276,14 @@ function loadTileCollision() {
     }
     setTileCollisionBoxes(new Float32Array(out));
     window.__tilesCollisionBoxes = out.length / 6;
-  }).catch((e) => console.warn('[tiles] aabb load failed', e));
+  }).catch((e) => {
+    console.warn('[tiles] aabb load failed', e);
+    // step() runs every 500ms: back off before retrying so a dead
+    // endpoint is not hammered, but do retry -- one transient
+    // failure must not disable tile collision for the session.
+    aabbLoaded = false;
+    aabbRetryAt = Date.now() + 15000;
+  });
 }
 
 // One streaming evaluation at the player's raw-frame position.

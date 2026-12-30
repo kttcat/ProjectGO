@@ -154,6 +154,13 @@ for (const [tok, label] of [['pageshow', 'bfcache pageshow'], ['persisted', 'pag
 }
 expect("townplace sw precache without cache:'reload' fails", { 'townplace/sw.js': CLEAN_SW.replace("{ cache: 'reload' }", '{}') }, false);
 
+expect('tst bare fetch without signal fails', {
+  'tst/js/compass.js': "export function initCompass() { fetch('./x.json'); }\n",
+}, false);
+expect('tst fetch with signal passes', {
+  'tst/js/compass.js': "export function initCompass() { const c = new AbortController(); fetch('./x.json', { signal: c.signal }); }\n",
+}, true);
+
 if (failures) { console.error(`${failures} wiring-guard test(s) failed`); process.exit(1); }
 console.log('wiring-guard tests: all pass');
 
