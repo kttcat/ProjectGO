@@ -53,7 +53,10 @@ expect('townplace/tools change needs no bump', (d) => write(d, { 'townplace/tool
     'townplace/src/60-ui.js': "import { funnelMark } from './66-funnel.js';\nfunnelMark();\nexport {};\n",
     'townplace/src/66-funnel.js': 'export function funnelMark() {}\n',
     'townplace/src/90-main.js': "import './60-ui.js';\nimport './00-util.js';\n",
-    'townplace/index.html': `<script type="importmap">{\n "imports": {\n  "./src/00-util.js": "./src/00-util.js?v=${old}",\n  "./src/60-ui.js": "./src/60-ui.js?v=${old}"\n }\n}</script><script type="module" src="./src/90-main.js?v=${old}"></script><script>navigator.serviceWorker.register('./sw.js?v=${old}'); const hadController=1; let pendingReload; 'controllerchange'; 'townplace-sw-reload-restore'; 'pageshow persisted townplace-sw-stale getRegistration detail.savedAt'</script>`,
+    'townplace/index.html': `<style>:focus-visible{outline:2px solid #000}@media (prefers-reduced-motion: reduce){*{transition:none}}</style><script type="importmap">{\n "imports": {\n  "./src/00-util.js": "./src/00-util.js?v=${old}",\n  "./src/60-ui.js": "./src/60-ui.js?v=${old}"\n }\n}</script><script type="module" src="./src/90-main.js?v=${old}"></script><script>navigator.serviceWorker.register('./sw.js?v=${old}'); const hadController=1; let pendingReload; 'controllerchange'; 'townplace-sw-reload-restore'; 'pageshow persisted townplace-sw-stale getRegistration detail.savedAt'</script>`,
+    // check 10 (motion/focus) clean tokens, same as test_check_wiring fixture
+    'index.html': "<style>.card:focus-visible{outline:2px solid #c48287}</style><script>const mq=matchMedia('(prefers-reduced-motion: reduce)');let raf=0;function draw(){kick()}draw(0);function kick(){if(!raf&&!mq.matches&&!document.hidden)raf=requestAnimationFrame(draw)}document.addEventListener('visibilitychange',kick);mq.addEventListener?.('change',kick);</script>",
+    'tst/style.css': ':focus-visible{outline:2px solid #000}@media (prefers-reduced-motion: reduce){*{transition:none}}',
     'townplace/sw.js': `const CACHE = 'townplace-shell-${old}';\nconst SHELL = [\n  './index.html',\n  './manifest.webmanifest',\n  './src/00-util.js?v=${old}',\n];\ncache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })));\nself.skipWaiting(); self.clients.claim();\n`,
   });
   const guard = join(here, 'check_wiring.mjs');

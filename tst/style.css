@@ -379,3 +379,11 @@
     max-height: 240px; overflow: auto; user-select: text;
     -webkit-user-select: text;
   }
+
+/* Keyboard focus must be visible (homepage got this in #374; TST had
+   none, so Tab navigation was blind). Reduced-motion: kill the CSS
+   transitions above; the 3D scene itself is user-driven. */
+:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

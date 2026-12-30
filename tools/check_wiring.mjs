@@ -55,6 +55,14 @@
 //      aabb). A bare fetch can stall forever and never reach the
 //      caller's existing failure path. Multi-line fetch options
 //      must keep signal on the fetch( line to pass.
+//  10. Motion/focus wiring on all three surfaces: homepage bg RAF
+//      gated on prefers-reduced-motion + hidden with visible
+//      keyboard focus (#374; its standalone test never entered CI
+//      because the workflow file cannot be pushed by the app, so
+//      the guard lives here where CI already runs), and TST /
+//      Townplace carry :focus-visible + a reduced-motion block
+//      killing CSS transitions. Static tokens on purpose, same
+//      style as check 7's Safari guards.
 // Usage: node tools/check_wiring.mjs [repoRoot]
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, dirname, normalize } from 'node:path';
@@ -359,6 +367,36 @@ for (const file of files) {
       problems.push(`${file}:${i + 1}: fetch without AbortSignal on the fetch line (stall never reaches the degrade path)`);
     }
   });
+}
+
+// Check 10: motion/focus wiring (see header). Homepage tokens mirror
+// tools/test_homepage_motion.mjs (local standalone); this is the CI gate.
+{
+  const homePath = join(root, 'index.html');
+  if (!existsSync(homePath)) problems.push('index.html: missing (homepage motion/focus guard)');
+  else {
+    const html = readFileSync(homePath, 'utf8');
+    const home = [
+      [':focus-visible', 'keyboard focus must be visible'],
+      ["matchMedia('(prefers-reduced-motion: reduce)')", 'JS must read reduced-motion'],
+      ["document.addEventListener('visibilitychange',kick)", 'visibilitychange must re-kick the bg loop'],
+      ["mq.addEventListener?.('change'", 'motion preference change must be handled'],
+    ];
+    for (const [tok, why] of home) if (!html.includes(tok)) problems.push(`index.html: missing '${tok}' — ${why}`);
+    if (!/function kick\(\)\{if\(!raf&&!mq\.matches&&!document\.hidden\)raf=requestAnimationFrame\(draw\)\}/.test(html)) {
+      problems.push('index.html: kick() must gate RAF on !mq.matches && !document.hidden (reduced-motion/hidden bg loop)');
+    }
+    if (!html.includes('kick()}draw(0)') || html.split('requestAnimationFrame(draw)').length !== 2) {
+      problems.push('index.html: draw loop must reschedule via kick(), raw requestAnimationFrame(draw) only inside kick');
+    }
+  }
+  for (const [file, label] of [['tst/style.css', 'TST'], ['townplace/index.html', 'Townplace']]) {
+    const p = join(root, file);
+    if (!existsSync(p)) { problems.push(`${file}: missing (${label} focus/motion guard)`); continue; }
+    const css = readFileSync(p, 'utf8');
+    if (!css.includes(':focus-visible')) problems.push(`${file}: no :focus-visible rule (${label} keyboard focus invisible)`);
+    if (!css.includes('@media (prefers-reduced-motion: reduce)')) problems.push(`${file}: no reduced-motion block (${label} CSS transitions always run)`);
+  }
 }
 
 if (problems.length) {
