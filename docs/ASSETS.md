@@ -7,7 +7,7 @@ yet — treat them as not reusable until verified.
 
 | Asset | Where it lives | Source | Licence | Redistribute? |
 |---|---|---|---|---|
-| TST terrain + building GLBs (`terrain-only.glb`, `atlas-full-perbuilding-fixed-draco-ktx2.glb`) | Cloudflare R2 (`assets.baseUrl` in `tst/manifest.yaml`), not in repo | Hong Kong Lands Department CSDI 3D-BIT00 / Open3Dhk 3D map data | CSDI 3D-BIT00 terms: commercial use with attribution to HKSAR Government | attribution-only |
+| TST terrain + building GLBs (`terrain-only.glb`, `atlas-full-perbuilding-fixed-draco-ktx2.glb`) | Cloudflare R2 (`assets.baseUrl` in `tst/manifest.yaml`), not in repo | Hong Kong Lands Department CSDI 3D-BIT00 / Open3Dhk 3D map data | [CSDI Portal terms](https://portal.csdi.gov.hk/csdi-webpage/doc/TNC): commercial use with attribution to HKSAR Government | attribution-only |
 | Distant silhouette (`distant-silhouette.glb`) | R2, not in repo | Made by this project (procedural ridges) | CC BY-SA 4.0 (`assetsLicence` in manifest) | yes, share-alike |
 | Roads / collision / AABB JSON | repo (`tst/`) | Derived by this project from the map data above | CC BY-SA 4.0 for the derived data; underlying geometry stays under CSDI terms | yes with attribution, share-alike for derived data |
 | Character models (Bryce, NPCs) | R2, not in repo | Mixamo | Mixamo royalty-free use | **no** |
@@ -19,8 +19,8 @@ yet — treat them as not reusable until verified.
 | AllWeatherJS weather subset (`tst/vendor/allweatherjs/`, 32 files) | repo | AllWeatherJS by Max Liebscher, pin commit `8e715ff` | MIT (see `tst/vendor/allweatherjs/LICENSE`); peer three >=0.185.1 <0.188 | yes under MIT |
 | Sound | generated in code (WebAudio, no audio files) | Made by this project | MIT (code) | yes |
 | Fonts | system font stack, no font files shipped | — | — | — |
-| OSM road centrelines (`tst/osm-full.json` full map + `tst/osm-4d.json` tile 4D; road ribbons and minimap, both default on, `?osmroad=0` / `?minimap=0` roll back) | repo (`tst/`) | OpenStreetMap contributors, via OSM API extract; converted to the demo raw frame by `tools/osm-road/build_osm_tile.py` | ODbL 1.0; attribution shown in-demo under the CSDI credit (road ribbons) and inside the minimap box | yes under ODbL with attribution; derivative-database obligations for wider redistribution not yet assessed |
-| Train times | live API at runtime | MTR Next Train API via DATA.GOV.HK | DATA.GOV.HK terms | n/a (live data) |
+| OSM road centrelines (`tst/osm-full.json` full map + `tst/osm-4d.json` tile 4D; road ribbons and minimap, both default on, `?osmroad=0` / `?minimap=0` roll back) | repo (`tst/`) | OpenStreetMap contributors, via OSM API extract; converted to the demo raw frame by `tools/osm-road/build_osm_tile.py` | [ODbL 1.0](https://www.openstreetmap.org/copyright); attribution shown in-demo under the CSDI credit (road ribbons) and inside the minimap box | yes under ODbL with attribution; derivative-database obligations for wider redistribution not yet assessed |
+| Train times | live API at runtime | MTR Next Train API via DATA.GOV.HK | [DATA.GOV.HK terms](https://data.gov.hk/tc/terms-and-conditions) | n/a (live data) |
 | Homepage OG image | R2 | Made by this project | CC BY-SA 4.0 | yes, share-alike |
 
 Notes:
