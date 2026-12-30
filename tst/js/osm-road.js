@@ -36,7 +36,7 @@
 // until deck heights exist. Default off = no fetch, no DOM, no mesh.
 import * as THREE from 'three';
 import { scene, params, terrainHeight, roadHeight, roadCollisionState } from './engine.js';
-import { model, modelCenter, charPos } from './state.js';
+import { model, modelCenter, charPos, loadOsmFull } from './state.js';
 
 const DEFAULT_LANES = {
   primary: 4, secondary: 3, tertiary: 2, residential: 2,
@@ -228,7 +228,7 @@ function makeLabel(zh, en) {
 }
 
 async function build() {
-  const data = await (await fetch('./osm-full.json')).json();
+  const data = await loadOsmFull(); // shared with minimap, one fetch/parse
   const nodes = data.nodes;
   const rect = data.rectRaw;
   const group = new THREE.Group();

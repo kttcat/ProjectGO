@@ -39,3 +39,18 @@ export let carState = 'none';
 export function setCarState(v) { carState = v; }
 export let bikeState = 'none';
 export function setBikeState(v) { bikeState = v; }
+
+// Shared OSM dataset (osm-road ribbons + minimap both default on):
+// one fetch + one JSON parse per page load instead of two. Path is
+// document-relative (tst/), same as both callers used before. A failed
+// load clears the cache so a later caller can retry; callers keep
+// their own failure handling (minimap removes itself, osm-road warns).
+let osmFullPromise = null;
+export function loadOsmFull() {
+  if (!osmFullPromise) {
+    osmFullPromise = fetch('./osm-full.json')
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .catch((e) => { osmFullPromise = null; throw e; });
+  }
+  return osmFullPromise;
+}
