@@ -13,7 +13,7 @@ import * as THREE from 'three';
 
 // Build label, shown on the main menu + the HUD stats line.
 // Bump on every push.
-export const BUILD_VERSION = '2026-12-30-tst-fog-comment-credit-links';
+export const BUILD_VERSION = '2026-12-30-tst-ledger-tail-osm-shared';
 
 // Single source for the asset host (GLBs live on R2, not in the
 // repo); switch domain here.

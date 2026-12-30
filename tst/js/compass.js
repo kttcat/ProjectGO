@@ -99,7 +99,7 @@ export function initCompass({ getCamYaw, showToast } = {}) {
     lastDeg = deg;
     const w = bar.clientWidth;
     tape.style.transform = 'translateX(' + (w / 2 - deg * PX_PER_DEG) + 'px)';
-    readout.textContent = Math.round(deg) + '°';
+    readout.textContent = (Math.round(deg) % 360) + '°'; // 359.5..360 rounds to 360, display 0
   }
   requestAnimationFrame(render);
 

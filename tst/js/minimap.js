@@ -1,7 +1,7 @@
 // OSM minimap trial (uyu 2026-12-25): canvas roads from osm-full.json
 // (one tile), player arrow, north-up. ?minimap=0 rolls back.
 // Data (c) OpenStreetMap contributors, ODbL 1.0.
-import { modelCenter, charPos, charYaw } from './state.js';
+import { modelCenter, charPos, charYaw, loadOsmFull } from './state.js';
 
 export function initMinimap() {
   if (new URLSearchParams(location.search).get('minimap') === '0') return;
@@ -18,7 +18,7 @@ export function initMinimap() {
   document.body.append(box);
   const ctx = cv.getContext('2d');
   let data = null;
-  fetch('osm-full.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  loadOsmFull()
     .then(d => { data = d; })
     .catch(() => { clearInterval(timer); box.remove(); });
   const W = { motorway: 3, trunk: 3, primary: 2.5, secondary: 2, tertiary: 1.5 };
