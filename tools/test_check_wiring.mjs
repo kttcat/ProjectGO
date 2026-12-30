@@ -12,14 +12,19 @@ let failures = 0;
 
 const SAFARI_HTML = "; addEventListener('pageshow',e=>{if(e.persisted)reloading=false}); dispatchEvent(new Event('townplace-sw-stale')); navigator.serviceWorker.getRegistration(); const flag=detail.savedAt;";
 const CLEAN_SW = "const CACHE = 'townplace-shell-2026-12-23-town-fixture'; const SHELL = ['./index.html', './manifest.webmanifest', './src/00-util.js?v=2026-12-23-town-fixture', './src/60-ui.js?v=2026-12-23-town-fixture', './src/90-main.js?v=2026-12-23-town-fixture']; cache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))); self.skipWaiting(); self.clients.claim();\n";
-const BASE_TOWN_HTML = '<script type="importmap">{"imports":{"./src/00-util.js":"./src/00-util.js?v=2026-12-23-town-fixture","./src/60-ui.js":"./src/60-ui.js?v=2026-12-23-town-fixture"}}</script><script type="module" src="./src/90-main.js?v=2026-12-23-town-fixture"></script><script>navigator.serviceWorker.register(\'./sw.js?v=2026-12-23-town-fixture\'); const hadController=!!navigator.serviceWorker.controller; let pendingReload=false; navigator.serviceWorker.addEventListener(\'controllerchange\',()=>{if(hadController){sessionStorage.setItem(\'townplace-sw-reload-restore\',\'1\');location.reload()}})';
+const BASE_TOWN_HTML = '<style>:focus-visible{outline:2px solid #000}@media (prefers-reduced-motion: reduce){*{transition:none}}</style><script type="importmap">{"imports":{"./src/00-util.js":"./src/00-util.js?v=2026-12-23-town-fixture","./src/60-ui.js":"./src/60-ui.js?v=2026-12-23-town-fixture"}}</script><script type="module" src="./src/90-main.js?v=2026-12-23-town-fixture"></script><script>navigator.serviceWorker.register(\'./sw.js?v=2026-12-23-town-fixture\'); const hadController=!!navigator.serviceWorker.controller; let pendingReload=false; navigator.serviceWorker.addEventListener(\'controllerchange\',()=>{if(hadController){sessionStorage.setItem(\'townplace-sw-reload-restore\',\'1\');location.reload()}})';
+
+const CLEAN_HOME = "<style>.card:focus-visible{outline:2px solid #c48287}</style><script>const mq=matchMedia('(prefers-reduced-motion: reduce)');let raf=0;function draw(){kick()}draw(0);function kick(){if(!raf&&!mq.matches&&!document.hidden)raf=requestAnimationFrame(draw)}document.addEventListener('visibilitychange',kick);mq.addEventListener?.('change',kick);</script>";
+const FOCUS_CSS = ':focus-visible{outline:2px solid #000}@media (prefers-reduced-motion: reduce){*{transition:none}}';
 
 function fixture(files) {
   const dir = mkdtempSync(join(tmpdir(), 'wiring-'));
   const base = {
     'tst/index.html': '<script type="importmap">{"imports":{"./js/compass.js":"./js/compass.js?v=2026-12-23-fixture","./js/config.js":"./js/config.js?v=2026-12-23-fixture"}}</script><link rel="stylesheet" href="./style.css?v=2026-12-23-fixture"><script src="./js/crash-guard.js?v=2026-12-23-fixture"></script><script type="module" src="./js/main.js?v=2026-12-23-fixture"></script>',
-    'townplace/index.html': '<script type="importmap">{"imports":{"./src/00-util.js":"./src/00-util.js?v=2026-12-23-town-fixture","./src/60-ui.js":"./src/60-ui.js?v=2026-12-23-town-fixture"}}</script><script type="module" src="./src/90-main.js?v=2026-12-23-town-fixture"></script><script>navigator.serviceWorker.register(\'./sw.js?v=2026-12-23-town-fixture\'); const hadController=!!navigator.serviceWorker.controller; let pendingReload=false; navigator.serviceWorker.addEventListener(\'controllerchange\',()=>{if(hadController){sessionStorage.setItem(\'townplace-sw-reload-restore\',\'1\');location.reload()}})' + SAFARI_HTML + '</script>',
+    'townplace/index.html': '<style>' + FOCUS_CSS + '</style><script type="importmap">{"imports":{"./src/00-util.js":"./src/00-util.js?v=2026-12-23-town-fixture","./src/60-ui.js":"./src/60-ui.js?v=2026-12-23-town-fixture"}}</script><script type="module" src="./src/90-main.js?v=2026-12-23-town-fixture"></script><script>navigator.serviceWorker.register(\'./sw.js?v=2026-12-23-town-fixture\'); const hadController=!!navigator.serviceWorker.controller; let pendingReload=false; navigator.serviceWorker.addEventListener(\'controllerchange\',()=>{if(hadController){sessionStorage.setItem(\'townplace-sw-reload-restore\',\'1\');location.reload()}})' + SAFARI_HTML + '</script>',
     'townplace/sw.js': CLEAN_SW,
+    'index.html': CLEAN_HOME,
+    'tst/style.css': FOCUS_CSS,
     'townplace/src/00-util.js': "export const BUILD_VERSION = '2026-12-23-town-fixture';\n",
     'tst/js/crash-guard.js': '// classic script\n',
     'tst/js/compass.js': 'export function initCompass() {}\n',
@@ -160,6 +165,14 @@ expect('tst bare fetch without signal fails', {
 expect('tst fetch with signal passes', {
   'tst/js/compass.js': "export function initCompass() { const c = new AbortController(); fetch('./x.json', { signal: c.signal }); }\n",
 }, true);
+
+// Check 10 negative controls: drop one motion/focus token each.
+expect('homepage without focus-visible fails', { 'index.html': CLEAN_HOME.split(':focus-visible').join(':focus') }, false);
+expect('homepage ungated RAF fails', { 'index.html': CLEAN_HOME.replace('!mq.matches&&', '') }, false);
+expect('homepage raw RAF reschedule fails', { 'index.html': CLEAN_HOME.replace('kick()}draw(0)', 'requestAnimationFrame(draw)}draw(0)') }, false);
+expect('tst style without focus-visible fails', { 'tst/style.css': FOCUS_CSS.split(':focus-visible').join(':focus') }, false);
+expect('tst style without reduced-motion fails', { 'tst/style.css': ':focus-visible{outline:2px solid #000}' }, false);
+expect('townplace without reduced-motion fails', { 'townplace/index.html': BASE_TOWN_HTML.split('@media (prefers-reduced-motion: reduce)').join('@media (min-width: 0)') + SAFARI_HTML + '</script>' }, false);
 
 if (failures) { console.error(`${failures} wiring-guard test(s) failed`); process.exit(1); }
 console.log('wiring-guard tests: all pass');
