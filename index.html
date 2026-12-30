@@ -63,6 +63,7 @@ footer a{color:#333033;text-decoration:none;border-bottom:1px solid #c48287}
 
 @media(max-width:640px){#bg{filter:blur(1.8px);opacity:.32}}
 @media (prefers-reduced-motion: reduce){#bg{opacity:.7}}
+.card:focus-visible,footer a:focus-visible,#live2d-toggle:focus-visible{outline:2px solid #c48287;outline-offset:3px}
 </style>
 </head>
 <body>
@@ -110,10 +111,17 @@ function rs(){const d=Math.min(devicePixelRatio||1,2);w=c.width=innerWidth*d;h=c
 const hubs=Array.from({length:14},()=>({x:w*(0.12+Math.random()*0.76),y:h*(0.12+Math.random()*0.62)}));
 pts=Array.from({length:innerWidth<640?500:900},(_,i)=>{const hb=hubs[i%hubs.length],a=Math.random()*6.283,r=Math.pow(Math.random(),0.6)*Math.min(w,h)*0.16;
 return{x:hb.x+Math.cos(a)*r,y:hb.y+Math.sin(a)*r*0.72,vx:0,vy:0,hx:hb.x+Math.cos(a)*r,hy:hb.y+Math.sin(a)*r*0.72,s:Math.random()*3.2+1.4,hub:i<14}})}
-addEventListener('resize',rs);rs();
+/* Reduced motion: draw one static frame, never loop. The CSS media
+   query only raised #bg opacity; the canvas kept animating. Hidden
+   tab likewise stops scheduling (visibilitychange re-kicks). */
+const mq=matchMedia('(prefers-reduced-motion: reduce)');let raf=0;
+function kick(){if(!raf&&!mq.matches&&!document.hidden)raf=requestAnimationFrame(draw)}
+addEventListener('resize',()=>{rs();if(mq.matches)draw(0);else kick()});rs();
+mq.addEventListener?.('change',()=>{if(mq.matches){if(raf)cancelAnimationFrame(raf),raf=0;draw(0)}else kick()});
+document.addEventListener('visibilitychange',kick);
 addEventListener('pointermove',e=>{const d=+c.dataset.d;mx=e.clientX*d;my=e.clientY*d});
 addEventListener('pointerleave',()=>{mx=my=-9999});
-(function draw(t){x.clearRect(0,0,w,h);const d=+c.dataset.d;
+function draw(t){raf=0;x.clearRect(0,0,w,h);const d=+c.dataset.d;
 for(let s=0;s<6;s++){x.beginPath();for(let i=0;i<=80;i++){const u=i/80,px=w*(0.15+u*0.7),py=h*0.38+Math.sin(u*9+s*1.7+t*0.00045)+Math.sin(u*4-t*0.0003)*0.4*h*0.16+(s-2.5)*h*0.035;i?x.lineTo(px,py):x.moveTo(px,py)}x.strokeStyle=s===0?'rgba(196,130,135,.9)':'rgba(147,167,216,.75)';x.lineWidth=d*1.6;x.stroke()}
 for(const p of pts){const dx=p.x-mx,dy=p.y-my,dist=Math.hypot(dx,dy),R=140*d;
 if(dist<R&&dist>1){const f=(1-dist/R)*2.2;p.vx+=dx/dist*f;p.vy+=dy/dist*f}
@@ -122,7 +130,7 @@ x.lineWidth=d*0.7;
 for(let i=0;i<pts.length;i+=3){for(let j=i+3;j<Math.min(i+40,pts.length);j+=3){const a=pts[i],b=pts[j],dx=a.x-b.x,dy=a.y-b.y,dd=dx*dx+dy*dy,L=70*d;
 if(dd<L*L){x.strokeStyle='rgba(147,167,216,'+(0.28*(1-Math.sqrt(dd)/L))+')';x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke()}}}
 for(const p of pts){x.fillStyle=p.hub?'rgba(196,130,135,.55)':'rgba(147,167,216,.45)';const sz=p.s*d*(p.hub?2.2:1);x.beginPath();x.arc(p.x,p.y,sz,0,6.283);x.fill()}
-requestAnimationFrame(draw)})(0)})();
+kick()}draw(0)})();
 </script>
 <script>
 (()=>{const b=document.getElementById('live2d-toggle'),box=document.getElementById('live2d-box'),n=document.getElementById('live2d-notice'),bub=document.getElementById('live2d-bubble');let open=false;box.style.visibility='hidden';box.style.pointerEvents='none';if(n)n.style.visibility='hidden';if(bub)bub.style.setProperty('display','none','important');
