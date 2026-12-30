@@ -49,6 +49,12 @@
 //      SHELL must precache index + manifest + every src submodule
 //      at the exact version, with no stale entries and no
 //      ignore-search fallback (mixed-version modules offline).
+//   9. Every fetch( in tst/js carries an AbortSignal on the same
+//      line (timeout/degrade class: manifest/train/engine warm +
+//      probe fixed first, then proc-buildings/sun/osm-full/tiles-
+//      aabb). A bare fetch can stall forever and never reach the
+//      caller's existing failure path. Multi-line fetch options
+//      must keep signal on the fetch( line to pass.
 // Usage: node tools/check_wiring.mjs [repoRoot]
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, dirname, normalize } from 'node:path';
@@ -341,6 +347,18 @@ let buildVersion = null;
     for (const [tok, why] of safari) if (!html.includes(tok)) problems.push(`townplace/index.html: missing '${tok}' — ${why}`);
     if (!/cache:\s*'reload'/.test(sw)) problems.push("townplace/sw.js: precache must use cache:'reload' (Safari HTTP cache can feed old index.html into a new shell)");
   }
+}
+
+// Check 9: no bare fetch( in tst/js (see header). Line-based on
+// purpose: every current call site keeps signal on the fetch line.
+for (const file of files) {
+  if (!file.startsWith('tst/js/')) continue;
+  const lines = readFileSync(join(root, file), 'utf8').split('\n');
+  lines.forEach((line, i) => {
+    if (/\bfetch\s*\(/.test(line) && !line.includes('signal')) {
+      problems.push(`${file}:${i + 1}: fetch without AbortSignal on the fetch line (stall never reaches the degrade path)`);
+    }
+  });
 }
 
 if (problems.length) {

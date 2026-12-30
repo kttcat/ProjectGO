@@ -45,11 +45,30 @@ export function setBikeState(v) { bikeState = v; }
 // document-relative (tst/), same as both callers used before. A failed
 // load clears the cache so a later caller can retry; callers keep
 // their own failure handling (minimap removes itself, osm-road warns).
+// Shared JSON fetch with timeout (same class as manifest.js /
+// train.js / engine fetchJsonWarm): a stalled request must reject
+// into the caller's existing degrade path, not hang forever --
+// every caller below already handles failure, none handled a
+// promise that never settles. 10s matches engine/train; the timer
+// clears only after json() settles so a stalled body also fails.
+// !ok throws url + status, matching the existing warn/catch text
+// shape callers already surface.
+export async function fetchJsonWithTimeout(url, timeoutMs = 10000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(url, { signal: ctrl.signal });
+    if (!r.ok) throw new Error(url + ' ' + r.status);
+    return await r.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 let osmFullPromise = null;
 export function loadOsmFull() {
   if (!osmFullPromise) {
-    osmFullPromise = fetch('./osm-full.json')
-      .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    osmFullPromise = fetchJsonWithTimeout('./osm-full.json')
       .catch((e) => { osmFullPromise = null; throw e; });
   }
   return osmFullPromise;

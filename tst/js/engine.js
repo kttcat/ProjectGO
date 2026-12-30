@@ -27,6 +27,7 @@ import {
   model, setModel, modelSize, setModelSize, modelCenter, setModelCenter,
   charPos, lightingAuto, setLightingAuto, sunTimes, setSunTimes,
   setNightModeState, raycastTargets, setRaycastTargets,
+  fetchJsonWithTimeout,
 } from './state.js';
 import {
   createFerry, createPet, createLamps, lampLights, lampHeads,
@@ -523,8 +524,11 @@ function finishBuildingsLoad() {
 // experiment must never brick the demo. Returns via callbacks so
 // loadDual keeps one gen/watchdog flow.
 function loadProcBuildings(gen, onFallback) {
-  fetch('./buildings-aabb.json')
-    .then((r) => { if (!r.ok) throw new Error('buildings-aabb.json ' + r.status); return r.json(); })
+  // Timeout: a stalled AABB fetch must reach the catch/fallback
+  // below (10s, well inside the 30s load watchdog), not hang the
+  // buildings half forever. Not fetchJsonWarm: that warm promise
+  // is consumed once by camera collision (loadCamAABBs).
+  fetchJsonWithTimeout('./buildings-aabb.json')
     .then((j) => {
       if (gen !== loadGeneration) return;
       const dx = modelCenter.x - j.modelCenter.x;
@@ -1996,7 +2000,10 @@ export function applySolarLighting() {
 }
 
 function fetchSunTimes() {
-  fetch(SUN_API_URL).then((r) => r.json()).then((j) => {
+  // Timeout + !ok (via helper): a stalled sunrise API must reach
+  // the catch below and say so, not leave the sun-times line and
+  // auto lighting pending forever.
+  fetchJsonWithTimeout(SUN_API_URL).then((j) => {
     if (j.status !== 'OK' || !j.results) throw new Error('sun api ' + j.status);
     const sunrise = new Date(j.results.sunrise);
     const sunset = new Date(j.results.sunset);
