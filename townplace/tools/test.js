@@ -1108,6 +1108,28 @@ for (let seed = 1; seed <= 20; seed++) {
   if (helpText().split('\n').length !== HOTKEY_GROUPS.length) { console.log('FAIL: help text groups'); failures++; }
   if (!helpEnabled('') || helpEnabled('?nohelp=1')) { console.log('FAIL: help enabled flag'); failures++; }
 }
+{
+  // Hotkey repeat guard: holding Space/orders must fire once.
+  let handler = null;
+  globalThis.addEventListener = (t, f) => { if (t === 'keydown') handler = f; };
+  const { setupHotkeys } = await import('../src/50-input.js');
+  const ctx = { econ: {}, island: { trees: [], bushes: [] }, isIsland: false,
+    paused: false, speed: 1, frameFailed: false,
+    veg: () => ({ treeMeshes: new Map(), bushMeshes: new Map() }) };
+  let orders = 0, builds = 0;
+  setupHotkeys(ctx, { tryOrder: () => orders++, tryBuild: () => builds++,
+    tryExpand: () => {}, tryRoad: () => {}, tryRite: () => {}, tryHelp: () => {} });
+  const ev = (code, repeat) => ({ code, key: code, repeat,
+    target: { tagName: 'BODY' }, preventDefault: () => {} });
+  handler(ev('Space', false));
+  handler(ev('Space', true)); handler(ev('Space', true)); handler(ev('Space', true));
+  if (ctx.paused !== true) { console.log('FAIL: space repeat flipped pause', ctx.paused); failures++; }
+  handler(ev('KeyF', false)); handler(ev('KeyF', true)); handler(ev('KeyF', true));
+  if (orders !== 1) { console.log('FAIL: order repeat spam', orders); failures++; }
+  handler(ev('Digit4', false)); handler(ev('Digit4', true));
+  if (builds !== 1) { console.log('FAIL: build repeat spam', builds); failures++; }
+  delete globalThis.addEventListener;
+}
 console.log(`\nwins=${wins} losses=${losses} timeouts=${timeouts} failures=${failures}`);
 if (failures > 0 || wins === 0 || timeouts > 0) process.exit(1);
 console.log('PASS: loop closes, milestone layer runs, demand/milestone/stage respect boundaries, cap gate holds');
