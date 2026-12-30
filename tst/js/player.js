@@ -300,16 +300,24 @@ export const keys = {};
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') e.preventDefault(); // Space = fly up (also avoids triggering focused buttons)
   keys[e.code] = true;
-  // martial arts (J/K/L) — fire once per press, not on hold
+  // One-shot actions fire once per press, not on hold. Same guards as
+  // compass.js KeyC / fast-travel.js KeyM / photo.js KeyP: Cmd/Ctrl/Alt
+  // combos (Ctrl+F find, Alt+H, holding Ctrl to descend + F) and typing
+  // in an editable field are never game actions. Escape stays unguarded
+  // so it still closes panels/menus from anywhere.
   if (!e.repeat) {
-    if (e.code === 'KeyJ') startAction('punch');
-    else if (e.code === 'KeyK') startAction('kick');
-    else if (e.code === 'KeyL') startAction('combo');
-    else if (e.code === 'KeyE') tryInteract(); // E is contextual: nearest in-range interaction wins (bench / stall / bed); already asleep or seated exits first
-    else if (e.code === 'KeyF') toggleVehicle();
-    else if (e.code === 'KeyH') setUICollapsed(!uiCollapsed);
-    else if (e.code === 'KeyG') returnToGround();
-    else if (e.code === 'Escape') { if (dressupOpen) closeDressUp(); else if (settingsOpen) closeSettings(); else if (eventCardOpen) dismissEventCard(); else setPauseMenu(!pauseOpen); }
+    if (e.code === 'Escape') { if (dressupOpen) closeDressUp(); else if (settingsOpen) closeSettings(); else if (eventCardOpen) dismissEventCard(); else setPauseMenu(!pauseOpen); }
+    else if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+      const t = e.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (e.code === 'KeyJ') startAction('punch');
+      else if (e.code === 'KeyK') startAction('kick');
+      else if (e.code === 'KeyL') startAction('combo');
+      else if (e.code === 'KeyE') tryInteract(); // E is contextual: nearest in-range interaction wins (bench / stall / bed); already asleep or seated exits first
+      else if (e.code === 'KeyF') toggleVehicle();
+      else if (e.code === 'KeyH') setUICollapsed(!uiCollapsed);
+      else if (e.code === 'KeyG') returnToGround();
+    }
   }
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
