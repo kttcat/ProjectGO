@@ -29,6 +29,7 @@ import { createDiamond, inDiamondClearing } from './62-diamond.js';
 import { stepWorld } from './30-ai.js';
 import { defaultSave, resolveDoll } from './35-doll.js';
 import { applyPost, createDynamicResolution } from './45-post.js';
+import { sharedMaterial } from './80-shared-materials.js';
 import { hudParts, setupConsole, createFeedback } from './60-ui.js';
 import { setupHotkeys } from './50-input.js';
 import { setupEventBanner } from './65-event-banner.js';
@@ -638,7 +639,7 @@ export function start(seedInput, regionId = 'main') {
   }
   updateSandColors(1);
   const groundTopMat = paper(isIsland ? PALETTE.groundIsland : PALETTE.ground);
-  groundTopMat.vertexColors = true;
+  groundTopMat.vertexColors = true; sharedMaterial(groundTopMat, 'grass');
   const groundTop = new THREE.Mesh(topGeo, groundTopMat);
   const waveTimePin = (() => { const v = new URLSearchParams(location.search).get('wavetime'); return v === null ? null : parseFloat(v); })();
   scene.add(groundTop);
@@ -894,7 +895,7 @@ export function start(seedInput, regionId = 'main') {
   // ?nocliff=1 rollback.
   if (!isIsland && new URLSearchParams(location.search).get('nocliff') !== '1') {
     const block = new THREE.BoxGeometry(1, 1, 1);
-    const cliffMat = paper(0xffffff); // instance colours carry the basalt tone (dark mat x dark instance = black)
+    const cliffMat = sharedMaterial(paper(0xffffff), 'rock'); // instance colours carry the basalt tone (dark mat x dark instance = black)
     const layers = 4, segs = 26;
     const cliff = new THREE.InstancedMesh(block, cliffMat, layers * segs);
     const dummy = new THREE.Object3D();
@@ -1518,7 +1519,7 @@ export function start(seedInput, regionId = 'main') {
   const vegParts = noVegBatch ? null : [
     { name: 'trunk', kind: 'tree', y: 0.35, sy: 1,
       high: trunkGeo(6), low: trunkGeo(4),
-      mat: paper(0xc9a17a) },
+      mat: sharedMaterial(paper(0xc9a17a), 'wood') },
     { name: 'crown', kind: 'tree', y: 1.15, sy: 0.75,
       high: paintGradient(crownGeo(6, 4, false), -0.62, 0.62, 0.8),
       low: paintGradient(crownGeo(4, 3, true), -0.62, 0.62, 0.8),
@@ -1581,7 +1582,7 @@ export function start(seedInput, regionId = 'main') {
     // Rollback path: original per-mesh trees/bushes as proxy children.
     for (const t of treeList) {
       const g = treeMeshes.get(t.id);
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.7, 6), paper(0xc9a17a));
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.7, 6), sharedMaterial(paper(0xc9a17a), 'wood'));
       trunk.position.y = 0.35;
       const crown = new THREE.Mesh(new THREE.SphereGeometry(0.62, 7, 5), paper(isIsland ? 0x6fae6f : 0x8fce8f));
       crown.scale.y = 0.75;
@@ -2310,7 +2311,7 @@ export function start(seedInput, regionId = 'main') {
       const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz);
       return { x: a.x + dx * t, z: a.z + dz * t, tx: dx / l, tz: dz / l };
     };
-    const ribbon = (halfW, lift, cols) => {
+    const ribbon = (halfW, lift, cols, code) => {
       const offs = cols.length === 3 ? [-halfW, 0, halfW] : [-halfW, halfW];
       const pos = [], col = [], idx = [], c = cols.map((h) => new THREE.Color(h));
       const steps = Math.ceil(total / 0.5);
@@ -2329,10 +2330,10 @@ export function start(seedInput, regionId = 'main') {
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
       g.setIndex(idx); g.computeVertexNormals();
-      const m = paper(0xffffff); m.vertexColors = true; m.side = THREE.DoubleSide;
+      const m = sharedMaterial(paper(0xffffff), code); m.vertexColors = true; m.side = THREE.DoubleSide;
       return new THREE.Mesh(g, m);
     };
-    scene.add(ribbon(0.85, LIFT.river - 0.012, [0xd6bd92, 0xd6bd92])); // wet bank
+    scene.add(ribbon(0.85, LIFT.river - 0.012, [0xd6bd92, 0xd6bd92], 'sand')); // wet bank
     scene.add(ribbon(0.55, LIFT.river + 0.008, [0x6fb9dd, 0x9fd8f2, 0x6fb9dd])); // water
     const DASHES = 16;
     const flow = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, 0.02, 0.09), paper(0xffffff), DASHES);
@@ -2355,7 +2356,7 @@ export function start(seedInput, regionId = 'main') {
     updateRiverFlow();
   }
   // Bridge mesh built in 41-buildings (baked parts); visible once built.
-  const plazaMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.06, 24), paper(0xe8dcc3));
+  const plazaMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.06, 24), sharedMaterial(paper(0xe8dcc3), 'paving_stones'));
   plazaMesh.position.set(island.center.x, groundY(island.center.x, island.center.z, LIFT.plaza), island.center.z);
   plazaMesh.visible = false;
   scene.add(plazaMesh);
@@ -2381,11 +2382,11 @@ export function start(seedInput, regionId = 'main') {
   // Rollback: delete this block (the corridor in 10-island.js /
   // 15-region.js is independent and stays useful on its own).
   if (!isIsland) {
-    const approach = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 6.6, 1, 1, 7), paper(0xe8dcc3)); // segmented: planet bend, see river
+    const approach = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 6.6, 1, 1, 7), sharedMaterial(paper(0xe8dcc3), 'paving_stones')); // segmented: planet bend, see river
     approach.position.set(3.5, groundY(3.5, 8.2, LIFT.approach), 8.2);
     scene.add(approach);
   } else {
-    const approach = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 8.5, 1, 1, 9), paper(0xe8dcc3)); // segmented: planet bend, see river
+    const approach = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 8.5, 1, 1, 9), sharedMaterial(paper(0xe8dcc3), 'paving_stones')); // segmented: planet bend, see river
     approach.position.set(0, groundY(0, 3.25, LIFT.road), 3.25);
     scene.add(approach);
   }
