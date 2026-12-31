@@ -56,6 +56,10 @@ The city-specific parts live in data, not engine code. To point the demo at anot
 
 Three.js per surface — TST r187 (`three@0.187.0`), Townplace r160 (`three@0.160.0`) — Blender (map cleanup), GitHub Pages. 3D models are served to the demo from Cloudflare R2 and are not stored in this repo.
 
+## Allied work
+
+ProjectGO and [the-seed](https://github.com/waterdolphinkiller/the-seed) are allied works. the-seed is an open-source virtual world kernel: a core engine plus independent World-Packs, Seed Nexus cross-world connections, Web3D PBR rendering, and templates with validation. In ProjectGO, Townplace is the demonstration world of the-seed, and PJGO:TST is the Tsim Sha Tsui (TST) street demo.
+
 ## License
 
 MIT covers the code in this repo only, not the assets: character models are Mixamo assets (royalty-free use, no redistribution), map geometry is Open3Dhk data (see Map data above), and the homepage Live2D character (Haru) plus Cubism Core runtime are Live2D Inc. property under Live2D's own terms, not MIT. Full per-asset list: [`docs/ASSETS.md`](docs/ASSETS.md).
@@ -127,6 +131,10 @@ Bug or idea: [Issues](https://github.com/kttcat/ProjectGO/issues) / [Discussions
 ## 技術
 
 Three.js 逐 surface——TST r187（`three@0.187.0`）、Townplace r160（`three@0.160.0`）——Blender（地圖修補）、GitHub Pages；3D 模型由 Cloudflare R2 提供給 demo 使用，不存放在這個 repo 裡。
+
+## 聯盟作品
+
+ProjectGO 與 [the-seed](https://github.com/waterdolphinkiller/the-seed) 是聯盟作品。the-seed 是開源虛擬世界核心（kernel）：由核心引擎加上獨立的 World-Packs、Seed Nexus 跨世界連接、Web3D PBR 渲染，以及範本與驗證機制組成。在 ProjectGO 中，Townplace 是 the-seed 的示範世界，PJGO:TST 則是尖沙咀（TST）街道示範。
 
 ## 授權
 
