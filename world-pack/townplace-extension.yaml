@@ -8,3 +8,9 @@ townplace:
   positioning: "Urban Fantasy archipelago · Social Crafting Settlement"
   player_definition: "world-pack/player.md"
   save_profile: "world-pack/save-profile.yaml"
+  # Which list the material code names (grass, sand, ...) come from. Same
+  # block as materialCodes in tst/manifest.yaml (docs/manifest-schema.md).
+  material_codes:
+    table: "mapmoor"
+    version: "0.8.0"
+    commit: "e0f2d92de99cdf6d3bd69faba8cf96ed11013af6"

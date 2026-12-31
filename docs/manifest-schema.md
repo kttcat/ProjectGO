@@ -73,7 +73,7 @@ Optional: `description`, `assetsLicence` (default CC BY-SA 4.0),
 `assets.silhouette`, `assets.budget`, `pois`, `quest`
 (pointer `{file, schemaVersion}`; legacy inline `quests` +
 `questSchemaVersion` still accepted), `signs`, `environment`,
-`liveData`. API keys never enter
+`liveData`, `materialCodes`. API keys never enter
 the manifest.
 
 ### POIs
@@ -122,6 +122,21 @@ trademark logo images.
 `liveData` declares integrations, e.g.
 `{ type: transit, provider: ..., stations: [poiId, ...] }`.
 Station ids must reference POIs. Keys stay out of the manifest.
+
+### Material codes
+
+`materialCodes: { table, version, commit }` says which list the
+material code names (`asphalt`, `paving_stones`, ...) come from.
+`table` names the list: `mapmoor` is
+[`src/materials.ts`](https://github.com/sunososobro-hub/mapmoor/blob/main/src/materials.ts)
+(MIT, 19 codes at 0.8.0). `version` is its quoted `x.y.z` release,
+`commit` a full commit hash at that release. All three are required when
+the block is present. The codes stay in the table and are not copied
+into the manifest; codes are only added, never renamed or removed, so
+a pack stays valid when the table grows. Raise `version` and `commit`
+together, and only to use a newer code. Townplace declares the same
+three values as `material_codes` in
+[`townplace-extension.yaml`](../world-pack/townplace-extension.yaml).
 
 ## Example
 
