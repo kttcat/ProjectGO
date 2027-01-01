@@ -35,10 +35,10 @@ export const CAMERA = {
 };
 
 export const LOOK = {
-  roughAsphalt: [0.68, 0.38], // dry patch -> soaked in the dream
+  roughAsphalt: [0.85, 0.55], // dry patch (0.85) -> soaked in the dream
   roughDamp: [0.5, 0.3],
-  roughPuddle: [0.15, 0.05],
-  puddleCut: [0.65, 0.35],    // noise level that holds water
+  roughPuddle: [0.04, 0.04],  // standing water mirror (0.04)
+  puddleCut: [0.68, 0.38],    // noise level that holds water (0.68 -> 0.38)
   dampDarken: 0.42,           // share of albedo lost when wet
   skyDreamGain: 1.15,
   wave: [1.1, 0.018],         // speed, amplitude of the dream swell

@@ -54,10 +54,11 @@ export class Chunks {
     const mint = smoothstep(rnd, rnd.add(0.12), U.dream.sub(0.3).mul(1.25)).mul(step(kind, 1.5));
     const lamp = mix(mix(color(LOOK.sodium), color(LOOK.led), kind), color(LOOK.mint), mint);
     const blink = float(1).sub(U.glitch.mul(step(0.45, fract(rnd.mul(17).add(U.time.mul(8))))));
+    const dreamOff = float(1).sub(step(0.5, U.dream).mul(step(rnd, 0.55)));
     const away = cameraPosition.sub(positionWorld).length();
     const stud = mix(mix(vec3(1, 1, 1), vec3(1, 0.12, 0.05), step(2.5, kind)), vec3(1, 0.5, 0.06), step(3.5, kind));
     const beam = smoothstep(95, 12, away).mul(0.9).add(0.02);
-    M.glow.colorNode = mix(lamp.mul(a.z).mul(blink).mul(7), stud.mul(beam).mul(a.z), step(1.5, kind));
+    M.glow.colorNode = mix(lamp.mul(a.z).mul(blink).mul(dreamOff).mul(7), stud.mul(beam).mul(a.z), step(1.5, kind));
 
     // Estates and labs: one box each, windows decided by a noise lookup.
     M.wall = new THREE.MeshStandardNodeMaterial({ roughness: 0.9 });
@@ -258,7 +259,8 @@ export class LampLights {
       }
       slot.l.position.set(slot.world.x - origin.x, slot.world.y - origin.y, slot.world.z - origin.z);
       const d = at - s, fade = smooth(-52, -26, d) * (1 - smooth((n - 2.2) * ROAD.lampGap, (n - 1.35) * ROAD.lampGap, d));
-      const off = lampDead(i) || i < 0 ? 0 : 1 - glitch * (((lampRnd(i) * 17 + time * 8) % 1) > 0.45 ? 1 : 0);
+      const dreamDark = dream > 0.5 && lampRnd(i) <= 0.55;
+      const off = lampDead(i) || dreamDark || i < 0 ? 0 : 1 - glitch * (((lampRnd(i) * 17 + time * 8) % 1) > 0.45 ? 1 : 0);
       slot.l.intensity = 330 * fade * off;
       this.color(i, dream, slot.l.color);
     }

@@ -88,7 +88,7 @@ export async function boot() {
     input.read(van.input);
     if (S.phase !== 'drive') Object.assign(van.input, { steer: 0, gas: 0, brake: S.phase === 'done' ? 0.45 : 0, hand: S.phase === 'ready' ? 1 : 0 });
     const was = van.body.linvel(), s0 = S.s;
-    van.update();
+    van.update(S.dream);
     if (S.phase === 'drive' || S.phase === 'done') traffic.step(S.s, DT);
     traffic.place(origin);
     world.step();
@@ -96,12 +96,18 @@ export async function boot() {
     const at = route.project(now.p.x + origin.x, now.p.z + origin.z, S.s + van.speed * DT);
     S.s = at.s; S.u = at.u; S.far = Math.max(S.far, S.s);
 
-    // Axles over the joints: front first, then rear.
+    // Axles over the joints: front first, then rear (fades out in dream > 0.5).
     for (const axle of [1, -1]) {
       const a = s0 + axle * BODY.axle, b = S.s + axle * BODY.axle;
       if (Math.floor((a + 16) / DRIVE.jointSpacing) !== Math.floor((b + 16) / DRIVE.jointSpacing) && Math.abs(b - a) < 2) {
-        const f = van.joint(axle); rig.kick(f); sound.joint(f, axle > 0); S.joints++;
+        const f = van.joint(axle, S.dream);
+        if (f > 0.005) { rig.kick(f); sound.joint(f, axle > 0); S.joints++; }
       }
+    }
+    // Cat's eyes at x = +/-1.8 m every 18 m: subtle pulse (0.25) when tyres cross.
+    if (Math.abs(Math.abs(S.u) - 1.8) < 0.25 && Math.floor((s0 + 4) / 18) !== Math.floor((S.s + 4) / 18) && Math.abs(S.s - s0) < 2) {
+      const sf = van.stud(Math.sign(S.u) || 1, S.dream);
+      if (sf > 0.005) { rig.kick(sf * 0.6); sound.joint(sf * 0.5, true); }
     }
     const v = van.body.linvel(), jolt = Math.hypot(v.x - was.x, v.z - was.z);
     if (jolt > 1.1) { S.hits++; sound.crash(jolt / 7); rig.vel.x += (hash(S.hits) - 0.5) * jolt * 0.2; rig.kick(jolt * 0.1); S.glitch = Math.max(S.glitch, clamp(jolt / 9)); }
@@ -167,11 +173,19 @@ export async function boot() {
     if (S.phase === 'drive' && S.s > FINISH) finish();
   }
 
-  const stamp = $('stamp'), battery = $('battery'), level = $('level');
+  const stamp = $('stamp'), battery = $('battery'), level = $('level'), speedEl = $('speed'), gpsEl = $('gps');
   function overlay() {
     const f = Math.floor(S.time * 25) % 25, text = `${S.slipDate > 0 ? '2003/04/01' : '1997/07/01'} 03:59:59:${String(f).padStart(2, '0')}`;
     if (stamp.textContent !== text) stamp.textContent = text;
-    const b = Math.round(lerp(87, 4, clamp(S.s / FINISH)));
+    const dreamHud = S.dream > 0.55 || S.glitch > 0.25;
+    const spd = dreamHud ? (S.dream > 0.72 || S.slipDate > 0 ? '∞ KM/H' : '?? KM/H') : `${String(Math.round(Math.abs(van.speed) * 3.6)).padStart(3, '0')} KM/H`;
+    if (speedEl.textContent !== spd) speedEl.textContent = spd;
+    const p = clamp(S.s / FINISH);
+    const gps = dreamHud
+      ? (S.slipDate > 0 ? '97.0701°N 199.8000°E' : '−00.0000°N ∞°E')
+      : `${(22.3824 + p * 0.068).toFixed(4)}°N ${(114.188 - p * 0.014).toFixed(4)}°E`;
+    if (gpsEl.textContent !== gps) gpsEl.textContent = gps;
+    const b = Math.round(lerp(87, 4, p));
     if (S.battery !== b) { S.battery = b; battery.textContent = `${b}%`; level.style.width = `${b}%`; }
     if (DEBUG.on && S.frames % 15 === 0) $('debug').textContent = `${backend} ${TIER.name} dpr ${dpr.toFixed(2)} ${S.ms.toFixed(1)} ms\ndraws ${S.draws}  tris ${renderer.info.render.triangles}\ns ${S.s.toFixed(0)}  u ${S.u.toFixed(2)}  ${(van.speed * 3.6).toFixed(0)} km/h  slip ${van.slip.toFixed(2)}\ndream ${S.dream.toFixed(2)}  chunks ${chunks.live.size} (+${chunks.built} -${chunks.freed})  rebased ${S.rebased ?? 0}`;
   }
