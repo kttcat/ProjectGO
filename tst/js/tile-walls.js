@@ -23,7 +23,7 @@ const keepPhoto = (x, z) => KEEP.some((r) => x > r[0] && x < r[2] && z > r[1] &&
 // ---------- wall planes ----------
 // Facade style per wall plane: 1 tenement windows, 2 ribbon windows,
 // 3 curtain wall. Taller walls lean to the newer types.
-const styleOf = (k, d, top) => { const h = H(k * 3.7, Math.round(d / 3)); return top < 14 ? (h < 0.5 ? 1 : 2) : top < 50 ? (h < 0.58 ? 1 : 2) : h < 0.4 ? 2 : 3; };
+const styleOf = (k, d, top) => { const h = H(k * 3.7, Math.round(d / 3)); return top < 14 ? (h < 0.6 ? 1 : 2) : top < 50 ? (h < 0.66 ? 1 : 2) : h < 0.4 ? 2 : 3; };
 // Gives every upright triangle its wall's height and style (aWall), read
 // by the facade shader in tile-look.js.
 function markFacades(root, o0, y0) {
@@ -36,7 +36,7 @@ function markFacades(root, o0, y0) {
       A.fromBufferAttribute(P, a).applyMatrix4(o.matrixWorld); B.fromBufferAttribute(P, b).applyMatrix4(o.matrixWorld); C.fromBufferAttribute(P, c).applyMatrix4(o.matrixWorld);
       const hi = Math.max(A.y, B.y, C.y); if (hi - Math.min(A.y, B.y, C.y) < 1) continue;
       E.subVectors(B, A).cross(F.subVectors(C, A)); const m = Math.hypot(E.x, E.z); if (m < 1 || Math.abs(E.y) > 0.15 * m) continue;
-      const cx = (A.x + B.x + C.x) / 3 + o0[0], cz = (A.z + B.z + C.z) / 3 + o0[1], h = hi - y0 - rawGround(cx, cz); if (h < 7.5 || keepPhoto(cx, cz)) continue;
+      const cx = (A.x + B.x + C.x) / 3 + o0[0], cz = (A.z + B.z + C.z) / 3 + o0[1], h = hi - y0 - rawGround(cx, cz); if (h < 2.4 || keepPhoto(cx, cz)) continue;
       let nx = E.x / m, nz = E.z / m; if (nz < 0 || (nz === 0 && nx < 0)) { nx = -nx; nz = -nz; }
       const k = Math.round(Math.atan2(nx, nz) * 57.3 / 1.5), d = cx * nx + cz * nz, t = [A, B, C].map((p) => (p.x + o0[0]) * nz - (p.z + o0[1]) * nx), t0 = Math.min(...t), t1 = Math.max(...t), key = k + ':' + Math.round(d / 1.5);
       let q = tops.get(key); if (!q) tops.set(key, q = new Map());
@@ -45,12 +45,13 @@ function markFacades(root, o0, y0) {
     }
   });
   for (const [o, own, list] of jobs) {
-    for (const [a, b, c, key, u, k, d] of list) { const e = tops.get(key).get(u); if (!e || e[2] - e[1] < 3.4) continue; const v = e[0] + 1000 * styleOf(k, d, e[0]); own[a] = Math.max(own[a], v); own[b] = Math.max(own[b], v); own[c] = Math.max(own[c], v); }
+    for (const [a, b, c, key, u, k, d] of list) { const e = tops.get(key).get(u); if (!e || e[2] - e[1] < 3.4) continue; const v = e[0] + 1000 * (e[0] < 7.5 ? 4 : styleOf(k, d, e[0])); // 4: too low for storeys, stone cladding only
+      own[a] = Math.max(own[a], v); own[b] = Math.max(own[b], v); own[c] = Math.max(own[c], v); }
     o.geometry.setAttribute('aWall', new THREE.BufferAttribute(own, 1));
   }
 }
 export function extractWalls(root) { // before the tile is chunked
-  const planes = new Map(), skins = new Map(), roof = new Set(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), y0 = sceneOf(0, 0, 0)[1], mx = new THREE.Matrix4(), o0 = rawOf(0, 0);
+  const planes = new Map(), skins = new Map(), roof = new Set(), low = new Set(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), y0 = sceneOf(0, 0, 0)[1], mx = new THREE.Matrix4(), o0 = rawOf(0, 0);
   root.updateMatrixWorld(true);
   markFacades(root, o0, y0);
   root.traverse((o) => {
@@ -69,10 +70,10 @@ export function extractWalls(root) { // before the tile is chunked
       }
       if (hi - lo < 2.6) { // ceilings and roofs: which side of a wall is indoors
         const x0 = Math.min(A.x, B.x, C.x), x1 = Math.max(A.x, B.x, C.x), z0 = Math.min(A.z, B.z, C.z), z1 = Math.max(A.z, B.z, C.z), det = (B.z - C.z) * (A.x - C.x) + (C.x - B.x) * (A.z - C.z);
-        if (Math.abs(det) < 1.5 || lo < rawGround((A.x + B.x + C.x) / 3 + o0[0], (A.z + B.z + C.z) / 3 + o0[1]) + y0 + 5) continue;
+        const up = lo - y0 - rawGround((A.x + B.x + C.x) / 3 + o0[0], (A.z + B.z + C.z) / 3 + o0[1]), high = up >= 5; if (Math.abs(det) < 1.5 || up < 2.7) continue;
         for (let zz = Math.ceil((z0 + o0[1]) / 2) * 2; zz - o0[1] <= z1; zz += 2) for (let xx = Math.ceil((x0 + o0[0]) / 2) * 2; xx - o0[0] <= x1; xx += 2) {
           const px = xx - o0[0] - C.x, pz = zz - o0[1] - C.z, u = ((B.z - C.z) * px + (C.x - B.x) * pz) / det, v = ((C.z - A.z) * px + (A.x - C.x) * pz) / det;
-          if (u >= 0 && v >= 0 && u + v <= 1) roof.add((xx / 2 + 4096) * 8192 + zz / 2 + 4096);
+          if (u >= 0 && v >= 0 && u + v <= 1) (high ? roof : low).add((xx / 2 + 4096) * 8192 + zz / 2 + 4096);
         }
         continue;
       }
@@ -98,7 +99,25 @@ export function extractWalls(root) { // before the tile is chunked
     for (let e = -1; e <= 1; e++) for (const s of skins.get(k + e) || []) { const o = (s[0] - d) * q; if (o > best && o < 1 && Math.min(t1, s[2]) - Math.max(t0, s[1]) > 0.3) best = o; }
     return d + best * q;
   };
-  return { front, walls: out.filter((w) => w.a1 - w.a0 > 2.4), indoors: (x, z) => roof.has((Math.round(x / 2) + 4096) * 8192 + Math.round(z / 2) + 4096) };
+  const cellOf = (x, z) => (Math.round(x / 2) + 4096) * 8192 + Math.round(z / 2) + 4096;
+  return { front, walls: out.filter((w) => w.a1 - w.a0 > 2.4), indoors: (x, z) => roof.has(cellOf(x, z)), covered: (x, z) => low.has(cellOf(x, z)) || roof.has(cellOf(x, z)) };
+}
+// Where a walker can get to from the carriageway, on a 1 m grid. The tile
+// shells are hollow, so this is what tells the street side of a wall from
+// its back: rooms, light wells and sealed yards are never reached (walls
+// are grown by 0.8 m, so a walker does not squeeze in through a doorway).
+function streetSide(rect) {
+  const M = 24, x0 = rect[0] - M, z0 = rect[1] - M, W = rect[2] - rect[0] + 2 * M, Hh = rect[3] - rect[1] + 2 * M, state = new Uint8Array(W * Hh); // 0 new, 1 wall or water, 2 seen, 3 street
+  const free = (i) => { if (state[i]) return state[i] !== 1; const x = x0 + (i % W) + 0.5, z = z0 + Math.floor(i / W) + 0.5; if (rawSolid(x, z) || rawSolid(x + 0.8, z) || rawSolid(x - 0.8, z) || rawSolid(x, z + 0.8) || rawSolid(x, z - 0.8) || rawShade(x, z, 3) > -0.5) { state[i] = 1; return false; } return true; };
+  const q = new Int32Array(W * Hh);
+  for (let j = 2; j < Hh; j += 5) for (let i = 2; i < W; i += 5) {
+    const s = j * W + i; if (state[s] || rawShade(x0 + i + 0.5, z0 + j + 0.5, 0) < 2 || !free(s)) continue;
+    let n = 0, h = 0, road = 0; q[n++] = s; state[s] = 2;
+    while (h < n) { const c = q[h++], cx = c % W; if ((h & 7) === 0 && rawShade(x0 + cx + 0.5, z0 + Math.floor(c / W) + 0.5, 0) > 0.5) road++;
+      for (const d of [cx > 0 ? c - 1 : -1, cx < W - 1 ? c + 1 : -1, c - W, c + W]) if (d >= 0 && d < state.length && !state[d] && free(d)) { state[d] = 2; q[n++] = d; } }
+    if (road * 8 > 500) for (let k = 0; k < n; k++) state[q[k]] = 3;
+  }
+  return (x, z) => { const i = Math.floor(x - x0), j = Math.floor(z - z0); return i >= 0 && j >= 0 && i < W && j < Hh && state[j * W + i] === 3; };
 }
 
 // ---------- generated artwork ----------
@@ -183,12 +202,16 @@ function shopAssets() {
     vhead: `attribute float aPart, iSeed; flat varying float vPart, vSeed, vW; varying vec3 vL, vD, vLN; varying vec2 vQ;`,
     vbegin: `#include <begin_vertex>
       vPart = aPart; vSeed = iSeed; vQ = uv; vLN = normal; vW = length(instanceMatrix[0].xyz); float sY = length(instanceMatrix[1].xyz);
-      if (aPart > 2.5 && aPart < 3.5 && fract(iSeed * 7.13) > 0.42) transformed.z = min(transformed.z, 0.38); // most bays have no canopy
+      if (aPart > 2.5 && aPart < 3.5 && (fract(iSeed * 7.13) > 0.42 || iSeed >= 1.0)) transformed.z = min(transformed.z, 0.38); // most bays have no canopy
       vL = vec3((transformed.x + 0.5) * vW, transformed.y * sY, transformed.z);
       vec3 wp = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz, rel = wp - cameraPosition;
       vD = vec3(dot(rel, instanceMatrix[0].xyz) / vW, rel.y, dot(rel, instanceMatrix[2].xyz));`,
     fhead: `uniform sampler2D uSign, uBlade, uRoom, uShow; flat varying float vPart, vSeed, vW; varying vec3 vL, vD, vLN; varying vec2 vQ;
       vec3 shGlow; float shGlass;
+      #define HOARD (vSeed >= 1.0)
+      vec3 shHoard(float gy){ float h = fract(sin(floor(vSeed * 3.0) * 7.7 + 1.0) * 91.3); vec3 p = h < 0.5 ? vec3(0.055, 0.165, 0.105) : vec3(0.44, 0.45, 0.43); vec2 q = vL.xy; float ridge = abs(fract(q.x * 4.0) - 0.5); p *= (0.80 + 0.36 * smoothstep(0.12, 0.30, ridge)) * (0.84 + 0.3 * gy); p *= mix(0.55, 1.0, smoothstep(0.0, 0.5, q.y));
+        p = mix(p, vec3(0.50, 0.50, 0.48), step(abs(q.y - 3.0), 0.05) + step(q.y, 0.16)); vec2 n = vec2(mod(q.x, 5.4) - 2.7, q.y - 1.75); // notices, a tender board
+        p = mix(p, vec3(0.70, 0.70, 0.67), step(abs(n.x), 0.62) * step(abs(n.y), 0.45)); p = mix(p, vec3(0.10, 0.22, 0.45), step(abs(n.x), 0.56) * step(abs(n.y - 0.30), 0.07)); p = mix(p, vec3(0.16), step(abs(n.x), 0.5) * step(0.45, fract(n.y * 9.0)) * step(abs(n.y + 0.10), 0.26) * step(fract(n.x * 3.1 + floor(n.y * 9.0) * 0.37), 0.72)); return p; }
       float sh1(float k){ return fract(sin(vSeed * 91.7 + k * 47.3) * 43758.5); }
       vec3 shRoom(vec3 p, vec3 d){ // a 4.6 m deep room behind the pane
         const float DP = 4.6, HT = 3.0;
@@ -207,9 +230,15 @@ function shopAssets() {
       shGlow = vec3(0.0); shGlass = 0.0; float kind = sh1(1.0), nt = uNight; vec3 warm = mix(vec3(1.0, 0.86, 0.66), vec3(0.94, 0.97, 1.0), step(0.55, sh1(8.0)));
       vec3 stone = mix(vec3(0.30, 0.29, 0.28), mix(vec3(0.52, 0.49, 0.44), vec3(0.12, 0.12, 0.13), step(0.5, sh1(3.0))), step(0.33, sh1(4.0)));
       vec4 gn = texture2D(uNoise, vL.xy * 0.7);
-      if (vPart < 0.5) {
+      if (HOARD) diffuseColor.rgb = shHoard(gn.g);
+      else if (vPart < 0.5) {
         float ex = min(vL.x, vW - vL.x), y = vL.y;
         if (kind < 0.10) { float r = fract(y * 9.0); diffuseColor.rgb = vec3(0.36, 0.37, 0.38) * (0.62 + 0.5 * smoothstep(0.0, 0.5, r) * smoothstep(1.0, 0.6, r)) * (0.85 + 0.3 * gn.g); } // roller shutter
+        else if (kind > 0.90) { // backlit advertising panels
+          vec2 a = vec2(fract(vL.x / 1.8), (y - 0.55) / 2.15), af = abs(a - 0.5); float pi = floor(vL.x / 1.8), in1 = step(af.x, 0.46) * step(af.y, 0.5), hh = fract(sin(pi * 12.9 + vSeed * 71.0) * 4375.5);
+          vec3 A = mix(vec3(0.80, 0.16, 0.14), mix(vec3(0.10, 0.30, 0.56), vec3(0.92, 0.84, 0.70), step(0.66, hh)), step(0.33, hh)), ad = mix(A, A * 0.35 + 0.25, a.y) ; vec4 fig = textureLod(uShow, vec2((floor(hh * 4.0) + clamp((a.x - 0.5) * 0.62 + 0.5, 0.02, 0.98)) * 0.25, clamp(a.y * 1.02, 0.01, 0.99)), clamp(log2(length(vD) * 0.10), 0.0, 5.0));
+          ad = mix(ad, fig.rgb, fig.a); ad = mix(ad, vec3(0.95), step(abs(a.y - 0.10), 0.022) * step(af.x, 0.30) + step(abs(a.y - 0.17), 0.012) * step(af.x, 0.22));
+          diffuseColor.rgb = mix(stone * (0.85 + 0.25 * gn.r), ad * 0.5, in1); shGlow = ad * in1 * mix(0.38, 1.1, nt); }
         else if (kind < 0.17) { float dr = step(abs(vL.x - vW * 0.5), 1.0) * step(y, 2.5); diffuseColor.rgb = mix(stone * (0.85 + 0.25 * gn.r), vec3(0.05), dr * step(0.16, fract(vL.x * 7.0))); shGlow = vec3(1.0, 0.8, 0.5) * 0.10 * dr; } // stair entrance with a gate
         else {
           float door = step(abs(vL.x - vW * mix(0.3, 0.7, step(0.5, sh1(6.0)))), 0.85), sill = mix(0.08, 0.42, step(0.5, sh1(7.0))) * (1.0 - door);
@@ -240,23 +269,22 @@ function shopAssets() {
 // What sticks out of the walls above the shops: window air-conditioners
 // under the tenement windows (same grid as the facade shader), drain
 // pipes, canvas awnings, and a bamboo scaffold on the odd building.
-function buildRelief(walls, indoors, road, rect) {
+function buildRelief(walls, sideOf, indoors, road, rect) {
   const ac = [], pipe = [], awning = [], bamboo = [], net = [], seen = new Set(); let scaffolds = 0;
   for (const w of walls) {
     if (w.top < 9 || w.a1 - w.a0 < 5) continue;
     const mid = (w.a0 + w.a1) / 2, d = (w.d0 + w.d1) / 2, tx = w.nz, tz = -w.nx, cx = w.nx * d + tx * mid, cz = w.nz * d + tz * mid;
     if (keepPhoto(cx, cz) || rawShade(cx, cz, 3) > -6) continue;
-    let v = 0; for (const e of [2.5, 4, 6]) v += (indoors(cx - w.nx * e, cz - w.nz * e) ? 1 : 0) - (indoors(cx + w.nx * e, cz + w.nz * e) ? 1 : 0);
-    const q = (v || road(cx + w.nx * 3.4, cz + w.nz * 3.4) - road(cx - w.nx * 3.4, cz - w.nz * 3.4)) > 0 ? 1 : -1, ox = w.nx * q, oz = w.nz * q, D = q > 0 ? w.d1 : w.d0;
+    const q = sideOf(w), ox = w.nx * q, oz = w.nz * q, D = q > 0 ? w.d1 : w.d0;
     const r = road(cx + ox * 4, cz + oz * 4); if (r < -14 || indoors(cx + ox * 3, cz + oz * 3)) continue;
     const at = (t, out) => [w.nx * D + tx * t + ox * out, w.nz * D + tz * t + oz * out], yaw = Math.atan2(ox, oz), k = Math.round(Math.atan2(w.nx, w.nz) * 57.3 / 1.5), style = styleOf(k, d, w.top);
     const sg = -q; // the shader's wall axis runs along (-oz, ox)
     const inside = (x, z) => x >= rect[0] && x < rect[2] && z >= rect[1] && z < rect[3];
-    if (style === 1) for (let i = Math.ceil(Math.min(w.a0 * sg, w.a1 * sg) / 2.9); i < Math.floor(Math.max(w.a0 * sg, w.a1 * sg) / 2.9); i++) {
+    if (style < 3) for (let i = Math.ceil(Math.min(w.a0 * sg, w.a1 * sg) / 2.9); i < Math.floor(Math.max(w.a0 * sg, w.a1 * sg) / 2.9); i++) {
       const col = H(i * 1.3 + k, Math.round(d)), a = (i + (col < 0.5 ? 0.34 : 0.66)) * 2.9 * sg, [x, z] = at(a, 0.2); if (!inside(x, z)) continue;
       const key = Math.round(x / 1.5) + ':' + Math.round(z / 1.5); if (seen.has(key)) continue; seen.add(key);
       const g = rawGround(x + ox, z + oz);
-      for (let f = 0; f < 6 && 5.2 + (f + 1) * 3.25 < w.top; f++) { const h = H(i * 3.1 + f * 7.7, d + k); if (h < 0.52) ac.push({ x, z, y: g + 5.2 + (f + 0.24) * 3.25 - 0.47, yaw, s: 0.95 + h * 0.3 }); else if (h > 0.955) { const p = at((i + 0.5) * 2.9 * sg, 0.02); awning.push({ x: p[0], z: p[1], y: g + 5.2 + (f + 0.72) * 3.25, yaw }); } }
+      for (let f = 0; f < 6 && 5.2 + (f + 1) * 3.25 < w.top; f++) { const h = H(i * 3.1 + f * 7.7, d + k); if (h < (style === 1 ? 0.66 : 0.24)) ac.push({ x, z, y: g + 5.2 + (f + 0.24) * 3.25 - 0.47, yaw, s: 0.95 + h * 0.3 }); else if (h > 0.955) { const p = at((i + 0.5) * 2.9 * sg, 0.02); awning.push({ x: p[0], z: p[1], y: g + 5.2 + (f + 0.72) * 3.25, yaw }); } }
       if (H(i, k + 5) < 0.16) { const p = at(i * 2.9 * sg, 0.1); pipe.push({ x: p[0], z: p[1], y: g + 4.3, yaw, sy: Math.min(24, w.top - 5) }); }
     }
     const L = w.a1 - w.a0;
@@ -272,46 +300,59 @@ function buildRelief(walls, indoors, road, rect) {
 
 // Bays for one tile. Returns the meshes and the wall list the dressing
 // pass can reuse.
-export function buildFrontage(rect, { walls, indoors, front }) {
+export function buildFrontage(rect, { walls, indoors, covered, front }) {
   const S = shopAssets(), group = new THREE.Group(), bays = [], blades = [], reaches = [], boards = [], grid = new Map();
-  const near = (x, z, tx, tz, wd) => { // an accepted bay on this wall, or a parallel one just in front of it
+  const near = (x, z, tx, tz, wd, ox, oz) => { // an accepted bay on this wall, or a parallel one just in front of it
     const i = Math.floor(x / 6), j = Math.floor(z / 6);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of grid.get((i + a) + ':' + (j + b)) || []) {
       const ex = q[0] - x, ez = q[1] - z, par = Math.abs(q[2] * tx + q[3] * tz), al = Math.abs(ex * tx + ez * tz), off = Math.abs(ex * tz - ez * tx);
-      if (par > 0.8 ? off < 4.5 && al < (wd + q[4]) / 2 - 0.35 : Math.hypot(ex, ez) < 1.6) return true;
+      if (par > 0.8 ? off < (q[5] * ox + q[6] * oz > 0 ? 4.5 : 0.9) && al < (wd + q[4]) / 2 - 0.35 : Math.hypot(ex, ez) < 1.6) return true;
     }
     return false;
   };
-  // The tile shells are hollow at street level, so the wall mask cannot say
-  // which side is outdoors: ask where the roof is, then where the road is.
-  const tall = new Set(), cands = [], road = (x, z) => rawShade(x, z, 0);
+  const tall = new Set(), cands = [], road = (x, z) => rawShade(x, z, 0), open = streetSide(rect);
+  // Outward is the side a walker can reach, then the side without a roof,
+  // then the side nearer the road. One vote per wall, every 2.5 m along it:
+  // an open arcade door must not turn a single bay inside out.
+  const sideOf = (w) => {
+    if (w.side) return w.side; const d = (w.d0 + w.d1) / 2, n = Math.max(2, Math.round((w.a1 - w.a0) / 2.5)); let v = 0;
+    for (let k = 0; k < n; k++) { const a = w.a0 + (k + 0.5) / n * (w.a1 - w.a0), cx = w.nx * d + w.nz * a, cz = w.nz * d - w.nx * a, at = (f, e) => (f(cx + w.nx * e, cz + w.nz * e) ? 1 : 0) - (f(cx - w.nx * e, cz - w.nz * e) ? 1 : 0);
+      for (const e of [1.7, 2.4, 3.2]) v += at(open, e); for (const e of [2.5, 4, 6]) v -= at(indoors, e) * 0.9;
+      v += Math.sign(road(cx + w.nx * 3.4, cz + w.nz * 3.4) - road(cx - w.nx * 3.4, cz - w.nz * 3.4)) * 0.4; }
+    return (w.side = v < 0 ? -1 : 1);
+  };
   for (const w of walls) {
     const L = w.a1 - w.a0, n = Math.max(1, Math.round(L / 5.4)), wd = L / n, tx = w.nz, tz = -w.nx; // tangent in raw (x, z)
     for (let k = 0; k < n; k++) {
       const a = w.a0 + (k + 0.5) * wd, d = (w.d0 + w.d1) / 2, cx = w.nx * d + tx * a, cz = w.nz * d + tz * a;
       if (cx < rect[0] || cx >= rect[2] || cz < rect[1] || cz >= rect[3]) continue;
       if (w.top > 8) tall.add(Math.floor(cx / 7) + ':' + Math.floor(cz / 7));
-      let v = 0; for (const e of [2.5, 4, 6]) v += (indoors(cx - w.nx * e, cz - w.nz * e) ? 1 : 0) - (indoors(cx + w.nx * e, cz + w.nz * e) ? 1 : 0);
-      const q = (v || road(cx + w.nx * 3.4, cz + w.nz * 3.4) - road(cx - w.nx * 3.4, cz - w.nz * 3.4)) > 0 ? 1 : -1; // outward
+      const q = sideOf(w); // outward
       const o = front(w, q, w.a0 + k * wd, w.a0 + (k + 1) * wd), x = w.nx * o + tx * a, z = w.nz * o + tz * a; // outermost skin of a layered wall
       cands.push({ x, z, tx, tz, wd, top: w.top, ox: w.nx * q, oz: w.nz * q, r: road(x + w.nx * q * 3.4, z + w.nz * q * 3.4) });
     }
   }
   const isTall = (x, z) => { const i = Math.floor(x / 7), j = Math.floor(z / 7); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (tall.has((i + a) + ':' + (j + b))) return true; return false; };
   for (const { x, z, tx, tz, wd, top, ox, oz, r } of cands.sort((a, b) => b.r - a.r)) { // street side first
-    if (r < -7.5 || r > 1.5 || keepPhoto(x, z) || rawShade(x, z, 3) > -6 || near(x, z, tx, tz, wd)) continue;
-    if (rawSolid(x + ox * 2.2, z + oz * 2.2) || rawDeck(x + ox, z + oz) !== null || (top < 5.5 && !isTall(x, z))) continue;
+    if (r < -14 || r > 3.4 || keepPhoto(x, z) || rawShade(x, z, 3) > -6 || near(x, z, tx, tz, wd, ox, oz)) continue;
+    if (!(open(x + ox * 1.7, z + oz * 1.7) || open(x + ox * 2.6, z + oz * 2.6)) || rawDeck(x + ox, z + oz) !== null) continue;
+    const roofed = top >= 5.5 || isTall(x, z) || covered(x - ox * 2.4, z - oz * 2.4) || covered(x - ox * 4.2, z - oz * 4.2);
+    if (!roofed && (r < -5 || rawGround(x - ox * 3, z - oz * 3) > rawGround(x + ox * 1.5, z + oz * 1.5) + 0.9)) continue; // a garden or retaining wall keeps its stone
     const gs = [-0.45, 0, 0.45].map((e) => rawGround(x + ox * 0.9 + tx * wd * e, z + oz * 0.9 + tz * wd * e)), lo = Math.min(...gs), hi = Math.max(...gs);
-    const sy = Math.min(1, (top - 0.03) / 4.08); if (hi - lo > 0.9 || sy < 0.78) continue;
-    const key = Math.floor(x / 6) + ':' + Math.floor(z / 6); if (!grid.has(key)) grid.set(key, []); grid.get(key).push([x, z, tx, tz, wd]);
-    const yaw = Math.atan2(ox, oz), seed = H(Math.round(x * 2), Math.round(z * 2));
+    const sy = Math.min(1, (top - 0.03) / 4.08); if (hi - lo > 1.2 || sy < 0.76) continue;
+    const key = Math.floor(x / 6) + ':' + Math.floor(z / 6); if (!grid.has(key)) grid.set(key, []); grid.get(key).push([x, z, tx, tz, wd, ox, oz]);
+    const yaw = Math.atan2(ox, oz), seed = H(Math.round(x * 2), Math.round(z * 2)) + (roofed ? 0 : 1); // seed above 1: site hoarding, not a shop
     bays.push({ x, y: lo + 0.02, z, yaw, w: wd + 0.02, sy, seed, ox, oz });
-    if (top > 9.5 && r > -7) { const h2 = H(x * 1.7, z * 2.3); // signs stack up: board on the wall, then arms over the street
-      if (h2 < 0.24) boards.push({ x, y: lo + 4.25, z, yaw, w: wd * (0.72 + 0.26 * seed), sy: 1.25 + 0.7 * H(z, x * 2), seed: H(x, z + 7) });
-      else if (h2 > 0.80) { const e = (seed - 0.5) * wd * 0.5; reaches.push({ x: x + tx * e, y: lo + 5.6 + 3.6 * H(z * 2, x), z: z + tz * e, yaw, w: 1, sy: 1 + 0.35 * seed, seed: H(x + 3, z) }); } }
-    if (top > 7.5 && H(x, z * 3) < 0.42 && r > -6) { const e = (seed - 0.5) * wd * 0.7; blades.push({ x: x + tx * e, y: lo + 4.4 + 1.9 * H(z, x), z: z + tz * e, yaw, w: 1, sy: Math.min(0.72 + 0.5 * H(x * 2, z), (top - 4.4) / 3.3), seed }); }
+    if (top < 7.5 || r < -11 || !roofed) continue;
+    // Signs stack up the wall: a board over the shop, blades at second to
+    // fifth floor, and arms reaching out over the road.
+    const calm = top > 60 ? 0.6 : 1, e = (seed - 0.5) * wd * 0.66, arm = top > 9.5 && H(z * 2.3, x * 1.7) < 0.24 * calm;
+    if (top > 9.5 && H(x * 1.7, z * 2.3) < 0.32 * calm) boards.push({ x, y: lo + 4.25, z, yaw, w: wd * (0.72 + 0.26 * seed), sy: 1.25 + 0.7 * H(z, x * 2), seed: H(x, z + 7) });
+    if (arm) reaches.push({ x: x - tx * e, y: lo + 5.6 + 3.8 * H(z * 2, x), z: z - tz * e, yaw, w: 1, sy: 1 + 0.45 * seed, seed: H(x + 3, z) });
+    for (let t = 0; t < 3; t++) { const y = 4.4 + t * 4.1 + 1.5 * H(z + t, x), sy = 0.72 + 0.5 * H(x * 2, z + t); if (y + sy * 3.3 > top || H(x + t * 5, z * 3) > [0.52, 0.34, 0.22][t] * calm || (arm && t === 1)) continue;
+      blades.push({ x: x + tx * e, y: lo + y, z: z + tz * e, yaw, w: 1, sy, seed: H(seed, t + 1) }); }
   }
-  const relief = buildRelief(walls, indoors, road, rect);
+  const relief = buildRelief(walls, sideOf, indoors, road, rect);
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), Yx = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3();
   const put = (geo, list) => {
     const by = new Map(); for (const t of list) { const k = Math.floor(t.x / 190) + ':' + Math.floor(t.z / 190); if (!by.has(k)) by.set(k, []); by.get(k).push(t); }

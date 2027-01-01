@@ -167,7 +167,7 @@ void tlFacade(vec3 N, vec2 q, vec2 qx, vec2 qy, vec2 ux, vec2 uy, inout vec3 col
     b *= (0.90 + 0.18 * tlHash(floor(q / pw) + style)) * (0.84 + 0.30 * texture2D(uNoise, q * 0.27).g) * (1.0 - 0.45 * jn) * (1.0 - 0.28 * smoothstep(0.5, 0.8, texture2D(uNoise, q * vec2(0.8, 0.05)).g)) * mix(0.68, 1.0, smoothstep(0.0, 0.5, q.y));
     col = mix(col, b, 0.86 * (1.0 - smoothstep(22.0, 48.0, tlD)) * (1.0 - smoothstep(0.10, 0.22, sg)) * smoothstep(4.6, 4.4, q.y));
   }
-  if (w < 0.01) return;
+  if (w < 0.01 || style > 3.5) return;
   vec2 S = vec2(2.9, 3.25), c = vec2(q.x, q.y - 5.2) / S, id = floor(c), f = c - id, fw = max(abs(qx) + abs(qy), vec2(1e-4)) / S;
   vec2 m0 = (ux * qy.y - uy * qx.y) / det, m1 = (uy * qx.x - ux * qy.x) / det; // d(uv) / d(metre along, metre up)
   float lod = max(0.0, log2(max(length(m0 * vec2(textureSize(map, 0))), length(m1 * vec2(textureSize(map, 0)))) * 0.8));

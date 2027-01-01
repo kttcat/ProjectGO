@@ -124,7 +124,7 @@ function build() {
   const pad = new THREE.InstancedMesh(A.geos.pad, A.contact, 340); pad.frustumCulled = false; pad.count = 0; pad.name = 'traffic-pads'; pad.instanceMatrix.setUsage(THREE.DynamicDrawUsage); outdoor.add(pad); meshes.pad = pad;
 }
 const PA = [0, 0], PB = [0, 0], PC = [0, 0], M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), sc = new THREE.Vector3(), C = new THREE.Color(), dirV = new THREE.Vector3();
-const PAINT = [0xe4e4e0, 0xdadbd9, 0xb7babb, 0xc9c7bd, 0x25282c, 0x3a3e43, 0x6b7075, 0x2c3f5e, 0x6a2320, 0xe9e7df];
+const PAINT = [0xe4e4e0, 0xdadbd9, 0xb7babb, 0xc9c7bd, 0x4b5056, 0x5d6369, 0x8a8f94, 0x3d5a86, 0x8a3029, 0xe9e7df]; // pale metallics first: that is what is on these roads, and a near-black one reads as a hole
 const unseen = (x, z) => { const dx = x - camR[0], dz = z - camR[1], d = Math.hypot(dx, dz); return d > 120 || (d > 14 && (dx * fx + dz * fz) / d < 0.1); };
 function drive(P, dt, t, px, pz) {
   const cars = P.cars, n = cars.length;

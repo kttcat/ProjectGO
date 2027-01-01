@@ -415,8 +415,8 @@ function dressGeos() {
   if (geos) return geos;
   const col = (g, c, lamp) => { const n = g.attributes.position.count, a = new Float32Array(n * 3), k = new THREE.Color(c); for (let i = 0; i < n; i++) k.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); if (lamp !== undefined) g.setAttribute('aLamp', new THREE.BufferAttribute(new Float32Array(n).fill(lamp), 1)); return g; };
   const at = (g, x, y, z) => g.translate(x, y, z);
-  const trunk = new THREE.CylinderGeometry(0.085, 0.13, 4.4, 8, 5); { const p = trunk.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) + 2.2; const fl = 1 + 1.3 * Math.max(0, 0.55 - y) + 0.10 * Math.sin(i * 2.4); p.setXYZ(i, p.getX(i) * fl + Math.sin(y * 0.8) * 0.12, y, p.getZ(i) * fl); } trunk.computeVertexNormals(); }
-  const limbs = [[0.5, 0.3], [-0.6, 0.9], [0.2, -0.7]].map(([x, z]) => { const g = new THREE.CylinderGeometry(0.03, 0.075, 2.5, 5); g.translate(0, 1.2, 0); g.rotateZ(-x * 0.9); g.rotateX(z * 0.9); g.translate(0, 3.5, 0); return g; });
+  const trunk = new THREE.CylinderGeometry(0.085, 0.13, 4.4, 6, 3, true); { const p = trunk.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) + 2.2; const fl = 1 + 1.3 * Math.max(0, 0.55 - y) + 0.10 * Math.sin(i * 2.4); p.setXYZ(i, p.getX(i) * fl + Math.sin(y * 0.8) * 0.12, y, p.getZ(i) * fl); } trunk.computeVertexNormals(); }
+  const limbs = [[0.5, 0.3], [-0.6, 0.9], [0.2, -0.7]].map(([x, z]) => { const g = new THREE.CylinderGeometry(0.03, 0.075, 2.5, 4, 1, true); g.translate(0, 1.2, 0); g.rotateZ(-x * 0.9); g.rotateX(z * 0.9); g.translate(0, 3.5, 0); return g; });
   // Canopy: leaf cards on a squashed shell. Normals point out of the
   // crown, so the light rolls over it as one volume, not card by card.
   const cards = [], NCARD = isMobile || liteLevel ? 30 : 64;
