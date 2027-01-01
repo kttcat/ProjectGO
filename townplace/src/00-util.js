@@ -3,7 +3,7 @@
 // importmap submodule mappings, sw.js shell and the diagnostic
 // export must all carry this exact string (tools/check_wiring.mjs
 // check 7). Bump on every Townplace code change.
-export const BUILD_VERSION = '2027-01-01-townplace-material-palette';
+export const BUILD_VERSION = '2027-01-01-townplace-palette-default';
 export function mulberry32(seed) {
   let a = seed >>> 0;
   return function () {
