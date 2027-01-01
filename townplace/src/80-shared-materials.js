@@ -9,9 +9,40 @@
 // sharedMaterial() returns the material untouched, so shaders and
 // pixels stay as they were. Rollback: drop the flag, or this file and
 // the sharedMaterial() calls in 40-gfx.
-// Zero imports. Node-safe at eval (tools/test.js pulls in modules).
-const ON = typeof location !== 'undefined'
-  && new URLSearchParams(location.search).get('materials') === '1';
+// ?materials=palette draws the same looks in the colours of
+// 79-material-colors. Townplace's toon material has no roughness, so
+// colour is all a code can set here.
+// Node-safe at eval (tools/test.js pulls in modules).
+import { MATERIAL_COLORS } from './79-material-colors.js';
+
+const MODE = typeof location === 'undefined' ? null
+  : new URLSearchParams(location.search).get('materials');
+const ON = MODE === '1' || MODE === 'palette';
+
+// The colour each code has in the scene today. A surface is moved by
+// the ratio wanted / today, so seasons, night and painted shading still
+// show through.
+const TODAY = {
+  grass: '#7FC95E', sand: '#D6BD92', wood: '#C9A17A', rock: '#675E71', paving_stones: '#E8DCC3',
+};
+const TRIED_DARK = 0.65; // dark tone of a colour tried in the address, share of its light
+const linear = (hex) => [1, 3, 5].map((at) => {
+  const v = parseInt(hex.slice(at, at + 2), 16) / 255;
+  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+});
+function paletteTint(code) {
+  if (MODE !== 'palette' || !MATERIAL_COLORS[code]) return '';
+  const today = linear(TODAY[code]);
+  const ratio = (hex, share = 1) =>
+    `vec3(${linear(hex).map((v, i) => (v * share / today[i]).toFixed(4)).join(', ')})`;
+  const { main, dark, light } = MATERIAL_COLORS[code];
+  const asked = new URLSearchParams(location.search).get(code);
+  const tried = /^[0-9a-f]{6}$/i.test(asked || '') ? `#${asked}` : null;
+  const tones = tried ? [ratio(tried, TRIED_DARK), ratio(tried), ratio(tried)]
+    : [ratio(dark), ratio(main), ratio(light)];
+  return `float t = smNoise(w.xz * 0.6 + w.y);
+    c *= mix(mix(${tones[0]}, ${tones[1]}, smoothstep(0.1, 0.4, t)), ${tones[2]}, smoothstep(0.6, 0.9, t));`;
+}
 
 // smHash / smNoise: value noise on the world position (vSmWorld).
 const HELPERS = `
@@ -86,8 +117,9 @@ export function sharedMaterial(material, code) {
       '#include <color_fragment>',
       `#include <color_fragment>\n  { vec3 c = diffuseColor.rgb, w = vSmWorld;
     float near = 1.0 - smoothstep(0.009, 0.026, length(fwidth(w)) * 0.7);
+    ${paletteTint(code)}
     ${LOOKS[code]}\n  diffuseColor.rgb = c; }`);
   };
-  material.customProgramCacheKey = () => `${prevKey}|sm-${code}`;
+  material.customProgramCacheKey = () => `${prevKey}|sm-${code}`; // MODE is fixed for the page
   return material;
 }
