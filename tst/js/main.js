@@ -26,6 +26,7 @@ import {
   shadowsOn, shadowsUserSet, setShadowsUserSet, throttleLevel,
   updateFpsThrottle, setLastFps, setLastFrameMs, updateShadowFocus,
   roadCollisionState, camCollisionState, gpuName, ktx2DebugInfo, basePixelRatio,
+  tilesWanted, setSurfaceProvider,
 } from './engine.js';
 import {
   initPlayer, charGroup, keys, flying, bryce,
@@ -35,16 +36,26 @@ import {
   resetBryceAttempts, applyRideLean, applyRideIK, playLoco,
   playOneShot, updateWalk,
 } from './player.js';
-import { initWorld, updateFerry, updatePet } from './world.js';
-import { initNpc, updateNpcs, nearestTalkNpc, talkToNpc } from './npc.js';
-import { initVehicles, sleepState } from './vehicles.js';
+import { initWorld, updateFerry, updatePet, setPetLook, setRigidMerge } from './world.js';
+import { initNpc, updateNpcs, nearestTalkNpc, talkToNpc, npcs, setNpcReach } from './npc.js';
+import { initVehicles, sleepState, setPropLooks } from './vehicles.js';
 import {
   initRoom, WARDROBE_RANGE, inRoom, roomBed, roomWardrobe, openDressUp,
 } from './room.js';
 import { initTrain, updateTrain } from './train.js';
 import { initWeather, updateWeather } from './weather.js';
 import { initTile5a } from './tile5a.js';
-import { initTiles } from './tiles.js';
+import { initTiles, updateCityShadow } from './tiles.js';
+import { loadTileGround, surface, footGridAdapter } from './tile-ground.js';
+import { initLook, updateLook } from './tile-look.js';
+import { updatePeople, setStandins } from './tile-people.js';
+import { updateTraffic } from './tile-traffic.js';
+import { updateTileSound } from './tile-sound.js';
+import { dressStall, dressCar, dressBed, dressDog } from './tile-props.js';
+import { postOn, renderPost, dropPost } from './tile-post.js';
+import { updateBatches } from './tile-batch.js';
+import { mergeRigid } from './batch-kit.js';
+import { initSubway, updateSubway } from './tile-subway.js';
 import { initOsmRoad } from './osm-road.js';
 import { initMinimap } from './minimap.js';
 import { initSound } from './sound.js';
@@ -87,6 +98,7 @@ if (dynres) {
   window.__pg.dynres = () => dynres.state();
 }
 
+let tilesActive = false; // set once the ten-tile ground data is in
 function animate() {
   requestAnimationFrame(animate);
   const rawDt = clock.getDelta();
@@ -110,12 +122,18 @@ function animate() {
   updateEvent(); // waterfront event trigger / marker (after the goal check in updatePromptBar)
   updateShadowFocus();
   updateNavHud(dt);
+  updateSubway(!flying && !inRoom && stateMod.carState === 'none' && stateMod.bikeState === 'none');
+  updateLook(dt); // sky / water clock
+  updatePeople(); // nearest pedestrians
+  if (tilesActive) { updateTraffic(dt); updateCityShadow(); updateTileSound(dt); } // moving cars and buses; building shadow past 60 m
+  if (tilesActive) updateBatches(); // what the lens can see, at what detail
   updateWeather(dt); // no-op unless ?weather=rain|cloudy
   if (dynres) {
     dynres.setCap(throttleLevel >= 1 ? 1 : Infinity);
     dynres.tick(frameMs, stateMod.moving || cameraMoved());
   }
-  renderer.render(scene, camera);
+  if (tilesActive && postOn(throttleLevel)) renderPost(scene, camera);
+  else { dropPost(); renderer.render(scene, camera); }
   markMilestone('firstFrame');
   if (!environmentScheduled) {
     environmentScheduled = true;
@@ -233,7 +251,6 @@ async function boot() {
   });
   });
   await stage('extras', () => {
-  initTrain({ scene, groundHeight });
   initSound();
   initPhoto({ renderer, scene, camera, showToast });
   initFastTravel({ showToast, teleport(x, z) {
@@ -246,9 +263,14 @@ async function boot() {
   initProps({ scene, groundHeight });
   });
 
-  await stage('entry', () => {
+  await stage('entry', async () => {
+  // 十磚預設開：先拿到地面／碰撞資料再進場；失敗或 ?tiles=0 走舊兩磚。
+  const tiles = tilesWanted() && await loadTileGround();
+  if (tiles) { tilesActive = true; setSurfaceProvider(surface, footGridAdapter()); initLook(); initSubway(); setPetLook(dressDog); setRigidMerge(mergeRigid); setNpcReach(9); setStandins(() => npcs.map((n) => n.group)); setPropLooks({ stall: dressStall, car: dressCar, bed: dressBed, bike: mergeRigid }); }
+  // 路面列車是舊兩磚版的示意，十磚寫實版不放在梳士巴利道上。
+  if (!tiles) initTrain({ scene, groundHeight });
   startEntry();
-  initTiles(); // gated ?tiles=1, default off (tiles.js); lite 縮半徑/併發
+  initTiles(tiles); // ?tiles=0 關；lite 縮半徑/併發
   initOsmRoad(); initMinimap(); // default-on, not lite-skipped
   if (!LITE || !LITE.deferOptional) startOptional();
   });
@@ -319,6 +341,7 @@ if (new URLSearchParams(location.search).get('debug') === '1') {
     teleport(x, z, y) { charPos.x = x; charPos.z = z; if (y !== undefined) charPos.y = y;
       charGroup.position.copy(charPos); if (bryce) bryce.group.position.copy(charPos);
       _prevPos.copy(charPos); _prevCharPos.copy(charPos); },
+    groundAt: (x, z, ref = 0) => groundHeight(x, z, ref),
     prompt: () => document.getElementById('prompt-bar').textContent,
     totals() { let meshes = 0, tris = 0;
       scene.traverse((o) => { if (o.isMesh) { meshes++;

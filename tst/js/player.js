@@ -25,6 +25,7 @@ import {
   modelCenter, carState, bikeState,
 } from './state.js';
 import { pierDeck } from './world.js';
+import { tileGround } from './tile-ground.js';
 import { makeBlobShadow } from './grounding.js';
 import { sfx } from './sound.js';
 import {
@@ -167,12 +168,17 @@ export function spawnCharacter(flightFirst = false) {
   camYaw = Math.PI;
   camPitch = flightFirst ? 0.34 : 0.35;
   camDist = flightFirst ? 22 : 14;
+  // Ten tiles: eye level, facing north-west, where the Space Museum dome,
+  // the old hotel and the mouth of Nathan Road stand in one frame.
+  if (tileGround.ready) { camYaw = 0.66; setCharYaw(0.66 + Math.PI); charGroup.rotation.y = charYaw; if (!flightFirst) { camPitch = 0.10; camDist = 6.2; } }
+  camSnap = true; // first frame already stands behind the character
 }
 
 // ---------- walk camera ----------
 // Camera drag tracks its own pointerId: a second finger (e.g. the
 // joystick thumb) must neither hijack the drag nor kill it on release.
 export let camYaw = Math.PI, camPitch = 0.35, camDist = 14;
+let camSnap = false; // set by spawnCharacter: place the camera, do not glide in
 let camOverride = false; // __pgDual.setView measurement camera (see there)
 let dragging = false, dragId = null, lastX = 0, lastY = 0;
 
@@ -197,7 +203,7 @@ export function updateWalkCamera() {
     desired.y = THREE.MathUtils.clamp(desired.y, ROOM_Y + 0.5, ROOM_Y + 2.85);
     desired.z = THREE.MathUtils.clamp(desired.z, roomCenter.z - 3.8, roomCenter.z + 3.8);
   }
-  if (camera.position.distanceTo(desired) > 60) camera.position.copy(desired); else camera.position.lerp(desired, flying ? 0.18 : 0.45);
+  if (camSnap || camera.position.distanceTo(desired) > 60) { camera.position.copy(desired); camSnap = false; } else camera.position.lerp(desired, flying ? 0.18 : 0.45);
   camera.lookAt(target);
 }
 
@@ -415,7 +421,7 @@ export function loadBryce() {
     bryceLoadInFlight = false;
     bryceAttempts = 0;
     const group = g.scene;
-    group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    group.traverse((o) => { if (o.isMesh) { o.castShadow = !/Eyelash|Sneaker|Hair/.test(o.name); o.material.forceSinglePass = true; } }); // hair, lashes and soles add draws, not outline
     const mixer = new THREE.AnimationMixer(group);
     const clips = {};
     for (const c of g.animations) clips[c.name] = c;

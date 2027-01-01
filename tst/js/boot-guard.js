@@ -101,7 +101,7 @@
       environment: l < 2,              // PMREM 環境光（l2 跳過）
       deferOptional: l >= 1,           // 天氣/單磚試驗等非必要模組延到首幀後
       skipOptional: l >= 2,            // l2 直接跳過非必要模組
-      tileLoadRadius: l === 0 ? 120 : l === 1 ? 90 : 60, // 十磚串流半徑（串流預設關）
+      tileLoadRadius: l === 0 ? 120 : l === 1 ? 90 : 60, // 十磚串流半徑（十磚預設開，?tiles=0 回退）
       tileConcurrency: l === 0 ? 2 : 1,
     };
   }

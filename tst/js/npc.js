@@ -35,6 +35,8 @@ export function initNpc(deps) {
 // v1 limits: no collision with the player or with buildings/props,
 // no interaction yet (talk/shop comes later), all NPCs look like Bryce.
 const NPC_COUNT = 2;
+let reach = 1e9;
+export function setNpcReach(m) { reach = m; } // metres; beyond it the full model is swapped for a crowd figure (tile-people.js)
 const NPC_WANDER_RADIUS = 20; // metres around the spawn, pier plaza
 const NPC_WALK_SPEED = 1.4; // m/s, a stroll (the player walks 6 m/s)
 const NPC_IDLE_MIN = 3, NPC_IDLE_MAX = 8; // seconds idling per waypoint
@@ -131,7 +133,7 @@ export function spawnNpcs() {
     // leave the skinned meshes pointing at Bryce's bones
     const group = SkeletonUtils.clone(getBryce().group);
     group.rotation.order = 'YXZ'; // knockdown pitch (rotation.x) must tip in the NPC's local frame, not the world frame (see npc-combat)
-    group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    group.traverse((o) => { if (o.isMesh) { o.castShadow = !/Eyelash|Sneaker|Hair/.test(o.name); o.material.forceSinglePass = true; } });
     // tint this NPC's shirt/shorts — clone the materials first (the
     // clone shares Ch42_Body with the player; tinting in place would
     // recolour Bryce too)
@@ -205,7 +207,13 @@ export function updateNpcs(dt) {
   if (!npcs.length) return;
   const sx = SPAWN_RAW.x - modelCenter.x;
   const sz = SPAWN_RAW.z - modelCenter.z;
+  let full = null, best = reach; // one full model at a time: the nearest within reach
+  if (reach < 1e9) for (const npc of npcs) { const d = camera.position.distanceTo(npc.group.position); if (d < best && d > 2.4) { best = d; full = npc; } } // not the one brushing past the lens: its name tag would fill the screen
   for (const npc of npcs) {
+    if (reach < 1e9) { // 50k triangles each: past this a crowd figure stands in and the walk pauses
+      const far = npc !== full && npc.state !== 'down' && npc.state !== 'gettingup'; npc.group.visible = !far; if (npc.casts !== false) { npc.casts = false; npc.group.traverse((o) => { if (o.isMesh) o.castShadow = false; }); } // the soft patch under the feet is the shadow
+      if (far && npc.state !== 'down' && npc.state !== 'gettingup') continue;
+    }
     npc.mixer.update(dt);
     const p = npc.group.position;
     npcKnockbackStep(npc, dt, sx, sz); // combat knockback (no-op when kbSpeed is 0)

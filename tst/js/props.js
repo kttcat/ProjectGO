@@ -12,6 +12,7 @@
 // Station boards removed 2026-12-16 (uyu: no meaning on the road
 // surface; real-time train board in the menu stays).
 import * as THREE from 'three';
+import { tilesActive } from './engine.js';
 import { model, modelCenter } from './state.js';
 import { Baker, BAKER_ENABLED } from './baker.js';
 import { disposeGroup } from './dispose.js';
@@ -217,7 +218,7 @@ export function createPlaceProps() {
   });
   if (baker) g.add(baker.build({ panel: { roughness: 0.65 } }));
   g.add(poles);
-  g.add(createNavBand());
+  if (!tilesActive()) g.add(createNavBand()); // painted wave band: too playful for the realistic city
   scene.add(g);
   group = g;
 }

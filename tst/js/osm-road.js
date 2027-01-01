@@ -1,3 +1,8 @@
+// Ten-tile city (default): the carriageway itself is the baked survey
+// ground, so no ribbon is drawn. This file then supplies road names,
+// the junction graph and the lane dashes of tiles 4B/4D only. The notes
+// below describe the ribbons, which are still drawn with ?tiles=0.
+//
 // OSM road one-tile trial (?osmroad=0 off, default on): procedural
 // road surface from OpenStreetMap centrelines for tile 4D only
 // (the spawn tile, raw rect x -375..375 / z 300..900), following
@@ -35,8 +40,9 @@
 // graph-only (no surface mesh); layer>0 (flyover/bridge) likewise
 // until deck heights exist. Default off = no fetch, no DOM, no mesh.
 import * as THREE from 'three';
-import { scene, params, terrainHeight, roadHeight, roadCollisionState } from './engine.js';
+import { scene, params, terrainHeight, roadHeight, roadCollisionState, tilesActive } from './engine.js';
 import { model, modelCenter, charPos, loadOsmFull } from './state.js';
+import { disposeGroup } from './dispose.js';
 import { classifyGround } from './vendor-mapmoor-materials.js'; // trial ?groundmat=1, mapmoor de35dac MIT
 
 const DEFAULT_LANES = {
@@ -52,9 +58,30 @@ function ribbonWidth(w) {
   return lanes * 3.3 + 1.2;
 }
 
+const gapFill = new Map();
+const gapKey = (x, z) => Math.round(x / 2) + ',' + Math.round(z / 2);
 function heightAt(sx, sz) {
   const rh = roadHeight(sx, sz);
-  return rh !== null && rh !== undefined ? rh : terrainHeight(sx, sz);
+  if (rh !== null && rh !== undefined) return rh;
+  const g = gapFill.get(gapKey(sx, sz));
+  return g !== undefined ? g : terrainHeight(sx, sz);
+}
+// Bridge road-grid gaps along a way: lerp between the two known ends.
+function fillGaps(line) {
+  const s = [];
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [ax, az] = line[i], [bx, bz] = line[i + 1];
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
+    for (let k = 0; k < n; k++) s.push([ax + (bx - ax) * k / n - modelCenter.x, az + (bz - az) * k / n - modelCenter.z]);
+  }
+  const h = s.map(([x, z]) => roadHeight(x, z));
+  let last = -1;
+  for (let i = 0; i < h.length; i++) {
+    if (h[i] === null) continue;
+    if (last >= 0 && i - last > 1) for (let k = last + 1; k < i; k++)
+      gapFill.set(gapKey(...s[k]), h[last] + (h[i] - h[last]) * (k - last) / (i - last));
+    last = i;
+  }
 }
 
 // Elevated deck surface height at a centreline point. Shared by the
@@ -276,6 +303,7 @@ async function build() {
     basisCounts[a.basis] = (basisCounts[a.basis]||0)+1;
     return a.material;
   };
+  for (const w of surfaceWays) for (const l of prepareLine(w.refs.map((r) => nodes[r]).filter(Boolean), rect)) fillGaps(l);
   const segments = []; // for nearest-road HUD: [x0,z0,x1,z1,nameZh,nameEn]
   const labelBest = new Map(); // nameEn -> {len, mid, zh, en}
   for (const w of surfaceWays) {
@@ -384,7 +412,11 @@ async function build() {
     sp.position.set(sx, heightAt(sx, sz) + 15, sz);
     group.add(sp);
   }
-  scene.add(group);
+  // Ten tiles: the carriageway is drawn to the surveyed kerb line by
+  // tile-street.js, which takes only lane dashes from this data set.
+  // The ribbons looked worse than that and stay off; the graph, road
+  // names and ODbL credit below stay on.
+  if (tilesActive()) disposeGroup(group); else scene.add(group);
 
   // --- junction node graph (all ways, tunnel/layer flagged) ---
   const adj = new Map();

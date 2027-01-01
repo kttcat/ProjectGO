@@ -13,7 +13,7 @@ Play in your browser, no install:
 
 ## PJGO:TST (Tsim Sha Tsui)
 
-750 x 1200 m, 460 real buildings reconciled against the source data, with 148 ground-level / podium repairs so the city massing lands as a walkable street interface at eye height. Start at the Star Ferry Pier plaza. Current stack: Web + Three.js in the browser, no install.
+The default city is ten Lands Department 3D tiles inside a 3.0 x 1.8 km frame, streamed around the player, with a baked walking surface, moving traffic and generic shopfronts (windows, rooms, shops, signs and vehicles are procedural, not survey data). `?tiles=0` opens the earlier two-tile map: 750 x 1200 m, 460 real buildings reconciled against the source data, with 148 ground-level / podium repairs so the city massing lands as a walkable street interface at eye height. Start at the Star Ferry Pier plaza. Current stack: Web + Three.js in the browser, no install.
 
 - 🚶🚗✈️ Walk, drive, fly (cars, motorcycles)
 - 🍜🛏 Eat, sleep, wander; a room, outfits, NPCs, a dog
@@ -89,7 +89,7 @@ Bug or idea: [Issues](https://github.com/kttcat/ProjectGO/issues) / [Discussions
 
 ## PJGO:TST（尖沙咀）
 
-750 × 1200 米、460 棟真實建築已與來源資料對帳，並修補 148 處地面層／裙樓落差，讓城市量體落地為人眼高度可步行的街道介面。由天星碼頭廣場出發。現行技術棧：Web + Three.js，瀏覽器即開、免安裝。
+預設城市是地政總署十塊 3D 圖磚，範圍 3.0 × 1.8 公里，隨玩家串流載入，配上烘焙的行走地面、行進車流與通用店面（窗、室內、店、招牌、車輛是程序生成，非測繪資料）。加 `?tiles=0` 可開舊的兩磚地圖：750 × 1200 米、460 棟真實建築已與來源資料對帳，並修補 148 處地面層／裙樓落差，讓城市量體落地為人眼高度可步行的街道介面。由天星碼頭廣場出發。現行技術棧：Web + Three.js，瀏覽器即開、免安裝。
 
 - 🚶🚗✈️ 步行、開車、飛行（汽車、摩托車）
 - 🍜🛏 吃飯、睡覺、閒逛；有房間、換裝、NPC、一隻狗

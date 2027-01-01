@@ -17,13 +17,15 @@ coordinate_system:
   y_axis: "south"
   z_axis: "up"
   unit: "m"
-  bounds_raw: { min: [-375, -300], max: [375, 900] }
+  bounds_raw: { min: [-375, -300], max: [375, 900] }   # 舊兩磚（?tiles=0）
+  bounds_raw_tiles: { min: [-375, -900], max: [2625, 900] }   # 十磚（預設）
   spawn_raw: [220, 465]
 
 data_sources:
   buildings: "CSDI 3D-BIT00 (Lands Department, attribution resident)"
   roads_osm: "osm-full.json full-map 451 ways (?osmroad=0 off, default on); minimap reads same file"
-  roads_gov: "roads.json INFRA raster 2m cells"
+  roads_gov: "roads.json INFRA raster 2m cells (?tiles=0)"
+  ground_tiles: "tiles-ground.bin.gz: 3D-BIT00 + 3D Pedestrian Network (Lands Department), see tools/tst-bake"
 
 landmarks:
   - id: "spawn"

@@ -39,6 +39,11 @@ export let lampHeads = [];
 // Speed is ~15 m/s — a real crossing takes ~8 min, too slow to watch.
 // Berth offsets are tuned for the 2-tile TST map (sz = 1200).
 let ferry = null;
+let ferryY = 0, ferrySouth = 0; // ten tiles: harbour at the surveyed level, berth clear of the promenade
+export function setFerryWater(y, south) {
+  ferryY = y - 1.5; ferrySouth = south;
+  if (ferry) { ferry.zTST += south; ferry.zCEN += south; }
+}
 
 export function createFerry() {
   if (ferry) { scene.remove(ferry.group); disposeGroup(ferry.group); }
@@ -98,6 +103,7 @@ export function createFerry() {
   wake.visible = false;
   scene.add(wake);
   const sz = modelSize.z;
+  if (rigid) { rigid(g, [], { roughness: 0.55, metalness: 0.05 }); g.traverse((o) => { o.castShadow = false; }); } // out on the water: nothing near it to shade
   ferry = {
     group: g, wake, wakeMat, x: 270, zTST: sz / 2 - 280, zCEN: sz / 2 + 660,
     s: 0, dir: 1, dwell: 3, yaw: 0
@@ -130,13 +136,13 @@ export function updateFerry(dt, t) {
     if (f.s <= 0) { f.s = 0; f.dir = 1; f.dwell = 5; }
   }
   const z = f.zTST + f.s * routeLen;
-  f.group.position.set(f.x, 1.35 + Math.sin(t * 0.7) * 0.1, z);
+  f.group.position.set(f.x, 1.35 + ferryY + Math.sin(t * 0.7) * 0.1, z);
   f.group.rotation.y = f.yaw;
   f.group.rotation.z = Math.sin(t * 0.5) * 0.01;
   f.group.rotation.x = Math.sin(t * 0.6 + 1) * 0.008;
   // wake trails 40m behind the stern, flat on the water; fades with speed
   const fwdX = Math.sin(f.yaw), fwdZ = Math.cos(f.yaw);
-  f.wake.position.set(f.x - fwdX * 40, 1.56, z - fwdZ * 40);
+  f.wake.position.set(f.x - fwdX * 40, 1.56 + ferryY, z - fwdZ * 40);
   f.wake.rotation.y = f.yaw;
   const wakeTarget = 0.5 * (speed / 15);
   f.wakeMat.opacity += (wakeTarget - f.wakeMat.opacity) * Math.min(1, dt * 2);
@@ -165,6 +171,12 @@ let pet = null; // { group, yaw, legs: {fl,fr,rl,rr}, ears: {l,r}, tail, phase, 
 let _petPrevPlayer = new THREE.Vector3(); // for estimating player speed
 let _petPlayerSpeed = 0; // smoothed player horizontal speed, m/s
 
+let petLook = null, rigid = null;
+export function setRigidMerge(fn) { rigid = fn; } // fn(group): many small meshes -> one
+export function mergeBoxProps() { // anything still built as a handful of plain boxes
+  if (rigid) for (const g of scene.children.filter((o) => o.isGroup && o.children.length > 5 && o.children.every((c) => c.isMesh && c.geometry.type === 'BoxGeometry' && !c.children.length))) rigid(g, [], { roughness: 0.72, metalness: 0.15 });
+}
+export function setPetLook(fn) { petLook = fn; }
 export function createPet() {
   if (pet) { scene.remove(pet.group); disposeGroup(pet.group); pet = null; }
   if (!model) return;
@@ -192,7 +204,7 @@ export function createPet() {
   mesh(new THREE.BoxGeometry(0.06, 0.05, 0.03), dark, 0, 0.44, 0.545);
   // floppy ears: pivot at the top of each ear so they can flop; the mesh
   // hangs down (-y) and tilts slightly outward (rotation.z)
-  const ears = {};
+  let ears = {};
   for (const [key, side] of [['l', -1], ['r', 1]]) {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.11, 0.54, 0.30);
@@ -203,7 +215,7 @@ export function createPet() {
   }
   // legs: pivot at the shoulder/hip (top), mesh hangs down so the pivot
   // rotation.x swings the foot forward/back
-  const legs = {};
+  let legs = {};
   for (const [key, lx, lz] of [['fl', -0.08, 0.17], ['fr', 0.08, 0.17], ['rl', -0.08, -0.17], ['rr', 0.08, -0.17]]) {
     const pivot = new THREE.Group();
     pivot.position.set(lx, 0.24, lz);
@@ -212,11 +224,15 @@ export function createPet() {
     legs[key] = pivot;
   }
   // tail: pivot at the rear, raised ~30 deg (rotation.x), wags via rotation.y
-  const tail = new THREE.Group();
+  let tail = new THREE.Group();
   tail.position.set(0, 0.42, -0.26);
   tail.rotation.x = -0.5;
   mesh(new THREE.BoxGeometry(0.05, 0.05, 0.3), brown, 0, 0.06, -0.15, tail);
   g.add(tail);
+  if (petLook) { // ten-tile city: same joints, modelled body
+    for (const o of [...g.children]) if (o.isMesh ? o !== blob : true) { g.remove(o); disposeGroup(o); }
+    ({ legs, ears, tail } = petLook(g));
+  }
   g.position.set(px, groundHeight(px, pz, 50), pz);
   g.rotation.y = 0; // face the harbour (+Z), like the player
   scene.add(g);
@@ -332,6 +348,8 @@ export function createLamps() {
   // batches (groundAO at the base). Heads stay separate meshes: their
   // material swaps with the night preset. ?nobaker=1 = old meshes.
   const baker = BAKER_ENABLED ? new Baker() : null;
+  const heads = rigid ? new THREE.InstancedMesh(headGeo, lampHeadDimMat, spots.length) : null; // one draw for all globes
+  if (heads) { heads.count = 0; heads.frustumCulled = false; g.add(heads); lampHeads.push(heads); }
   for (const [dx, dz, lit] of spots) {
     const x = sx + dx, z = sz + dz;
     const y = groundHeight(x, z, 50);
@@ -344,10 +362,13 @@ export function createLamps() {
       pole.castShadow = true;
       g.add(pole);
     }
-    const head = new THREE.Mesh(headGeo, lampHeadDimMat);
-    head.position.set(x, y + 4.35, z);
-    g.add(head);
-    lampHeads.push(head);
+    if (heads) heads.setMatrixAt(heads.count++, new THREE.Matrix4().makeTranslation(x, y + 4.35, z));
+    else {
+      const head = new THREE.Mesh(headGeo, lampHeadDimMat);
+      head.position.set(x, y + 4.35, z);
+      g.add(head);
+      lampHeads.push(head);
+    }
     if (lit) {
       const pt = new THREE.PointLight(0xffc98a, 0, 22, 1.8);
       pt.position.set(x, y + 4.2, z);
