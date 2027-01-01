@@ -13,7 +13,7 @@ import * as THREE from 'three';
 
 // Build label, shown on the main menu + the HUD stats line.
 // Bump on every push.
-export const BUILD_VERSION = '2027-01-01-tst-osm-surface';
+export const BUILD_VERSION = '2027-01-01-tst-dawn-light';
 
 // Single source for the asset host (GLBs live on R2, not in the
 // repo); switch domain here.

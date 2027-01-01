@@ -43,6 +43,7 @@ import {
 } from './room.js';
 import { initTrain, updateTrain } from './train.js';
 import { initWeather, updateWeather } from './weather.js';
+import { initDawn, updateDawn } from './dawn.js';
 import { initTile5a } from './tile5a.js';
 import { initTiles } from './tiles.js';
 import { initOsmRoad } from './osm-road.js';
@@ -111,6 +112,7 @@ function animate() {
   updateShadowFocus();
   updateNavHud(dt);
   updateWeather(dt); // no-op unless ?weather=rain|cloudy
+  updateDawn(); // no-op unless ?dawn=
   if (dynres) {
     dynres.setCap(throttleLevel >= 1 ? 1 : Infinity);
     dynres.tick(frameMs, stateMod.moving || cameraMoved());
@@ -161,6 +163,7 @@ const stage = (name, fn) => (BG && BG.enabled ? BG.stage(name, fn) : Promise.res
 // 非必要模組（全部預設關、靠網址開）：lite 1 延到首幀後、lite 2 跳過。
 function startOptional() {
   initWeather(); // gated, default off (weather.js)
+  initDawn(); // gated ?dawn=, default off (dawn.js)
   initTile5a(); // gated ?tile5a=1, default off (tile5a.js)
 }
 
