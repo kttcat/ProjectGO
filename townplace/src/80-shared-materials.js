@@ -5,18 +5,18 @@
 // added, never renamed); the looks belong to Townplace and are plain
 // arithmetic on the paper colour: no textures, no extra draw calls,
 // season colours still show through.
-// Off by default: ?materials=1 turns it on. Without the flag
-// sharedMaterial() returns the material untouched, so shaders and
-// pixels stay as they were. Rollback: drop the flag, or this file and
+// Palette by default: no flag needed. ?materials=0 turns it off;
+// then sharedMaterial() returns the material untouched, so shaders and
+// pixels stay as they were. Rollback: ?materials=0, or drop this file and
 // the sharedMaterial() calls in 40-gfx.
-// ?materials=palette draws the same looks in the colours of
+// The palette looks use the colours of
 // 79-material-colors. Townplace's toon material has no roughness, so
 // colour is all a code can set here.
 // Node-safe at eval (tools/test.js pulls in modules).
 import { MATERIAL_COLORS } from './79-material-colors.js';
 
 const MODE = typeof location === 'undefined' ? null
-  : new URLSearchParams(location.search).get('materials');
+  : (new URLSearchParams(location.search).get('materials') ?? 'palette');
 const ON = MODE === '1' || MODE === 'palette';
 
 // The colour each code has in the scene today. A surface is moved by
