@@ -63,9 +63,14 @@
 //      Townplace carry :focus-visible + a reduced-motion block
 //      killing CSS transitions. Static tokens on purpose, same
 //      style as check 7's Safari guards.
+//  11. No dropped import: a name that a sibling module exports and this
+//      module uses must be imported or declared here. Found 2027-01-01:
+//      engine.js collideCar() read `car` without importing it, so the
+//      first frame of driving threw; node --check only parses syntax.
 // Usage: node tools/check_wiring.mjs [repoRoot]
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, dirname, normalize } from 'node:path';
+import { exportsOf, undeclaredSiblings } from './undeclared_siblings.mjs';
 
 const root = process.argv[2] || '.';
 const SCOPES = ['tst/js', 'townplace/src'];
@@ -399,9 +404,18 @@ for (const file of files) {
   }
 }
 
+// Check 11: names used but neither imported nor declared (see header).
+for (const scope of SCOPES) {
+  const own = files.filter((f) => f.startsWith(scope + '/')).map((f) => [f, readFileSync(join(root, f), 'utf8')]);
+  const names = new Set(own.flatMap(([, src]) => [...exportsOf(src)]));
+  for (const [file, src] of own) {
+    for (const n of undeclaredSiblings(src, names)) problems.push(`${file}: uses '${n}', which a sibling module exports, without importing it (ReferenceError at run time)`);
+  }
+}
+
 if (problems.length) {
   for (const p of problems) console.error('WIRING FAIL:', p);
   console.error(`wiring check: ${problems.length} problem(s) over ${files.length} modules`);
   process.exit(1);
 }
-console.log(`wiring check: OK (${files.length} modules, imports resolve, no orphans, init* called once)`);
+console.log(`wiring check: OK (${files.length} modules, imports resolve, no orphans, init* called once, no dropped import)`);
