@@ -62,6 +62,7 @@ def main():
                 "lanes": lanes,
                 "nameZh": tags.get("name:zh", ""),
                 "nameEn": tags.get("name:en", ""),
+                "surface": tags.get("surface", ""),
                 "oneway": 1 if tags.get("oneway") in ("yes", "1", "-1") else 0,
                 "tunnel": 1 if tags.get("tunnel") == "yes" else 0,
                 "layer": int(tags["layer"]) if tags.get("layer", "").lstrip("-").isdigit() else 0,
