@@ -118,11 +118,25 @@ export function trafficAssets(get) { assets = get; }
 const CAP = LOW ? [26, 22, 14, 6, 8, 4] : [90, 80, 50, 22, 24, 14], FARCAP = LOW ? 90 : 320, SWAP = LOW ? 34 : 52, CAST = 34;
 // Kerbside vehicles share the moving ones' meshes: same draw, no lane.
 const parked = new Map(); // tile -> [{ k, p, q, x, z, hl, col }]
+const held = []; // spots somebody else's vehicle stands on: [x, z]
+// A free kerbside space near (x, z), facing the way the traffic runs: for
+// the player's own car. Nearest first, clear of crossings and moving lanes.
+export function parkNear(x, z, reach = 120) {
+  const D = groundData(), C = D.crossings; let best = null, bd = reach;
+  for (let j = -reach; j <= reach; j += 2) for (let i = -reach; i <= reach; i += 2) {
+    const d = Math.hypot(i, j); if (d >= bd) continue; const s = sdf(x + i, z + j); if (s < 0.3 || s > 2.6) continue;
+    const n = grad(x + i, z + j); if (!n) continue; const px = x + i + n[0] * (1.25 - s), pz = z + j + n[1] * (1.25 - s), tx = n[1], tz = -n[0]; if (halfWidth(px, pz, n) < 4.6) continue;
+    if (![-3, -1.5, 0, 1.5, 3].every((k) => Math.abs(sdf(px + tx * k, pz + tz * k) - 1.25) < 0.45 && !rawSolid(px + tx * k - n[0] * 2.4, pz + tz * k - n[1] * 2.4) && rawShade(px, pz, 3) < -4)) continue;
+    let near = false; for (let k = 0; k < C.length && !near; k += 7) near = Math.min(Math.hypot(C[k] - px, C[k + 2] - pz), Math.hypot(C[k + 3] - px, C[k + 5] - pz)) < 9; if (near) continue;
+    best = { x: px, z: pz, yaw: Math.atan2(tx, tz) }; bd = d;
+  }
+  if (best) held.push([best.x, best.z]); return best;
+}
 export function setParked(name, park) {
-  const out = []; for (const [n, l] of Object.entries(park)) for (const t of l) { const k = NAMES.indexOf(n); out.push({ k, x: t.x, y: t.y, z: t.z, yaw: t.yaw, hl: KIND[n][0], col: k === 1 ? PAINT[Math.floor(H(t.x, t.z) * PAINT.length)] : k === 2 ? PAINT[Math.floor(H(t.x, t.z) * 4)] : 0xffffff }); }
+  const out = []; for (const [n, l] of Object.entries(park)) for (const t of l) { if (held.some((h) => Math.hypot(h[0] - t.x, h[1] - t.z) < KIND[n][0] + 3.2)) continue; const k = NAMES.indexOf(n); out.push({ k, x: t.x, y: t.y, z: t.z, yaw: t.yaw, hl: KIND[n][0], col: k === 1 ? PAINT[Math.floor(H(t.x, t.z) * PAINT.length)] : k === 2 ? PAINT[Math.floor(H(t.x, t.z) * 4)] : 0xffffff }); }
   parked.set(name, out);
 }
-const SIZE = [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [0.98, 1.34, 1.04], [1.14, 1.75, 1.5], [1.43, 3.02, 2.58], [1.43, 3.02, 2.58]], HUE = [0xa1120d, 0, 0, 0xcfc8ae, 0xa4160f, 0xcaa43a]; // far stand-in, scaled from the saloon
+const SIZE = [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [0.98, 1.34, 1.04], [1.14, 1.75, 1.5], [1.43, 3.02, 2.58], [1.43, 3.02, 2.58]], HUE = [0xc4130b, 0, 0, 0xd8d0b2, 0xc41a10, 0xe3ae26]; // far stand-in, scaled from the saloon
 function build() {
   const A = assets(), inst = (g, mat, cap, name) => { g.setAttribute('iBrk', new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage));
     const m = new THREE.InstancedMesh(g, mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.name = name; m.frustumCulled = false; m.receiveShadow = true; m.count = 0; m.setColorAt(0, new THREE.Color(1, 1, 1)); m.instanceColor.setUsage(THREE.DynamicDrawUsage); outdoor.add(m); return m; };

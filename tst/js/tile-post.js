@@ -72,7 +72,8 @@ function make() {
     c = gl_FragColor.rgb; float L = lum(c);
     c = mix(c, c * c * (3.0 - 2.0 * c), 0.16);                                        // gentle toe and shoulder
     c *= mix(vec3(0.965, 0.995, 1.05), vec3(1.025, 1.0, 0.955), smoothstep(0.05, 0.62, L)); // cool shade, warm light
-    c = mix(vec3(lum(c)), c, 1.07);
+    float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), sa = (mx - mn) / max(mx, 0.05), leafy = smoothstep(0.0, 0.10, c.g - max(c.r, c.b)); // pale things paler, signs, taxis and paint fuller
+    c = mix(vec3(lum(c)), c, mix(0.94, mix(1.20, 0.94, leafy), smoothstep(0.30, 0.62, sa)));
     vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.34;
     c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 200.0; // dither: no banding in the sky
     gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);

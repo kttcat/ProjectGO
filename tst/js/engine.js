@@ -226,9 +226,9 @@ export const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window
 camera.position.set(400, 260, 400);
 
 // ---------- lights ----------
-const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x8a7a5a, 0.9);
+export const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x8a7a5a, 0.9);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff2dd, 2.0);
+export const sun = new THREE.DirectionalLight(0xfff2dd, 2.0);
 sun.castShadow = true;
 const SHADOW_MAP = liteProfile ? liteProfile.shadowMapSize : 1024;
 sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
@@ -1989,6 +1989,8 @@ export function applyLighting(dayness) {
   for (const mt of procMats) mt.emissiveIntensity = n * 1.15;
   for (const f of lightHooks) f(dayness, { hemi, sun });
 }
+
+export function relight() { applyLighting(lastDayness); } // new lamps or materials: same light again
 
 // Manual toggle: switches off auto lighting (the user asked for this
 // state explicitly); the auto toggle in settings turns it back on.

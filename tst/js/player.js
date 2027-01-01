@@ -19,7 +19,7 @@
 // exported lets: importers read the live value, writes stay here or
 // go through the setters below.
 import * as THREE from 'three';
-import { R2_BASE } from './config.js';
+import { R2_BASE, SPAWN_YAW } from './config.js';
 import {
   model, charPos, charYaw, setCharYaw, moving, setMoving,
   modelCenter, carState, bikeState,
@@ -170,7 +170,7 @@ export function spawnCharacter(flightFirst = false) {
   camDist = flightFirst ? 22 : 14;
   // Ten tiles: eye level, facing north-west, where the Space Museum dome,
   // the old hotel and the mouth of Nathan Road stand in one frame.
-  if (tileGround.ready) { camYaw = 0.66; setCharYaw(0.66 + Math.PI); charGroup.rotation.y = charYaw; if (!flightFirst) { camPitch = 0.10; camDist = 6.2; } }
+  if (tileGround.ready) { camYaw = SPAWN_YAW; setCharYaw(SPAWN_YAW + Math.PI); charGroup.rotation.y = charYaw; if (!flightFirst) { camPitch = 0.10; camDist = 6.2; } }
   camSnap = true; // first frame already stands behind the character
 }
 

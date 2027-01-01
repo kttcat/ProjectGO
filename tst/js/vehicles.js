@@ -213,8 +213,10 @@ export function createCar() {
   if (car) { scene.remove(car.group); disposeGroup(car.group); car = null; }
   if (!model) return;
   // 9m north of the spawn on the open plaza (17m+ clear of buildings)
-  const sx = SPAWN_RAW.x - modelCenter.x;
-  const sz = SPAWN_RAW.z - modelCenter.z - 9;
+  // (ten-tile city: at the kerb of the nearest street, squares are for walking)
+  const spot = looks?.carSpot?.(SPAWN_RAW.x, SPAWN_RAW.z) || null;
+  const sx = (spot ? spot.x : SPAWN_RAW.x) - modelCenter.x;
+  const sz = (spot ? spot.z : SPAWN_RAW.z - 9) - modelCenter.z;
   const cy = groundHeight(sx, sz, 50);
   let g = new THREE.Group();
   const paint = new THREE.MeshStandardMaterial({ color: 0x2a3542, roughness: 0.35, metalness: 0.6 });
@@ -253,9 +255,10 @@ export function createCar() {
   if (looks) { disposeGroup(g); g = looks.car(); }
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   g.position.set(sx, cy, sz);
-  g.rotation.y = 0; // facing south (+Z), same as the spawn
+  const yaw = spot ? spot.yaw : 0; // default: facing south (+Z), same as the spawn
+  g.rotation.y = yaw;
   scene.add(g);
-  car = { group: g, pos: new THREE.Vector3(sx, cy, sz), yaw: 0, speed: 0 };
+  car = { group: g, pos: new THREE.Vector3(sx, cy, sz), yaw, speed: 0 };
 }
 
 export function toggleCar() {
