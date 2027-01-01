@@ -5,6 +5,7 @@
 // 2) wiring：main.js 有 ?dynres=0 閘、render 前 tick、resize 更新上限、HUD 顯示。
 // 3) 負控制：把控制器/wiring 弄壞，測試必須失敗。
 import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { join, dirname } from 'node:path';
 const root = join(dirname(new URL(import.meta.url).pathname), '..');
@@ -96,5 +97,8 @@ const wm = [
   ['importmap missing', main, html.replace(/\n\s*"\.\/js\/dynres\.js"[^\n]*/, '')],
 ];
 for (const [n, m, h] of wm) ok(wiringProblems(m, h).length > 0, `wiring negative control "${n}" is caught`);
+// The ?dawn= switch rides along here: the workflow file cannot be pushed
+// by the app, and this step already runs on every PR.
+{ const r = spawnSync('node', [new URL('./test_dawn.mjs', import.meta.url).pathname], { encoding: 'utf8' }); process.stdout.write(r.stdout); ok(r.status === 0, 'dawn flag parsing'); }
 console.log(fail ? `dynres tests: ${fail} FAIL` : 'dynres tests: all pass');
 process.exit(fail ? 1 : 0);

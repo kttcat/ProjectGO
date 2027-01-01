@@ -61,17 +61,24 @@ const VHEAD = `attribute float aSlot, aLimb; attribute vec4 iWalk; flat varying 
 ${GAIT}
 float ph1(float k){ return fract(sin(iWalk.w * 77.7 + k * 31.7) * 43758.5); }
 void pRotX(inout vec3 p, float py, float a){ float c = cos(a), s = sin(a), y = p.y - py, z = p.z; p.y = py + y * c - z * s; p.z = y * s + z * c; }
+void pRotY(inout vec3 p, float a){ float c = cos(a), s = sin(a); p.xz = vec2(p.x * c + p.z * s, -p.x * s + p.z * c); }
+// Everyone walks the same cycle but not the same walk: stride, arm swing,
+// lean and sway come from the seed, and one in three has a hand busy
+// (phone, strap, pocket). Standing people shift weight and look about.
 void pPose(inout vec3 p, bool isN){ // iWalk = path length, rise, speed, seed
-  float L = aLimb, py = 0.0; vec3 o = isN ? vec3(0.0) : p;
-  if (L > 0.5 && L < 2.5) { float sg = L < 1.5 ? 1.0 : -1.0, a = -sg * sin(pF) * 0.44 * (1.0 - pIdle), kn = max(0.0, sin(pF * 1.0 + (sg > 0.0 ? 1.1 : 4.24))) * 0.85 * (1.0 - pIdle) * smoothstep(0.54, 0.42, position.y);
+  float L = aLimb, go = 1.0 - pIdle, stride = mix(0.34, 0.54, ph1(21.0)), swing = mix(0.16, 0.58, ph1(22.0)), busy = ph1(23.0), t = uTime * (0.5 + 0.5 * ph1(24.0)) + iWalk.w * 50.0;
+  float twist = (0.05 + 0.10 * ph1(25.0)) * sin(pF) * go, look = (0.16 + 0.5 * pIdle) * sin(t * 0.7) * smoothstep(0.1, 0.7, sin(t * 0.31));
+  if (L > 0.5 && L < 2.5) { float sg = L < 1.5 ? 1.0 : -1.0, a = -sg * sin(pF) * stride * go + pIdle * sg * 0.05 * sin(t * 0.4), kn = max(0.0, sin(pF + (sg > 0.0 ? 1.1 : 4.24))) * mix(0.70, 1.05, ph1(26.0)) * go * smoothstep(0.54, 0.42, position.y);
     pRotX(p, isN ? 0.0 : 0.48, kn); pRotX(p, isN ? 0.0 : 0.90, a); }
-  else if (L > 2.5 && L < 4.5) { float sg = L < 3.5 ? 1.0 : -1.0, a = sg * sin(pF) * 0.40 * (1.0 - pIdle) - 0.04, el = -0.28; if (pIdle > 0.5 && sg > 0.0 && ph1(3.0) < 0.55) { el = -1.9; a = -0.35; }
+  else if (L > 2.5 && L < 4.5) { float sg = L < 3.5 ? 1.0 : -1.0, a = sg * sin(pF) * swing * go - 0.04, el = -0.18 - 0.4 * swing * go * (0.6 + 0.4 * sg * sin(pF));
+    if (sg > 0.0 && (pIdle > 0.5 ? ph1(3.0) < 0.55 : busy < 0.16)) { el = -1.9 + 0.06 * sin(t); a = -0.35; } else if (sg > 0.0 && busy > 0.84) { el = -2.25; a = -0.10; } else if (pIdle > 0.5 ? busy < 0.3 : busy > 0.70 && busy < 0.84) { el = -0.55; a = 0.24 + 0.06 * sg * sin(pF) * go; }
     pRotX(p, isN ? 0.0 : 1.12, el * smoothstep(1.15, 1.06, position.y)); pRotX(p, isN ? 0.0 : 1.40, a); }
-  if (!isN) { p.y += (1.0 - pIdle) * 0.022 * cos(pF * 2.0) + pIdle * 0.0; if (L > 5.5) { bool on = L < 6.5 ? ph1(1.0) < 0.42 : L < 7.5 ? (ph1(1.0) < 0.42 && ph1(2.0) < 0.45) : L < 8.5 ? ph1(4.0) < 0.22 : (ph1(4.0) > 0.66); if (!on) p = vec3(0.0, 1.15, 0.0); } }
+  if (L < 0.5 || L > 2.5) { if (L > 4.5 && L < 6.5) pRotY(p, look); pRotY(p, twist * smoothstep(0.9, 1.3, position.y)); pRotX(p, isN ? 0.0 : 0.95, (0.03 + 0.07 * ph1(27.0)) * (0.3 + 0.7 * go)); } // shoulders against hips, a little lean
+  if (!isN) { p.x += (go * 0.016 * sin(pF) + pIdle * 0.022 * sin(t * 0.55)) * smoothstep(0.1, 0.9, position.y); p.y += go * 0.022 * cos(pF * 2.0); p *= vec3(mix(0.92, 1.10, ph1(28.0)), 1.0, mix(0.94, 1.10, ph1(28.0))) * mix(0.93, 1.05, ph1(29.0)); if (L > 5.5) { bool on = L < 6.5 ? ph1(1.0) < 0.42 : L < 7.5 ? (ph1(1.0) < 0.42 && ph1(2.0) < 0.45) : L < 8.5 ? ph1(4.0) < 0.22 : (ph1(4.0) > 0.66); if (!on) p = vec3(0.0, 1.15, 0.0); } }
   float c = cos(pYaw), s = sin(pYaw); p.xz = vec2(p.x * c + p.z * s, -p.x * s + p.z * c);
 }
 void pSetup(){ vec2 g = pGait(iWalk, ph1(7.0)); pS = g.x; pIdle = 1.0 - g.y; float v = mod(iWalk.z, 10.0), T = iWalk.z < 0.01 ? 1.0 : 2.0 * iWalk.x / max(v, 0.1), e = min(0.12, 0.45 / T); pU = iWalk.z < 0.01 || iWalk.z > 10.0 ? 0.0 : fract(uTime / T + ph1(7.0));
-  float tn = pTurn(iWalk); pYaw = tn > -0.5 ? 3.14159 * tn : 3.14159 * (smoothstep(0.5 - e, 0.5 + e, pU) + smoothstep(1.0 - 2.0 * e, 1.0, pU)); pF = uTime * v * 4.6 + iWalk.w * 40.0; if (iWalk.z < 0.01) pYaw = 0.10 * sin(uTime * 0.4 + iWalk.w * 30.0); }`;
+  float tn = pTurn(iWalk); pYaw = tn > -0.5 ? 3.14159 * tn : 3.14159 * (smoothstep(0.5 - e, 0.5 + e, pU) + smoothstep(1.0 - 2.0 * e, 1.0, pU)); pF = uTime * v * mix(4.9, 3.7, ph1(21.0)) + iWalk.w * 40.0; if (iWalk.z < 0.01) pYaw = 0.10 * sin(uTime * 0.4 + iWalk.w * 30.0); }`;
 const VBEGIN = `vec3 transformed = position; pSetup(); pPose(transformed, false); transformed.z += iWalk.x * pS; transformed.y += iWalk.y * pS; { vec3 wc = (modelMatrix * instanceMatrix * vec4(0.0, 1.0 + iWalk.y * pS, iWalk.x * pS, 1.0)).xyz - cameraPosition; if (dot(wc, wc) < 4.4) transformed = vec3(0.0, -60.0, 0.0); } // nobody walks through the lens
 
   vSlot = aSlot; vSd = iWalk.w; vPy = position.y; vPp = position;`;
@@ -138,12 +145,12 @@ export function placePeople(name, rect, bays) {
       const a = rawShade(X + 2, Z, 0) - rawShade(X - 2, Z, 0), b = rawShade(X, Z + 2, 0) - rawShade(X, Z - 2, 0), l = Math.hypot(a, b); if (l < 0.5) continue;
       stroll(X, Z, Math.atan2(-b / l, a / l) + (H(X, Z) < 0.5 ? Math.PI : 0), 12 + 24 * H(Z * 3, X), H(X * 5, Z)); }
     if (r > -5) continue;
-    const h = H(x * 1.3, z * 0.7), sea = s > -11.5, px = x + 3 * (H(x, z) - 0.5), pz = z + 3 * (H(z, x) - 0.5); if (h > (sea ? 0.42 : g > 0 ? 0.05 : 0.36)) continue;
+    const h = H(x * 1.3, z * 0.7), sea = s > -11.5, px = x + 3 * (H(x, z) - 0.5), pz = z + 3 * (H(z, x) - 0.5); if (h > (sea ? 0.46 : g > 0 ? 0.05 : 0.52)) continue;
     const gx = rawShade(px + 2, pz, 3) - rawShade(px - 2, pz, 3), gz = rawShade(px, pz + 2, 3) - rawShade(px, pz - 2, 3), l = Math.hypot(gx, gz);
     if (sea && l > 0.3) { const ux = gx / l, uz = gz / l;
       if (s > -6 && h < 0.16) { const to = -1.25 - rawShade(px, pz, 3); for (let k = 0; k < (h < 0.07 ? 2 : 1); k++) add(px + ux * to - uz * k * 0.75, pz + uz * to + ux * k * 0.75, Math.atan2(ux, uz) + (k ? -0.35 : 0.2), 0, H(x + k, z * 2)); } // at the railing
       else stroll(px, pz, Math.atan2(-uz, ux) + (h * 50 % 1 < 0.5 ? Math.PI : 0), 14 + 26 * H(z, h), H(x, z * 2)); }
-    else if (h < 0.10) { const n = 2 + Math.floor(H(x, 5) * 3); for (let k = 0; k < n; k++) { const a = k / n * 6.283; add(px + Math.sin(a) * 0.62, pz + Math.cos(a) * 0.62, a + Math.PI, 0, H(x + k, z * 2)); } } // a group talking
+    else if (h < 0.14) { const n = 2 + Math.floor(H(x, 5) * 3); for (let k = 0; k < n; k++) { const a = k / n * 6.283; add(px + Math.sin(a) * 0.62, pz + Math.cos(a) * 0.62, a + Math.PI, 0, H(x + k, z * 2)); } } // a group talking
     else stroll(px, pz, h * 400, 10 + 24 * H(z, h), H(x, z * 2));
   }
   all.set(name, out); dirty = true; return out.length;
@@ -151,7 +158,7 @@ export function placePeople(name, rect, bays) {
 export function dropPeople(name) { all.delete(name); dirty = true; }
 
 // ---------- nearest people -> two instanced meshes ----------
-const LOW = isMobile || liteLevel > 0, CAP = LOW ? [14, 36, 90] : [34, 90, 260], REACH = LOW ? [11, 30, 90] : [17, 48, 170];
+const LOW = isMobile || liteLevel > 0, CAP = LOW ? [14, 36, 90] : [40, 110, 300], REACH = LOW ? [11, 30, 90] : [17, 48, 170];
 let meshes = null, dirty = true, last = 0;
 function build() {
   const M = material();

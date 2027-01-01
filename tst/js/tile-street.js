@@ -11,7 +11,9 @@
 // dressing only.
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { outdoor, params, isMobile, liteLevel, camera } from './engine.js';
+import { outdoor, params, isMobile, liteLevel, camera, SPAWN_RAW } from './engine.js';
+import { SPAWN_YAW } from './config.js';
+import { CHECKIN_POIS } from './quest.js';
 import { model, loadOsmFull } from './state.js';
 import { groundData, rawGround, KERB, rawSolid, rawShade, rawDeck, rawOf, sceneOf, addObstacles, dropObstacles } from './tile-ground.js';
 import { batchAtlas, batchStatics, definePool, fillPool, dropPools } from './tile-batch.js';
@@ -21,6 +23,7 @@ import { extractWalls, buildFrontage } from './tile-walls.js';
 import { placePeople, dropPeople, peopleStats } from './tile-people.js';
 import { traceTraffic, dropTraffic, setParked, nearLane, trafficAssets, trafficStats, lanePaths, TRAFFIC_ON } from './tile-traffic.js';
 
+import { buildSquares } from './tile-square.js';
 import { paintLanes, paintBoxes, lookSigns, lookDecal } from './tile-paint.js';
 
 const DRESS = params.get('dress') !== '0';
@@ -41,8 +44,8 @@ function materials() {
   mats = {
     street: makeStreetMaterial(),
     paintwork: vehicleMaterial(),
-    paint: M({ color: 0xb9b7ae, roughness: 0.8, ...off }),
-    yellow: M({ color: 0xb98a1c, roughness: 0.85, ...off }),
+    paint: M({ color: 0xdad7cc, roughness: 0.8, ...off }),
+    yellow: M({ color: 0xe0a013, roughness: 0.85, ...off }),
     concrete: M({ color: 0x8d8a83, side: THREE.DoubleSide }),
     steel: M({ color: 0x8b9094, roughness: 0.45, metalness: 0.55 }),
     deck: patchDeck(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, side: THREE.DoubleSide })),
@@ -51,6 +54,7 @@ function materials() {
     kerb: M({ color: 0xa9a59c, roughness: 0.85 }),
     roof: M({ color: 0x5d6a70, roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide }),
     vcol: M({ vertexColors: true, roughness: 0.6 }),
+    baked: new THREE.MeshStandardMaterial({ vertexColors: true }), // never drawn: batchStatics swaps it for `solid`
     solid: M({ vertexColors: true, roughness: 0.78, side: THREE.DoubleSide }), // everything static and plain, colours baked in (batchStatics)
     marks: M({ vertexColors: true, roughness: 0.82, ...off }),
     rail: M({ color: 0x8b9094, roughness: 0.45, metalness: 0.55, side: THREE.DoubleSide }),
@@ -247,13 +251,19 @@ export function surveyTile(root, rect) {
 // Tile triangles that the street mesh replaces: (1) every corner within a
 // hand's breadth of the walked ground; (2) the low islands above; (3)
 // loose bits below head height on walkable cells, a metre or more from
-// any wall. Walls keep at least one corner up.
+// any wall; (4) what is left of tree crowns the scan melted together:
+// dark shards up to 11 m over planted ground, clear of walls and decks. (Not
+// over the carriageway: real facades overhang it.)
+// Walls keep at least one corner up.
 function groundTriFilter(o, survey) {
   const { h, xz } = survey.heights.get(o), n = h.length, low = new Uint8Array(n);
   const loose = (x, z) => !rawSolid(x, z) && !rawSolid(x + 1.1, z) && !rawSolid(x - 1.1, z) && !rawSolid(x, z + 1.1) && !rawSolid(x, z - 1.1);
+  const shred = (x, z) => rawShade(x, z, 1) > -0.9 && loose(x, z) && rawDeck(x, z) === null && !rawSolid(x + 2.4, z) && !rawSolid(x - 2.4, z) && !rawSolid(x, z + 2.4) && !rawSolid(x, z - 2.4);
   for (let i = 0; i < n; i++) {
-    if (h[i] > LOW_TOP || h[i] < -4) continue; const x = xz[i * 2], z = xz[i * 2 + 1];
+    if (h[i] > 11 || h[i] < -4) continue; const x = xz[i * 2], z = xz[i * 2 + 1];
+    if (h[i] > LOW_TOP) { if (shred(x, z)) low[i] = 3; continue; }
     if (survey.inIsland(x, z)) { low[i] = 1; continue; }
+    if (h[i] > 1.9 && shred(x, z)) { low[i] = 3; continue; }
     if (h[i] > 1.9 || !(isFilled(x, z) || rawShade(x, z, 3) > 1)) continue;
     low[i] = h[i] < 0.36 ? 2 : loose(x, z) ? 1 : 0;
   }
@@ -413,7 +423,7 @@ function buildBridges(rect) {
 }
 
 // ---------- dressing ----------
-function leafTint(t, c) { const k = hash2(t.x * 3, t.z * 3); return c.setRGB(0.62 + 0.3 * k, 0.72 + 0.24 * k, 0.55 + 0.25 * hash2(t.z, t.x)); }
+function leafTint(t, c) { const k = hash2(t.x * 3, t.z * 3); return c.setRGB(0.74 + 0.26 * k, 0.74 + 0.18 * k, 0.50 + 0.22 * hash2(t.z, t.x)); } // sun-bleached olive, not garden green
 let geos = null;
 function dressGeos() {
   if (geos) return geos;
@@ -482,7 +492,7 @@ const face = (r, x, c, n) => part(new THREE.CircleGeometry(r, n).rotateY(sx * Ma
   const sedGlass = (i, seg) => (seg === 2 && i >= 3 && i <= 8 && i !== 5 && i !== 7) || (seg > 2 && (i === 3 || i === 8));
   const trimOf = (w, zf, zr, y) => [...lampsOf(w, zf, zr, y), [-w / 2 - 0.07, 1.0, 0.72, 0.15, 0.11, 0.09, 0x15171a], [w / 2 + 0.07, 1.0, 0.72, 0.15, 0.11, 0.09, 0x15171a], [0, y - 0.13, zf + 0.004, 0.62, 0.15, 0.05, 0x121315], [0, y - 0.3, zr - 0.004, 0.5, 0.12, 0.05, 0xd8c23a]];
   const kind = (g, k) => { g.setAttribute('aKind', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(k), 1)); return g; };
-  const taxi = shell(SED, sedGlass, 0xa1120d, 0xc2c6c8, [...trimOf(1.74, 2.22, -2.27, 0.64), [0, 1.56, -0.02, 0.62, 0.15, 0.17, 0xf3efdf, 3]], [1.42, -1.34], 0.32, 1.76);
+  const taxi = shell(SED, sedGlass, 0xc4130b, 0xd3d6d6, [...trimOf(1.74, 2.22, -2.27, 0.64), [0, 1.56, -0.02, 0.62, 0.15, 0.17, 0xf3efdf, 3]], [1.42, -1.34], 0.32, 1.76);
   const carG = shell(SED, sedGlass, 0xffffff, 0xffffff, trimOf(1.74, 2.22, -2.27, 0.64), [1.42, -1.34], 0.33, 1.76);
   // The player's car: the same saloon without its roof, so the driver shows.
   const OPEN = [[2.30, 0.42, 0.70, 0.58, 0.62, 0.60], [2.16, 0.27, 0.81, 0.68, 0.75, 0.70], [1.5, 0.26, 0.86, 0.82, 0.88, 0.74], [0.98, 0.26, 0.87, 0.90, 0.95, 0.74], [0.66, 0.26, 0.88, 0.92, 0.97, 0.80], [0.60, 0.26, 0.88, 0.93, 0.95, 0.80], [-1.12, 0.26, 0.88, 0.95, 0.96, 0.80], [-1.20, 0.26, 0.875, 0.95, 1.00, 0.78], [-1.78, 0.27, 0.86, 0.95, 1.00, 0.72], [-2.2, 0.30, 0.82, 0.88, 0.93, 0.68], [-2.3, 0.42, 0.74, 0.74, 0.80, 0.6]];
@@ -493,7 +503,7 @@ const face = (r, x, c, n) => part(new THREE.CircleGeometry(r, n).rotateY(sx * Ma
   const vanGlass = (i, seg) => (seg === 2 && (i === 2 || i === 3 || i === 5 || i === 7)) || (seg > 2 && i === 2);
   const van = shell(VAN, vanGlass, 0xffffff, 0xffffff, trimOf(1.7, 2.30, -2.38, 0.78), [1.5, -1.45], 0.34, 1.72);
   const MINI = [[3.45, 0.45, 0.88, 0.9, 1.0, 0.8], [3.3, 0.33, 0.98, 1.05, 1.2, 0.88], [3.0, 0.32, 1.0, 1.15, 2.3, 0.88], ...[2.0, 1.92, 0.9, 0.82, -0.2, -0.28, -1.3, -1.38, -2.4, -2.48].map((z) => [z, 0.32, 1.0, 1.2, 2.58, 0.9]), [-3.3, 0.34, 1.0, 1.2, 2.5, 0.9], [-3.45, 0.42, 0.96, 1.15, 2.3, 0.86]];
-  const mini = shell(MINI, (i, seg) => (seg === 2 && i >= 1 && i % 2 === 0 && i < 13) || (seg > 1 && i === 1), 0xe6dfc4, 0x1f6a3c, [...trimOf(2.0, 3.36, -3.47, 0.72), [0, 2.42, 3.02, 1.1, 0.26, 0.05, 0xf4f0df, 3]], [2.2, -1.9], 0.38, 2.0);
+  const mini = shell(MINI, (i, seg) => (seg === 2 && i >= 1 && i % 2 === 0 && i < 13) || (seg > 1 && i === 1), 0xece4c6, 0x178246, [...trimOf(2.0, 3.36, -3.47, 0.72), [0, 2.42, 3.02, 1.1, 0.26, 0.05, 0xf4f0df, 3]], [2.2, -1.9], 0.38, 2.0);
   // Double-decker, 11.9 m: two glass bands, pillars, destination blind.
   const busOf = (body, low, band) => {
     const G = 0x0d1114, L = [], p = (x0, x1, y0, y1, z0, z1, c, l) => L.push([(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, c, l || (c === G ? -1 : 0)]);
@@ -511,7 +521,7 @@ const face = (r, x, c, n) => part(new THREE.CircleGeometry(r, n).rotateY(sx * Ma
     for (const s of [-1, 1]) { p(s * 0.95 - 0.16, s * 0.95 + 0.16, 0.72, 0.92, 5.96, 6.03, 0xf2efe2, 1); p(s * 1.05 - 0.1, s * 1.05 + 0.1, 0.9, 1.35, -6.02, -5.94, 0x8e1410, 2); }
     return veh([[-5.9, 0.35], [5.82, 0.35], [5.93, 1.1], [5.85, 4.2], [5.55, 4.4], [-5.75, 4.4], [-5.95, 4.2]], [], 2.5, 11.9, body, L, [3.4, -2.6, -4.0], 0.49);
   };
-  const bus = busOf(0xa4160f, 0x7c0f0b, 0xd9d2c0), busY = busOf(0xcaa43a, 0x8d1a14, 0xb3271c);
+  const bus = busOf(0xc41a10, 0x8a110c, 0xe6dfcc), busY = busOf(0xe3ae26, 0xa01c14, 0xc42a1c);
   // Fixed to the walls: window air-conditioner on its bracket, drain pipe,
   // canvas awning, bamboo pole, dust net.
   const pl = (w, h, x, y, z, c) => col(new THREE.PlaneGeometry(w, h).translate(x, y, z), c);
@@ -616,7 +626,7 @@ function buildDressing(rect) {
     }
     // Squares: a tree in a grille here and there, with a bench facing it.
     // Generic planting, kept off the walking lines and away from the spawn.
-    if (s < -8.5 && sea < -11.5 && h > 0.38 && spot(x, z, 13) && Math.hypot(x - 220, z - 465) > 11 && [0, 1, 2, 3, 4, 5].every((k) => !rawSolid(x + Math.cos(k * 1.047) * 3.2, z + Math.sin(k * 1.047) * 3.2)) && !rawSolid(x, z) && rawDeck(x, z) === null && rawShade(x, z, 1) < -3) {
+    if (s < -8.5 && sea < -11.5 && h > 0.38 && spot(x, z, 13) && Math.hypot(x - SPAWN_RAW.x, z - SPAWN_RAW.z) > 11 && [0, 1, 2, 3, 4, 5].every((k) => !rawSolid(x + Math.cos(k * 1.047) * 3.2, z + Math.sin(k * 1.047) * 3.2)) && !rawSolid(x, z) && rawDeck(x, z) === null && rawShade(x, z, 1) < -3) {
       trees.push({ x, y: rawGround(x, z), z, yaw: h * 77, s: 1.0 + 0.5 * hash2(z, x), sy: 1 }); grilles.push({ x, y: rawGround(x, z) + 0.012, z, yaw: 0 });
       if (h > 0.6) { const a = h * 50, bx1 = x + Math.sin(a) * 2.3, bz1 = z + Math.cos(a) * 2.3; benches.push({ x: bx1, y: rawGround(bx1, bz1), z: bz1, yaw: a }); } }
     const gr = rawShade(x, z, 1);
@@ -649,7 +659,7 @@ function buildDressing(rect) {
   chunked(g, G.pad, M.contact, pads, null, false);
   for (const t of T) ob.push([t.x, t.z, 0.22 * t.s]); for (const t of lamps) ob.push([t.x, t.z, 0.16]); for (const t of signals) ob.push([t.x, t.z, 0.12]); for (const t of bins) ob.push([t.x, t.z, 0.27]);
   for (const t of rails) for (const d of [-0.75, 0, 0.75]) ob.push([t.x + Math.cos(t.yaw) * d, t.z - Math.sin(t.yaw) * d, 0.1]);
-  return { group: g, ob, stats: { vehicles: Object.values(park).reduce((a, l) => a + l.length, 0), trees: T.length, lamps: lamps.length, rails: rails.length, signals: signals.length, bins: bins.length } };
+  return { group: g, ob, lamps, stats: { vehicles: Object.values(park).reduce((a, l) => a + l.length, 0), trees: T.length, lamps: lamps.length, rails: rails.length, signals: signals.length, bins: bins.length } };
 }
 export function setLampNight(n) { if (mats) mats.lampHead.emissiveIntensity = n * 4; }
 
@@ -663,10 +673,17 @@ export async function buildStreet(name, rect, walls, survey) {
   rec.group.add(buildFill(rect));
   const rest = [() => { if (survey) rec.group.add(buildPlanters(survey)); }, () => rec.group.add(buildBridges(rect)), () => { if (DRESS) rec.lanes = traceTraffic(name, rect); }, async () => { const m = await buildMarkings(rect, name); if (m && live()) rec.group.add(m); },
     () => { if (DRESS && walls) { const f = buildFrontage(rect, walls, name); rec.front = f.stats; rec.bays = f.bays; buildReliefMeshes(rec.group, f.relief); } },
-    () => { if (DRESS) { const d = buildDressing(rect); rec.group.add(d.group); rec.stats = { ...rec.front, ...d.stats }; addObstacles(name, d.ob); } },
+    () => { if (DRESS) { const d = buildDressing(rect); rec.group.add(d.group);
+      const near = new Map(); for (const o of d.ob) { const k = Math.floor(o[0] / 6) + ':' + Math.floor(o[1] / 6); if (!near.has(k)) near.set(k, []); near.get(k).push(o); }
+      const blocked = (x, z, r) => { const i = Math.floor(x / 6), j = Math.floor(z / 6); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of near.get((i + a) + ':' + (j + b)) || []) if (Math.hypot(o[0] - x, o[1] - z) < o[2] + r) return true; return false; };
+      const q = buildSquares(rect, { lamps: d.lamps, walls: walls ? walls.walls : [], blocked,
+        keep: [0, 9, 18, 27, 36].map((t) => [SPAWN_RAW.x - Math.sin(SPAWN_YAW) * t, SPAWN_RAW.z - Math.cos(SPAWN_YAW) * t, 7]), // the first view down the square stays open
+        focus: [[SPAWN_RAW.x, SPAWN_RAW.z, 55], ...CHECKIN_POIS.map((p) => [p.raw[0], p.raw[1], p.radius + 20])] });
+      if (q.geometry) rec.group.add(new THREE.Mesh(q.geometry, M.baked)); if (walls) fillPool('board', name, q.boards.map((t) => { const [x, y, z] = sceneOf(t.x, t.y, t.z); return { x, y, z, yaw: t.yaw, sx: t.w, sy: t.sy, sz: 1, seed: t.seed }; }));
+      rec.stats = { ...rec.front, ...d.stats, ...q.stats }; addObstacles(name, d.ob.concat(q.ob)); } },
     () => { if (DRESS) placePeople(name, rect, rec.bays || []); }];
-  const M = materials(), SOLID = new Map([[M.concrete, 0x8d8a83], [M.granite, 0x8d8981], [M.cover, 0x2c3a1a], [M.kerb, 0xa9a59c], [M.roof, 0x5d6a70], [M.steel, 0x8b9094]]), MARK = new Map([[M.paint, 0xb9b7ae], [M.yellow, 0xb98a1c]]);
-  rest.splice(4, 0, () => batchStatics(rec.group, (m) => (SOLID.has(m) ? { mat: M.solid, color: SOLID.get(m) } : MARK.has(m) ? { mat: M.marks, color: MARK.get(m), name: 'marks', sun: false } : m === M.street ? { mat: m, extra: 'aRoad', name: 'ground', sun: false } : m === M.deck ? { mat: m, name: 'quay', sun: false } : null), SUN_LAYER));
+  const M = materials(), SOLID = new Map([[M.concrete, 0x8d8a83], [M.granite, 0x8d8981], [M.cover, 0x2c3a1a], [M.kerb, 0xa9a59c], [M.roof, 0x5d6a70], [M.steel, 0x8b9094], [M.baked, 0xffffff]]), MARK = new Map([[M.paint, 0xdad7cc], [M.yellow, 0xe0a013]]);
+  rest.splice(6, 0, () => batchStatics(rec.group, (m) => (SOLID.has(m) ? { mat: M.solid, color: SOLID.get(m) } : MARK.has(m) ? { mat: M.marks, color: MARK.get(m), name: 'marks', sun: false } : m === M.street ? { mat: m, extra: 'aRoad', name: 'ground', sun: false } : m === M.deck ? { mat: m, name: 'quay', sun: false } : null), SUN_LAYER));
   for (const f of rest) { // one piece per frame: no long stall on a boundary crossing
     await new Promise((r) => setTimeout(r, 16)); if (!live()) return; OWNER = name;
     try { await f(); } catch (e) { console.warn('[tile-street]', name, e); }

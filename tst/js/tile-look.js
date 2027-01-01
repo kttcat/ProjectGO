@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { scene, outdoor, renderer, params, isMobile, lightHooks, setDaySun, getSunDir } from './engine.js';
 import { groundData, rawOf, sceneOf } from './tile-ground.js';
+import { dawnLook } from './dawn.js';
 
 export const LOOK_ON = params.get('look') !== '0';
 const U = { // shared by every patched material
@@ -91,8 +92,17 @@ float tlFarAt(vec2 uv, float z, vec2 sz){ vec2 t = uv * sz - 0.5, b = floor(t), 
 float tlFar(vec3 p, vec3 n){ // building shadow out of the static sun map
   if (uFarC.w < 0.5) return 1.0;
   vec3 c = (uFarM * vec4(p + n * 0.30, 1.0)).xyz * 0.5 + 0.5; vec2 e = min(c.xy, 1.0 - c.xy); if (min(e.x, e.y) < 0.002) return 1.0; vec2 sz = vec2(textureSize(uFar, 0)), px = 1.0 / sz; float z = c.z - 0.00028;
-  float s = (tlFarAt(c.xy + px * vec2(-0.6, -0.3), z, sz) + tlFarAt(c.xy + px * vec2(0.3, -0.6), z, sz) + tlFarAt(c.xy + px * vec2(0.6, 0.3), z, sz) + tlFarAt(c.xy + px * vec2(-0.3, 0.6), z, sz)) * 0.25;
+  vec2 r1 = vec2(1.15, 0.45), r2 = vec2(-0.45, 1.15); // four bilinear taps on a turned square: a penumbra about 0.5 m wide, no grain
+  float s = (tlFarAt(c.xy + px * r1, z, sz) + tlFarAt(c.xy - px * r1, z, sz) + tlFarAt(c.xy + px * r2, z, sz) + tlFarAt(c.xy - px * r2, z, sz)) * 0.25;
   return mix(1.0, s, smoothstep(0.002, 0.03, min(e.x, e.y))); }
+// Standing water and damp on open paving: x = puddle, y = damp rim.
+vec2 tlWet(vec2 p, float road){ float b = texture2D(uNoise, p * 0.037).g * 0.8 + texture2D(uNoise, p * 0.17).g * 0.2, k = smoothstep(-1.2, -3.5, road);
+  return vec2(smoothstep(0.668, 0.690, b), smoothstep(0.55, 0.680, b)) * k; }
+// Concrete and tile keep little colour in hard sun; printed banners in the
+// photo are pulled in hardest, so the street's own signs carry the colour.
+vec3 tlSober(vec3 c){ float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), sa = (mx - mn) / max(mx, 0.04), l = dot(c, vec3(0.30, 0.55, 0.15));
+  float earth = smoothstep(0.06, 0.20, (c.g - c.b) / max(mx, 0.04)) * step(c.g, c.r); // brick and clay tile keep their own colour
+  return mix(l * vec3(1.035, 1.0, 0.945), c, mix(0.60 - 0.26 * smoothstep(0.35, 0.75, sa), 0.82, earth) * (1.0 - 0.45 * smoothstep(0.03, 0.12, (min(c.r, c.b) - c.g) / max(mx, 0.04)))) * 1.05 + 0.010; }
 float tlHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 `;
 const SETUP = `
@@ -109,8 +119,9 @@ vec3 tlPaving(vec2 p, float n){
 const FAR = '\n  float tlF = tlFar(vTW, normalize(vTN + 1e-5)); reflectedLight.directDiffuse *= tlF; reflectedLight.directSpecular *= tlF;';
 const AO = `
   float tlSky = mix(tlS.b, 1.0, smoothstep(1.5, 42.0, tlH));
-  reflectedLight.indirectDiffuse *= mix(0.50, 1.0, tlSky);
-  reflectedLight.indirectSpecular *= mix(0.38, 1.0, tlSky);
+  reflectedLight.indirectDiffuse *= mix(0.66, 1.0, tlSky) * mix(mix(vec3(1.22, 1.03, 0.82), vec3(1.10, 1.0, 0.90), tlSky), vec3(1.0), uNight); // street shade is lit by sunlit walls, not by blue sky alone
+  reflectedLight.indirectSpecular *= mix(0.50, 1.0, tlSky);
+  if (uNight > 0.01) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(1.0, 0.72, 0.46) * uNight * (0.17 + 0.20 * (1.0 - smoothstep(2.0, 11.0, abs((tlS.r * 2.0 - 1.0) * 12.0)))) * (1.0 - smoothstep(3.0, 13.0, tlH)); // lamplight on people, cars, trunks and shop fronts
 `;
 function patch(m, key, frag, extra = '', vert = null) {
   m.onBeforeCompile = (sh) => {
@@ -120,7 +131,7 @@ function patch(m, key, frag, extra = '', vert = null) {
     if (vert) sh.vertexShader = vert.head + sh.vertexShader;
     let f = HEAD + PAVING + '\n' + sh.fragmentShader.replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\n' + extra);
     f = f.replace('#include <map_fragment>', '#include <map_fragment>\n{' + SETUP + 'tlPhoto = diffuseColor.rgb;' + frag.color + '\n}');
-    f = f.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n{' + FAR + AO + '}');
+    f = f.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n{' + FAR + AO + (frag.spec || '') + '}');
     if (frag.rough) f = f.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n{' + frag.rough + '\n}');
     if (frag.normal) f = f.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{' + frag.normal + '\n}');
     if (frag.glow) f = f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{' + frag.glow + '\n}');
@@ -162,7 +173,7 @@ vec3 tlRoomHit(vec3 p, vec3 d, vec2 wh, float seed, float office, out float lamp
 void tlFacade(vec3 N, vec2 q, vec2 qx, vec2 qy, vec2 ux, vec2 uy, inout vec3 col){
   float style = floor(vWall / 1000.0), top = vWall - style * 1000.0, det = qx.x * qy.y - qx.y * qy.x;
   float w = (1.0 - smoothstep(120.0, 230.0, tlD)) * step(1e-9, abs(det)) * smoothstep(4.3, 4.6, q.y) * smoothstep(top - 0.5, top - 0.9, q.y);
-  if (style < 0.5) return;
+  if (style < 0.5 || style > 4.5) return; // 5: landmark wall, photo only
   if (q.y < 4.6 && tlD < 48.0 && abs(det) > 1e-9) { // ground floor where no shop bay stands: stone cladding in the photo's own colour
     vec2 a0 = (ux * qy.y - uy * qx.y) / det, pw = vec2(1.2, 0.9), pf = abs(fract(q / pw) - 0.5) * pw, fj = abs(qx) + abs(qy);
     vec3 b = tlOpen(textureLod(map, vMapUv, max(0.0, log2(length(a0 * vec2(textureSize(map, 0))) * 1.4))).rgb); b = mix(vec3(dot(b, vec3(0.3333))), b, 0.8) * 0.9 + 0.055;
@@ -203,7 +214,7 @@ void tlFacade(vec3 N, vec2 q, vec2 qx, vec2 qy, vec2 ux, vec2 uy, inout vec3 col
   vec3 room = tlRoomHit(vec3((id.x - rc * wide + clamp(g.x, 0.0, 1.0)) * S.x, clamp(g.y, 0.0, 0.94) * S.y, 0.0), normalize(vec3(dot(V, T), V.y, into)), vec2(wide * S.x, S.y), rs, style < 1.5 ? 0.0 : 1.0, lampV);
   vec3 tone = style < 1.5 ? mix(vec3(1.0, 0.74, 0.44), vec3(0.86, 0.95, 1.0), step(0.6, fract(rs * 5.7))) : mix(vec3(1.0, 0.90, 0.74), vec3(0.88, 0.96, 1.0), step(0.5, fract(rs * 5.7)));
   vec3 lit = room * (0.20 * (1.0 - uNight) + on * tone * mix(0.24, 0.85, uNight)) + lampV * on * tone * mix(0.9, 2.2, uNight);
-  vec3 glass = mix(vec3(0.010, 0.013, 0.015), win * 0.30, style > 2.5 ? 0.6 : 0.15); vec3 cloth = mix(vec3(0.34, 0.32, 0.28), mix(vec3(0.30, 0.20, 0.14), vec3(0.20, 0.25, 0.28), step(0.5, h2)), step(0.55, fract(h1 * 9.7)));
+  vec3 glass = mix(vec3(0.026, 0.034, 0.040), win * 0.45, style > 2.5 ? 0.6 : 0.2); vec3 cloth = mix(vec3(0.34, 0.32, 0.28), mix(vec3(0.30, 0.20, 0.14), vec3(0.20, 0.25, 0.28), step(0.5, h2)), step(0.55, fract(h1 * 9.7)));
   float drawn = style < 2.5 ? step(0.50, h1) * (h2 < 0.45 ? step(1.0 - 0.75 * fract(h2 * 5.0), cy) : step(abs(cx - 0.5), 0.5) * step(0.5 - 0.4 * fract(h2 * 7.0), abs(cx - 0.5))) : step(0.8, h1) * step(0.55, cy);
   glass = mix(glass, cloth * (0.42 + 0.12 * sin(cx * 60.0) * step(h2, 1.0) * nr), drawn);
   vec3 frame = style < 1.5 ? mix(vec3(0.36, 0.37, 0.37), vec3(0.06, 0.05, 0.045), step(0.6, tlHash(vec2(style, floor(id.x / 4.0))))) : vec3(0.13, 0.135, 0.14);
@@ -258,10 +269,16 @@ const CITY = {
     #ifdef USE_MAP
     tlFacade(N0, tlQ, tlQx, tlQy, tlUx, tlUy, diffuseColor.rgb);
     #endif
-  }`,
+    diffuseColor.rgb = tlSober(diffuseColor.rgb);
+  } else diffuseColor.rgb = tlSober(diffuseColor.rgb);`,
   rough: `if (abs(vTN.y) < 0.6) { // dark glassy photo texels answer the sky a little
     float l = dot(tlPhoto, vec3(0.3333)); roughnessFactor = mix(mix(0.34, 0.9, smoothstep(0.03, 0.22, l)), 0.86, tlSyn); roughnessFactor = mix(roughnessFactor, 0.07, tlGls); }`,
   glow: `totalEmissiveRadiance += tlRoom;
+  #ifdef USE_MAP
+  float tlUpright = vWall;
+  #else
+  float tlUpright = 0.0;
+  #endif
   if (uNight > 0.01 && abs(vTN.y) < 0.6 && tlH > 0.2) {
     vec3 n = normalize(vTN); float a = dot(tlRaw, normalize(vec2(-n.z, n.x) + 1e-5));
     float l = dot(tlPhoto, vec3(0.3333));
@@ -269,9 +286,10 @@ const CITY = {
     float r = tlHash(id + floor(n.xz * 7.0) * 13.0), floorOn = tlHash(vec2(id.y, floor(a / 24.0)) + 5.0);
     float win = step(0.60, r * 0.72 + floorOn * 0.34) * smoothstep(0.08, 0.16, f.x) * smoothstep(0.92, 0.84, f.x) * smoothstep(0.2, 0.28, f.y) * smoothstep(0.86, 0.78, f.y);
     vec3 warm = mix(vec3(1.0, 0.66, 0.34), vec3(0.80, 0.90, 1.0), step(0.62, fract(r * 7.3)));
+    win *= max(step(0.5, tlUpright), step(abs(n.y), 0.012));  // domes and sloping shells have no storeys
     vec3 tower = warm * win * (0.22 + 1.1 * l) * (0.5 + 0.7 * fract(r * 31.0)) * smoothstep(5.0, 5.6, tlH);
     float shopOn = step(0.22, tlHash(vec2(floor(a / 6.5), floor(n.x * 3.0))));
-    vec3 shop = (pow(tlPhoto, vec3(0.8)) * 1.9 + warm * 0.10) * shopOn * (1.0 - smoothstep(4.3, 5.4, tlH));
+    vec3 shop = (pow(tlPhoto, vec3(0.8)) * 1.9 + warm * 0.10) * shopOn * (1.0 - smoothstep(4.3, 5.4, tlH)) * mix(0.12, 1.0, smoothstep(9.0, 12.0, mod(tlUpright, 1000.0))); // shops are at the foot of a building, not on a dome or a photo wall
     totalEmissiveRadiance += (tower * (1.0 - tlSyn) + shop) * uNight;
   } else if (uNight > 0.01 && tlH < 1.2) { totalEmissiveRadiance += tlPhoto * vec3(1.0, 0.72, 0.42) * uNight * 0.22 * (1.0 - tlS.b * 0.6); }`,
 };
@@ -315,12 +333,24 @@ const STREET = {
     float wear = smoothstep(0.18, 0.5, n3.g + 0.25 * n1.r) * smoothstep(2.6, 3.6, in4) * step(0.09, length(gd));
     tar = mix(tar, vec3(0.50, 0.33, 0.055), min(1.0, y1 + y2) * wear * 0.85 * (1.0 - smoothstep(60.0, 130.0, tlD)));
   }
-  vec3 lawn = vec3(0.075, 0.125, 0.038) * (0.55 + 0.9 * texture2D(uNoise, tlRaw * 0.5).g) * (0.65 + 0.7 * texture2D(uNoise, tlRaw * 2.3).r) * (0.7 + 0.6 * n2.a);
+  vec3 lawn = vec3(0.094, 0.126, 0.046) * (0.55 + 0.9 * texture2D(uNoise, tlRaw * 0.5).g) * (0.65 + 0.7 * texture2D(uNoise, tlRaw * 2.3).r) * (0.7 + 0.6 * n2.a);
   lawn = mix(lawn, vec3(0.14, 0.105, 0.065), smoothstep(0.62, 0.8, n3.g) * 0.7);
   vec3 c = tlPaving(tlRaw, tlNear);
-  if (road < -7.0) { // squares and the promenade: granite bands on a 6 m grid, lighter setts inside
-    vec2 pg = fract(tlRaw / 6.0), pf = fwidth(tlRaw / 6.0); float band = max(smoothstep(0.075 + pf.x, 0.075, abs(pg.x - 0.5)), smoothstep(0.075 + pf.y, 0.075, abs(pg.y - 0.5))) * (1.0 - smoothstep(30.0, 110.0, tlD));
-    c *= mix(vec3(1.0), vec3(0.66, 0.65, 0.66), band * 0.8) * (0.90 + 0.16 * tlHash(floor(tlRaw / 6.0 + 0.5)));
+  if (road < -7.0) { // squares and the promenade: panels of three stones between granite bands, drains, years of use
+    vec2 pg = fract(tlRaw / 6.0), pf = fwidth(tlRaw / 6.0), id = floor(tlRaw / 6.0 + 0.5); float fade = 1.0 - smoothstep(30.0, 110.0, tlD), kind = tlHash(floor(id / 2.0) + 11.0);
+    float band = max(smoothstep(0.075 + pf.x, 0.075, abs(pg.x - 0.5)), smoothstep(0.075 + pf.y, 0.075, abs(pg.y - 0.5))) * fade;
+    vec2 fl = fract(tlRaw / 0.75 + vec2(0.5 * mod(floor(tlRaw.y / 0.75), 2.0), 0.0)), fe = min(fl, 1.0 - fl); vec3 flag = vec3(0.235, 0.226, 0.212) * (0.84 + 0.30 * tlHash(floor(tlRaw / 0.75 + vec2(0.5 * mod(floor(tlRaw.y / 0.75), 2.0), 0.0)))) * (0.88 + 0.24 * n1.r) * mix(1.0, smoothstep(0.0, 0.018, min(fe.x, fe.y)) * 0.45 + 0.55, tlNear);
+    c = mix(c, flag, step(0.62, kind)); c *= kind < 0.30 ? vec3(1.12, 1.03, 0.93) : vec3(1.0);
+    c *= mix(vec3(1.0), vec3(0.58, 0.57, 0.58), band * 0.85) * (0.84 + 0.28 * tlHash(id));
+    float dr = smoothstep(0.011 + pf.x, 0.011, abs(fract(tlRaw.x / 18.0) - 0.5)) * tlNear; c = mix(c, vec3(0.045) * (0.6 + 0.8 * step(0.45, fract(tlRaw.y * 14.0))), dr * 0.9);
+    c *= 1.0 - 0.30 * smoothstep(0.50, 0.78, texture2D(uNoise, tlRaw * vec2(0.021, 0.026) + 0.3).g) * (0.6 + 0.4 * n3.g);              // trodden, oily stretches
+    c *= 1.0 + 0.16 * smoothstep(0.52, 0.75, texture2D(uNoise, tlRaw * 0.029 + 0.61).g);                                                      // and bleached ones
+  }
+  if (road < -0.4) {
+    vec2 gq = tlRaw / 0.42, gi = floor(gq); float gh = tlHash(gi + 3.0); vec2 go = vec2(0.3 + 0.4 * fract(gh * 7.0), 0.3 + 0.4 * fract(gh * 13.0)); // chewing gum, drips
+    c *= 1.0 - 0.42 * step(0.93, gh) * smoothstep(0.045 + 0.05 * fract(gh * 31.0), 0.02, length(gq - gi - go)) * (1.0 - smoothstep(8.0, 26.0, tlD));
+    float st = smoothstep(0.60, 0.80, texture2D(uNoise, tlRaw * 0.23 + 0.2).g * 0.7 + 0.3 * n1.r); c = mix(c, c * vec3(0.70, 0.64, 0.56), st * 0.45 * tlNear);       // rust, tea, spilt soup
+    vec2 wet = tlWet(tlRaw, road); c *= 1.0 - 0.40 * wet.y - 0.22 * wet.x;
   }
   c = mix(c, lawn, smoothstep(-0.15, 0.15, green));
   // kerb stone, then the yellow tactile strip that runs behind it at crossings
@@ -336,10 +366,13 @@ const STREET = {
   c = mix(c, tar, on);
   diffuseColor.rgb = c;`,
   rough: `float road = (tlS.r * 2.0 - 1.0) * 12.0; float w = texture2D(uNoise, tlRaw * 0.061).a;
-  roughnessFactor = vRoad > 0.5 ? mix(0.92, 0.62, smoothstep(0.45, 0.8, w)) : 0.95;`,
+  vec2 wet = tlWet(tlRaw, road) * step((tlS.g * 2.0 - 1.0) * 12.0, -0.2);
+  roughnessFactor = vRoad > 0.5 ? mix(0.90, 0.48, smoothstep(0.45, 0.8, w)) : mix(mix(0.93, 0.52, wet.y), 0.07, wet.x);`,
+  spec: `float pw = tlWet(tlRaw, (tlS.r * 2.0 - 1.0) * 12.0).x * step((tlS.g * 2.0 - 1.0) * 12.0, -0.2) * step(vRoad, 0.5); // a puddle mirrors trees and walls more than sky
+  reflectedLight.indirectSpecular *= mix(1.0, 0.30 + 0.45 * smoothstep(0.35, 0.65, texture2D(uNoise, tlRaw * 0.05 + 0.4).g), pw);`,
   normal: `float k = 1.0 - smoothstep(4.0, 30.0, tlD);
   float h0 = texture2D(uNoise, tlRaw * 0.83).r, hx = texture2D(uNoise, tlRaw * 0.83 + vec2(0.004, 0.0)).r, hz = texture2D(uNoise, tlRaw * 0.83 + vec2(0.0, 0.004)).r;
-  normal = normalize(normal + (viewMatrix * vec4(h0 - hx, 0.0, h0 - hz, 0.0)).xyz * 0.55 * k);`,
+  normal = normalize(normal + (viewMatrix * vec4(h0 - hx, 0.0, h0 - hz, 0.0)).xyz * 0.55 * k * (1.0 - 0.97 * tlWet(tlRaw, (tlS.r * 2.0 - 1.0) * 12.0).x));`,
   glow: `if (uNight > 0.01) { float e = 1.0 - smoothstep(0.0, 9.0, abs((tlS.r * 2.0 - 1.0) * 12.0) ); // lamplight pools hug the kerb
     totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.70, 0.40) * uNight * (0.35 + 1.1 * e) * (1.0 - 0.55 * tlS.b); }`,
 };
@@ -381,7 +414,7 @@ export function patchProp(m) { if (LOOK_ON) patch(m, 'prop', { color: '' }); ret
 // Leaves let light through: lit from behind they turn yellow-green, they
 // do not go black. Scaled by how much sky the spot can see.
 export function patchLeaf(m) {
-  if (LOOK_ON) patch(m, 'leaf', { color: 'diffuseColor.rgb *= 0.86 + 0.3 * texture2D(uNoise, tlRaw * 0.13 + vTW.y * 0.07).a;', glow: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 1.0, 0.45) * (0.16 + 0.42 * mix(tlS.b, 1.0, smoothstep(1.5, 30.0, tlH))) * (1.0 - uNight);' });
+  if (LOOK_ON) patch(m, 'leaf', { color: 'diffuseColor.rgb *= 0.86 + 0.3 * texture2D(uNoise, tlRaw * 0.13 + vTW.y * 0.07).a; diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3333))) * vec3(1.04, 1.0, 0.88), diffuseColor.rgb, 0.70);', glow: 'totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 1.0, 0.45) * (0.16 + 0.42 * mix(tlS.b, 1.0, smoothstep(1.5, 30.0, tlH))) * (1.0 - uNight);' });
   return m;
 }
 // Flyovers and central barriers: bitumen on top, weathered concrete below.
@@ -395,26 +428,50 @@ export function patchDeck(m) {
 }
 
 // ---------- sky, sun, haze ----------
-const DAY = { zen: new THREE.Color(0x3d6a9e), mid: new THREE.Color(0x9ab4c9), hor: new THREE.Color(0xcdd8de), sun: new THREE.Color(0xfff0d2), cloud: new THREE.Color(0xffffff), shade: new THREE.Color(0x93a3b5) };
+// Harbour haze for every fogged material in the scene, in place of the
+// stock linear fog: clear air for the first block, then extinction that is
+// thickest at the water and thins with height, so far towers fade from the
+// foot up into pale shapes. Brighter and warmer towards the sun.
+// scene.fog.near = clear distance, scene.fog.far = 1 / extinction (m).
+const HAZE_TINT = 'vec3 tlHazeTint(vec3 c, float s){ return c * (1.0 + vec3(0.46, 0.30, 0.10) * pow(s, 5.0)); }\n';
+function installHaze(seaY, scale = 190) {
+  const C = THREE.ShaderChunk, lit = '(defined( STANDARD ) || defined( LAMBERT ) || defined( PHONG ) || defined( TOON ))';
+  C.fog_pars_fragment = C.fog_pars_fragment + '\n#ifdef USE_FOG\n' + HAZE_TINT + '#endif\n';
+  C.fog_fragment = `#ifdef USE_FOG
+  { float hd = max(vFogDepth - fogNear, 0.0), hs = 0.0, hk = 0.55;
+  #if ${lit}
+    vec3 hv = -vViewPosition; float hL = length(hv), y0 = cameraPosition.y - ${seaY.toFixed(2)}, dy = dot(viewMatrix[1].xyz, hv);
+    hd = max(hL - fogNear, 0.0); float a = max(y0, 0.0) / ${scale.toFixed(1)}, b = max(y0 + dy, 0.0) / ${scale.toFixed(1)};
+    hk = abs(b - a) < 0.01 ? exp(-a) : (exp(-a) - exp(-b)) / (b - a);
+    #if NUM_DIR_LIGHTS > 0
+      hs = max(dot(hv / hL, directionalLights[0].direction), 0.0);
+    #endif
+  #endif
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, tlHazeTint(fogColor, hs), min(0.95, 1.0 - exp(-hd * hk / fogFar)));
+  }
+#endif`;
+}
+const DAY = { zen: new THREE.Color(0x2a66ab), mid: new THREE.Color(0x82add0), hor: new THREE.Color(0xe0e3df), sun: new THREE.Color(0xffe4b6), cloud: new THREE.Color(0xfffdf8), shade: new THREE.Color(0xa3b3c2) };
 const NIGHT = { zen: new THREE.Color(0x060a16), mid: new THREE.Color(0x141b30), hor: new THREE.Color(0x4a3f42), sun: new THREE.Color(0x8fa4d8), cloud: new THREE.Color(0x3a3540), shade: new THREE.Color(0x15182a) };
 const SKY = { zen: { value: DAY.zen.clone() }, mid: { value: DAY.mid.clone() }, hor: { value: DAY.hor.clone() }, sun: { value: DAY.sun.clone() },
   cloud: { value: DAY.cloud.clone() }, shade: { value: DAY.shade.clone() }, dir: { value: new THREE.Vector3(0, 1, 0) }, uTime: U.uTime, uNight: U.uNight, env: { value: 0 } };
 const skyMat = new THREE.ShaderMaterial({
   uniforms: SKY, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: true,
   vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
-  fragmentShader: `varying vec3 vD; uniform vec3 zen, mid, hor, sun, cloud, shade, dir; uniform float uTime, uNight, env;
+  fragmentShader: HAZE_TINT + `varying vec3 vD; uniform vec3 zen, mid, hor, sun, cloud, shade, dir; uniform float uTime, uNight, env;
   float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x), mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x), f.y); }
   float fbm(vec2 p){ float a = 0.5, s = 0.0; for(int i=0;i<5;i++){ s += a*vn(p); p = mat2(1.6,1.2,-1.2,1.6)*p + 3.7; a *= 0.5; } return s; }
   void main(){
     vec3 d = normalize(vD); float y = max(d.y, 0.0), s = max(dot(d, dir), 0.0);
     vec3 c = mix(hor, mid, smoothstep(0.0, 0.22, y)); c = mix(c, zen, smoothstep(0.12, 0.85, y));
+    c = mix(c, tlHazeTint(hor * 0.96, s), exp(-y * 8.5) * 0.92);
     c += sun * (pow(s, 6.0) * 0.10 + pow(s, 60.0) * 0.22 + pow(s, 900.0) * 1.6) * (1.0 - 0.8 * uNight);
     vec2 p = d.xz / (d.y + 0.10) * 1.15 + uTime * 0.0035;
     float f = fbm(p), cov = smoothstep(0.50, 0.80, f + 0.10 * fbm(p * 0.35));
     float lit = clamp((f - fbm(p + dir.xz * 0.16)) * 3.2 + 0.62, 0.0, 1.0);
     c = mix(c, mix(shade, cloud, lit) + sun * pow(s, 12.0) * 0.25, cov * smoothstep(0.02, 0.20, d.y) * 0.88);
-    if (d.y < 0.0) c = mix(hor, env > 0.5 ? mix(vec3(0.20,0.19,0.18), vec3(0.03,0.025,0.02), uNight) : hor, smoothstep(0.0, -0.12, d.y));
+    if (d.y < 0.0) c = mix(c, env > 0.5 ? mix(vec3(0.20,0.19,0.18), vec3(0.03,0.025,0.02), uNight) : tlHazeTint(hor * 0.96, s), smoothstep(0.0, -0.12, d.y));
     gl_FragColor = vec4(c, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -531,19 +588,21 @@ sh.vertexShader = 'attribute vec3 aBN, aBL; attribute float aBS; varying vec3 vB
 }
 
 function onLight(dayness, lights) {
-  const n = 1 - dayness;
+  const dawn = dawnLook(dayness), n = dawn ? dawn.night : 1 - dayness;
   U.uNight.value = n;
-  for (const k of ['zen', 'mid', 'hor', 'sun', 'cloud', 'shade']) SKY[k].value.lerpColors(DAY[k], NIGHT[k], n);
-  SKY.dir.value.copy(getSunDir());
+  for (const k of ['zen', 'mid', 'hor', 'sun', 'cloud', 'shade']) if (dawn) SKY[k].value.copy(dawn.sky[k]); else SKY[k].value.lerpColors(DAY[k], NIGHT[k], n);
+  SKY.dir.value.copy(dawn ? dawn.dir : getSunDir());
   if (sky) bakeEnv(n);
-  lights.hemi.intensity = 0.55 - 0.3 * n; lights.hemi.color.set(0xfff1dd).lerp(new THREE.Color(0x55607a), n); lights.hemi.groundColor.set(0xb59a78).lerp(new THREE.Color(0x3a2c20), n); // stone and tarmac bounce
-  lights.sun.intensity = 4.9 * dayness + 0.35 * n;
-  lights.sun.color.set(0xffe2b8).lerp(new THREE.Color(0x9db8ff), n);
+  lights.hemi.intensity = 0.95 - 0.70 * n; lights.hemi.color.set(0xe6ecf6).lerp(new THREE.Color(0x55607a), n); lights.hemi.groundColor.set(0xb59a78).lerp(new THREE.Color(0x3a2c20), n); // stone and tarmac bounce
+  lights.sun.intensity = 6.4 * dayness + 0.35 * n; lights.sun.shadow.radius = 1.7; // softer edge on the live shadows too
+  lights.sun.color.set(0xffdba8).lerp(new THREE.Color(0x9db8ff), n);
   scene.environmentIntensity = 1.05 * dayness + 0.8 * n;
   renderer.toneMappingExposure = 0.92 + 0.28 * n;
-  if (scene.fog) { scene.fog.color.copy(SKY.hor.value).multiplyScalar(0.94); scene.fog.near = 90; scene.fog.far = 4200; }
+  if (dawn) { lights.hemi.intensity = dawn.hemi; lights.hemi.color.copy(dawn.hemiSky); lights.hemi.groundColor.copy(dawn.hemiGround); lights.sun.intensity = dawn.sun; lights.sun.color.copy(dawn.sunColor); scene.environmentIntensity = dawn.envI; renderer.toneMappingExposure = dawn.exposure; }
+  if (scene.fog) { scene.fog.color.copy(SKY.hor.value).multiplyScalar(0.96); scene.fog.near = 55; scene.fog.far = 560 + 500 * n; if (dawn) { scene.fog.near = dawn.fogNear; scene.fog.far = dawn.fogFar; } }
 }
 
+const SUN_DAY = (params.get('sun') || '0.12,0.66,0.74').split(',').map(Number);
 export function initLook() {
   outdoor.name = 'outdoor'; scene.add(outdoor);
   const o = rawOf(0, 0), y = sceneOf(0, 0, 0)[1];
@@ -551,11 +610,12 @@ export function initLook() {
   shadeTextures();
   U.uNoise.value = makeNoise(); U.uPave.value = makePave();
   if (!LOOK_ON) return;
+  installHaze(sceneOf(0, groundData().seaY, 0)[1]);
   sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), skyMat);
   sky.frustumCulled = false; sky.renderOrder = -1000; sky.name = 'sky-dome';
   outdoor.add(sky);
   water = makeWater(); outdoor.add(water, makeBackdrop());
-  setDaySun(0.27, 0.70, 0.66); // mid-morning, south-south-east: reaches the west footways of the north-south streets past the tall west blocks
+  setDaySun(...SUN_DAY); // mid-morning, south-south-east: reaches the west footways of the north-south streets past the tall west blocks
   lightHooks.push(onLight);
 }
 export function updateLook(dt) { U.uTime.value += dt; }

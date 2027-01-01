@@ -44,12 +44,13 @@ import {
 } from './room.js';
 import { initTrain, updateTrain } from './train.js';
 import { initWeather, updateWeather } from './weather.js';
+import { initDawn, updateDawn } from './dawn.js';
 import { initTile5a } from './tile5a.js';
 import { initTiles, updateCityShadow } from './tiles.js';
 import { loadTileGround, surface, footGridAdapter } from './tile-ground.js';
 import { initLook, updateLook } from './tile-look.js';
 import { updatePeople, setStandins } from './tile-people.js';
-import { updateTraffic } from './tile-traffic.js';
+import { updateTraffic, parkNear } from './tile-traffic.js';
 import { updateTileSound } from './tile-sound.js';
 import { dressStall, dressCar, dressBed, dressDog } from './tile-props.js';
 import { postOn, renderPost, dropPost } from './tile-post.js';
@@ -128,6 +129,7 @@ function animate() {
   if (tilesActive) { updateTraffic(dt); updateCityShadow(); updateTileSound(dt); } // moving cars and buses; building shadow past 60 m
   if (tilesActive) updateBatches(); // what the lens can see, at what detail
   updateWeather(dt); // no-op unless ?weather=rain|cloudy
+  updateDawn(); // no-op unless ?dawn=
   if (dynres) {
     dynres.setCap(throttleLevel >= 1 ? 1 : Infinity);
     dynres.tick(frameMs, stateMod.moving || cameraMoved());
@@ -179,6 +181,7 @@ const stage = (name, fn) => (BG && BG.enabled ? BG.stage(name, fn) : Promise.res
 // 非必要模組（全部預設關、靠網址開）：lite 1 延到首幀後、lite 2 跳過。
 function startOptional() {
   initWeather(); // gated, default off (weather.js)
+  initDawn(); // gated ?dawn=, default off (dawn.js)
   initTile5a(); // gated ?tile5a=1, default off (tile5a.js)
 }
 
@@ -266,7 +269,7 @@ async function boot() {
   await stage('entry', async () => {
   // 十磚預設開：先拿到地面／碰撞資料再進場；失敗或 ?tiles=0 走舊兩磚。
   const tiles = tilesWanted() && await loadTileGround();
-  if (tiles) { tilesActive = true; setSurfaceProvider(surface, footGridAdapter()); initLook(); initSubway(); setPetLook(dressDog); setRigidMerge(mergeRigid); setNpcReach(9); setStandins(() => npcs.map((n) => n.group)); setPropLooks({ stall: dressStall, car: dressCar, bed: dressBed, bike: mergeRigid }); }
+  if (tiles) { tilesActive = true; setSurfaceProvider(surface, footGridAdapter()); initLook(); initSubway(); setPetLook(dressDog); setRigidMerge(mergeRigid); setNpcReach(9); setStandins(() => npcs.map((n) => n.group)); setPropLooks({ stall: dressStall, car: dressCar, carSpot: parkNear, bed: dressBed, bike: mergeRigid }); }
   // 路面列車是舊兩磚版的示意，十磚寫實版不放在梳士巴利道上。
   if (!tiles) initTrain({ scene, groundHeight });
   startEntry();

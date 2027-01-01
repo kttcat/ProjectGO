@@ -37,16 +37,16 @@ function markFacades(root, o0, y0) {
       A.fromBufferAttribute(P, a).applyMatrix4(o.matrixWorld); B.fromBufferAttribute(P, b).applyMatrix4(o.matrixWorld); C.fromBufferAttribute(P, c).applyMatrix4(o.matrixWorld);
       const hi = Math.max(A.y, B.y, C.y); if (hi - Math.min(A.y, B.y, C.y) < 1) continue;
       E.subVectors(B, A).cross(F.subVectors(C, A)); const m = Math.hypot(E.x, E.z); if (m < 1 || Math.abs(E.y) > 0.15 * m) continue;
-      const cx = (A.x + B.x + C.x) / 3 + o0[0], cz = (A.z + B.z + C.z) / 3 + o0[1], h = hi - y0 - rawGround(cx, cz); if (h < 2.4 || keepPhoto(cx, cz)) continue;
+      const cx = (A.x + B.x + C.x) / 3 + o0[0], cz = (A.z + B.z + C.z) / 3 + o0[1], h = hi - y0 - rawGround(cx, cz); if (h < 2.4) continue; const own5 = keepPhoto(cx, cz);
       let nx = E.x / m, nz = E.z / m; if (nz < 0 || (nz === 0 && nx < 0)) { nx = -nx; nz = -nz; }
       const k = Math.round(Math.atan2(nx, nz) * 57.3 / 1.5), d = cx * nx + cz * nz, t = [A, B, C].map((p) => (p.x + o0[0]) * nz - (p.z + o0[1]) * nx), t0 = Math.min(...t), t1 = Math.max(...t), key = k + ':' + Math.round(d / 1.5);
       let q = tops.get(key); if (!q) tops.set(key, q = new Map());
       for (let u = Math.floor(t0 / 10); u <= Math.floor(t1 / 10); u++) { const e = q.get(u); if (!e) q.set(u, [h, t0, t1]); else { e[0] = Math.max(e[0], h); e[1] = Math.min(e[1], t0); e[2] = Math.max(e[2], t1); } }
-      list.push([a, b, c, key, Math.floor((t0 + t1) / 20), k, d]);
+      list.push([a, b, c, key, Math.floor((t0 + t1) / 20), k, d, own5]);
     }
   });
   for (const [o, own, list] of jobs) {
-    for (const [a, b, c, key, u, k, d] of list) { const e = tops.get(key).get(u); if (!e || e[2] - e[1] < 3.4) continue; const v = e[0] + 1000 * (e[0] < 7.5 ? 4 : styleOf(k, d, e[0])); // 4: too low for storeys, stone cladding only
+    for (const [a, b, c, key, u, k, d, own5] of list) { const e = tops.get(key).get(u); if (!e || e[2] - e[1] < (own5 ? 6 : 3.4)) continue; const v = e[0] + 1000 * (own5 ? 5 : e[0] < 7.5 ? 4 : styleOf(k, d, e[0])); // 4: too low for storeys, stone cladding only; 5: landmark, keeps its photo
       own[a] = Math.max(own[a], v); own[b] = Math.max(own[b], v); own[c] = Math.max(own[c], v); }
     o.geometry.setAttribute('aWall', new THREE.BufferAttribute(own, 1));
   }
@@ -297,7 +297,7 @@ function buildRelief(walls, sideOf, indoors, road, rect) {
       const col = H(i * 1.3 + k, Math.round(d)), a = (i + (col < 0.5 ? 0.34 : 0.66)) * 2.9 * sg, [x, z] = at(a, 0.2); if (!inside(x, z)) continue;
       const key = Math.round(x / 1.5) + ':' + Math.round(z / 1.5); if (seen.has(key)) continue; seen.add(key);
       const g = rawGround(x + ox, z + oz);
-      for (let f = 0; f < 6 && 5.2 + (f + 1) * 3.25 < w.top; f++) { const h = H(i * 3.1 + f * 7.7, d + k); if (h < (style === 1 ? 0.66 : 0.24)) ac.push({ x, z, y: g + 5.2 + (f + 0.24) * 3.25 - 0.47, yaw, s: 0.95 + h * 0.3 }); else if (h > 0.955) { const p = at((i + 0.5) * 2.9 * sg, 0.02); awning.push({ x: p[0], z: p[1], y: g + 5.2 + (f + 0.72) * 3.25, yaw }); } }
+      for (let f = 0; f < 9 && 5.2 + (f + 1) * 3.25 < w.top; f++) { const h = H(i * 3.1 + f * 7.7, d + k); if (h < (style === 1 ? 0.66 : 0.36) * (f < 6 ? 1 : 0.7)) ac.push({ x, z, y: g + 5.2 + (f + 0.24) * 3.25 - 0.47, yaw, s: 0.95 + h * 0.3 }); else if (h > 0.955) { const p = at((i + 0.5) * 2.9 * sg, 0.02); awning.push({ x: p[0], z: p[1], y: g + 5.2 + (f + 0.72) * 3.25, yaw }); } }
       if (H(i, k + 5) < 0.16) { const p = at(i * 2.9 * sg, 0.1); pipe.push({ x: p[0], z: p[1], y: g + 4.3, yaw, sy: Math.min(24, w.top - 5) }); }
     }
     const L = w.a1 - w.a0;
@@ -369,6 +369,9 @@ export function buildFrontage(rect, { walls, indoors, covered, front, above }, o
     if (ledge && [-8, -4, 0, 4, 8].some((u) => [-6, 0, 2, 4].some((v) => rawShade(x + tx * u + ox * v, z + tz * u + oz * v, 1) > -1))) continue; // a low wall by the park is not a podium
     if (ledge) { const y = Math.max(4.3, top - 0.3); if (H(x * 5, z * 3) < 0.66 && room(px, pz, y, 3.2)) blades.push({ x: px, y: lo + y, z: pz, yaw, w: 1, sy: 0.8 + 0.6 * s, seed: H(s, 9) }); continue; }
     if (arm) { const y = 5.6 + 4.6 * H(z * 2, x); if (room(px, pz, y, 2.4)) reaches.push({ x: px, y: lo + y, z: pz, yaw, w: 1, sy: 1 + 0.75 * s, sz: 1 + 0.6 * s, seed: H(x + 3, z) }); }
+    if (top > 18 && H(x * 0.9, z * 3.1) < 0.20 * calm) { // one storey-high sign a block: the accent the eye runs to down a long street
+      const y = 12.5 + 7 * H(z * 0.7, x), big = 1.9 + 0.7 * s; if (y + big * 3.3 < top && room(px, pz, y, 8)) blades.push({ x: px, y: lo + y, z: pz, yaw, w: 1.5, sy: big, sz: 1.75, seed: H(x, s) }); }
+    else if (top > 16 && H(x * 2.9, z * 0.9) < 0.12) { const y = 10.5 + 5 * H(x, z * 1.3); if (y + 4 < top && room(px, pz, y, 7)) boards.push({ x, y: lo + y, z, yaw, w: Math.min(9, wd * 1.7), sy: 2.1 + 0.9 * s, seed: H(z, x + 11) }); }
     for (let k = 0; k < 3; k++) { const y = 4.6 + k * 4.1 + 1.5 * H(z + k, x), sy = 0.72 + 0.5 * H(x * 2, z + k); if (y + sy * 3.3 > top || H(x + k * 5, z * 3) > [0.70, 0.56, 0.42][k] * calm || !room(px, pz, y, 1.7)) continue;
       blades.push({ x: px, y: lo + y, z: pz, yaw, w: 1, sy, seed: H(s, k + 1) }); }
   }

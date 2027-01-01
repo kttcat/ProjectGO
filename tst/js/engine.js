@@ -226,9 +226,9 @@ export const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window
 camera.position.set(400, 260, 400);
 
 // ---------- lights ----------
-const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x8a7a5a, 0.9);
+export const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x8a7a5a, 0.9);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff2dd, 2.0);
+export const sun = new THREE.DirectionalLight(0xfff2dd, 2.0);
 sun.castShadow = true;
 const SHADOW_MAP = liteProfile ? liteProfile.shadowMapSize : 1024;
 sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
