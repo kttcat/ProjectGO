@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import { ROAD, hash } from './config.js';
 import { Mesher, block } from './geo.js';
-import { profile } from './van.js';
+import { profile } from './vanshell.js';
 
 const LANE = -ROAD.lane, N = 4, BACK = 90, FRONT = 400;
 const SHADES = [0x23262b, 0x6d6f70, 0x3b1210, 0x1b2430];
@@ -34,11 +34,12 @@ export class Traffic {
 
   restart(s) { this.cars.forEach((c, i) => { c.s = s + 90 + i * 95; }); }
 
-  step(s, dt) {
+  // `k` is the dream stretch: everybody on this road is in the same dream.
+  step(s, dt, k = 1) {
     for (const c of this.cars) {
       let ahead = Infinity;
       for (const o of this.cars) if (o !== c && o.s > c.s) ahead = Math.min(ahead, o.s - c.s);
-      c.s += (ahead < 24 ? c.v * 0.7 : c.v) * dt;
+      c.s += (ahead < 24 ? c.v * 0.7 : c.v) * dt * k;
       if (c.s < s - BACK || c.s > s + FRONT + 60) { // recycle beyond the fog
         c.n += N;
         let t = s + FRONT - hash(c.n, 31) * 60;

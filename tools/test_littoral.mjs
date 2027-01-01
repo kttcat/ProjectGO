@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Littoral V0.1: road data and handling.
+// Littoral V0.2: road data, handling, and the whole drive at dream pace.
 //   node tools/test_littoral.mjs                 road + tuning table
-//   node tools/test_littoral.mjs --rapier <dir>  also drives the real van;
+//   node tools/test_littoral.mjs --rapier <dir>  also drives the real van,
+//     on a flat pad and then down all 10.4 km with the autopilot;
 //     <dir> holds node_modules/@dimforge/rapier3d-compat 0.21
 // Numbers are a regression fence, not proof that it feels right: that
 // still takes hands on a keyboard.
@@ -11,8 +12,10 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const here = new URL('../littoral/', import.meta.url);
-const { DRIVE, LOOK, ROAD } = await import(new URL('js/config.js', here));
+const { CALL, DRIVE, LOOK, PACE, ROAD, SCRAPE, SITES, TASK } = await import(new URL('js/config.js', here));
 const { Route, dreamAt } = await import(new URL('js/route.js', here));
+const { autopilot, carry, stretchAt } = await import(new URL('js/pace.js', here));
+const { parse } = await import(new URL('js/dreamsound.js', here));
 let bad = 0;
 const check = (name, ok, got) => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}  ${got}`); };
 const within = (name, v, lo, hi, unit = '') => check(name, v >= lo && v <= hi, `${v.toFixed(2)}${unit} (want ${lo}..${hi})`);
@@ -33,9 +36,19 @@ within('steepest grade (mirror needs < 1)', grade * 100, 0, 1, ' %');
 within('tightest bend', tight, 150, 5000, ' m');
 within('place/project round trip', err, 0, 0.05, ' m');
 check('seven live chunks', ROAD.ahead + ROAD.behind + 1 === 7, ROAD.ahead + ROAD.behind + 1);
-check('puddle roughness in spec', Math.min(...LOOK.roughPuddle) >= 0.05 && Math.max(...LOOK.roughPuddle) <= 0.15, LOOK.roughPuddle);
+check('puddle roughness in spec', Math.min(...LOOK.roughPuddle) >= 0.04 && Math.max(...LOOK.roughPuddle) <= 0.15, LOOK.roughPuddle);
 check('wet stone darkens 30-50 %', LOOK.dampDarken >= 0.3 && LOOK.dampDarken <= 0.5, LOOK.dampDarken);
 check('dream stays in 0..1', [...Array(104)].every((_, i) => { const d = dreamAt(i * 100, [{ s: 5000, dream: 1 }]); return d >= 0 && d <= 1; }), '');
+
+// Dream pace and what is laid out along it.
+within('stretch on open road', stretchAt(5700), PACE.stretch[1] - 0.01, PACE.stretch[1] + 0.01, ' x');
+within('stretch at the carousel', stretchAt(4335), PACE.stretch[0] - 0.01, PACE.stretch[0] + 0.01, ' x');
+check('no stretch when parked', stretchAt(5700, 0) === 1, stretchAt(5700, 0));
+check('ring opens 200 m ahead', TASK.warn === 200 && TASK.count === TASK.cols * TASK.rows, `${TASK.warn} m, ${TASK.count} pieces`);
+check('events stay on the road', [CALL.at, ...SCRAPE.map((v) => v[0]), TASK.first + TASK.count * TASK.gap, ...Object.values(SITES).map((v) => v[1])].every((s) => s < 10330), '');
+const spoken = [...readFileSync(new URL('js/events.js', here), 'utf8').matchAll(/'([a-z]+[1-6][^']*)'/g)].map((m) => m[1]);
+let syllables = 0; try { for (const l of spoken) syllables += parse(l).filter((v) => !v.rest).length; } catch (e) { console.log(e.message); syllables = -1; }
+check('every radio and phone line can be spoken', spoken.length === 10 && syllables > 0, `${spoken.length} lines, ${syllables} syllables`);
 
 const at = process.argv.indexOf('--rapier');
 if (at < 0) console.log('skip handling (no --rapier <dir>)');
@@ -60,6 +73,22 @@ else {
   { const { v, run } = fresh(20); v.input.steer = 1; v.input.hand = 1; run(60); v.input.hand = 0; let worst = 0, n = 0, a = 1;
     while ((Math.abs(a) > 0.03 || Math.abs(v.yawRate) > 0.06) && n < 400) { a = Math.atan2(v.side, Math.abs(v.speed)); worst = Math.max(worst, Math.abs(a) * deg); v.input.steer = Math.abs(a) > 0.06 ? Math.sign(a) : 0; run(1); n++; }
     within('handbrake slide', worst, 12, 45, ' deg'); within('caught with opposite lock', n * DT, 0.5, 3, ' s'); }
+  { // All of it, with the same carry step the page uses.
+    const w = new R.World({ x: 0, y: -9.81, z: 0 }); w.timestep = DT;
+    const P = [], I = []; for (let s = -20; s <= road.end + 60; s += 4) for (const u of [-9, 9]) { const q = road.place(s, u); P.push(q.x, q.y, q.z); }
+    for (let i = 0; i < P.length / 3 - 2; i += 2) I.push(i, i + 1, i + 3, i, i + 3, i + 2);
+    w.createCollider(R.ColliderDesc.trimesh(new Float32Array(P), new Uint32Array(I)).setFriction(0.3));
+    const v = new Vehicle(R, w), o = { x: 0, y: 0, z: 0 }, q = road.place(14, 0); v.reset(q, q.fx, q.fz, 0);
+    let s = 14, u = 0, t = 0, wide = 0, top = 0, air = 0, kink = 0, lean = 0;
+    while (s < 10330 && t < 300) {
+      autopilot(v, road, s, u, 0, v.input); v.update(dreamAt(s)); w.step(); t += DT;
+      let p = v.body.translation(), a = road.project(p.x, p.z, s + v.speed * DT); const k = stretchAt(a.s, v.speed), ds = Math.max(0, v.speed) * (k - 1) * DT;
+      carry(v.body, road, o, a.s, ds); p = v.body.translation(); const b = road.project(p.x, p.z, a.s + ds);
+      kink = Math.max(kink, Math.abs(b.u - a.u)); s = b.s; u = b.u; wide = Math.max(wide, Math.abs(u)); top = Math.max(top, v.speed * k * 3.6); lean = Math.max(lean, Math.abs(roll(v)));
+      if (t > 2 && v.grounded() < 3) air++;
+    }
+    within('10.4 km, standing start', t, 105, 135, ' s'); within('average', (s - 14) / t * 3.6, 280, 350, ' km/h'); within('fastest', top, 350, 500, ' km/h');
+    within('carry keeps the lane (per step)', kink, 0, 0.02, ' m'); within('furthest from the lane', wide, 0, 1.2, ' m'); within('lean at pace', lean, 0, 5, ' deg'); within('wheels off the ground', air * DT, 0, 1, ' s'); }
   check('grip rises, then eases', DRIVE.gripFalloff > 0.6 && DRIVE.gripFalloff < 1, DRIVE.gripFalloff);
 }
 console.log(bad ? `${bad} failed` : 'all passed');

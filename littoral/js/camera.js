@@ -38,7 +38,7 @@ export class Rig {
     let fov;
     if (this.mode === 'bodycam') {
       const turn = -bend * clamp(sp * 1.5, 0, 45) * CAMERA.lookAhead + van.steer * 0.32;
-      this.e.set(0.035 - this.off.z * 0.35 + n(1.13, 2.9) * 0.0032 + n(31, 47) * hum, turn + n(0.71, 1.9) * 0.004, this.off.x * 0.5 + n(0.9, 2.3) * 0.0035 + n(27, 39) * hum * 0.6);
+      this.e.set(-0.03 - this.off.z * 0.35 + n(1.13, 2.9) * 0.0032 + n(31, 47) * hum, turn + n(0.71, 1.9) * 0.004, this.off.x * 0.5 + n(0.9, 2.3) * 0.0035 + n(27, 39) * hum * 0.6);
       this.target.copy(quat).multiply(this.q.setFromEuler(this.e));
       if (this.fresh) this.head.copy(this.target);
       this.head.slerp(this.target, 1 - Math.exp(-dt / CAMERA.lag));
