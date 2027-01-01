@@ -100,6 +100,27 @@ const CHUNK_M = (() => {
   const v = new URLSearchParams(location.search).get('chunk');
   return v === '0' ? 0 : v === '60' ? 60 : 120;
 })();
+// Ten-tile city (2027-01-01: the default). ?tiles=0 rolls back to the
+// two-tile atlas city. Single-file/experiment loads keep their own
+// path, and so does the visit right after a load that never finished
+// (OOM flag): that one still gets the ultra-light single file.
+const TILES_WANTED = (() => {
+  const q = new URLSearchParams(location.search);
+  return q.get('tiles') !== '0' && !q.get('model') && q.get('proc') !== '1' && !lsGet('projectgo_oom_pending');
+})();
+export function tilesWanted() { return TILES_WANTED; }
+// Set by main.js before startEntry() once tiles-ground data is in;
+// null = two-tile city, every query below runs its original code.
+let surface = null, tileFootGrid = null;
+export function tilesActive() { return !!surface; }
+export function setSurfaceProvider(p, grid) { surface = p; tileFootGrid = grid; }
+// Everything out of doors in the ten-tile city hangs here, so the
+// subways can switch it off in one go (tile-subway.js).
+export const outdoor = new THREE.Group();
+// tile-look.js: called at the end of every applyLighting().
+export const lightHooks = [];
+export function setDaySun(x, y, z) { sunDir.set(x, y, z).normalize(); applyLighting(lastDayness); }
+export function getSunDir() { return sunDir; }
 if (!DEBUG) {
   document.getElementById('statsToggle').style.display = 'none';
   document.getElementById('set-pick').style.display = 'none';
@@ -385,7 +406,7 @@ let atlasModel = null;
 let atlasDisplay = null; // mergedGroup or atlasModel, whichever is in scene
 let atlasLoaded = false;
 export function isAtlasLoaded() { return atlasLoaded; }
-// ?tiles=1 trial: hide/show the current city layers (terrain model,
+// Ten tiles: hide/show the current city layers (terrain model,
 // atlas buildings, silhouette, proc buildings, distant bands) while
 // the streamed tiles stand in for them. Called repeatedly by
 // tiles.js because atlas/silhouette land asynchronously.
@@ -395,7 +416,7 @@ export function setCityVisible(v) {
   }
   if (!v) for (const w of fogWalls) w.visible = false;
 }
-// ?tiles=1 eight-tile playable area: tiles.js widens the playable
+// Ten-tile playable area: tiles.js widens the playable
 // bounds to the eight-tile union and supplies per-building AABBs
 // (scene coords, 6 numbers per box) for footprint collision outside
 // the baked footGrid area. Re-asserted every streaming tick because
@@ -510,7 +531,7 @@ function finishBuildingsLoad() {
   lsDel('projectgo_oom_pending');
   setStatus(isMobile ? '載入完成，左搖桿移動、拖曳轉鏡頭' : '載入完成，拖曳旋轉、WASD 移動');
   barWrap.style.display = 'none';
-  if (params.get('silhouette') !== '0') {
+  if (params.get('silhouette') !== '0' && !surface) {
     loader.load(dualSilhouetteUrl(), onSilhouetteLoaded, undefined, (err) => {
       console.warn('distant silhouette failed to load, continuing without it', err);
     });
@@ -805,6 +826,8 @@ function loadDual() {
     noteLoadProgress(); // phase change: terrain done, atlas starts
     // onLoaded runs the full map setup once (spawn, roads, Bryce, ...).
     onLoaded(g, 'terrain-only.glb');
+    // Ten tiles: no atlas half (10 MB saved); tiles.js streams instead.
+    if (surface) { disarmLoadWatchdog(); atlasLoaded = true; finishBuildingsLoad(); return; }
     // Atlas loads after the terrain pass; it must NOT re-run onLoaded
     // (no second frameModel / spawn / Bryce / collision reload).
     // ?proc=1 swaps this half for generated buildings (no atlas
@@ -1113,6 +1136,7 @@ function buildGround() {
 }
 
 export function terrainHeight(x, z) {
+  if (surface) return surface.ground(x, z);
   if (!heightGrid) return 0;
   const g = heightGrid;
   const fx = THREE.MathUtils.clamp((x - g.minX) / g.sizeX * (g.nx - 1), 0, g.nx - 1.001);
@@ -1146,6 +1170,7 @@ function buildRaycastTargets() {
 }
 
 export function groundHeight(x, z, refY) {
+  if (surface) return surface.walk(x, z, refY);
   let h = terrainHeight(x, z);
   // ?proc=1: podium stepping without raycasting the merged city
   // mesh (one 16k-tri mesh whose XZ bounds cover the whole map
@@ -1230,6 +1255,7 @@ function decodeFootGrid(j) {
 }
 
 function tryActivateRoadData() {
+  if (surface) { footGrid = tileFootGrid; roadCollisionState = { status: 'on', reason: 'tiles-ground', mismatch: null, error: null }; return; }
   if (!model || !roadDataRaw || !footDataRaw) {
     roadCollisionState = { status: 'pending', reason: 'waiting-for-model-or-data', mismatch: null, error: null };
     return;
@@ -1320,14 +1346,14 @@ async function fetchJsonWarm(url) {
     clearTimeout(timer);
   }
 }
-for (const u of ['./roads.json', './buildings-collision.json', './buildings-aabb.json']) {
+if (!TILES_WANTED) for (const u of ['./roads.json', './buildings-collision.json', './buildings-aabb.json']) {
   const pr = fetchJsonWarm(u);
   pr.catch(() => {}); // a failure surfaces when consumed, not as unhandled
   warmJson[u] = pr;
 }
 let roadDataAttempts = 0;
 function loadRoadData() {
-  if (roadDataTried) { tryActivateRoadData(); return; }
+  if (surface || roadDataTried) { tryActivateRoadData(); return; }
   roadDataTried = true;
   roadDataAttempts++;
   Promise.all([
@@ -1357,6 +1383,7 @@ function loadRoadData() {
 // 2m grid; at road edges the available corners are averaged (weights
 // renormalized) so the edge doesn't read as a cliff.
 export function roadHeight(x, z) {
+  if (surface) return null; // groundHeight already is the road surface
   if (!roadGrid) return null;
   const g = roadGrid;
   const fx = (x - g.originX) / g.cell - 0.5;
@@ -1381,6 +1408,7 @@ export function roadHeight(x, z) {
 // blocked 2m cells. Returns true if pushed. Sliding along walls comes
 // free: the push is along the normal to the closest point.
 export function collideFootprint(pos, radius) {
+  if (surface) return surface.collide(pos, radius);
   let tileHit = false;
   if (tileBoxes) {
     for (let i = 0; i + 5 < tileBoxes.length; i += 6) {
@@ -1513,6 +1541,7 @@ const CAM_MARGIN = 0.3;   // stop this far before a wall (m)
 const CAM_MIN_DIST = 1.0; // never closer than this to the target point (m)
 
 function tryActivateCamBoxes() {
+  if (surface) { camCollisionState = { status: 'on', reason: 'tiles-ground', mismatch: null, error: null }; return; }
   if (!model || !camBoxesRaw) {
     camCollisionState = { status: 'pending', reason: 'waiting-for-model-or-data', mismatch: null, error: null };
     return;
@@ -1556,7 +1585,7 @@ function tryActivateCamBoxes() {
 // with no hint anything is wrong.
 let camBoxesAttempts = 0;
 function loadCamAABBs() {
-  if (camBoxesTried) { tryActivateCamBoxes(); return; }
+  if (surface || camBoxesTried) { tryActivateCamBoxes(); return; }
   camBoxesTried = true;
   camBoxesAttempts++;
   fetchJsonWarm('./buildings-aabb.json')
@@ -1628,6 +1657,7 @@ function segmentBoxT(ox, oy, oz, dx, dy, dz, boxes, i) {
 // active (fetch failed / wrong model), leaving the cameras exactly as
 // they are today.
 export function clampCameraToBuildings(target, desired) {
+  if (surface) { surface.clampCamera(target, desired); return; }
   if (!camBoxes) return;
   // (1) ground clamp first: never under the terrain. refY is the
   // target height (the player's head), so rooftops above the player
@@ -1684,6 +1714,7 @@ const PLAYER_STEP = 0.25;
 // substeps. prev/pos are {x,y,z} (feet). Returns true if any push-out
 // happened. Boxes: Float32Array, 6 numbers each, scene coords.
 export function resolvePlayerAABB(prev, pos, boxes) {
+  if (surface) return surface.resolve(prev, pos);
   if (!boxes) return false;
   const dx = pos.x - prev.x, dy = pos.y - prev.y, dz = pos.z - prev.z;
   const dist = Math.hypot(dx, dy, dz);
@@ -1956,6 +1987,7 @@ export function applyLighting(dayness) {
   for (const h of lampHeads) h.material = n > 0.5 ? lampHeadLitMat : lampHeadDimMat;
   // ?proc=1 night windows: emissive tiles fade in with darkness.
   for (const mt of procMats) mt.emissiveIntensity = n * 1.15;
+  for (const f of lightHooks) f(dayness, { hemi, sun });
 }
 
 // Manual toggle: switches off auto lighting (the user asked for this
@@ -2078,11 +2110,16 @@ function onLoaded(gltf, name) {
   recenterDone = false;
   frameModel();
   setStatus('準備場景…'); // frameModel already said 載入完成; not yet
-  mergePatchGrey();
-  applyBlankFacades(model, (o) => o.material.name === 'PatchGrey'); // 白模修復
-  buildGround();
-  buildRaycastTargets();
-  buildFogWalls();
+  if (surface) { // ten tiles stand in for everything this file draws
+    model.visible = false; buildingMeshes = []; setRaycastTargets([]);
+    applyLighting(lastDayness);
+  } else {
+    mergePatchGrey();
+    applyBlankFacades(model, (o) => o.material.name === 'PatchGrey'); // 白模修復
+    buildGround();
+    buildRaycastTargets();
+    buildFogWalls();
+  }
   createFerry();
   spawnCharacter(isMobile); // phones enter flying (see spawnCharacter)
   markFunnel('spawn');
@@ -2094,7 +2131,7 @@ function onLoaded(gltf, name) {
   createRoom();
   createBed();
   createPet();
-  createPierDeck();
+  if (!surface) createPierDeck(); // the tiles carry the real waterfront
   // Cold start: street signs (canvas text, ~490ms of the ~1.2s sync
   // onLoaded block in the sandbox trace) are decoration, not needed
   // to move. Build them right after the first controllable frame.
@@ -2248,7 +2285,9 @@ export function startEntry() {
     //   'full'        -> dual-load (the Lite-equivalent default)
     //   'dual'/'lite' -> ulite single file (loadRecovery)
     //   'ulite'       -> nothing lighter exists: retry dual-load, warn
-    if (!oomPending && lsGet('projectgo_quality') === 'full') {
+    if (surface) {
+      loadDual();
+    } else if (!oomPending && lsGet('projectgo_quality') === 'full') {
       // Full atlas (2026-12-22): offline atlas4096 ETC1S repack,
       // 40.1MB vs 69.8MB, materials 1531->72 so draw calls drop
       // sharply. Cost: single merged mesh, no per-building frustum

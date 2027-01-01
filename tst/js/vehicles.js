@@ -205,6 +205,10 @@ function carLocalToWorld(local) {
   );
 }
 
+// Ten-tile city: close-up versions of the stall, car and bed, same
+// footprints and positions ({ stall, car, bed } builders, set by main.js).
+let looks = null;
+export function setPropLooks(l) { looks = l; }
 export function createCar() {
   if (car) { scene.remove(car.group); disposeGroup(car.group); car = null; }
   if (!model) return;
@@ -212,7 +216,7 @@ export function createCar() {
   const sx = SPAWN_RAW.x - modelCenter.x;
   const sz = SPAWN_RAW.z - modelCenter.z - 9;
   const cy = groundHeight(sx, sz, 50);
-  const g = new THREE.Group();
+  let g = new THREE.Group();
   const paint = new THREE.MeshStandardMaterial({ color: 0x2a3542, roughness: 0.35, metalness: 0.6 });
   const glass = new THREE.MeshStandardMaterial({ color: 0x3a4a55, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.25, depthWrite: false });
   const tyre = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
@@ -246,6 +250,7 @@ export function createCar() {
     hub.position.set(wx, 0.35, wz);
     g.add(hub);
   }
+  if (looks) { disposeGroup(g); g = looks.car(); }
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   g.position.set(sx, cy, sz);
   g.rotation.y = 0; // facing south (+Z), same as the spawn
@@ -326,6 +331,7 @@ export function cancelCar() {
 // so; the stamina/buff system that used to hang off it was removed
 // 2026-12-12 (subtraction ticket 1).
 export let stall = null; // { group, pos, yaw }
+
 export const EAT_RANGE = 2.5;
 const EAT_COOLDOWN = 3; // seconds between meals (anti-spam; matches the Eating clip length)
 let lastEatAt = -EAT_COOLDOWN;
@@ -339,7 +345,7 @@ export function createStall() {
   const sz = SPAWN_RAW.z - modelCenter.z;
   const tx = sx + 8, tz = sz;
   const ty = groundHeight(tx, tz, 50);
-  const g = new THREE.Group();
+  let g = new THREE.Group();
   const steel = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.4, metalness: 0.6 });
   const wood = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.8 });
   const green = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.9 });
@@ -394,6 +400,7 @@ export function createStall() {
   signBack.position.set(0, 2.6, 1.16);
   signBack.rotation.y = Math.PI;
   g.add(signBack);
+  if (looks) { disposeGroup(g); g = looks.stall(signTex); }
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   g.position.set(tx, ty, tz);
   g.rotation.y = -Math.PI / 2;
@@ -491,7 +498,7 @@ export function createBed() {
   const sz = SPAWN_RAW.z - modelCenter.z;
   const bx = sx - 8, bz = sz;
   const by = groundHeight(bx, bz, 50);
-  const g = new THREE.Group();
+  let g = new THREE.Group();
   const wood = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.8 });
   const sheet = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.9 });
   const blanket = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.9 });
@@ -524,6 +531,7 @@ export function createBed() {
   }
   const roof = box(2.7, 0.06, 1.8, canvas, 0, 2.25, 0);
   roof.rotation.z = 0.06; // slight tilt along the bed's long axis, so rain would run off
+  if (looks) { disposeGroup(g); g = looks.bed(); }
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   g.position.set(bx, by, bz);
   scene.add(g);

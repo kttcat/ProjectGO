@@ -1,0 +1,112 @@
+// Desktop finishing pass for the ten-tile street: contact shading,
+// light bleed and grade. One HDR scene buffer (MSAA x4, depth kept),
+// a half-resolution obscurance pass with one depth-aware blur, a
+// quarter-resolution bright buffer whose mip chain does the blur, and
+// a single composite that also does tone mapping and output encoding.
+// Phones, the lite profiles and throttle level 2 render straight to the
+// canvas. ?fx=0 turns it off.
+import * as THREE from 'three';
+import { renderer, liteLevel, isMobile, params } from './engine.js';
+import { lookUniforms } from './tile-look.js';
+
+const WANT = params.get('fx') !== '0' && !liteLevel, FORCE = params.get('fx') === '1'; // 1 = keep it on when the frame-rate guard would drop it
+const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+const DEPTH = `
+uniform sampler2D tDepth; uniform vec4 uProj; uniform vec2 uClip;
+float linZ(float d){ return uClip.x * uClip.y / (uClip.y - d * (uClip.y - uClip.x)); }
+float zAt(vec2 uv){ return linZ(texture2D(tDepth, uv).x); }
+vec3 posAt(vec2 uv){ float z = zAt(uv); return vec3((uv * 2.0 - 1.0) * uProj.xy * z, -z); }
+vec2 packZ(float z){ float v = clamp(z / 400.0, 0.0, 1.0) * 255.0; float h = floor(v); return vec2(h / 255.0, v - h); }
+float unpackZ(vec2 p){ return (p.x * 255.0 + p.y) / 255.0 * 400.0; }`;
+let P = null;
+const size = new THREE.Vector2();
+
+function pass(uniforms, fragmentShader, extra = {}) {
+  return new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false, ...extra });
+}
+function make() {
+  const shared = { tDepth: { value: null }, uProj: { value: new THREE.Vector4() }, uClip: { value: new THREE.Vector2() }, uPx: { value: new THREE.Vector2() } };
+  const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+  rt.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
+  const small = (o = {}) => new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, ...o });
+  const ao = small(), aoB = small(), glow = small({ type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  shared.tDepth.value = rt.depthTexture;
+  // Obscurance: 11 taps on a spiral, normal from the nearer depth neighbours.
+  const mAo = pass(shared, `varying vec2 vUv; uniform vec2 uPx; ${DEPTH}
+  void main(){
+    float z = zAt(vUv); if (z > 190.0) { gl_FragColor = vec4(1.0, packZ(z), 1.0); return; }
+    vec3 p = posAt(vUv), r = posAt(vUv + vec2(uPx.x, 0.0)) - p, l = p - posAt(vUv - vec2(uPx.x, 0.0)), t = posAt(vUv + vec2(0.0, uPx.y)) - p, b = p - posAt(vUv - vec2(0.0, uPx.y));
+    vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(t.z) < abs(b.z) ? t : b));
+    float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853, R = 1.5 + z * 0.018, s = 0.0;
+    vec2 k = R / (uProj.xy * z) * 0.5;
+    for (int i = 0; i < 11; i++) {
+      float q = (float(i) + 0.5) / 11.0, w = a + float(i) * 2.399963; vec3 v = posAt(vUv + vec2(cos(w), sin(w)) * k * q * q * 1.1 + 0.0) - p;
+      float vv = dot(v, v); s += max(0.0, dot(v, n) - 0.025 - z * 0.0016) / (vv + 0.06) * smoothstep(R * R, R * R * 0.25, vv) * (0.5 + 0.5 * R);
+    }
+    gl_FragColor = vec4(clamp(1.0 - s * 0.20, 0.0, 1.0), packZ(z), 1.0);
+  }`);
+  const mBlur = pass({ ...shared, tAo: { value: ao.texture } }, `varying vec2 vUv; uniform vec2 uPx; uniform sampler2D tAo; ${DEPTH}
+  void main(){ vec4 c = texture2D(tAo, vUv); float z = unpackZ(c.yz), s = 0.0, w = 0.0;
+    for (int y = -2; y <= 1; y++) for (int x = -2; x <= 1; x++) { vec4 t = texture2D(tAo, vUv + (vec2(float(x), float(y)) + 0.5) * uPx); float k = exp(-abs(unpackZ(t.yz) - z) * (6.0 / (0.4 + z * 0.05))); s += t.x * k; w += k; }
+    gl_FragColor = vec4(w > 0.01 ? s / w : c.x, c.yz, 1.0); }`);
+  const mBright = pass({ tSrc: { value: rt.texture }, uPx: shared.uPx }, `varying vec2 vUv; uniform sampler2D tSrc; uniform vec2 uPx;
+  void main(){ vec3 c = vec3(0.0); for (int i = 0; i < 4; i++) { vec3 s = min(texture2D(tSrc, vUv + (vec2(float(i & 1), float(i >> 1)) * 2.0 - 1.0) * uPx).rgb, vec3(12.0)); float l = max(s.r, max(s.g, s.b)); c += s * smoothstep(0.75, 2.2, l); }
+    gl_FragColor = vec4(c * 0.25, 1.0); }`);
+  const mOut = pass({ tSrc: { value: rt.texture }, tAo: { value: aoB.texture }, tGlow: { value: glow.texture }, uNight: lookUniforms.uNight, uFull: { value: new THREE.Vector2() }, ...shared }, `varying vec2 vUv;
+  uniform sampler2D tSrc, tAo, tGlow; uniform vec2 uPx, uFull; uniform float uNight; ${DEPTH}
+  vec3 glowAt(float lod){ vec2 o = exp2(lod) * 2.0 * uPx * 0.75; return 0.25 * (textureLod(tGlow, vUv + o, lod).rgb + textureLod(tGlow, vUv - o, lod).rgb + textureLod(tGlow, vUv + vec2(o.x, -o.y), lod).rgb + textureLod(tGlow, vUv + vec2(-o.x, o.y), lod).rgb); }
+  float lum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+  void main(){
+    float z = zAt(vUv); vec3 c = texture2D(tSrc, vUv).rgb;
+    // depth-aware upsample of the half-resolution obscurance
+    vec2 hp = vUv / uPx - 0.5, f = fract(hp), b = (floor(hp) + 0.5) * uPx; float s = 0.0, w = 0.0;
+    for (int i = 0; i < 4; i++) { vec2 o = vec2(float(i & 1), float(i >> 1)); vec4 t = texture2D(tAo, b + o * uPx); vec2 g = mix(1.0 - f, f, o); float k = (g.x * g.y + 0.01) / (0.02 + abs(unpackZ(t.yz) - z) / (0.3 + z * 0.05)); s += t.x * k; w += k; }
+    float ao = mix(s / w, 1.0, smoothstep(70.0, 180.0, z));
+    // local contrast: 4-neighbour sharpen, limited so edges do not ring
+    vec3 n4 = texture2D(tSrc, vUv + vec2(uFull.x, 0.0)).rgb + texture2D(tSrc, vUv - vec2(uFull.x, 0.0)).rgb + texture2D(tSrc, vUv + vec2(0.0, uFull.y)).rgb + texture2D(tSrc, vUv - vec2(0.0, uFull.y)).rgb;
+    vec3 d = c - n4 * 0.25; c = max(c + clamp(d * 0.55, -0.22 * c - 0.01, 0.30 * c + 0.01), 0.0);
+    c *= mix(mix(vec3(0.60, 0.62, 0.68), vec3(1.0), ao), vec3(1.0), 0.0) * mix(ao, 1.0, smoothstep(0.35, 1.4, lum(c)) * 0.75); // sunlit surfaces keep their direct light
+    c += (glowAt(1.0) * 0.5 + glowAt(2.0) * 0.35 + glowAt(3.0) * 0.25 + glowAt(4.0) * 0.2 + glowAt(5.0) * 0.15) * mix(0.055, 0.30, uNight);
+    gl_FragColor = vec4(c, 1.0);
+    #include <tonemapping_fragment>
+    c = gl_FragColor.rgb; float L = lum(c);
+    c = mix(c, c * c * (3.0 - 2.0 * c), 0.16);                                        // gentle toe and shoulder
+    c *= mix(vec3(0.965, 0.995, 1.05), vec3(1.025, 1.0, 0.955), smoothstep(0.05, 0.62, L)); // cool shade, warm light
+    c = mix(vec3(lum(c)), c, 1.07);
+    vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.34;
+    c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 200.0; // dither: no banding in the sky
+    gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+    #include <colorspace_fragment>
+  }`, { toneMapped: true });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mAo); quad.frustumCulled = false;
+  const sc = new THREE.Scene(); sc.add(quad); sc.matrixWorldAutoUpdate = false;
+  return { shared, rt, ao, aoB, glow, mAo, mBlur, mBright, mOut, quad, sc, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
+}
+function fit() {
+  renderer.getDrawingBufferSize(size);
+  if (P.w === size.x && P.h === size.y) return;
+  P.w = size.x; P.h = size.y;
+  const hx = Math.max(1, size.x >> 1), hy = Math.max(1, size.y >> 1);
+  P.rt.setSize(size.x, size.y); P.ao.setSize(hx, hy); P.aoB.setSize(hx, hy); P.glow.setSize(Math.max(1, size.x >> 2), Math.max(1, size.y >> 2));
+  P.shared.uPx.value.set(1 / hx, 1 / hy); P.mOut.uniforms.uFull.value.set(1 / size.x, 1 / size.y);
+}
+function blit(mat, target) { P.quad.material = mat; renderer.setRenderTarget(target); renderer.render(P.sc, P.cam); }
+
+export const postOn = (level) => WANT && (FORCE || (!isMobile && level < 2));
+export function renderPost(scene, camera) {
+  if (!P) P = make();
+  fit();
+  const info = renderer.info, auto = renderer.autoClear;
+  info.autoReset = false; info.reset(); // counters cover the whole frame, not only the last quad
+  const tanY = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) / camera.zoom;
+  P.shared.uProj.value.set(tanY * camera.aspect, tanY, 0, 0); P.shared.uClip.value.set(camera.near, camera.far);
+  renderer.setRenderTarget(P.rt); renderer.render(scene, camera);
+  renderer.autoClear = false;
+  blit(P.mAo, P.ao); blit(P.mBlur, P.aoB); blit(P.mBright, P.glow); blit(P.mOut, null);
+  renderer.autoClear = auto; info.autoReset = true;
+}
+export function dropPost() { // throttled to plain rendering: give the buffers back
+  if (!P) return;
+  for (const k of ['rt', 'ao', 'aoB', 'glow']) P[k].dispose();
+  P.rt.depthTexture.dispose(); for (const k of ['mAo', 'mBlur', 'mBright', 'mOut']) P[k].dispose(); P.quad.geometry.dispose(); P = null;
+}

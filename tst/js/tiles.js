@@ -1,23 +1,27 @@
-// Ten-tile streaming trial (?tiles=1, default off): hides the
-// current city and streams the 11-SW-4B/5A/4D/5C + 11-SW-5B/
-// 11-SE-1A/11-NW-25D/11-NE-21C (Whampoa) + 11-NW-25C/11-NW-24D atlas4096 ETC1S
-// tiles from R2 around the player. Rect distance <=120m loads,
-// >200m unloads (80m hysteresis band); a resident tile pinned by a
-// resident seam-neighbour stays within a 320m band so cross-seam
-// buildings never vanish whole. Prototype verified locally
-// 2026-12-22 (boundary three trips, zero reload churn); this is the
-// in-demo trial wiring, not the formal expansion: playable bounds + AABB collision cover all ten tiles (1,962 buildings);
-// ground height still comes from the hidden city, INFRA layer is
-// absent from the tiles. Default off = zero download, unchanged.
+// Ten-tile streaming city: the default since 2027-01-01 (?tiles=0
+// rolls back to the two-tile atlas city). Streams the 11-SW-4B/5A/4D/
+// 5C + 11-SW-5B/11-SE-1A/11-NW-25D/11-NE-21C (Whampoa) + 11-NW-25C/
+// 11-NW-24D atlas4096 ETC1S tiles from R2 around the player. Rect
+// distance <=120m loads, >200m unloads (80m hysteresis band); a
+// resident tile pinned by a resident seam-neighbour stays within a
+// 320m band so cross-seam buildings never vanish whole.
+// Ground height, walls, camera and decks come from tile-ground.js; the
+// carriageways the tiles lack are drawn by tile-street.js; light, sky
+// and water by tile-look.js.
 // Tile frame = raw frame (x=E-835625, z=817700-N; manifest bounds
 // match the 4B+4D column), so the tile group takes the same
 // -modelCenter offset as the city model. Map data: HKSAR Lands
 // Department 3D-BIT00 via CSDI (credit line already in index.html).
 import * as THREE from 'three';
-import { scene, loader, params, isMobile, liteProfile, setCityVisible, expandPlayableBounds, setTileCollisionBoxes } from './engine.js';
-import { model, modelCenter, charPos, fetchJsonWithTimeout } from './state.js';
+import { outdoor, loader, renderer, isMobile, liteProfile, setCityVisible, expandPlayableBounds, lightHooks } from './engine.js';
+import { model, modelCenter, charPos } from './state.js';
 import { R2_BASE } from './config.js';
+import { setFerryWater } from './world.js';
+import { groundData, sceneOf } from './tile-ground.js';
 import { disposeGroup } from './dispose.js';
+import { patchCity } from './tile-look.js';
+import { updateFarSun } from './tile-sun.js';
+import { buildStreet, dropStreet, chunkTile, buildInfraDecks, setLampNight, streetStats, extractWalls, surveyTile } from './tile-street.js';
 
 const TILES = {
   '4B': { file: '4b-atlas4096-etc1s.glb', bytes: 26140740, rect: [-375, -300, 375, 300] },
@@ -40,11 +44,15 @@ const NEIGHBORS = {
   '25C': ['5A', '25D', '24D'], '24D': ['4B', '25C'],
 };
 // P0-3: lite 1/2 縮載入半徑（120→90→60m），卸載保持 80m 遲滯帶。
-const LOAD_R = liteProfile ? liteProfile.tileLoadRadius : 120, UNLOAD_R = LOAD_R + 80, PIN_R = UNLOAD_R + 120;
+// Desktop looks further ahead (240 m), so the next block is standing before
+// it comes into view down a street.
+const LOAD_R = liteProfile ? liteProfile.tileLoadRadius : isMobile ? 120 : 240, UNLOAD_R = LOAD_R + 80, PIN_R = UNLOAD_R + 120;
 const distToRect = (x, z, [x0, z0, x1, z1]) =>
   Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
 
 const resident = new Map(); // name -> THREE.Group
+let cityVersion = 0; // bumped on every load / unload, so the long-range shadow knows to redraw
+export function updateCityShadow() { updateFarSun(cityVersion); }
 const loading = new Set();
 // #272: cap concurrent tile downloads at 2 (nearest first) so a
 // boundary crossing cannot fire every want tile at once; failed
@@ -173,45 +181,31 @@ async function loadTile(name) {
     root.traverse((o) => {
       if (!o.isMesh) return;
       o.castShadow = true; o.receiveShadow = true;
-      // Blank podium/side walls in the source tiles are untextured
-      // near-white and blow out at street level (2026-12-22 phone
-      // shot). Materials are already double-sided, so this is not
-      // backface culling: grade tile materials warm-grey and cut
-      // env reflection so blank walls read as concrete. Textured
-      // facades darken slightly too, acceptable trial-wide.
       for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
         if (!m || m.userData.tileGraded) continue;
         m.userData.tileGraded = true;
-        // Textured facades were reading near-black in the 2026-12-23
-        // browser test while untextured podium walls still blow out:
-        // grade by texture presence instead of one blanket cut.
+        // Untextured podium walls are near-white and blow out at street
+        // level; photo facades only lose a touch of exposure.
         const textured = !!m.map;
         if (m.color) m.color.multiply(new (m.color.constructor)(
-          ...(textured ? [0.94, 0.93, 0.91] : [0.78, 0.76, 0.72])));
-        if ('envMapIntensity' in m) m.envMapIntensity = textured ? 0.8 : 0.45;
+          ...(textured ? [0.94, 0.93, 0.91] : [0.52, 0.50, 0.47])));
+        if ('envMapIntensity' in m) m.envMapIntensity = 1;
         if ('roughness' in m) m.roughness = Math.max(m.roughness ?? 1, 0.92);
+        // The KTX2 atlases ship all 13 mip levels. Phones used to strip
+        // them (LinearFilter): no memory saved -- the levels upload
+        // anyway -- but facades shimmered and looked grainy far away.
+        if (m.map) {
+          m.map.anisotropy = Math.min(isMobile ? 2 : 8, renderer.capabilities.getMaxAnisotropy());
+          m.map.needsUpdate = true;
+        }
+        patchCity(m);
       }
     });
-    if (isMobile) { // same no-mipmap strip as the city load (iOS memory)
-      const seen = new Set();
-      root.traverse((o) => {
-        if (!o.isMesh) return;
-        for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
-          if (!m) continue;
-          for (const k of Object.keys(m)) {
-            const v = m[k];
-            if (v && v.isTexture && !seen.has(v)) {
-              seen.add(v);
-              v.minFilter = THREE.LinearFilter;
-              v.generateMipmaps = false;
-              v.needsUpdate = true;
-            }
-          }
-        }
-      });
-    }
-    scene.add(root);
-    resident.set(name, root);
+    const survey = surveyTile(root, TILES[name].rect), walls = extractWalls(root);
+    chunkTile(root, survey); survey.heights = null;
+    outdoor.add(root);
+    resident.set(name, root); cityVersion++;
+    buildStreet(name, TILES[name].rect, walls, survey);
     retry.delete(name);
     loadEvents++;
   } catch (err) {
@@ -221,6 +215,11 @@ async function loadTile(name) {
     const delay = Math.min(2000 * 2 ** (attempts - 1), 30000);
     retry.set(name, { attempts, nextAt: Date.now() + delay });
     console.warn('[tiles] load failed', name, 'retry in', delay, 'ms', err);
+    // Nothing on screen after three tries: the two-tile city is better
+    // than an empty street. One reload, recorded in the URL.
+    if (attempts >= 3 && !resident.size) {
+      const u = new URL(location.href); u.searchParams.set('tiles', '0'); location.replace(u);
+    }
   } finally {
     loading.delete(name);
     pumpQueue();
@@ -230,7 +229,8 @@ async function loadTile(name) {
 function unloadTile(name) {
   const obj = resident.get(name);
   if (!obj) return;
-  scene.remove(obj);
+  outdoor.remove(obj);
+  dropStreet(name); cityVersion++;
   disposeGroup(obj);
   resident.delete(name);
   unloadEvents++;
@@ -239,53 +239,8 @@ function unloadTile(name) {
 
 // Playable area = ten-tile union (raw x -375..2625, z -900..900),
 // margin 15m like the city bounds. South-east cells under 5B/1A
-// have no tiles (water); ground height clamps to the hidden-city
-// heightfield edge there -- trial limitation.
+// have no tiles: open harbour, closed off by the wall mask.
 const PLAYABLE_RAW = { minX: -360, maxX: 2610, minZ: -885, maxZ: 885 };
-let aabbLoaded = false, aabbRetryAt = 0, groundBase = null;
-function ensureGroundBase() {
-  if (groundBase) return;
-  // GENERIC ground has decimate holes (sky-through at street level,
-  // worst east of the old city where no terrain mesh covers). A
-  // base plane under the ten-tile union fills the holes; tile
-  // roads/ground sit above it.
-  groundBase = new THREE.Mesh(
-    new THREE.PlaneGeometry(3000, 1800),
-    new THREE.MeshStandardMaterial({ color: 0x4a5a5e, roughness: 1 }));
-  groundBase.rotation.x = -Math.PI / 2;
-  groundBase.position.set(1125 - modelCenter.x,
-    (model ? model.position.y : 0) + 1.5, -modelCenter.z);
-  groundBase.receiveShadow = true;
-  scene.add(groundBase);
-}
-function loadTileCollision() {
-  if (aabbLoaded || Date.now() < aabbRetryAt) return;
-  aabbLoaded = true;
-  // Timeout + !ok (via helper): a stalled/404 AABB fetch must fail
-  // into the catch below instead of hanging with aabbLoaded stuck
-  // true (collision silently off for the whole trial session).
-  fetchJsonWithTimeout('./tiles-aabb.json').then((j) => {
-    const out = [];
-    for (const b of j.boxes) {
-      // Ground-band boxes only; skip >150m complex AABBs whose box
-      // would block streets through the complex (footGrid still
-      // covers the old city area precisely).
-      if (b[1] > 8 || b[3] - b[0] > 150 || b[5] - b[2] > 150) continue;
-      out.push(b[0] - modelCenter.x, b[1], b[2] - modelCenter.z,
-        b[3] - modelCenter.x, b[4], b[5] - modelCenter.z);
-    }
-    setTileCollisionBoxes(new Float32Array(out));
-    window.__tilesCollisionBoxes = out.length / 6;
-  }).catch((e) => {
-    console.warn('[tiles] aabb load failed', e);
-    // step() runs every 500ms: back off before retrying so a dead
-    // endpoint is not hammered, but do retry -- one transient
-    // failure must not disable tile collision for the session.
-    aabbLoaded = false;
-    aabbRetryAt = Date.now() + 15000;
-  });
-}
-
 // One streaming evaluation at the player's raw-frame position.
 function step() {
   setCityVisible(false); // atlas/silhouette may land after us; keep hiding
@@ -293,8 +248,6 @@ function step() {
     minX: PLAYABLE_RAW.minX - modelCenter.x, maxX: PLAYABLE_RAW.maxX - modelCenter.x,
     minZ: PLAYABLE_RAW.minZ - modelCenter.z, maxZ: PLAYABLE_RAW.maxZ - modelCenter.z,
   });
-  loadTileCollision();
-  ensureGroundBase();
   const x = charPos.x + modelCenter.x, z = charPos.z + modelCenter.z;
   const want = new Set(), pinned = new Set();
   const wantByDist = [];
@@ -326,12 +279,16 @@ function step() {
   updateOverlay();
 }
 
-export function initTiles() {
-  if (params.get('tiles') !== '1') return;
+export function initTiles(active) {
+  if (!active) return;
   buildOverlay();
-  // Wait for the city terrain: modelCenter/spawn/ground come from
-  // that load, and starting tile decodes beside it would compete
-  // for the same CPU/memory budget (same rule as ?tile5a=1).
+  // The tiles ship in one texture quality: the Lite/Full switch only
+  // drives the two-tile map, so it would be a dead button here.
+  const q = document.getElementById('set-quality');
+  if (q) { q.style.display = 'none'; if (q.nextElementSibling) q.nextElementSibling.textContent = '十磚城市只有一檔貼圖，依裝置自動調整細節。網址加 ?tiles=0 可回到舊地圖。'; }
+  lightHooks.push((dayness) => setLampNight(1 - dayness));
+  // Wait for terrain-only.glb: modelCenter, spawn and the 4B/4D
+  // flyover mesh come from it.
   const t0 = performance.now();
   const timer = setInterval(() => {
     if (!model) {
@@ -340,13 +297,17 @@ export function initTiles() {
     }
     clearInterval(timer);
     setCityVisible(false);
+    setFerryWater(sceneOf(0, groundData().seaY, 0)[1], 75);
     step();
     setInterval(step, 500);
+    setTimeout(() => { try { buildInfraDecks(); } catch (e) { console.warn('[tiles] flyovers', e); } }, 300);
     window.__tiles = {
       get resident() { return [...resident.keys()].sort(); },
+      get settled() { return currentWant.size > 0 && !loading.size && [...currentWant].every((n) => resident.has(n)); },
       get loadEvents() { return loadEvents; },
       get unloadEvents() { return unloadEvents; },
       get residentMB() { return +(residentBytes() / 1048576).toFixed(2); },
+      get street() { return streetStats(); },
     };
-  }, 500);
+  }, 200);
 }

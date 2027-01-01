@@ -17,6 +17,9 @@ let enabled = true;
 try { enabled = localStorage.getItem(SOUND_KEY) !== '0'; } catch (e) { /* private mode */ }
 
 export function isSoundEnabled() { return enabled; }
+// For tile-sound.js: the running context and the muted/unmuted master
+// bus, or null before the first gesture.
+export function audioBus() { return enabled && ctx && master && ctx.state === 'running' ? { ctx, master } : null; }
 export function setSoundEnabled(v) {
   enabled = !!v;
   try { localStorage.setItem(SOUND_KEY, enabled ? '1' : '0'); } catch (e) { /* ignore */ }
