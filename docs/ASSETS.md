@@ -21,8 +21,12 @@ yet — treat them as not reusable until verified.
 | Townplace models, textures, props | repo / generated in code | Made by this project (procedural) | CC BY-SA 4.0 for assets, MIT for code | yes, share-alike for assets |
 | AllWeatherJS weather subset (`tst/vendor/allweatherjs/`, 32 files) | repo | AllWeatherJS by Max Liebscher, pin commit `8e715ff` | MIT (see `tst/vendor/allweatherjs/LICENSE`); peer three >=0.185.1 <0.188 | yes under MIT |
 | Sound | generated in code (WebAudio, no audio files) | Made by this project | MIT (code) | yes |
-| Fonts | system font stack, no font files shipped | — | — | — |
+| Fonts (all except Littoral) | system font stack, no font files shipped | — | — | — |
 | OSM road centrelines (`tst/osm-full.json` full map + `tst/osm-4d.json` tile 4D; road names, junction graph, lane dashes and minimap; road ribbons only with `?tiles=0`; `?osmroad=0` / `?minimap=0` roll back) | repo (`tst/`) | OpenStreetMap contributors, via OSM API extract; converted to the demo raw frame by `tools/osm-road/build_osm_tile.py` | [ODbL 1.0](https://www.openstreetmap.org/copyright); attribution shown in-demo under the CSDI credit (road ribbons) and inside the minimap box | yes under ODbL with attribution; derivative-database obligations for wider redistribution not yet assessed |
+| Littoral drive route, building boxes, shore distance (`littoral/data/route.json`) | repo (`littoral/`) | OpenStreetMap contributors, via Overpass API on 2027-01-01; baked by `tools/littoral-route/build_route.py`. Road heights, trees, lamps, overpasses and sign positions are synthetic, not survey data | [ODbL 1.0](https://www.openstreetmap.org/copyright); attribution shown on the title and pause screens | yes under ODbL with attribution |
+| Littoral van, traffic, signs, textures, sound | generated in code (`littoral/js/`) | Made by this project (procedural; no real brands, liveries or photographs) | MIT (code) | yes |
+| Rapier physics (`@dimforge/rapier3d-compat` 0.21.0, Littoral only) | jsDelivr CDN, not in repo | Dimforge | Apache-2.0 | yes under Apache-2.0 |
+| Noto Sans HK, JetBrains Mono (Littoral only) | Google Fonts CDN, not in repo | Google / JetBrains | SIL OFL 1.1 | yes under OFL |
 | Train times | live API at runtime | MTR Next Train API via DATA.GOV.HK | [DATA.GOV.HK terms](https://data.gov.hk/tc/terms-and-conditions) | n/a (live data) |
 | Homepage OG image | R2 | Made by this project | CC BY-SA 4.0 | yes, share-alike |
 
