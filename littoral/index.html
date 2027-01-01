@@ -4,40 +4,84 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Littoral 岸川 — A Mari Usque Ad Mare</title>
-<meta name="description" content="Littoral 岸川：The Road Trip。A Mari Usque Ad Mare。先乘船離島，再開車上路。">
+<meta name="description" content="Littoral 岸川 V0.1：凌晨的 9 號幹線，從沙田開往大埔的 10.4 公里夜路。A Mari Usque Ad Mare。">
+<meta name="theme-color" content="#07090e">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Littoral 岸川">
 <meta property="og:description" content="The Road Trip — A Mari Usque Ad Mare">
 <meta property="og:url" content="https://kttcat.github.io/ProjectGO/littoral/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='48' font-size='44'%3E🌅%3C/text%3E%3C/svg%3E">
-<style>
-*{box-sizing:border-box}html{background:#232035}body{margin:0;min-height:100svh;font-family:"Jost","Noto Sans TC",sans-serif;color:#f3eee8;background:linear-gradient(180deg,#232035 0%,#4f4a66 58%,#c48287 100%)}
-main{max-width:760px;margin:0 auto;padding:clamp(40px,9vw,88px) 24px 48px}
-.kicker{font-size:12px;font-weight:700;letter-spacing:.24em;text-transform:uppercase;color:#e8c9cc}
-h1{font-family:"Noto Serif TC",serif;font-size:clamp(42px,9vw,72px);line-height:1.1;margin:14px 0 10px}
-.tagline{font-size:clamp(17px,3.5vw,22px);letter-spacing:.14em;text-transform:uppercase;margin:0 0 28px}
-p{font-size:17px;line-height:1.8;max-width:38em}
-.route{display:flex;flex-wrap:wrap;gap:10px;margin:30px 0;padding:0;list-style:none}
-.route li{border:1px solid rgba(243,238,232,.55);border-radius:999px;padding:8px 14px;font-size:14px}
-a{color:inherit}.links{display:flex;flex-wrap:wrap;gap:18px;margin-top:34px;font-size:13px;letter-spacing:.16em;text-transform:uppercase}
-.links a{text-decoration:none;border-bottom:1px solid #e8c9cc;padding-bottom:3px}
-.links a:focus-visible{outline:2px solid #fff;outline-offset:4px}
-</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Noto+Sans+HK:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+    "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+    "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+    "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+  }
+}
+</script>
 </head>
-<body>
-<main>
-<p class="kicker">🌅 The Road Trip · 新項目</p>
-<h1>Littoral 岸川</h1>
-<p class="tagline">A Mari Usque Ad Mare</p>
-<p>故事接 Townplace 災後：小人離開島嶼，先乘船、後開車，展開一段由海到陸的路程。乘船段自動航行、放置探索；開車段親自駕駛紅 Van 沿固定路線行駛。船與車共用同一片凌晨天空。</p>
-<ul class="route" aria-label="旅程">
-<li>🏡 Townplace 災後</li><li>⛵ 乘船離島</li><li>🚐 紅 Van 上路</li>
-</ul>
-<p>入口先行建立，玩法製作中。</p>
-<nav class="links" aria-label="連結">
-<a href="../">← ProjectGO 首頁</a>
-<a href="https://github.com/kttcat/ProjectGO/issues/383">#383 項目規格</a>
-</nav>
+<body data-phase="loading">
+<div id="view"></div>
+
+<div id="tape" aria-hidden="true">
+  <p class="rec"><i></i>REC</p>
+  <p class="power"><span id="battery">87%</span><span class="cell"><i id="level"></i></span></p>
+  <p id="stamp">1997/07/01 03:59:59:00</p>
+  <p class="unit">LITTORAL CAM 01</p>
+</div>
+
+<main id="title" class="sheet">
+  <h1>岸川 <span lang="en">Littoral</span></h1>
+  <p class="tagline" lang="la">A Mari Usque Ad Mare</p>
+  <p>凌晨，9 號幹線。從沙田開到大埔海邊，10.4 公里。</p>
+  <button id="go" type="button"><span class="when-ready">上路</span><span class="when-loading">正在鋪路</span></button>
+  <p id="fault" role="alert" hidden></p>
+  <dl class="keys">
+    <div><dt>W S</dt><dd>油門、煞車</dd></div>
+    <div><dt>A D</dt><dd>轉向</dd></div>
+    <div><dt>Space</dt><dd>手煞車</dd></div>
+    <div><dt>C</dt><dd>換鏡頭</dd></div>
+    <div><dt>R</dt><dd>回到車道</dd></div>
+    <div><dt>Esc</dt><dd>暫停</dd></div>
+  </dl>
+  <p class="touch-only">左手轉向，右手油門和煞車。</p>
+  <nav aria-label="連結"><a href="../">ProjectGO 首頁</a><a href="https://github.com/kttcat/ProjectGO/issues/383">項目規格 #383</a><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></nav>
 </main>
+
+<section id="pause" class="sheet" aria-label="暫停">
+  <h2>停在路肩</h2>
+  <div class="row"><button id="resume" type="button">繼續開</button><button id="mute" type="button" aria-pressed="false">關聲音</button><button id="cam" type="button">換鏡頭</button></div>
+  <nav aria-label="離開"><a href="../">ProjectGO 首頁</a><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></nav>
+</section>
+
+<section id="end" class="sheet" aria-label="終點">
+  <h2>元洲仔，天快亮了</h2>
+  <div class="row"><button id="again" type="button">再開一次</button></div>
+</section>
+
+<div id="pads">
+  <div><button type="button" data-hold="left" aria-label="左轉">◀</button><button type="button" data-hold="right" aria-label="右轉">▶</button></div>
+  <div><button type="button" data-hold="brake" aria-label="煞車">煞</button><button type="button" data-hold="gas" aria-label="油門" class="gas">油</button></div>
+  <div class="top"><button type="button" id="cam2">鏡頭</button><button type="button" id="stop">暫停</button></div>
+</div>
+<pre id="debug" hidden></pre>
+
+<script type="module">
+const fail = (e) => {
+  console.error(e);
+  document.body.dataset.phase = 'failed';
+  const f = document.getElementById('fault');
+  f.hidden = false;
+  f.textContent = '載入失敗。請檢查網路後重新整理；瀏覽器需要支援 WebGPU 或 WebGL 2。';
+};
+import('./js/main.js?v=2027-01-01-littoral-v0.1').then((m) => m.boot()).catch(fail);
+</script>
 </body>
 </html>
