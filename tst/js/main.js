@@ -22,7 +22,7 @@ import {
   groundHeight, terrainHeight, roadHeight, collideFootprint,
   collideCar, clampCameraToBuildings, clampToBounds,
   resolvePlayerAABB, bounds, footGrid, camBoxes,
-  applyLighting, applySolarLighting, setNightMode, setShadows,
+  relight, applySolarLighting, setNightMode, setShadows,
   shadowsOn, shadowsUserSet, setShadowsUserSet, throttleLevel,
   updateFpsThrottle, setLastFps, setLastFrameMs, updateShadowFocus,
   roadCollisionState, camCollisionState, gpuName, ktx2DebugInfo, basePixelRatio,
@@ -211,7 +211,7 @@ async function boot() {
   });
   await stage('systems', () => {
   initWorld({ scene, clock, SPAWN_RAW, lampHeadDimMat,
-              groundHeight, applyLighting, applySolarLighting });
+              groundHeight, relight, applySolarLighting });
   initNpc({ scene, camera, clock, SPAWN_RAW, groundHeight, showToast,
             getBryce: () => bryce, getSleepState: () => sleepState });
   initVehicles({ scene, camera, loader, charGroup, SPAWN_RAW, WARDROBE_RANGE, clock, clock,

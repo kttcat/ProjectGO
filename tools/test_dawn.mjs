@@ -15,5 +15,9 @@ for (const [q, want] of cases) { const got = parse(get(q)); if (got !== want) { 
 // Negative control: the rule this replaced fell back to dawn for ?dawn=0.
 const old = (raw) => (raw === null ? null : Math.min(-3, Math.max(-6, raw === '1' ? -4.5 : parseFloat(raw) || -4.5)));
 if (!cases.some(([q, want]) => old(get(q)) !== want)) { bad++; console.log('FAIL: the old fallback rule passes these cases, so they prove nothing'); }
+// The held light must survive the lamps arriving late: world.js used to
+// re-light with night-or-day only, which turned the lock into plain night.
+const world = fs.readFileSync(root + 'tst/js/world.js', 'utf8');
+if (/applyLighting\(\s*nightMode/.test(world) || !/\brelight\(\)/.test(world)) { bad++; console.log('FAIL: world.js re-lights with night/day only, which overrides ?dawn='); }
 console.log(bad ? `dawn flag tests: ${bad} FAIL` : `dawn flag tests: all ${cases.length} pass`);
 process.exit(bad ? 1 : 0);

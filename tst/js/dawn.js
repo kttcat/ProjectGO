@@ -32,11 +32,11 @@ let look = null;
 export function dawnLook(dayness) { // the ten-tile palette row, only while the lock holds
   if (el === null || dayness !== DAWN_DAYNESS) return null;
   return (look ||= {
-    night: mix(0.66, 0.42), // lamps and windows
+    night: mix(0.90, 0.66), // lamps and windows
     sky: { zen: col(0x1a2750, 0x35528c), mid: col(0x4b4a74, 0x8a7f9c), hor: col(0xa0707a, 0xe7a886), sun: col(0xff8450, 0xffa668), cloud: col(0x8d6a80, 0xf0b8a0), shade: col(0x2c3355, 0x5d6285) },
     dir: new THREE.Vector3(0.94, 0.10, 0.34).normalize(), // glow low in the east, over Hung Hom
-    hemi: mix(0.62, 0.95), hemiSky: col(0x7482b4, 0xb4b6d2), hemiGround: col(0x4a3f48, 0x7a6660),
-    sun: mix(0.30, 1.05), sunColor: col(0xff9a6a, 0xffb27c), envI: mix(0.85, 1.0), exposure: mix(1.20, 1.08), fogNear: 40, fogFar: mix(520, 620),
+    hemi: mix(0.11, 0.24), hemiSky: col(0x7482b4, 0xb4b6d2), hemiGround: col(0x4a3f48, 0x7a6660),
+    sun: mix(0.16, 0.55), sunColor: col(0xff9a6a, 0xffb27c), envI: mix(0.17, 0.31), exposure: mix(1.04, 1.0), fogNear: 40, fogFar: mix(520, 620),
   });
 }
 

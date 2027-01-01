@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import {
   model, modelSize, modelCenter, charPos, charYaw, moving,
-  carState, bikeState, nightMode, lightingAuto, sunTimes, raycastTargets,
+  carState, bikeState, lightingAuto, sunTimes, raycastTargets,
 } from './state.js';
 import { Baker, BAKER_ENABLED } from './baker.js';
 import { disposeGroup } from './dispose.js';
@@ -20,10 +20,10 @@ import { makeBlobShadow } from './grounding.js';
 
 // Injected by main.js (see initWorld call there, before animate()).
 let scene, clock, SPAWN_RAW, lampHeadDimMat;
-let groundHeight, applyLighting, applySolarLighting;
+let groundHeight, relight, applySolarLighting;
 export function initWorld(deps) {
   ({ scene, clock, SPAWN_RAW, lampHeadDimMat,
-     groundHeight, applyLighting, applySolarLighting } = deps);
+     groundHeight, relight, applySolarLighting } = deps);
 }
 
 // Plaza lamp lights/heads: created by createLamps() below, read by
@@ -382,7 +382,7 @@ export function createLamps() {
   // lamps must match the current light state right away (the solar
   // fetch may already have applied night before the map finished)
   if (lightingAuto && sunTimes) applySolarLighting();
-  else applyLighting(nightMode ? 0 : 1);
+  else relight(); // whatever is set now: day, night or the ?dawn= lock between them
 }
 
 // ---------- pier causeway deck (centreline same-source + causal wetness) ----------

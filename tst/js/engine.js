@@ -1990,6 +1990,8 @@ export function applyLighting(dayness) {
   for (const f of lightHooks) f(dayness, { hemi, sun });
 }
 
+export function relight() { applyLighting(lastDayness); } // new lamps or materials: same light again
+
 // Manual toggle: switches off auto lighting (the user asked for this
 // state explicitly); the auto toggle in settings turns it back on.
 export function setNightMode(on, manual = true) {
