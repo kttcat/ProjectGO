@@ -60,7 +60,7 @@ export function undeclaredSiblings(src, siblingNames) {
   const out = [];
   for (const n of siblingNames) {
     if (imported.has(n) || !code.includes(n)) continue;
-    const e = n.replace(/\$/g, '\\$');
+    const e = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     // a read or call: not `.n`, not the key in `n:`, unless it is `? n :`
     if (!new RegExp(`(?<![.\\w$]|\\.\\s)${e}(?![\\w$]|\\s*:)|(?:\\?|\\.\\.\\.)\\s*${e}\\b`).test(code)) continue;
     if (LOCAL(e).some((r) => new RegExp(r, 'm').test(code))) continue;
