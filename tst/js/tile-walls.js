@@ -13,6 +13,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { renderer, isMobile } from './engine.js';
 import { rawGround, rawSolid, rawShade, rawDeck, rawOf, sceneOf } from './tile-ground.js';
 import { lookUniforms, patchRaw } from './tile-look.js';
+import { definePool, fillPool } from './tile-batch.js';
 
 const H = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 // Landmarks keep their own photographed ground floor (raw-frame boxes).
@@ -189,14 +190,20 @@ function shopAssets() {
   if (shop) return shop;
   U.uSign.value = signTexture(); U.uBlade.value = bladeTexture(); U.uRoom.value = roomTexture(); U.uShow.value = displayTexture();
   const part = (g, k) => { g.setAttribute('aPart', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(k), 1)); return g; };
-  const box = (x0, x1, y0, y1, z0, z1, k) => part(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), k);
-  const glass = part(new THREE.PlaneGeometry(1, 3.5).translate(0, 1.2, 0.10), 0);
-  const bay = mergeGeometries([glass, box(-0.5, -0.462, -0.5, 3.96, -0.1, 0.34, 1), box(0.462, 0.5, -0.5, 3.96, -0.1, 0.34, 1), box(-0.462, 0.462, 2.92, 3.84, -0.1, 0.44, 2), box(-0.5, 0.5, 3.94, 4.06, -0.1, 1.45, 3)]);
-  const blade = mergeGeometries([box(-0.11, 0.11, 0, 3.3, 0.35, 1.35, 4), box(-0.03, 0.03, 0.25, 0.33, 0, 0.4, 1), box(-0.03, 0.03, 2.9, 2.98, 0, 0.4, 1)]);
+  // A box with only the faces somebody can see: f front, l/r sides, t top, b underside.
+  const box = (x0, x1, y0, y1, z0, z1, k, faces = 'flrtb') => { const X = x1 - x0, Y = y1 - y0, Z = z1 - z0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2, l = [];
+    for (const f of faces) l.push(f === 'f' ? new THREE.PlaneGeometry(X, Y).translate(cx, cy, z1) : f === 'k' ? new THREE.PlaneGeometry(X, Y).rotateY(Math.PI).translate(cx, cy, z0) : f === 'l' ? new THREE.PlaneGeometry(Z, Y).rotateY(-Math.PI / 2).translate(x0, cy, cz) : f === 'r' ? new THREE.PlaneGeometry(Z, Y).rotateY(Math.PI / 2).translate(x1, cy, cz) : f === 't' ? new THREE.PlaneGeometry(X, Z).rotateX(-Math.PI / 2).translate(cx, y1, cz) : new THREE.PlaneGeometry(X, Z).rotateX(Math.PI / 2).translate(cx, y0, cz));
+    return part(mergeGeometries(l), k); };
+  const glass = part(new THREE.PlaneGeometry(1, 3.5).translate(0, 1.2, 0.10), 0), G = {};
+  G.bay = mergeGeometries([glass, box(-0.5, -0.462, -0.5, 3.96, -0.1, 0.34, 1, 'flr'), box(0.462, 0.5, -0.5, 3.96, -0.1, 0.34, 1, 'flr'), box(-0.462, 0.462, 2.92, 3.84, -0.1, 0.44, 2, 'ftb'), box(-0.5, 0.5, 3.94, 4.06, -0.1, 1.45, 3)]);
+  G.bayLite = mergeGeometries([glass, box(-0.5, -0.462, -0.5, 3.96, -0.1, 0.34, 1, 'f'), box(0.462, 0.5, -0.5, 3.96, -0.1, 0.34, 1, 'f'), box(-0.462, 0.462, 2.92, 3.84, -0.1, 0.44, 2, 'fb')]);
+  G.blade = mergeGeometries([box(-0.11, 0.11, 0, 3.3, 0.35, 1.35, 4, 'flrb'), box(-0.03, 0.03, 0.25, 0.33, 0, 0.4, 1, 'lr'), box(-0.03, 0.03, 2.9, 2.98, 0, 0.4, 1, 'lr')]);
+  G.bladeLite = box(-0.11, 0.11, 0, 3.3, 0.35, 1.35, 4, 'flr');
   // Signboard reaching out over the road on a steel frame, and the big
   // first-floor board that restaurants put above their neighbours' shops.
-  const reach = mergeGeometries([box(-0.12, 0.12, 0, 1.15, 0.55, 3.15, 5), box(-0.035, 0.035, 1.15, 1.22, -0.05, 3.15, 1), box(-0.035, 0.035, -0.07, 0, -0.05, 3.15, 1), box(-0.03, 0.03, 0, 1.2, 0.48, 0.55, 1)]);
-  const wallBoard = mergeGeometries([box(-0.5, 0.5, 0, 1, 0.05, 0.30, 6)]);
+  G.reach = mergeGeometries([box(-0.12, 0.12, 0, 1.15, 0.55, 3.15, 5, 'flrb'), box(-0.035, 0.035, 1.15, 1.22, -0.05, 3.15, 1, 'lr'), box(-0.035, 0.035, -0.07, 0, -0.05, 3.15, 1, 'lrb'), box(-0.03, 0.03, 0, 1.2, 0.48, 0.55, 1, 'lr')]);
+  G.reachLite = box(-0.12, 0.12, 0, 1.15, 0.55, 3.15, 5, 'flr');
+  G.board = box(-0.5, 0.5, 0, 1, 0.05, 0.30, 6);
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, metalness: 0 });
   patchRaw(mat, 'shop', U, {
     vhead: `attribute float aPart, iSeed; flat varying float vPart, vSeed, vW; varying vec3 vL, vD, vLN; varying vec2 vQ;`,
@@ -263,7 +270,9 @@ function shopAssets() {
     rough: `roughnessFactor = mix(roughnessFactor, 0.05, shGlass);`,
     glow: `totalEmissiveRadiance += shGlow * mix(1.0, 0.80, shGlass);`,
   });
-  return (shop = { bay, blade, reach, wallBoard, mat });
+  definePool('bay', G.bay, mat, { far: 380, swap: 60, lite: G.bayLite, near: 26, seed: 'iSeed' }); definePool('blade', G.blade, mat, { far: 380, swap: 70, lite: G.bladeLite, near: 30, seed: 'iSeed' });
+  definePool('reach', G.reach, mat, { far: 380, swap: 70, lite: G.reachLite, near: 32, seed: 'iSeed' }); definePool('board', G.board, mat, { far: 380, seed: 'iSeed' });
+  return (shop = { mat });
 }
 
 // What sticks out of the walls above the shops: window air-conditioners
@@ -300,8 +309,8 @@ function buildRelief(walls, sideOf, indoors, road, rect) {
 
 // Bays for one tile. Returns the meshes and the wall list the dressing
 // pass can reuse.
-export function buildFrontage(rect, { walls, indoors, covered, front }) {
-  const S = shopAssets(), group = new THREE.Group(), bays = [], blades = [], reaches = [], boards = [], grid = new Map();
+export function buildFrontage(rect, { walls, indoors, covered, front }, owner) {
+  shopAssets(); const bays = [], blades = [], reaches = [], boards = [], grid = new Map();
   const near = (x, z, tx, tz, wd, ox, oz) => { // an accepted bay on this wall, or a parallel one just in front of it
     const i = Math.floor(x / 6), j = Math.floor(z / 6);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of grid.get((i + a) + ':' + (j + b)) || []) {
@@ -353,15 +362,6 @@ export function buildFrontage(rect, { walls, indoors, covered, front }) {
       blades.push({ x: x + tx * e, y: lo + y, z: z + tz * e, yaw, w: 1, sy, seed: H(seed, t + 1) }); }
   }
   const relief = buildRelief(walls, sideOf, indoors, road, rect);
-  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), Yx = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3();
-  const put = (geo, list) => {
-    const by = new Map(); for (const t of list) { const k = Math.floor(t.x / 190) + ':' + Math.floor(t.z / 190); if (!by.has(k)) by.set(k, []); by.get(k).push(t); }
-    for (const l of by.values()) {
-      const g = geo.clone(); g.setAttribute('iSeed', new THREE.InstancedBufferAttribute(Float32Array.from(l, (t) => t.seed), 1));
-      const m = new THREE.InstancedMesh(g, S.mat, l.length); l.forEach((t, i) => m.setMatrixAt(i, M.compose(p.set(...sceneOf(t.x, t.y, t.z)), q.setFromAxisAngle(Yx, t.yaw), s.set(t.w, t.sy, 1))));
-      m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); m.userData.ownGeo = true; m.userData.far = 330; group.add(m);
-    }
-  };
-  put(S.bay, bays); put(S.blade, blades); put(S.reach, reaches); put(S.wallBoard, boards);
-  return { group, bays, relief, stats: { bays: bays.length, blades: blades.length + reaches.length + boards.length, acs: relief.ac.length, scaffolds: relief.scaffolds } };
+  for (const [k, l] of [['bay', bays], ['blade', blades], ['reach', reaches], ['board', boards]]) fillPool(k, owner, l.map((t) => { const [x, y, z] = sceneOf(t.x, t.y, t.z); return { x, y, z, yaw: t.yaw, sx: t.w, sy: t.sy, sz: 1, seed: t.seed }; }));
+  return { bays, relief, stats: { bays: bays.length, blades: blades.length + reaches.length + boards.length, acs: relief.ac.length, scaffolds: relief.scaffolds } };
 }

@@ -36,8 +36,8 @@ import {
   resetBryceAttempts, applyRideLean, applyRideIK, playLoco,
   playOneShot, updateWalk,
 } from './player.js';
-import { initWorld, updateFerry, updatePet, setPetLook } from './world.js';
-import { initNpc, updateNpcs, nearestTalkNpc, talkToNpc } from './npc.js';
+import { initWorld, updateFerry, updatePet, setPetLook, setRigidMerge } from './world.js';
+import { initNpc, updateNpcs, nearestTalkNpc, talkToNpc, npcs, setNpcReach } from './npc.js';
 import { initVehicles, sleepState, setPropLooks } from './vehicles.js';
 import {
   initRoom, WARDROBE_RANGE, inRoom, roomBed, roomWardrobe, openDressUp,
@@ -48,12 +48,13 @@ import { initTile5a } from './tile5a.js';
 import { initTiles, updateCityShadow } from './tiles.js';
 import { loadTileGround, surface, footGridAdapter } from './tile-ground.js';
 import { initLook, updateLook } from './tile-look.js';
-import { updatePeople } from './tile-people.js';
+import { updatePeople, setStandins } from './tile-people.js';
 import { updateTraffic } from './tile-traffic.js';
 import { updateTileSound } from './tile-sound.js';
 import { dressStall, dressCar, dressBed, dressDog } from './tile-props.js';
 import { postOn, renderPost, dropPost } from './tile-post.js';
-import { updateStreetLod } from './tile-street.js';
+import { updateBatches } from './tile-batch.js';
+import { mergeRigid } from './batch-kit.js';
 import { initSubway, updateSubway } from './tile-subway.js';
 import { initOsmRoad } from './osm-road.js';
 import { initMinimap } from './minimap.js';
@@ -125,7 +126,7 @@ function animate() {
   updateLook(dt); // sky / water clock
   updatePeople(); // nearest pedestrians
   if (tilesActive) { updateTraffic(dt); updateCityShadow(); updateTileSound(dt); } // moving cars and buses; building shadow past 60 m
-  updateStreetLod(); // far furniture off
+  if (tilesActive) updateBatches(); // what the lens can see, at what detail
   updateWeather(dt); // no-op unless ?weather=rain|cloudy
   if (dynres) {
     dynres.setCap(throttleLevel >= 1 ? 1 : Infinity);
@@ -265,7 +266,7 @@ async function boot() {
   await stage('entry', async () => {
   // 十磚預設開：先拿到地面／碰撞資料再進場；失敗或 ?tiles=0 走舊兩磚。
   const tiles = tilesWanted() && await loadTileGround();
-  if (tiles) { tilesActive = true; setSurfaceProvider(surface, footGridAdapter()); initLook(); initSubway(); setPetLook(dressDog); setPropLooks({ stall: dressStall, car: dressCar, bed: dressBed }); }
+  if (tiles) { tilesActive = true; setSurfaceProvider(surface, footGridAdapter()); initLook(); initSubway(); setPetLook(dressDog); setRigidMerge(mergeRigid); setNpcReach(22); setStandins(() => npcs.map((n) => n.group)); setPropLooks({ stall: dressStall, car: dressCar, bed: dressBed, bike: mergeRigid }); }
   // 路面列車是舊兩磚版的示意，十磚寫實版不放在梳士巴利道上。
   if (!tiles) initTrain({ scene, groundHeight });
   startEntry();

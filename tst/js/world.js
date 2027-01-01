@@ -103,6 +103,7 @@ export function createFerry() {
   wake.visible = false;
   scene.add(wake);
   const sz = modelSize.z;
+  if (rigid) { rigid(g, [], { roughness: 0.55, metalness: 0.05 }); g.traverse((o) => { o.castShadow = false; }); } // out on the water: nothing near it to shade
   ferry = {
     group: g, wake, wakeMat, x: 270, zTST: sz / 2 - 280, zCEN: sz / 2 + 660,
     s: 0, dir: 1, dwell: 3, yaw: 0
@@ -170,7 +171,8 @@ let pet = null; // { group, yaw, legs: {fl,fr,rl,rr}, ears: {l,r}, tail, phase, 
 let _petPrevPlayer = new THREE.Vector3(); // for estimating player speed
 let _petPlayerSpeed = 0; // smoothed player horizontal speed, m/s
 
-let petLook = null;
+let petLook = null, rigid = null;
+export function setRigidMerge(fn) { rigid = fn; } // fn(group): many small meshes -> one
 export function setPetLook(fn) { petLook = fn; }
 export function createPet() {
   if (pet) { scene.remove(pet.group); disposeGroup(pet.group); pet = null; }

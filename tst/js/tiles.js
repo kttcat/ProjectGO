@@ -202,10 +202,11 @@ async function loadTile(name) {
       }
     });
     const survey = surveyTile(root, TILES[name].rect), walls = extractWalls(root);
-    chunkTile(root, survey); survey.heights = null;
+    const city = await chunkTile(root, survey, () => currentWant.has(name)); survey.heights = null;
+    if (!city) { disposeGroup(root); return; } // left the area while it was being merged
     outdoor.add(root);
     resident.set(name, root); cityVersion++;
-    buildStreet(name, TILES[name].rect, walls, survey);
+    buildStreet(name, TILES[name].rect, walls, survey).then(() => { cityVersion++; }); // bridges cast too
     retry.delete(name);
     loadEvents++;
   } catch (err) {
@@ -231,6 +232,7 @@ function unloadTile(name) {
   if (!obj) return;
   outdoor.remove(obj);
   dropStreet(name); cityVersion++;
+  obj.traverse((o) => { if (o.userData.free) o.userData.free(); });
   disposeGroup(obj);
   resident.delete(name);
   unloadEvents++;

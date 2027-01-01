@@ -6,6 +6,7 @@
 // leave (tile-ground.js updateUnder). Built once, drawn only while the
 // player is below; the whole city is switched off for that time.
 import * as THREE from 'three';
+import { SUN_LAYER } from './tile-sun.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { scene, outdoor } from './engine.js';
 import { charPos } from './state.js';
@@ -114,16 +115,17 @@ function signTexture() {
 }
 function buildKiosks(heads) {
   kiosks = new THREE.Group(); kiosks.name = 'subway-entrances';
-  const solid = [], dark = [], metal = [], sign = new THREE.MeshStandardMaterial({ map: signTexture(), roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0.25 }); sign.emissiveMap = sign.map;
+  const solid = [], dark = [], metal = [], plates = [], sign = new THREE.MeshStandardMaterial({ map: signTexture(), roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0.25 }); sign.emissiveMap = sign.map;
   for (const h of heads) {
     const gy = rawGround(h.x, h.z), yaw = Math.atan2(h.ux, h.uz), W = SUB_HALF, LEN = 4.6; // u points out of the stair
     const add = (list, o, up, back, sx, sy, sz) => { const b = new THREE.BoxGeometry(sx, sy, sz); b.rotateY(yaw); b.translate(...sceneOf(h.x - h.ux * back - h.uz * o, gy + up, h.z - h.uz * back + h.ux * o)); list.push(b); };
     add(dark, 0, 0.03, LEN / 2 + 0.35, W * 2 - 0.1, 0.02, LEN - 0.5);
     for (const s of [1, -1]) { add(solid, s * W, 0.55, LEN / 2, 0.16, 1.1, LEN); add(metal, s * W, 1.9, 0.25, 0.1, 1.7, 0.1); add(metal, s * W, 1.9, LEN - 0.2, 0.1, 1.7, 0.1); }
     add(solid, 0, 1.35, LEN, W * 2, 2.7, 0.16); add(metal, 0, 2.78, LEN / 2 - 0.2, W * 2 + 0.7, 0.12, LEN + 0.9);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), sign); m.position.set(...sceneOf(h.x + h.ux * 0.28, gy + 2.45, h.z + h.uz * 0.28)); m.rotation.y = yaw; kiosks.add(m);
+    plates.push(new THREE.PlaneGeometry(2.4, 0.6).rotateY(yaw).translate(...sceneOf(h.x + h.ux * 0.28, gy + 2.45, h.z + h.uz * 0.28)));
   }
-  const mk = (l, o) => { if (l.length) { const m = new THREE.Mesh(mergeGeometries(l), patchProp(new THREE.MeshStandardMaterial(o))); m.castShadow = m.receiveShadow = true; kiosks.add(m); } };
+  if (plates.length) kiosks.add(new THREE.Mesh(mergeGeometries(plates), sign));
+  const mk = (l, o) => { if (l.length) { const m = new THREE.Mesh(mergeGeometries(l), patchProp(new THREE.MeshStandardMaterial(o))); m.receiveShadow = true; m.layers.enable(SUN_LAYER); kiosks.add(m); } };
   mk(solid, { color: 0x8f8b82, roughness: 0.85 }); mk(metal, { color: 0x59636a, roughness: 0.45, metalness: 0.5 }); mk(dark, { color: 0x0b0c0d, roughness: 1 });
   outdoor.add(kiosks);
 }

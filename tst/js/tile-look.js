@@ -18,7 +18,7 @@ export const LOOK_ON = params.get('look') !== '0';
 const U = { // shared by every patched material
   uShade: { value: null }, uGroundY: { value: null }, uNoise: { value: null }, uPave: { value: null },
   uOrg: { value: new THREE.Vector4() }, uNight: { value: 0 }, uTime: { value: 0 },
-  uFar: { value: null }, uFarM: { value: new THREE.Matrix4() }, uFarC: { value: new THREE.Vector4() }, uFarR: { value: new THREE.Vector4() }, uFarU: { value: new THREE.Vector4() }, // tile-sun.js
+  uFar: { value: null }, uFarM: { value: new THREE.Matrix4() }, uFarC: { value: new THREE.Vector4() }, // tile-sun.js
 };
 export const lookUniforms = U;
 
@@ -85,11 +85,14 @@ uniform sampler2D uShade, uGroundY, uNoise, uPave;
 uniform vec4 uOrg; uniform float uNight, uTime;
 varying vec3 vTW; varying vec3 vTN;
 vec2 tlRaw; vec4 tlS; float tlH, tlD, tlNear; vec3 tlPhoto; float tlSyn = 0.0, tlGls = 0.0; vec3 tlRoom = vec3(0.0);
-uniform sampler2D uFar; uniform mat4 uFarM; uniform vec4 uFarC, uFarR, uFarU;
-float tlFar(vec3 p, vec3 n){ // building shadow beyond the live map
-  if (uFarC.w < 0.5) return 1.0; vec3 r = p - uFarC.xyz; float out1 = uFarR.w < 0.0 ? 1.0 : smoothstep(uFarR.w - 7.0, uFarR.w - 1.0, max(abs(dot(r, uFarR.xyz)), abs(dot(r, uFarU.xyz)))); if (out1 < 0.01) return 1.0;
-  vec3 c = (uFarM * vec4(p + n * 0.8, 1.0)).xyz * 0.5 + 0.5; if (c.x < 0.0 || c.y < 0.0 || c.x > 1.0 || c.y > 1.0) return 1.0; vec2 px = 1.0 / vec2(textureSize(uFar, 0)), f = fract(c.xy / px - 0.5); vec2 b = (floor(c.xy / px - 0.5) + 0.5) * px; float z = c.z - 0.0007;
-  vec4 s = step(vec4(z), vec4(texture2D(uFar, b).r, texture2D(uFar, b + vec2(px.x, 0.0)).r, texture2D(uFar, b + vec2(0.0, px.y)).r, texture2D(uFar, b + px).r)); return mix(1.0, mix(mix(s.x, s.y, f.x), mix(s.z, s.w, f.x), f.y), out1); }
+uniform highp sampler2D uFar; uniform mat4 uFarM; uniform vec4 uFarC;
+float tlFarAt(vec2 uv, float z, vec2 sz){ vec2 t = uv * sz - 0.5, b = floor(t), f = t - b; ivec2 i = ivec2(b); // one bilinear shadow tap
+  vec4 s = step(vec4(z), vec4(texelFetch(uFar, i, 0).r, texelFetch(uFar, i + ivec2(1, 0), 0).r, texelFetch(uFar, i + ivec2(0, 1), 0).r, texelFetch(uFar, i + ivec2(1, 1), 0).r)); return mix(mix(s.x, s.y, f.x), mix(s.z, s.w, f.x), f.y); }
+float tlFar(vec3 p, vec3 n){ // building shadow out of the static sun map
+  if (uFarC.w < 0.5) return 1.0;
+  vec3 c = (uFarM * vec4(p + n * 0.30, 1.0)).xyz * 0.5 + 0.5; vec2 e = min(c.xy, 1.0 - c.xy); if (min(e.x, e.y) < 0.002) return 1.0; vec2 sz = vec2(textureSize(uFar, 0)), px = 1.0 / sz; float z = c.z - 0.00028;
+  float s = (tlFarAt(c.xy + px * vec2(-0.6, -0.3), z, sz) + tlFarAt(c.xy + px * vec2(0.3, -0.6), z, sz) + tlFarAt(c.xy + px * vec2(0.6, 0.3), z, sz) + tlFarAt(c.xy + px * vec2(-0.3, 0.6), z, sz)) * 0.25;
+  return mix(1.0, s, smoothstep(0.002, 0.03, min(e.x, e.y))); }
 float tlHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 `;
 const SETUP = `
@@ -276,6 +279,21 @@ export function patchCity(m) {
   if (!LOOK_ON || m.userData.tlook) return;
   m.userData.tlook = true;
   patch(m, 'city', CITY, FACADE, { head: 'attribute float aWall; flat varying float vWall;\n', main: '\n  vWall = aWall;' });
+}
+
+// The same facades when a tile's atlases are layers of one array texture
+// (tile-batch.js): aWall then also carries the layer (x 10000).
+export function cityAtlas(tex, like) {
+  const m = new THREE.MeshStandardMaterial({ roughness: like.roughness, metalness: 0, side: like.side, color: like.color.clone() });
+  m.envMapIntensity = like.envMapIntensity; Object.assign(m.defines, { USE_MAP: '', MAP_UV: 'uv', USE_ATLAS_LAYER: '' }); // opens vMapUv without binding material.map
+  const own = { uAtlas: { value: tex } }, look = LOOK_ON;
+  if (look) patch(m, 'city-layers', CITY, FACADE, { head: 'attribute float aWall; flat varying float vWall, vLayer;\n', main: '\n  vLayer = floor(aWall / 10000.0 + 1e-4); vWall = aWall - vLayer * 10000.0;' });
+  else { m.onBeforeCompile = (sh) => { sh.vertexShader = 'attribute float aWall; flat varying float vLayer;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLayer = floor(aWall / 10000.0 + 1e-4);'); }; m.customProgramCacheKey = () => 'plain-layers'; }
+  const first = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => { first(sh, r); Object.assign(sh.uniforms, own);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_pars_fragment>', 'uniform highp sampler2DArray uAtlas; flat varying float vLayer;\n#define TL_T(p, b) texture(uAtlas, vec3(p, vLayer), b)\n#define TL_L(p, l) textureLod(uAtlas, vec3(p, vLayer), l)')
+      .replace('#include <map_fragment>', 'diffuseColor *= texture(uAtlas, vec3(vMapUv, vLayer));').replaceAll('texture2D(map, ', 'TL_T(').replaceAll('textureLod(map, ', 'TL_L(').replaceAll('textureSize(map, 0)', 'textureSize(uAtlas, 0).xy'); };
+  return m;
 }
 
 const STREET = {
@@ -466,7 +484,7 @@ function makeBackdrop() {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uNight = U.uNight;
-    sh.vertexShader = 'varying vec3 vB, vBN, vBL; varying float vBS;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vB = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz; vBN = normal; vBL = transformed * vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vBS = fract(instanceMatrix[3].x * 0.137 + instanceMatrix[3].z * 0.071);');
+sh.vertexShader = 'attribute vec3 aBN, aBL; attribute float aBS; varying vec3 vB, vBN, vBL; varying float vBS;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vB = (modelMatrix * vec4(transformed, 1.0)).xyz; vBN = aBN; vBL = aBL; vBS = aBS;');
     sh.fragmentShader = 'varying vec3 vB, vBN, vBL; varying float vBS; uniform float uNight; float bW, bG;\nfloat bh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }\n' + sh.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
    { float u = abs(vBN.x) > 0.5 ? vBL.z : vBL.x, kind = floor(vBS * 4.0); vec2 c = vec2(u / (kind < 1.0 ? 3.2 : kind < 2.0 ? 9.0 : 5.0), vBL.y / (kind < 2.0 ? 4.2 : 3.4)), fw = fwidth(c), f = fract(c);
@@ -478,7 +496,7 @@ function makeBackdrop() {
    if (abs(vBN.y) < 0.5 && uNight > 0.01) { float u = abs(vBN.x) > 0.5 ? vBL.z : vBL.x; vec2 q = floor(vec2(u / 5.0, vBL.y / 4.0)); float on = step(0.52, bh(q + vBS * 50.0)), far = smoothstep(0.3, 0.9, fwidth(vBL.y / 4.0));
      totalEmissiveRadiance += mix(vec3(1.0, 0.72, 0.42), vec3(0.7, 0.85, 1.0), step(0.5, bh(q + 9.0))) * mix(bW * on, 0.24, far) * uNight * 1.3; }`);
   };
-  m.customProgramCacheKey = () => 'tl-backdrop2';
+  m.customProgramCacheKey = () => 'tl-backdrop3';
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(), lists = types.map(() => []);
   for (let i = 0; i < N; i++) {
     const a = (i + hash(i, 11)) / N, row = Math.floor(hash(i, 12) * 5), rx = -1500 + a * 5200, rz = 1560 + row * 95 + 40 * hash(i, 10) + 90 * Math.sin(rx * 0.003);
@@ -487,14 +505,19 @@ function makeBackdrop() {
     const t = h > 190 ? [2, 3, 1, 5][Math.floor(hash(i, 21) * 4)] : Math.floor(hash(i, 21) * 6);
     lists[t === 2 && h < 130 ? 0 : t].push([rx, rz, w, h, dp, i]);
   }
+  const B = { position: [], normal: [], aBN: [], aBL: [], aBS: [], color: [] }, v = new THREE.Vector3(), nq = new THREE.Vector3(); // one draw for the whole far shore
   lists.forEach((l, k) => {
-    if (!l.length) return; const inst = new THREE.InstancedMesh(types[k], m, l.length);
-    l.forEach(([rx, rz, w, h, dp, i], n) => {
-      const [x, y, z] = sceneOf(rx, 1, rz); e.set(0, hash(i, 17) * 0.6 - 0.3, 0); M.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e), new THREE.Vector3(w, h, dp)); inst.setMatrixAt(n, M);
-      const t = 0.24 + 0.34 * hash(i, 18), u = hash(i, 19); inst.setColorAt(n, u < 0.25 ? c.setRGB(t * 1.05, t * 0.90, t * 0.76) : u < 0.5 ? c.setRGB(t * 0.86, t * 0.95, t) : c.setRGB(t, t * 0.99, t * 0.96));
-    });
-    inst.computeBoundingSphere(); g.add(inst);
+    const T = types[k].index ? types[k].toNonIndexed() : types[k], P = T.attributes.position, Nn = T.attributes.normal;
+    for (const [rx, rz, w, h, dp, i] of l) {
+      const [x, y, z] = sceneOf(rx, 1, rz); e.set(0, hash(i, 17) * 0.6 - 0.3, 0); M.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e), new THREE.Vector3(w, h, dp));
+      const t = 0.24 + 0.34 * hash(i, 18), u = hash(i, 19), sd = Math.abs(x * 0.137 + z * 0.071) % 1; u < 0.25 ? c.setRGB(t * 1.05, t * 0.90, t * 0.76) : u < 0.5 ? c.setRGB(t * 0.86, t * 0.95, t) : c.setRGB(t, t * 0.99, t * 0.96);
+      for (let n = 0; n < P.count; n++) {
+        nq.fromBufferAttribute(Nn, n); if (nq.z > 0.7 || nq.y < -0.7) { n += 2; continue; } // faces turned to the open sea behind, and undersides, are never seen from Kowloon
+        for (let t3 = 0; t3 < 3; t3++, n++) { v.fromBufferAttribute(P, n); B.aBL.push(v.x * w, v.y * h, v.z * dp); B.aBN.push(Nn.getX(n), Nn.getY(n), Nn.getZ(n)); v.applyMatrix4(M); B.position.push(v.x, v.y, v.z); nq.fromBufferAttribute(Nn, n).applyQuaternion(q); B.normal.push(nq.x, nq.y, nq.z); B.aBS.push(sd); B.color.push(c.r, c.g, c.b); } n--;
+      }
+    }
   });
+  const tg = new THREE.BufferGeometry(); for (const [k, l] of Object.entries(B)) tg.setAttribute(k, new THREE.Float32BufferAttribute(l, k === 'aBS' ? 1 : 3)); m.vertexColors = true; g.add(new THREE.Mesh(tg, m));
   const W = 64, pos = [], idx = [];
   for (let j = 0; j < 8; j++) for (let i = 0; i <= W; i++) {
     const rx = -2600 + i / W * 7400, t = j / 7, rise = Math.sin(Math.min(1, t * 1.25) * Math.PI / 2);

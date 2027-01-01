@@ -91,7 +91,7 @@ function finish(pts, closed, id, cross, lane) {
 }
 export const axisOf = (ex, ez) => (Math.abs(ex) > Math.abs(ez) ? 1 : 0); // crossing direction -> signal group of the road under it
 export function dropTraffic(name) {
-  const l = tiles.get(name); if (!l) return; tiles.delete(name); const ids = new Set(l.map((p) => p.id));
+  parked.delete(name); const l = tiles.get(name); if (!l) return; tiles.delete(name); const ids = new Set(l.map((p) => p.id));
   for (const [k, q] of used) { const r = q.filter((e) => !ids.has(e[4])); if (r.length) used.set(k, r); else used.delete(k); }
 }
 
@@ -114,14 +114,20 @@ function pos(P, s, out) {
 }
 let assets = null, meshes = null, camR = [0, 0], fx = 0, fz = 0;
 export function trafficAssets(get) { assets = get; }
-const CAP = LOW ? [26, 22, 14, 6, 8, 4] : [110, 100, 60, 26, 30, 18];
+const CAP = LOW ? [26, 22, 14, 6, 8, 4] : [90, 80, 50, 22, 24, 14], FARCAP = LOW ? 90 : 320, SWAP = LOW ? 34 : 52, CAST = 34;
+// Kerbside vehicles share the moving ones' meshes: same draw, no lane.
+const parked = new Map(); // tile -> [{ k, p, q, x, z, hl, col }]
+export function setParked(name, park) {
+  const out = []; for (const [n, l] of Object.entries(park)) for (const t of l) { const k = NAMES.indexOf(n); out.push({ k, x: t.x, y: t.y, z: t.z, yaw: t.yaw, hl: KIND[n][0], col: k === 1 ? PAINT[Math.floor(H(t.x, t.z) * PAINT.length)] : k === 2 ? PAINT[Math.floor(H(t.x, t.z) * 4)] : 0xffffff }); }
+  parked.set(name, out);
+}
+const SIZE = [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [0.98, 1.34, 1.04], [1.14, 1.75, 1.5], [1.43, 3.02, 2.58], [1.43, 3.02, 2.58]], HUE = [0xa1120d, 0, 0, 0xcfc8ae, 0xa4160f, 0xcaa43a]; // far stand-in, scaled from the saloon
 function build() {
-  const A = assets(); meshes = NAMES.map((n, k) => {
-    const g = A.geos[n].clone(); g.setAttribute('iBrk', new THREE.InstancedBufferAttribute(new Float32Array(CAP[k]), 1).setUsage(THREE.DynamicDrawUsage));
-    const m = new THREE.InstancedMesh(g, A.mat, CAP[k]); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.name = 'traffic-' + n; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.count = 0;
-    m.setColorAt(0, new THREE.Color(1, 1, 1)); outdoor.add(m); return m;
-  });
-  const pad = new THREE.InstancedMesh(A.geos.pad, A.contact, 340); pad.frustumCulled = false; pad.count = 0; pad.name = 'traffic-pads'; pad.instanceMatrix.setUsage(THREE.DynamicDrawUsage); outdoor.add(pad); meshes.pad = pad;
+  const A = assets(), inst = (g, mat, cap, name) => { g.setAttribute('iBrk', new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage));
+    const m = new THREE.InstancedMesh(g, mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.name = name; m.frustumCulled = false; m.receiveShadow = true; m.count = 0; m.setColorAt(0, new THREE.Color(1, 1, 1)); m.instanceColor.setUsage(THREE.DynamicDrawUsage); outdoor.add(m); return m; };
+  meshes = NAMES.map((n, k) => { const m = inst(A.geos[n].clone(), A.mat, CAP[k], 'traffic-' + n); m.castShadow = true; m.onBeforeShadow = () => { m.userData.all = m.count; m.count = m.userData.near || 0; }; m.onAfterShadow = () => { m.count = m.userData.all; }; return m; }); // the nearest are first in the buffer
+  meshes.far = inst(A.geos.farCar.clone(), A.mat, FARCAP, 'traffic-far');
+  const pad = new THREE.InstancedMesh(A.geos.pad, A.contact, 200); pad.frustumCulled = false; pad.count = 0; pad.name = 'traffic-pads'; pad.instanceMatrix.setUsage(THREE.DynamicDrawUsage); outdoor.add(pad); meshes.pad = pad;
 }
 const PA = [0, 0], PB = [0, 0], PC = [0, 0], M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), sc = new THREE.Vector3(), C = new THREE.Color(), dirV = new THREE.Vector3();
 const PAINT = [0xe4e4e0, 0xdadbd9, 0xb7babb, 0xc9c7bd, 0x4b5056, 0x5d6369, 0x8a8f94, 0x3d5a86, 0x8a3029, 0xe9e7df]; // pale metallics first: that is what is on these roads, and a near-black one reads as a hole
@@ -144,26 +150,35 @@ function drive(P, dt, t, px, pz) {
   if (!P.closed) cars.sort((a, b) => a.s - b.s);
 }
 let loud = 0; export const trafficLoud = () => loud; // how much moving traffic is heard here
-export const trafficStats = () => ({ paths: [...tiles.values()].reduce((a, l) => a + l.length, 0), closed: [...tiles.values()].reduce((a, l) => a + l.filter((p) => p.closed).length, 0), metres: Math.round([...tiles.values()].reduce((a, l) => a + l.reduce((b, p) => b + p.len, 0), 0)), drawn: meshes ? meshes.reduce((a, m) => a + m.count, 0) : 0 });
+export const trafficStats = () => ({ paths: [...tiles.values()].reduce((a, l) => a + l.length, 0), closed: [...tiles.values()].reduce((a, l) => a + l.filter((p) => p.closed).length, 0), metres: Math.round([...tiles.values()].reduce((a, l) => a + l.reduce((b, p) => b + p.len, 0), 0)), drawn: meshes ? meshes.reduce((a, m) => a + m.count, 0) : 0, far: meshes ? meshes.far.count : 0 });
 export function updateTraffic(dt) {
-  if (!tiles.size || !assets) return; if (!meshes) build();
+  if ((!tiles.size && !parked.size) || !assets) return; if (!meshes) build();
   camera.getWorldDirection(dirV); fx = dirV.x; fz = dirV.z; const c0 = rawOf(camera.position.x, camera.position.z); camR = c0;
-  const P0 = rawOf(charPos.x, charPos.z), t = lookUniforms.uTime.value, n = NAMES.map(() => 0), movers = []; let np = 0; loud = 0;
+  const P0 = rawOf(charPos.x, charPos.z), t = lookUniforms.uTime.value, movers = [], show = []; loud = 0;
   const near = []; for (const l of tiles.values()) for (const P of l) { const dx = Math.max(P.box[0] - c0[0], 0, c0[0] - P.box[2]), dz = Math.max(P.box[1] - c0[1], 0, c0[1] - P.box[3]), d = Math.hypot(dx, dz); if (d < REACH) near.push([d, P]); }
-  near.sort((a, b) => a[0] - b[0]);
+  // In view (with a margin), or close enough to the player to throw a shadow into it.
+  const hf = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) + 0.2, fl = Math.hypot(fx, fz) || 1, cosF = fl < 0.35 ? -1 : Math.cos(Math.min(Math.PI, hf)), vx = fx / fl, vz = fz / fl;
+  const see = (x, z, hl) => { const dx = x - c0[0], dz = z - c0[1], d = Math.hypot(dx, dz); return d > REACH ? 0 : Math.hypot(x - P0[0], z - P0[1]) < CAST ? 1 : d < hl + 3 || (dx * vx + dz * vz) / d > cosF - hl / d ? 2 : 0; };
   for (const [, P] of near) {
     if (!P.cars) { populate(P); for (let k = 0; k < 60; k++) drive(P, 0.25, t - 15 + k * 0.25, 1e9, 1e9); } // settle the queues before the first look
     drive(P, dt, t, P0[0], P0[1]);
     for (const c of P.cars) {
-      if (c.hid) continue; pos(P, c.s + c.hl * 0.62, PA); const d = Math.hypot(PA[0] - c0[0], PA[1] - c0[1]); if (d > REACH || n[c.k] >= CAP[c.k]) continue; pos(P, c.s - c.hl * 0.62, PB);
-      PC[0] = (PA[0] + PB[0]) / 2; PC[1] = (PA[1] + PB[1]) / 2; const ya = rawGround(PA[0], PA[1]), yb = rawGround(PB[0], PB[1]), yaw = Math.atan2(PA[0] - PB[0], PA[1] - PB[1]), m = meshes[c.k], i = n[c.k]++;
-      p.set(...sceneOf(PC[0], (ya + yb) / 2, PC[1])); e.set(-Math.atan2(ya - yb, c.hl * 1.24), yaw, 0); q.setFromEuler(e); m.setMatrixAt(i, M.compose(p, q, one)); m.geometry.attributes.iBrk.setX(i, c.brk);
-      m.setColorAt(i, c.k === 1 ? C.setHex(PAINT[Math.floor(c.seed * PAINT.length)]) : c.k === 2 ? C.setHex(PAINT[Math.floor(c.seed * 4)]) : C.setRGB(1, 1, 1));
-      loud += (c.v / 8) * (c.hl > 4 ? 2.2 : 1) / (1 + d * d / 30); if (d < 110 && np < 340) { p.y += 0.035; sc.set(KIND[NAMES[c.k]][1] * 2.75, 1, c.hl * 2.2); meshes.pad.setMatrixAt(np++, M.compose(p, q, sc)); }
-      if (Math.abs(PC[0] - P0[0]) < 9 && Math.abs(PC[1] - P0[1]) < 9) for (let u = -c.hl + 0.9; u <= c.hl - 0.8; u += 1.1) movers.push([PC[0] + Math.sin(yaw) * u, PC[1] + Math.cos(yaw) * u, KIND[NAMES[c.k]][1]]);
+      if (c.hid) continue; pos(P, c.s, PC); const d = Math.hypot(PC[0] - c0[0], PC[1] - c0[1]), w = see(PC[0], PC[1], c.hl); if (d < REACH) loud += (c.v / 8) * (c.hl > 4 ? 2.2 : 1) / (1 + d * d / 30); if (!w) continue;
+      pos(P, c.s + c.hl * 0.62, PA); pos(P, c.s - c.hl * 0.62, PB); const x = (PA[0] + PB[0]) / 2, z = (PA[1] + PB[1]) / 2, ya = rawGround(PA[0], PA[1]), yb = rawGround(PB[0], PB[1]), yaw = Math.atan2(PA[0] - PB[0], PA[1] - PB[1]);
+      show.push({ d: w === 1 ? d - 1000 : d, k: c.k, x, y: (ya + yb) / 2, z, yaw, pitch: -Math.atan2(ya - yb, c.hl * 1.24), brk: c.brk, hl: c.hl, col: c.k === 1 ? PAINT[Math.floor(c.seed * PAINT.length)] : c.k === 2 ? PAINT[Math.floor(c.seed * 4)] : 0xffffff });
+      if (Math.abs(x - P0[0]) < 9 && Math.abs(z - P0[1]) < 9) for (let u = -c.hl + 0.9; u <= c.hl - 0.8; u += 1.1) movers.push([x + Math.sin(yaw) * u, z + Math.cos(yaw) * u, KIND[NAMES[c.k]][1]]);
     }
   }
   setMovers(movers);
-  meshes.forEach((m, k) => { m.count = n[k]; m.visible = n[k] > 0; m.instanceMatrix.needsUpdate = true; m.geometry.attributes.iBrk.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
-  meshes.pad.count = np; meshes.pad.instanceMatrix.needsUpdate = true;
+  for (const l of parked.values()) for (const c of l) { const w = see(c.x, c.z, c.hl); if (w) { const d = Math.hypot(c.x - c0[0], c.z - c0[1]); show.push({ ...c, d: w === 1 ? d - 1000 : d, pitch: 0, brk: 0 }); } }
+  show.sort((a, b) => a.d - b.d); const n = NAMES.map(() => 0), cast = NAMES.map(() => 0); let nf = 0, np = 0;
+  for (const c of show) {
+    const d = c.d < -400 ? c.d + 1000 : c.d, full = d < SWAP && n[c.k] < CAP[c.k]; if (!full && nf >= FARCAP) continue;
+    p.set(...sceneOf(c.x, c.y, c.z)); e.set(c.pitch, c.yaw, 0); q.setFromEuler(e);
+    const m = full ? meshes[c.k] : meshes.far, i = full ? n[c.k]++ : nf++; if (full && c.d < 0) cast[c.k] = i + 1;
+    m.setMatrixAt(i, M.compose(p, q, full ? one : sc.set(...SIZE[c.k]))); m.geometry.attributes.iBrk.setX(i, c.brk); m.setColorAt(i, C.setHex(full ? c.col : HUE[c.k] || c.col));
+    if (d < 60 && np < 200) { p.y += 0.035; sc.set(KIND[NAMES[c.k]][1] * 2.75, 1, c.hl * 2.2); meshes.pad.setMatrixAt(np++, M.compose(p, q, sc)); }
+  }
+  const flush = (m, k) => { m.count = k; m.visible = k > 0; for (const a of [m.instanceMatrix, m.geometry.attributes.iBrk, m.instanceColor]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, k * a.itemSize); a.needsUpdate = true; } };
+  meshes.forEach((m, k) => { m.userData.near = cast[k]; flush(m, n[k]); }); flush(meshes.far, nf); flush(meshes.pad, np);
 }

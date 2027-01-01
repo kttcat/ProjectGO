@@ -421,7 +421,7 @@ export function loadBryce() {
     bryceLoadInFlight = false;
     bryceAttempts = 0;
     const group = g.scene;
-    group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    group.traverse((o) => { if (o.isMesh) o.castShadow = !/Eyelash|Sneaker/.test(o.name); }); // lashes and soles add draws, not outline
     const mixer = new THREE.AnimationMixer(group);
     const clips = {};
     for (const c of g.animations) clips[c.name] = c;

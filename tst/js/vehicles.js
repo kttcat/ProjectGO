@@ -883,6 +883,7 @@ export function createBike() {
     if (bike.wheelF) bike.wheelFBaseX = bike.wheelF.rotation.x;
     if (bike.steer) bike.steerBaseX = bike.steer.rotation.x;
     bike.eh98 = true;
+    if (looks?.bike) looks.bike(m, [bike.wheelF, bike.wheelR, bike.steer, bike.stand]); // 33 meshes -> one per moving part
     console.log('EH98 Cafe Racer loaded');
   }, undefined, () => {
     if (!bike || bike.group !== g) return;

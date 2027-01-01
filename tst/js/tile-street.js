@@ -14,11 +14,12 @@ import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeom
 import { outdoor, params, isMobile, liteLevel, camera } from './engine.js';
 import { model, loadOsmFull } from './state.js';
 import { groundData, rawGround, KERB, rawSolid, rawShade, rawDeck, rawOf, sceneOf, addObstacles, dropObstacles } from './tile-ground.js';
-import { makeStreetMaterial, patchProp, patchBark, patchRaw, patchDeck, patchLeaf, lookUniforms } from './tile-look.js';
+import { batchAtlas, batchStatics, definePool, fillPool, dropPools } from './tile-batch.js';
+import { cityAtlas, makeStreetMaterial, patchProp, patchBark, patchRaw, patchDeck, patchLeaf, lookUniforms } from './tile-look.js';
 import { SUN_LAYER } from './tile-sun.js';
 import { extractWalls, buildFrontage } from './tile-walls.js';
 import { placePeople, dropPeople, peopleStats } from './tile-people.js';
-import { traceTraffic, dropTraffic, nearLane, trafficAssets, trafficStats, TRAFFIC_ON } from './tile-traffic.js';
+import { traceTraffic, dropTraffic, setParked, nearLane, trafficAssets, trafficStats, TRAFFIC_ON } from './tile-traffic.js';
 
 const DRESS = params.get('dress') !== '0';
 const hash2 = (x, z) => {
@@ -47,6 +48,9 @@ function materials() {
     kerb: M({ color: 0xa9a59c, roughness: 0.85 }),
     roof: M({ color: 0x5d6a70, roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide }),
     vcol: M({ vertexColors: true, roughness: 0.6 }),
+    solid: M({ vertexColors: true, roughness: 0.78, side: THREE.DoubleSide }), // everything static and plain, colours baked in (batchStatics)
+    marks: M({ vertexColors: true, roughness: 0.82, ...off }),
+    rail: M({ color: 0x8b9094, roughness: 0.45, metalness: 0.55, side: THREE.DoubleSide }),
     bark: patchBark(new THREE.MeshStandardMaterial({ color: 0x6f665a, roughness: 1 })),
     leaf: leafMaterial(),
     frond: frondMaterial(),
@@ -356,18 +360,11 @@ export function buildInfraDecks() {
       v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
       const r = rawOf(v.x, v.z); up[i] = v.y - sceneOf(0, rawGround(r[0], r[1]), 0)[1] > 0.5 ? 1 : 0;
     }
-    const keep = [];
-    for (let i = 0; i < I.count; i += 3) { const a = I.getX(i), b = I.getX(i + 1), c = I.getX(i + 2); if (up[a] + up[b] + up[c] >= 2) keep.push(a, b, c); }
-    if (!keep.length) return;
-    const g = new THREE.BufferGeometry();
-    for (const k of Object.keys(o.geometry.attributes)) g.setAttribute(k, o.geometry.attributes[k]);
-    g.setIndex(keep);
-    const m = new THREE.Mesh(g, materials().deck); m.layers.enable(SUN_LAYER); m.matrixAutoUpdate = false; m.matrix.copy(o.matrixWorld); m.matrixWorld.copy(o.matrixWorld);
-    // Shared vertex buffers: bound by the kept triangles, not the whole road net.
-    const box = new THREE.Box3(); for (const k of keep) box.expandByPoint(v.fromBufferAttribute(P, k));
-    g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-    m.castShadow = m.receiveShadow = true; infraGroup.add(m); kept += keep.length / 3;
+    const m = new THREE.Mesh(o.geometry, materials().deck); m.matrixAutoUpdate = false; m.matrix.copy(o.matrixWorld); m.matrixWorld.copy(o.matrixWorld);
+    m.userData.drop = (a, b, c) => up[a] + up[b] + up[c] < 2; for (let i = 0; i < I.count && !m.userData.any; i += 3) m.userData.any = !m.userData.drop(I.getX(i), I.getX(i + 1), I.getX(i + 2));
+    if (m.userData.any) { m.userData.keepGeo = true; infraGroup.add(m); kept++; } // the road net itself belongs to the two-tile map
   });
+  batchStatics(infraGroup, () => ({ mat: materials().deck, name: 'flyovers' }), SUN_LAYER).catch((e) => console.warn('[tile-street] flyovers', e));
   outdoor.add(infraGroup);
   return kept;
 }
@@ -419,26 +416,24 @@ function dressGeos() {
   const limbs = [[0.5, 0.3], [-0.6, 0.9], [0.2, -0.7]].map(([x, z]) => { const g = new THREE.CylinderGeometry(0.03, 0.075, 2.5, 4, 1, true); g.translate(0, 1.2, 0); g.rotateZ(-x * 0.9); g.rotateX(z * 0.9); g.translate(0, 3.5, 0); return g; });
   // Canopy: leaf cards on a squashed shell. Normals point out of the
   // crown, so the light rolls over it as one volume, not card by card.
-  const cards = [], NCARD = isMobile || liteLevel ? 30 : 64;
-  for (let i = 0; i < NCARD; i++) {
-    const a = i * 2.39996, t = (i + 0.5) / NCARD, r = Math.sqrt(1 - (2 * t - 1) ** 2), s = 1.0 + hash2(i, 41) * 0.55, k = 0.5 + 0.5 * hash2(i, 42);
+  const crown = (N, k0, grow) => { const cards = []; for (let i = 0; i < N; i++) {
+    const a = i * 2.39996, t = (i + 0.5) / N, r = Math.sqrt(1 - (2 * t - 1) ** 2), s = (1.0 + hash2(i, 41) * 0.55) * grow, k = k0 + (1 - k0) * hash2(i, 42);
     const p = new THREE.Vector3(Math.cos(a) * r * 1.85 * k, (2 * t - 1) * 1.35 * k, Math.sin(a) * r * 1.85 * k);
     const g = new THREE.PlaneGeometry(s * 1.5, s * 1.5);
     g.rotateX(hash2(i, 43) * 2.4 - 1.2); g.rotateY(a + hash2(i, 44) * 1.5); g.translate(p.x, p.y + 5.5, p.z);
     const q = g.attributes.position, n = g.attributes.normal, c = new Float32Array(q.count * 3);
     for (let v = 0; v < q.count; v++) { const nv = new THREE.Vector3(q.getX(v), (q.getY(v) - 5.1) * 1.3, q.getZ(v)).normalize(); n.setXYZ(v, nv.x, nv.y, nv.z); const d = 0.62 + 0.38 * Math.min(1, Math.max(0, (q.getY(v) - 3.9) / 2.6)); c[v * 3] = c[v * 3 + 1] = c[v * 3 + 2] = d; }
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); cards.push(g);
-  }
-  const shrub = []; // knee-high: the same leaf cards on a smaller, denser shell
-  for (let i = 0; i < 20; i++) { const a = i * 2.39996, t = (i + 0.5) / 20, r = Math.sqrt(1 - (2 * t - 1) ** 2), g = new THREE.PlaneGeometry(0.85, 0.85); g.rotateX(hash2(i, 51) * 2.2 - 1.1); g.rotateY(a + hash2(i, 52)); g.translate(Math.cos(a) * r * 0.42, 0.42 + (2 * t - 1) * 0.3, Math.sin(a) * r * 0.42);
-    const q = g.attributes.position, n = g.attributes.normal, c = new Float32Array(q.count * 3); for (let v = 0; v < q.count; v++) { const w = new THREE.Vector3(q.getX(v), q.getY(v) - 0.15, q.getZ(v)).normalize(); n.setXYZ(v, w.x, w.y, w.z); c[v * 3] = c[v * 3 + 1] = c[v * 3 + 2] = 0.6 + 0.4 * Math.min(1, Math.max(0, q.getY(v) / 0.8)); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); shrub.push(g); }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); cards.push(g); } return mergeGeometries(cards); };
+  const bush = (N, size) => { const shrub = []; // knee-high: the same leaf cards on a smaller, denser shell
+    for (let i = 0; i < N; i++) { const a = i * 2.39996, t = (i + 0.5) / N, r = Math.sqrt(1 - (2 * t - 1) ** 2), g = new THREE.PlaneGeometry(size, size); g.rotateX(hash2(i, 51) * 2.2 - 1.1); g.rotateY(a + hash2(i, 52)); g.translate(Math.cos(a) * r * 0.42, 0.42 + (2 * t - 1) * 0.3, Math.sin(a) * r * 0.42);
+      const q = g.attributes.position, n = g.attributes.normal, c = new Float32Array(q.count * 3); for (let v = 0; v < q.count; v++) { const w = new THREE.Vector3(q.getX(v), q.getY(v) - 0.15, q.getZ(v)).normalize(); n.setXYZ(v, w.x, w.y, w.z); c[v * 3] = c[v * 3 + 1] = c[v * 3 + 2] = 0.6 + 0.4 * Math.min(1, Math.max(0, q.getY(v) / 0.8)); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); shrub.push(g); } return mergeGeometries(shrub); };
   const pot = [col(at(new THREE.BoxGeometry(1.1, 0.5, 1.1), 0, 0.25, 0), 0x8d8981), col(at(new THREE.BoxGeometry(0.94, 0.02, 0.94), 0, 0.505, 0), 0x2a2317)];
-  const pole = [at(new THREE.CylinderGeometry(0.06, 0.11, 9.2, 8), 0, 4.6, 0), at(new THREE.CylinderGeometry(0.15, 0.17, 0.9, 8), 0, 0.45, 0)];
-  const arm = new THREE.CylinderGeometry(0.04, 0.05, 2.2, 6); arm.rotateX(Math.PI / 2 - 0.16); arm.translate(0, 9.25, 1.0); pole.push(arm);
+  const pole = [at(new THREE.CylinderGeometry(0.06, 0.11, 9.2, 6, 1, true), 0, 4.6, 0), at(new THREE.CylinderGeometry(0.15, 0.17, 0.9, 6), 0, 0.45, 0)];
+  const arm = new THREE.CylinderGeometry(0.04, 0.05, 2.2, 4, 1, true); arm.rotateX(Math.PI / 2 - 0.16); arm.translate(0, 9.25, 1.0); pole.push(arm);
   const headG = new THREE.BoxGeometry(0.26, 0.1, 0.72); headG.translate(0, 9.42, 2.1);
-  const railing = []; // 2 m HK-style pedestrian guard rail
-  for (const y of [0.16, 1.02]) railing.push(at(new THREE.BoxGeometry(2, 0.045, 0.045), 0, y, 0));
-  for (let i = 0; i < 13; i++) railing.push(at(new THREE.BoxGeometry(i % 12 ? 0.018 : 0.06, i % 12 ? 0.86 : 1.1, i % 12 ? 0.018 : 0.06), -1 + i / 6, i % 12 ? 0.59 : 0.55, 0));
+  const railing = [], tube = (r, L) => new THREE.CylinderGeometry(r, r, L, 4, 1, true); // 2 m HK-style pedestrian guard rail; the thin bars are single quads
+  for (const y of [0.16, 1.02]) railing.push(at(tube(0.03, 2).rotateZ(Math.PI / 2), 0, y, 0)); for (const x of [-1, 1]) railing.push(at(tube(0.04, 1.1), x, 0.55, 0));
+  const railingLite = railing.slice(0, 3).map((g) => g.clone()); for (let i = 1; i < 12; i++) railing.push(at(new THREE.PlaneGeometry(0.022, 0.86), -1 + i / 6, 0.59, 0));
   const sig = [col(at(new THREE.CylinderGeometry(0.055, 0.07, 3.3, 8), 0, 1.65, 0), 0xc9cbc8), col(at(new THREE.BoxGeometry(0.3, 0.92, 0.2), 0, 3.05, 0.16), 0x15171a), col(at(new THREE.BoxGeometry(0.26, 0.5, 0.18), 0.02, 2.15, 0.15), 0x15171a),
     col(at(new THREE.CircleGeometry(0.1, 12), 0, 3.34, 0.27), 0xff2a1a), col(at(new THREE.CircleGeometry(0.1, 12), 0, 3.05, 0.27), 0x3a2a08), col(at(new THREE.CircleGeometry(0.1, 12), 0, 2.76, 0.27), 0x0a2a18), col(at(new THREE.BoxGeometry(0.2, 0.3, 0.14), 0, 1.1, 0.1), 0xd8b21e)];
   const bin = [col(at(new THREE.CylinderGeometry(0.24, 0.24, 0.82, 12), 0, 0.45, 0), 0xb5551c), col(at(new THREE.CylinderGeometry(0.27, 0.27, 0.1, 12), 0, 0.9, 0), 0x2a2b2c)];
@@ -446,8 +441,9 @@ function dressGeos() {
   const bx = (sx, sy, sz, x, y, z, c) => col(at(new THREE.BoxGeometry(sx, sy, sz), x, y, z), c);
   const bench = [bx(0.34, 0.40, 0.50, -0.75, 0.20, 0, 0x8f8b84), bx(0.34, 0.40, 0.50, 0.75, 0.20, 0, 0x8f8b84)]; for (let i = 0; i < 5; i++) bench.push(bx(2.1, 0.045, 0.088, 0, 0.43, -0.21 + i * 0.105, i % 2 ? 0x7a5636 : 0x86603c));
   const searail = [bx(2, 0.06, 0.10, 0, 1.08, 0, 0x9a7a55)]; for (const y of [0.22, 0.43, 0.64, 0.85]) searail.push(bx(2, 0.028, 0.028, 0, y, 0, 0xb4b8ba)); for (const x of [-1, 1]) searail.push(bx(0.07, 1.06, 0.12, x * 0.965, 0.53, 0, 0x6f7477)); searail.push(bx(2, 0.16, 0.34, 0, 0.06, 0, 0x8d8980));
-  const ptrunk = new THREE.CylinderGeometry(0.13, 0.2, 6.6, 8, 8); { const q = ptrunk.attributes.position; for (let i = 0; i < q.count; i++) { const y = q.getY(i) + 3.3, k = 1 + 0.07 * Math.sin(y * 9) + (y < 0.5 ? 0.35 * (0.5 - y) : 0); q.setXYZ(i, q.getX(i) * k + 0.05 * y * y * 0.12, y, q.getZ(i) * k); } ptrunk.computeVertexNormals(); }
-  const fronds = []; for (let i = 0; i < 22; i++) { const g = new THREE.PlaneGeometry(0.85, 3.1, 2, 6), q = g.attributes.position, L = 2.2 + 0.9 * hash2(i, 61), rise = 1.15 - 1.75 * (i / 22), a = i * 2.39996;
+  const searailLite = [searail[0], searail[2], searail[4], searail[7]].map((g) => g.clone());
+  const ptrunk = new THREE.CylinderGeometry(0.13, 0.2, 6.6, 6, 5, true); { const q = ptrunk.attributes.position; for (let i = 0; i < q.count; i++) { const y = q.getY(i) + 3.3, k = 1 + 0.07 * Math.sin(y * 9) + (y < 0.5 ? 0.35 * (0.5 - y) : 0); q.setXYZ(i, q.getX(i) * k + 0.05 * y * y * 0.12, y, q.getZ(i) * k); } ptrunk.computeVertexNormals(); }
+  const fronds = []; for (let i = 0; i < 22; i++) { const g = new THREE.PlaneGeometry(0.85, 3.1, 2, 3), q = g.attributes.position, L = 2.2 + 0.9 * hash2(i, 61), rise = 1.15 - 1.75 * (i / 22), a = i * 2.39996;
     for (let v = 0; v < q.count; v++) { const t = (q.getY(v) + 1.55) / 3.1, w = q.getX(v); q.setXYZ(v, w, 6.55 + rise * t * L * 0.62 - 1.5 * t * t, L * t * Math.cos(rise * 0.55) + 0.05); q.setY(v, q.getY(v) - Math.abs(w) * 0.55); } g.rotateY(a); g.translate(0.26, 0, 0); g.computeVertexNormals(); const nn = g.attributes.normal; for (let v = 0; v < nn.count; v++) nn.setXYZ(v, nn.getX(v) * 0.5, Math.abs(nn.getY(v)) * 0.6 + 0.5, nn.getZ(v) * 0.5); fronds.push(g); }
   // Parked vehicles: lathed side profile, separate glass, real HK sizes.
   const veh = (prof, glass, w, len, body, trim, wheels, wr) => {
@@ -513,32 +509,31 @@ const face = (r, x, c, n) => part(new THREE.CircleGeometry(r, n).rotateY(sx * Ma
   // canvas awning, bamboo pole, dust net.
   const pl = (w, h, x, y, z, c) => col(new THREE.PlaneGeometry(w, h).translate(x, y, z), c);
   const ac = [bx(0.66, 0.42, 0.50, 0, 0.21, 0.12, 0xb9b8b0), pl(0.56, 0.32, 0, 0.21, 0.374, 0x303233), pl(0.56, 0.03, 0, 0.28, 0.378, 0x96968f), pl(0.56, 0.03, 0, 0.20, 0.378, 0x96968f), pl(0.56, 0.03, 0, 0.12, 0.378, 0x96968f), col(new THREE.PlaneGeometry(0.74, 0.54).rotateX(Math.PI / 2).translate(0, -0.012, 0.12), 0x6d675d)]; // 22 triangles: there are thousands
-  const pipe = [col(new THREE.CylinderGeometry(0.055, 0.055, 1, 6, 1, true).translate(0, 0.5, 0.02), 0x6c6a63)];
+  const acLite = [pl(0.66, 0.42, 0, 0.21, 0.37, 0x77776f), col(new THREE.PlaneGeometry(0.5, 0.42).rotateY(Math.PI / 2).translate(0.33, 0.21, 0.12), 0xb9b8b0), col(new THREE.PlaneGeometry(0.5, 0.42).rotateY(-Math.PI / 2).translate(-0.33, 0.21, 0.12), 0xb9b8b0)];
+  const pipe = [col(new THREE.CylinderGeometry(0.055, 0.055, 1, 4, 1, true).translate(0, 0.5, 0.02), 0x6c6a63)];
   const awn = new THREE.PlaneGeometry(2.3, 1.05, 6, 1); awn.rotateX(-0.95); awn.translate(0, -0.32, 0.45);
   const grille = [bx(1.7, 0.02, 1.7, 0, 0, 0, 0x2b2d2f)]; for (let i = 0; i < 9; i++) grille.push(bx(0.06, 0.03, 1.6, -0.72 + i * 0.18, 0.004, 0, 0x54585b));
   const pole1 = new THREE.CylinderGeometry(0.042, 0.048, 1, 5, 1, true), pole2 = pole1.clone().rotateZ(Math.PI / 2);
+  // Past 50 m every vehicle is this: body, glasshouse, lamps; 46 triangles.
+  const fb = (sx, sy, sz, x, y, z, c, l) => { const g = new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z).toNonIndexed(); g.deleteAttribute('uv'); return col(g, c, l); };
+  const farCar = mergeGeometries([fb(1.72, 0.62, 4.5, 0, 0.62, 0, 0xffffff, 0), fb(1.46, 0.46, 2.1, 0, 1.15, -0.25, 0x0d1114, -1), fb(1.30, 0.05, 1.6, 0, 1.41, -0.25, 0xffffff, 0), fb(1.66, 0.34, 3.3, 0, 0.20, 0, 0x111214, 0)]);
+  for (const [x, z, c, l] of [[0.6, 2.262, 0xf2efe2, 1], [-0.6, 2.262, 0xf2efe2, 1], [0.62, -2.262, 0x8e1410, 2], [-0.62, -2.262, 0x8e1410, 2]]) { const g = new THREE.PlaneGeometry(0.34, 0.16); if (z < 0) g.rotateY(Math.PI); const t = g.translate(x, 0.7, z).toNonIndexed(); t.deleteAttribute('uv'); farCar.userData.l = [...(farCar.userData.l || []), col(t, c, l)]; }
+  const farCarG = mergeGeometries([farCar, ...farCar.userData.l]); kind(farCarG, 0);
   kind(taxi, 1); kind(carG, 1); kind(van, 2);
-  geos = { ac: mergeGeometries(ac), pipe: mergeGeometries(pipe), awning: awn, bamboo: pole1, bambooX: pole2, net: new THREE.PlaneGeometry(1, 1), grille: mergeGeometries(grille), openCar, taxi, car: carG, van, mini, bus, busY, shrub: mergeGeometries(shrub), pot: mergeGeometries(pot), trunk: mergeGeometries([trunk, ...limbs]), canopy: mergeGeometries(cards), pole: mergeGeometries(pole), head: headG, railing: mergeGeometries(railing), signal: mergeGeometries(sig), bin: mergeGeometries(bin), glow: new THREE.PlaneGeometry(4.2, 4.2), pad: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), bench: mergeGeometries(bench), searail: mergeGeometries(searail), ptrunk, fronds: mergeGeometries(fronds) };
+  geos = { ac: mergeGeometries(ac), pipe: mergeGeometries(pipe), awning: awn, bamboo: pole1, bambooX: pole2, net: new THREE.PlaneGeometry(1, 1), grille: mergeGeometries(grille), openCar, farCar: farCarG, taxi, car: carG, van, mini, bus, busY, shrub: bush(18, 0.88), shrubLite: bush(7, 1.25), pot: mergeGeometries(pot), trunk: mergeGeometries([trunk, ...limbs]), canopy: crown(isMobile || liteLevel ? 30 : 60, 0.5, 1), canopyLite: crown(15, 0.62, 1.75), trunkLite: new THREE.CylinderGeometry(0.09, 0.15, 4.4, 3, 1, true).translate(0.05, 2.2, 0), pole: mergeGeometries(pole), poleLite: mergeGeometries([at(new THREE.CylinderGeometry(0.06, 0.11, 9.2, 3, 1, true), 0, 4.6, 0), arm.clone()]), head: headG, railing: mergeGeometries(railing), railingLite: mergeGeometries(railingLite), searailLite: mergeGeometries(searailLite), acLite: mergeGeometries(acLite), signal: mergeGeometries(sig), bin: mergeGeometries(bin), glow: new THREE.PlaneGeometry(4.2, 4.2), pad: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), bench: mergeGeometries(bench), searail: mergeGeometries(searail), ptrunk, fronds: mergeGeometries(fronds) };
   return geos;
 }
-function instanced(geo, mat, list, tint, shadow = true) {
-  if (!list.length) return null;
-  const m = new THREE.InstancedMesh(geo, mat, list.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
-  list.forEach((t, i) => {
-    p.set(...sceneOf(t.x, t.y, t.z)); q.setFromAxisAngle(Y, t.yaw || 0); s.setScalar(t.s || 1); if (t.sy) s.y *= t.sy; if (t.sx) s.set(t.sx, t.h || 1, t.sz || 1);
-    m.setMatrixAt(i, M.compose(p, q, s)); if (tint) m.setColorAt(i, tint(t, c));
-  });
-  m.castShadow = shadow; m.receiveShadow = shadow; m.computeBoundingSphere();
-  m.userData.sharedGeo = true;
-  return m;
-}
-// Chunked so the frustum can drop the blocks behind the player.
-const FAR = { grille: 90, ac: 130, pipe: 130, awning: 170, bamboo: 200, bambooX: 200, net: 420, railing: 170, shrub: 170, pot: 170, bin: 140, pad: 110, bench: 150, signal: 220, searail: 280, taxi: 380, car: 380, van: 380, mini: 380, bus: 480, busY: 480, trunk: 420, canopy: 520, pole: 380, head: 380 };
-function chunked(group, geo, mat, list, tint, shadow) {
-  const key = Object.keys(FAR).find((k) => geos && geos[k] === geo), far = key ? FAR[key] * (isMobile || liteLevel ? 0.6 : 1) : 0;
-  const by = new Map();
-  for (const t of list) { const k = Math.floor(t.x / 190) + ':' + Math.floor(t.z / 190); if (!by.has(k)) by.set(k, []); by.get(k).push(t); }
-  for (const l of by.values()) { const m = instanced(geo, mat, l, tint, shadow); m.userData.far = far; m.name = key || 'inst'; group.add(m); }
+// Every kind of street object is one pool (tile-batch.js): far = where it
+// stops being drawn, swap = where the light version takes over, near =
+// how far round the player it still throws a live shadow.
+const KINDS = { trunk: { far: 330, swap: 42, near: 34 }, canopy: { far: 480, swap: 55, near: 38 }, shrub: { far: 150, swap: 38, near: 20 }, pot: { far: 120, near: 16 }, pole: { far: 250, swap: 60, near: 34 }, head: { far: 250, receive: false }, glow: { far: 330, receive: false, order: 3, on: () => lookUniforms.uNight.value > 0.01 },
+  railing: { far: 130, swap: 26 }, signal: { far: 170, near: 30 }, bin: { far: 90, near: 14 }, grille: { far: 50 }, bench: { far: 120, near: 16 }, searail: { far: 240, swap: 40, near: 22 }, ptrunk: { far: 300, near: 30 }, fronds: { far: 340, near: 34 }, pad: { far: 60, receive: false },
+  ac: { far: 150, swap: 55 }, pipe: { far: 90 }, awning: { far: 170, near: 20 }, bamboo: { far: 160, near: 24 }, bambooX: { far: 160 }, net: { far: 380 } };
+let OWNER = ''; // tile being dressed
+function chunked(group, geo, mat, list, tint) {
+  const key = Object.keys(KINDS).find((k) => geos[k] === geo); if (!list.length) return; if (!key) throw new Error('no pool for this geometry');
+  definePool(key, geo, mat, { ...KINDS[key], lite: geos[key + 'Lite'] || null, tint: !!tint });
+  fillPool(key, OWNER, list.map((t) => { const [x, y, z] = sceneOf(t.x, t.y, t.z), k = t.s || 1; return { x, y, z, yaw: t.yaw, sx: t.sx || k, sy: t.sx ? t.h || 1 : k * (t.sy || 1), sz: t.sx ? t.sz || 1 : k, color: tint ? tint(t, new THREE.Color()) : null }; }));
 }
 function buildReliefMeshes(group, R) { // things fixed to the walls above the shops (lists from tile-walls.js)
   const G = dressGeos(), M = materials();
@@ -633,14 +628,12 @@ function buildDressing(rect) {
   chunked(g, G.trunk, M.bark, T); chunked(g, G.canopy, M.leaf, T, leafTint);
   chunked(g, G.pole, M.steel, lamps); chunked(g, G.head, M.lampHead, lamps, null, false);
   chunked(g, G.glow, M.glow, lamps.map((t) => ({ x: t.x + Math.sin(t.yaw) * 2.1, y: t.y + 9.35, z: t.z + Math.cos(t.yaw) * 2.1 })), null, false);
-  chunked(g, G.railing, M.steel, rails, null, false); chunked(g, G.signal, M.vcol, signals); chunked(g, G.bin, M.vcol, bins);
+  chunked(g, G.railing, M.rail, rails, null, false); chunked(g, G.signal, M.vcol, signals); chunked(g, G.bin, M.vcol, bins);
   chunked(g, G.grille, M.vcol, grilles, null, false); chunked(g, G.bench, M.wood, benches); chunked(g, G.searail, M.wood, searails); chunked(g, G.ptrunk, M.bark, palms); chunked(g, G.fronds, M.frond, palms);
   for (const t of palms) ob.push([t.x, t.z, 0.24]); for (const t of benches) for (const d of [-0.7, 0, 0.7]) ob.push([t.x + Math.cos(t.yaw) * d, t.z - Math.sin(t.yaw) * d, 0.34]);
   for (const t of searails) for (const d of [-0.66, 0, 0.66]) ob.push([t.x + Math.cos(t.yaw) * d, t.z - Math.sin(t.yaw) * d, 0.34]);
-  const PAINT = [0xd9d9d6, 0x2a2d31, 0x6e7378, 0xb9bcbd, 0x2b3d5a, 0x5a1c1a, 0xe6e3da, 0x3a3f44];
-  const tint = (pal) => (t, c) => c.setHex(pal[Math.floor(hash2(t.x * 7, t.z * 7) * pal.length)]);
+  setParked(OWNER, park);
   for (const [k, l] of Object.entries(park)) {
-    chunked(g, G[k], M.paintwork, l, k === 'car' || k === 'van' ? tint(PAINT) : null);
     for (const t of l) for (const d of k.startsWith('bus') ? [-4.7, -2.4, 0, 2.4, 4.7] : [-1.25, 0, 1.25]) ob.push([t.x + Math.sin(t.yaw) * d, t.z + Math.cos(t.yaw) * d, k.startsWith('bus') ? 1.3 : 0.92]);
   }
   const PAD = { taxi: [2.5, 5.4], car: [2.5, 5.4], van: [2.5, 5.5], mini: [2.9, 7.7], bus: [3.4, 12.9], busY: [3.4, 12.9] }, pads = [];
@@ -662,58 +655,26 @@ export async function buildStreet(name, rect, walls, survey) {
   const live = () => built.get(name) === rec;
   rec.group.add(buildFill(rect));
   const rest = [() => { if (survey) rec.group.add(buildPlanters(survey)); }, () => rec.group.add(buildBridges(rect)), async () => { const m = await buildMarkings(rect); if (m && live()) rec.group.add(m); },
-    () => { if (DRESS && walls) { const f = buildFrontage(rect, walls); rec.group.add(f.group); rec.front = f.stats; rec.bays = f.bays; buildReliefMeshes(rec.group, f.relief); } },
+    () => { if (DRESS && walls) { const f = buildFrontage(rect, walls, name); rec.front = f.stats; rec.bays = f.bays; buildReliefMeshes(rec.group, f.relief); } },
     () => { if (DRESS) { rec.lanes = traceTraffic(name, rect); } },
     () => { if (DRESS) { const d = buildDressing(rect); rec.group.add(d.group); rec.stats = { ...rec.front, ...d.stats }; addObstacles(name, d.ob); } },
     () => { if (DRESS) placePeople(name, rect, rec.bays || []); }];
+  const M = materials(), SOLID = new Map([[M.concrete, 0x8d8a83], [M.granite, 0x8d8981], [M.cover, 0x2c3a1a], [M.kerb, 0xa9a59c], [M.roof, 0x5d6a70], [M.steel, 0x8b9094]]), MARK = new Map([[M.paint, 0xb9b7ae], [M.yellow, 0xb98a1c]]);
+  rest.splice(3, 0, () => batchStatics(rec.group, (m) => (SOLID.has(m) ? { mat: M.solid, color: SOLID.get(m) } : MARK.has(m) ? { mat: M.marks, color: MARK.get(m), name: 'marks', sun: false } : m === M.street ? { mat: m, extra: 'aRoad', name: 'ground', sun: false } : m === M.deck ? { mat: m, name: 'quay', sun: false } : null), SUN_LAYER));
   for (const f of rest) { // one piece per frame: no long stall on a boundary crossing
-    await new Promise((r) => setTimeout(r, 16)); if (!live()) return;
+    await new Promise((r) => setTimeout(r, 16)); if (!live()) return; OWNER = name;
     try { await f(); } catch (e) { console.warn('[tile-street]', name, e); }
   }
 }
 export function dropStreet(name) {
   const rec = built.get(name); if (!rec) return;
-  built.delete(name); dropObstacles(name); dropPeople(name); dropTraffic(name); outdoor.remove(rec.group);
-  rec.group.traverse((o) => { // shared materials and instance geometries stay
-    if (o.isInstancedMesh) { o.dispose(); if (o.userData.ownGeo) o.geometry.dispose(); } else if (o.isMesh) o.geometry.dispose();
-  });
-}
-// Small things stop drawing where they would be a pixel or two. Measured
-// to the chunk's sphere, checked twice a second.
-let lodAt = 0;
-export function updateStreetLod() {
-  const now = performance.now(); if (now - lodAt < 400) return; lodAt = now;
-  for (const r of built.values()) r.group.traverse((o) => { if (!o.userData.far || !o.boundingSphere) return; o.visible = camera.position.distanceTo(o.boundingSphere.center) - o.boundingSphere.radius < o.userData.far; });
+  built.delete(name); dropObstacles(name); dropPeople(name); dropTraffic(name); dropPools(name); outdoor.remove(rec.group);
+  rec.group.traverse((o) => { if (o.isBatchedMesh) o.dispose(); else if (o.isMesh) o.geometry.dispose(); }); // shared materials stay
 }
 export const streetStats = () => ({ ...Object.fromEntries([...built].map(([k, v]) => [k, v.stats])), people: peopleStats(), traffic: trafficStats() });
 export function openCarMesh() { const g = new THREE.InstancedMesh(dressGeos().openCar.clone(), materials().paintwork, 1); g.setMatrixAt(0, new THREE.Matrix4()); return g; } // instanced because the shared paint shader expects it
 trafficAssets(() => ({ geos: dressGeos(), mat: materials().paintwork, contact: materials().contact }));
 
-// Split a tile mesh's index by 190 m cells (vertex buffers shared), so
-// frustum and shadow passes stop drawing the whole 600 m tile.
+// A tile's meshes become one culled multi-draw over one array texture.
 export { extractWalls };
-export function chunkTile(root, survey) {
-  const CELL = 190, list = []; let out = 0, cut = 0;
-  root.traverse((o) => { if (o.isMesh && o.geometry.index && !Array.isArray(o.material)) list.push(o); });
-  const v = new THREE.Vector3();
-  root.updateMatrixWorld(true);
-  for (const o of list) {
-    const P = o.geometry.attributes.position, I = o.geometry.index, cells = new Map(), n = P.count, cell = new Int32Array(n);
-    for (let i = 0; i < n; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrix); cell[i] = (Math.floor(v.x / CELL) + 500) * 1000 + Math.floor(v.z / CELL) + 500; }
-    const gone = groundTriFilter(o, survey), split = I.count > 9000;
-    for (let i = 0; i < I.count; i += 3) {
-      const a = I.getX(i), b = I.getX(i + 1), c = I.getX(i + 2); if (gone(a, b, c)) { cut++; continue; }
-      const k = split ? cell[a] : 0; let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(a, b, c);
-    }
-    for (const ix of cells.values()) {
-      const g = new THREE.BufferGeometry(); for (const k of Object.keys(o.geometry.attributes)) g.setAttribute(k, o.geometry.attributes[k]);
-      g.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(ix), 1) : new THREE.BufferAttribute(new Uint16Array(ix), 1));
-      const b = new THREE.Box3(); for (const k of ix) b.expandByPoint(v.fromBufferAttribute(P, k));
-      g.boundingBox = b; g.boundingSphere = b.getBoundingSphere(new THREE.Sphere());
-      const m = new THREE.Mesh(g, o.material); m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); m.castShadow = m.receiveShadow = true; m.layers.enable(SUN_LAYER);
-      o.parent.add(m); out++;
-    }
-    o.parent.remove(o);
-  }
-  return { meshes: out, cut };
-}
+export const chunkTile = (root, survey, alive) => batchAtlas(root, { attr: 'aWall', name: 'city-tile', filter: (o) => groundTriFilter(o, survey), material: cityAtlas, layer: SUN_LAYER, alive });

@@ -955,7 +955,7 @@ export function updateShadowFocus() {
   // Adaptive half: 60m on the ground (texel 0.117m at 1024, 2x
   // sharper), 120m in flight overview; quantised to avoid thrash.
   const camH = camera.position.y - charPos.y;
-  const half = camH > 90 ? 120 : camH > 45 ? 90 : 60;
+  const half = surface ? 42 : camH > 90 ? 120 : camH > 45 ? 90 : 60; // ten tiles: only small things near the player cast live, buildings come from the static sun map
   const texel = (2 * half) / sun.shadow.mapSize.x;
   const right = _shRight.set(0, 1, 0).cross(sunDir).normalize();
   const lightUp = _shUp.copy(sunDir).cross(right);

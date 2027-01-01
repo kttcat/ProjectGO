@@ -1,10 +1,10 @@
 // Pedestrians for the ten-tile city.
 //
 // One lofted figure (about 1.7 m, adult proportions, no face detail, no
-// likeness of anyone) drawn by two instanced meshes: detailed within
-// 45 m, coarse to 170 m. Walking, turning at the end of a path and the
+// likeness of anyone) drawn by three instanced meshes: detailed within
+// 17 m, plainer to 48 m, a silhouette to 170 m. Walking, turning at the end of a path and the
 // limb swing all happen in the vertex shader from a per-person seed, so
-// a street full of people costs four draw calls (with shadows) and no
+// a street full of people costs six draw calls (with shadows) and no
 // per-frame CPU work; only the nearest-people list is rebuilt, twice a
 // second. Paths are checked against the wall mask before use. Generic
 // crowd, not footfall data. ?dress=0 removes it with the other dressing.
@@ -43,6 +43,7 @@ function figure(q) { // q = segment count around
   loft([[1.45, 0.05, 0.054, 0, -0.006], [1.56, 0.046, 0.05, 0, 0.004]], 0, 0);
   ball(0.074, 0.108, 0.092, 0, 1.625, 0.016, 0, 5);
   ball(0.081, 0.098, 0.094, 0, 1.660, -0.012, 3, 5);
+  if (q < 4) return mergeGeometries(parts, false); // far figure: no hair, bags or skirt
   loft([[1.36, 0.075, 0.030, 0, -0.085], [1.50, 0.092, 0.046, 0, -0.062], [1.66, 0.080, 0.060, 0, -0.045]], 3, 6);      // long hair
   loft([[0.52, 0.205, 0.175], [0.72, 0.185, 0.155], [0.90, 0.160, 0.122], [1.00, 0.154, 0.112]], 2, 7);                    // skirt
   { const g = new THREE.BoxGeometry(0.28, 0.40, 0.15, 2, 2, 1); g.translate(0, 1.20, -0.19); put(g, 6, 8); }               // backpack
@@ -144,14 +145,15 @@ export function placePeople(name, rect, bays) {
 export function dropPeople(name) { all.delete(name); dirty = true; }
 
 // ---------- nearest people -> two instanced meshes ----------
-const LOW = isMobile || liteLevel > 0, CAP = [LOW ? 36 : 110, LOW ? 90 : 300], REACH = [LOW ? 26 : 45, LOW ? 90 : 170];
+const LOW = isMobile || liteLevel > 0, CAP = LOW ? [14, 36, 90] : [34, 90, 260], REACH = LOW ? [11, 30, 90] : [17, 48, 170];
 let meshes = null, dirty = true, last = 0;
 function build() {
   const M = material();
-  meshes = [figure(LOW ? 7 : 10), figure(5)].map((g, i) => {
+  meshes = [figure(LOW ? 7 : 10), figure(5), figure(3)].map((g, i) => {
     g.setAttribute('iWalk', new THREE.InstancedBufferAttribute(new Float32Array(CAP[i] * 4), 4).setUsage(THREE.DynamicDrawUsage));
     const m = new THREE.InstancedMesh(g, M.m, CAP[i]); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.customDepthMaterial = M.d;
-    m.name = 'people-' + i; m.frustumCulled = false; m.count = 0; m.castShadow = i === 0; m.receiveShadow = true; outdoor.add(m); return m;
+    m.name = 'people-' + i; m.frustumCulled = false; m.count = 0; m.castShadow = i < 2; m.onBeforeShadow = () => { m.userData.all = m.count; if (i) m.count = m.userData.near || 0; }; m.onAfterShadow = () => { m.count = m.userData.all; }; // live shadows end 32 m out
+    m.receiveShadow = true; outdoor.add(m); return m;
   });
 }
 // Contact shadow under each near figure: same path, same buffers.
@@ -162,25 +164,28 @@ function buildFeet(src) {
     fragmentShader: 'varying vec2 vU; void main(){ float r = length(vU); if (r > 1.0) discard; gl_FragColor = vec4(0.0, 0.0, 0.0, 0.55 * (1.0 - r) * (1.0 - r * 0.5)); }' });
   const f = new THREE.InstancedMesh(g, m, CAP[0]); f.instanceMatrix = src.instanceMatrix; f.frustumCulled = false; f.name = 'people-feet'; outdoor.add(f); return f;
 }
-let feet = null;
+let feet = null, standins = () => [];
+export function setStandins(fn) { standins = fn; } // fn() -> Object3D[]; an invisible one is drawn as a passer-by
 const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), sc = new THREE.Vector3(), fw = new THREE.Vector3();
 export function updatePeople() {
-  const now = performance.now(); if (!all.size || (now - last < 450 && !dirty)) return;
+  const now = performance.now(); if (!all.size || (now - last < 300 && !dirty)) return;
   last = now; dirty = false; if (!meshes) build();
-  camera.getWorldDirection(fw); const c = camera.position, near = [];
+  camera.getWorldDirection(fw); const c = camera.position, near = [], edge = Math.cos(Math.min(3, Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.hypot(1, camera.aspect)) + 0.15));
   for (const l of all.values()) for (const t of l) {
     const s = t.s || (t.s = sceneOf(t.x, t.y, t.z)), mxx = s[0] + Math.sin(t.yaw) * t.len / 2 - c.x, mz = s[2] + Math.cos(t.yaw) * t.len / 2 - c.z, dy = s[1] - c.y, d = Math.hypot(mxx, mz, dy);
-    if (d - t.len / 2 > REACH[1]) continue;
-    const ahead = mxx * fw.x + mz * fw.z + dy * fw.y; near.push([ahead < -t.len / 2 - 6 ? d + 400 : d, t]); // behind the lens goes last
+    if (d - t.len / 2 > REACH[2]) continue;
+    const r = t.len / 2 + 2; if ((mxx * fw.x + mz * fw.z + dy * fw.y) / Math.max(d, 0.1) < edge - r / Math.max(d, r) && d > 14 + r) continue; near.push([d, t]); // outside the lens and too far back to throw a shadow into it
   }
-  near.sort((a, b) => a[0] - b[0]); const n = [0, 0];
+  for (const g of standins()) if (!g.visible) { const p0 = g.position, d = p0.distanceTo(c); if (d < REACH[2]) near.push([d, { s: [p0.x, p0.y, p0.z], yaw: g.rotation.y, len: 0, dy: 0, v: 0, seed: 0.37 }]); }
+  near.sort((a, b) => a[0] - b[0]); const n = [0, 0, 0]; let cast = 0;
   for (const [d, t] of near) {
-    const i = d < REACH[0] && n[0] < CAP[0] ? 0 : 1; if (n[i] >= CAP[i]) continue; if (d > 400 && i) continue;
-    const k = n[i]++, h = 0.93 + 0.13 * H(t.seed, 8);
+    let i = d < REACH[0] ? 0 : d < REACH[1] ? 1 : 2; while (i < 3 && n[i] >= CAP[i]) i++; if (i > 2) continue;
+    const k = n[i]++, h = 0.93 + 0.13 * H(t.seed, 8); if (i === 1 && d < 32) cast = k + 1;
     meshes[i].setMatrixAt(k, mx.compose(p.set(...t.s), q.setFromAxisAngle(up, t.yaw), sc.set(h * (0.96 + 0.12 * H(t.seed, 9)), h, h)));
     meshes[i].geometry.attributes.iWalk.setXYZW(k, t.len / h, t.dy / h, t.v, t.seed);
   }
+  meshes[1].userData.near = cast;
   feet = feet || buildFeet(meshes[0]); feet.count = n[0]; feet.visible = n[0] > 0;
   meshes.forEach((m, i) => { m.count = n[i]; m.visible = n[i] > 0; m.instanceMatrix.needsUpdate = true; m.geometry.attributes.iWalk.needsUpdate = true; });
 }
-export const peopleStats = () => ({ placed: [...all.values()].reduce((a, l) => a + l.length, 0), near: meshes ? meshes[0].count : 0, far: meshes ? meshes[1].count : 0 });
+export const peopleStats = () => ({ placed: [...all.values()].reduce((a, l) => a + l.length, 0), near: meshes ? meshes[0].count : 0, mid: meshes ? meshes[1].count : 0, far: meshes ? meshes[2].count : 0 });

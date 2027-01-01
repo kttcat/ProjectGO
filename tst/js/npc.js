@@ -35,6 +35,8 @@ export function initNpc(deps) {
 // v1 limits: no collision with the player or with buildings/props,
 // no interaction yet (talk/shop comes later), all NPCs look like Bryce.
 const NPC_COUNT = 2;
+let reach = 1e9;
+export function setNpcReach(m) { reach = m; } // metres; beyond it the full model is swapped for a crowd figure (tile-people.js)
 const NPC_WANDER_RADIUS = 20; // metres around the spawn, pier plaza
 const NPC_WALK_SPEED = 1.4; // m/s, a stroll (the player walks 6 m/s)
 const NPC_IDLE_MIN = 3, NPC_IDLE_MAX = 8; // seconds idling per waypoint
@@ -206,6 +208,9 @@ export function updateNpcs(dt) {
   const sx = SPAWN_RAW.x - modelCenter.x;
   const sz = SPAWN_RAW.z - modelCenter.z;
   for (const npc of npcs) {
+    if (reach < 1e9) { // 50k triangles each: past this a crowd figure stands in and the walk pauses
+      const far = camera.position.distanceTo(npc.group.position) > reach; npc.group.visible = !far; const near = reach < 1e9 && camera.position.distanceTo(npc.group.position) < 12; if (npc.casts !== near) { npc.casts = near; npc.group.traverse((o) => { if (o.isMesh) o.castShadow = near && !/Eyelash|Sneaker|Hair/.test(o.name); }); } if (far && npc.state !== 'down' && npc.state !== 'gettingup') continue;
+    }
     npc.mixer.update(dt);
     const p = npc.group.position;
     npcKnockbackStep(npc, dt, sx, sz); // combat knockback (no-op when kbSpeed is 0)
