@@ -36,6 +36,7 @@ export function initNpc(deps) {
 // no interaction yet (talk/shop comes later), all NPCs look like Bryce.
 const NPC_COUNT = 2;
 let reach = 1e9;
+const _see = new THREE.Vector3(), _at = new THREE.Vector3();
 export function setNpcReach(m) { reach = m; } // metres; beyond it the full model is swapped for a crowd figure (tile-people.js)
 const NPC_WANDER_RADIUS = 20; // metres around the spawn, pier plaza
 const NPC_WALK_SPEED = 1.4; // m/s, a stroll (the player walks 6 m/s)
@@ -133,7 +134,7 @@ export function spawnNpcs() {
     // leave the skinned meshes pointing at Bryce's bones
     const group = SkeletonUtils.clone(getBryce().group);
     group.rotation.order = 'YXZ'; // knockdown pitch (rotation.x) must tip in the NPC's local frame, not the world frame (see npc-combat)
-    group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.material.forceSinglePass = true; } });
+    group.traverse((o) => { if (o.isMesh) { o.castShadow = !/Eyelash|Sneaker|Hair/.test(o.name); o.material.forceSinglePass = true; } });
     // tint this NPC's shirt/shorts — clone the materials first (the
     // clone shares Ch42_Body with the player; tinting in place would
     // recolour Bryce too)
@@ -209,7 +210,7 @@ export function updateNpcs(dt) {
   const sz = SPAWN_RAW.z - modelCenter.z;
   for (const npc of npcs) {
     if (reach < 1e9) { // 50k triangles each: past this a crowd figure stands in and the walk pauses
-      const far = camera.position.distanceTo(npc.group.position) > reach; npc.group.visible = !far; const near = reach < 1e9 && camera.position.distanceTo(npc.group.position) < 12; if (npc.casts !== near) { npc.casts = near; npc.group.traverse((o) => { if (o.isMesh) o.castShadow = near && !/Eyelash|Sneaker|Hair/.test(o.name); }); } if (far && npc.state !== 'down' && npc.state !== 'gettingup') continue;
+      const far = camera.position.distanceTo(npc.group.position) > reach; npc.group.visible = !far; const near = reach < 1e9 && camera.position.distanceTo(npc.group.position) < 6 && camera.getWorldDirection(_see).dot(_at.subVectors(npc.group.position, camera.position)) > -1; if (npc.casts !== near) { npc.casts = near; npc.group.traverse((o) => { if (o.isMesh) o.castShadow = near && !/Eyelash|Sneaker|Hair/.test(o.name); }); } if (far && npc.state !== 'down' && npc.state !== 'gettingup') continue;
     }
     npc.mixer.update(dt);
     const p = npc.group.position;

@@ -38,19 +38,21 @@ export function mergeRigid(root, moving = [], look = { roughness: 0.42, metalnes
 // only a holder. Animated figures and anything in `skip` are left alone;
 // what somebody else has hidden stays hidden. On first sight parts under
 // `small` metres and see-through or paper-thin ones stop casting live, and
-// props for which still(o) holds move to the static sun map's `layer`.
-export function createPropCuller(root, camera, { far = 110, size = 7, skip = [], every = 400, small = 0.165, still = () => false, layer = 0 } = {}) {
+// props for which still(o) holds move to the static sun map's `layer`;
+// the rest cast only within `cast` metres of the camera. Parts whose
+// name matches `fine` (lashes, a steering wheel) show within `fineFar`.
+export function createPropCuller(root, camera, { far = 110, size = 7, skip = [], every = 400, small = 0.42, cast = 18, fine = null, fineFar = 6, still = () => false, layer = 0 } = {}) {
   const known = new WeakMap(), B = new THREE.Box3(), c = new THREE.Vector3(), w = new THREE.Vector3(), cam = new THREE.Vector3(); let last = -1e9;
-  const look = (o) => { let k = known.get(o); if (k) return k; let skin = false, light = false; o.traverse((q) => { if (q.isSkinnedMesh) skin = true; if (q.isLight) light = true; }); B.setFromObject(o); k = { skin, light, r: B.isEmpty() ? 1e9 : B.getSize(c).length() / 2, off: B.getCenter(new THREE.Vector3()).sub(o.getWorldPosition(w)) }; if (B.isEmpty()) return k; known.set(o, k); const rest = still(o);
-    if (!skin) o.traverse((q) => { if (!q.isMesh) return; if (rest) { q.castShadow = false; q.layers.enable(layer); api.version++; } else if (q.castShadow) { q.geometry.boundingSphere || q.geometry.computeBoundingSphere(); if (q.material.transparent || q.geometry.boundingSphere.radius < small || /Plane|Torus/.test(q.geometry.type)) q.castShadow = false; } });
+  const look = (o) => { let k = known.get(o); if (k) return k; let skin = false, light = false; o.traverse((q) => { if (q.isSkinnedMesh) skin = true; if (q.isLight) light = true; }); B.setFromObject(o); k = { skin, light, fine: [], r: B.isEmpty() ? 1e9 : B.getSize(c).length() / 2, off: B.getCenter(new THREE.Vector3()).sub(o.getWorldPosition(w)) }; if (B.isEmpty()) return k; known.set(o, k); if (fine) o.traverse((q) => { if (q.isMesh && fine.test(q.name)) k.fine.push(q); }); const rest = still(o);
+    if (!skin) o.traverse((q) => { if (!q.isMesh) return; if (rest) { q.castShadow = false; q.layers.enable(layer); api.version++; } else if (q.castShadow) { q.geometry.boundingSphere || q.geometry.computeBoundingSphere(); if (q.material.transparent || q.geometry.boundingSphere.radius < small || /Plane|Torus/.test(q.geometry.type)) q.castShadow = false; else q.userData.live = true; } });
     return k; };
   const api = { version: 0, update };
   function update(now) {
     if (now - last < every) return; last = now; camera.getWorldPosition(cam);
     for (const g of root.children) {
-      if (!(g.isGroup || g.isMesh) || g.isInstancedMesh || skip.includes(g)) continue; const k = look(g); if (k.skin) continue;
+      if (!(g.isGroup || g.isMesh) || g.isInstancedMesh || skip.includes(g)) continue; const k = look(g); if (k.fine.length && g.visible) { const near = g.getWorldPosition(w).distanceTo(cam) < fineFar; for (const q of k.fine) q.visible = near; } if (k.skin) continue;
       for (const o of k.r <= size && !k.light ? [g] : g.isGroup ? g.children : []) { const q = look(o); if (q.skin || q.light || q.r > size) continue;
-        const out = o.getWorldPosition(w).add(q.off).distanceTo(cam) - q.r > far; if (out && o.visible) { o.visible = false; o.userData.propCulled = true; } else if (!out && o.userData.propCulled) { o.visible = true; o.userData.propCulled = false; } }
+        const d = o.getWorldPosition(w).add(q.off).distanceTo(cam) - q.r, out = d > far, near = d < cast; if (q.near !== near) { q.near = near; o.traverse((m) => { if (m.userData.live) m.castShadow = near; }); } if (out && o.visible) { o.visible = false; o.userData.propCulled = true; } else if (!out && o.userData.propCulled) { o.visible = true; o.userData.propCulled = false; } }
     }
   }
   return api;
@@ -123,12 +125,12 @@ function tuneBatches() { // how small a triangle each cell still draws, from its
 // ---------- meshes with atlases ----------
 // Streams the atlas layers two per frame straight from the transcoder's
 // buffers (no joined copy), then lets those buffers go.
-async function arrayOf(maps) {
+async function arrayOf(maps, done) { // done(map): nobody else still needs its pixels
   const a = maps[0], W = a.image.width, H = a.image.height;
   const mips = a.mipmaps.map((m, l) => ({ width: m.width, height: m.height, data: { BYTES_PER_ELEMENT: 1, subarray: (x, y) => maps[Math.round(x / (y - x))].mipmaps[l].data } }));
   const t = new THREE.CompressedArrayTexture(mips, W, H, maps.length, a.format, a.type);
   t.colorSpace = a.colorSpace; t.minFilter = a.minFilter; t.magFilter = a.magFilter; t.generateMipmaps = false; t.anisotropy = a.anisotropy;
-  for (let i = 0; i < maps.length; i++) { t.addLayerUpdate(i); if (i % 2 && i + 1 < maps.length) continue; t.needsUpdate = true; renderer.initTexture(t); maps[i].mipmaps.forEach((m) => { m.data = null; }); if (i) maps[i - 1].mipmaps.forEach((m) => { m.data = null; }); await frame(); }
+  for (let i = 0; i < maps.length; i++) { t.addLayerUpdate(i); if (i % 2 && i + 1 < maps.length) continue; t.needsUpdate = true; renderer.initTexture(t); for (const q of [maps[i], maps[i - 1]]) if (q && done(q)) q.mipmaps.forEach((m) => { m.data = null; }); await frame(); }
   return t;
 }
 // attr: { name, of(mesh) -> BufferAttribute }, stored with the layer number x 10000 added.
@@ -137,7 +139,8 @@ async function batchAtlas(root, { filter, material, attr, layer = 0, alive = () 
   const list = []; root.updateMatrixWorld(true); root.traverse((o) => { if (o.isMesh && o.geometry.index) list.push(o); });
   const size = (m) => (m.map?.isCompressedTexture ? `${m.map.image.width}x${m.map.image.height}:${m.map.format}:${m.map.mipmaps.length}:${m.transparent ? 1 : 0}` : ''), by = new Map();
   for (const o of list) { const k = size(o.material); if (k) { if (!by.has(k)) by.set(k, []); by.get(k).push(o); } }
-  const made = [], taken = new Set();
+  const made = [], taken = new Set(), left = new Map(); // meshes still waiting for each atlas: an opaque and a see-through mesh may share one
+  for (const o of list) if (o.material.map) left.set(o.material.map, (left.get(o.material.map) || 0) + 1);
   for (const main of [...by.values()].sort((a, b) => b.length - a.length)) { // one array texture per atlas size
   const all = [...new Set(main.map((o) => o.material.map))]; if (all.length < 2) continue; main.forEach((o) => taken.add(o));
   for (let first = 0; first < all.length; first += maxLayers) {
@@ -147,10 +150,11 @@ async function batchAtlas(root, { filter, material, attr, layer = 0, alive = () 
       { name: 'uv', size: 2, type: Float32Array, get: (s, a, o, i) => { o[i] = s.U.getX(a); o[i + 1] = s.U.getY(a); } },
       { name: attr, size: 1, type: Float32Array, get: (s, a, o, i) => { o[i] = (s.W ? s.W.getX(a) : 0) + 10000 * s.L; } }]); // caller's value + layer x 10000
     if (!alive()) { for (const m of made) m.userData.free(); return null; }
-    const tex = await arrayOf(maps), mat = material(tex, part[0].material), mesh = toBatch(cells, mat);
+    for (const o of part) left.set(o.material.map, left.get(o.material.map) - 1);
+    const tex = await arrayOf(maps, (m) => !left.get(m)), mat = material(tex, part[0].material), mesh = toBatch(cells, mat);
     mesh.name = name; mesh.castShadow = false; mesh.receiveShadow = true; if (layer) mesh.layers.enable(layer);
     mesh.userData.free = () => { mesh.dispose(); mat.dispose(); tex.dispose(); }; made.push(mesh);
-    for (const o of part) { o.parent.remove(o); o.geometry.dispose(); o.material.map.dispose(); o.material.dispose(); }
+    for (const o of part) { o.parent.remove(o); o.geometry.dispose(); if (!left.get(o.material.map)) o.material.map.dispose(); o.material.dispose(); }
   }
   }
   // The rest (a few cut-out quads and small textures) stays as it came.

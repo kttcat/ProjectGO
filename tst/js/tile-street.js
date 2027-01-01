@@ -315,7 +315,7 @@ async function buildMarkings(rect, tileName) {
     near.push([mx, mz]);
     const L = Math.hypot(bx - ax, bz - az); if (L < 2) continue;
     const ux = (bx - ax) / L, uz = (bz - az) / L;
-    if (type === 30) for (let s = 1.9; s < L - 1.9; s += 1.05) { const x0 = ax + ux * s, z0 = az + uz * s; if (roadSdf(x0, z0) > 0.25) quadStrip(yel, x0, z0, x0 + ux * 0.5, z0 + uz * 0.5, 1.3); } // the yellow bars of a Hong Kong green-man crossing
+    if (type === 30) for (let s = 0.5; s < L - 0.5; s += 1.05) { const x0 = ax + ux * s, z0 = az + uz * s; if (roadSdf(x0, z0) > 1.9 && roadSdf(x0 + ux * 0.5, z0 + uz * 0.5) > 1.9) quadStrip(yel, x0, z0, x0 + ux * 0.5, z0 + uz * 0.5, 1.3); } // the yellow bars of a Hong Kong green-man crossing
     for (let s = 0.3; s < L - 0.3; s += type === 31 ? 1.2 : 0.9) for (const side of type === 31 ? [0] : [-1.55, 1.55]) {
       const w = type === 31 ? 0.6 : 0.45, x0 = ax + ux * s - uz * side, z0 = az + uz * s + ux * side;
       if (roadSdf(x0, z0) < 0.1) continue;
@@ -533,8 +533,8 @@ const face = (r, x, c, n) => part(new THREE.CircleGeometry(r, n).rotateY(sx * Ma
 // Every kind of street object is one pool (tile-batch.js): far = where it
 // stops being drawn, swap = where the light version takes over, near =
 // how far round the player it still throws a live shadow.
-const KINDS = { trunk: { far: 330, swap: 42, near: 34 }, canopy: { far: 480, swap: 55, near: 38 }, shrub: { far: 150, swap: 38, near: 20 }, pot: { far: 120, near: 16 }, pole: { far: 250, swap: 60, near: 34 }, head: { far: 250, receive: false }, glow: { far: 330, receive: false, order: 3, on: () => lookUniforms.uNight.value > 0.01 },
-  railing: { far: 130, swap: 26 }, signal: { far: 170, near: 30 }, bin: { far: 90, near: 14 }, grille: { far: 50 }, bench: { far: 120, near: 16 }, searail: { far: 240, swap: 40, near: 22 }, ptrunk: { far: 300, near: 30 }, fronds: { far: 340, near: 34 }, pad: { far: 60, receive: false }, lookRight: { far: 70 }, lookLeft: { far: 70 },
+const KINDS = { trunk: { far: 330, swap: 42, near: 34 }, canopy: { far: 480, swap: 55, near: 38 }, shrub: { far: 150, swap: 38, near: 20 }, pot: { far: 120 }, pole: { far: 250, swap: 60, near: 34 }, head: { far: 250, receive: false }, glow: { far: 330, receive: false, order: 3, on: () => lookUniforms.uNight.value > 0.01 },
+  railing: { far: 130, swap: 26 }, signal: { far: 170, near: 30 }, bin: { far: 90 }, grille: { far: 50 }, bench: { far: 120 }, searail: { far: 240, swap: 40, near: 22 }, ptrunk: { far: 300, near: 30 }, fronds: { far: 340, near: 34 }, pad: { far: 60, receive: false }, lookRight: { far: 70 }, lookLeft: { far: 70 },
   ac: { far: 150, swap: 55 }, pipe: { far: 90 }, awning: { far: 170, near: 20 }, bamboo: { far: 160, near: 24 }, bambooX: { far: 160 }, net: { far: 380 } };
 let OWNER = ''; // tile being dressed
 function chunked(group, geo, mat, list, tint) {

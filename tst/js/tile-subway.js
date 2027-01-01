@@ -126,7 +126,8 @@ function buildKiosks(heads) {
   }
   if (plates.length) kiosks.add(new THREE.Mesh(mergeGeometries(plates), sign));
   const mk = (l, o) => { if (l.length) { const m = new THREE.Mesh(mergeGeometries(l), patchProp(new THREE.MeshStandardMaterial(o))); m.receiveShadow = true; m.layers.enable(SUN_LAYER); kiosks.add(m); } };
-  mk(solid, { color: 0x8f8b82, roughness: 0.85 }); mk(metal, { color: 0x59636a, roughness: 0.45, metalness: 0.5 }); mk(dark, { color: 0x0b0c0d, roughness: 1 });
+  const tint = (l, c) => { const k = new THREE.Color(c); for (const g of l) { const a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) k.toArray(a, i); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); } return l; };
+  mk([...tint(solid, 0x8f8b82), ...tint(metal, 0x59636a), ...tint(dark, 0x0b0c0d)], { vertexColors: true, roughness: 0.75, metalness: 0.05 });
   outdoor.add(kiosks);
 }
 

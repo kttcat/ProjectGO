@@ -348,6 +348,8 @@ export function createLamps() {
   // batches (groundAO at the base). Heads stay separate meshes: their
   // material swaps with the night preset. ?nobaker=1 = old meshes.
   const baker = BAKER_ENABLED ? new Baker() : null;
+  const heads = rigid ? new THREE.InstancedMesh(headGeo, lampHeadDimMat, spots.length) : null; // one draw for all globes
+  if (heads) { heads.count = 0; heads.frustumCulled = false; g.add(heads); lampHeads.push(heads); }
   for (const [dx, dz, lit] of spots) {
     const x = sx + dx, z = sz + dz;
     const y = groundHeight(x, z, 50);
@@ -360,10 +362,13 @@ export function createLamps() {
       pole.castShadow = true;
       g.add(pole);
     }
-    const head = new THREE.Mesh(headGeo, lampHeadDimMat);
-    head.position.set(x, y + 4.35, z);
-    g.add(head);
-    lampHeads.push(head);
+    if (heads) heads.setMatrixAt(heads.count++, new THREE.Matrix4().makeTranslation(x, y + 4.35, z));
+    else {
+      const head = new THREE.Mesh(headGeo, lampHeadDimMat);
+      head.position.set(x, y + 4.35, z);
+      g.add(head);
+      lampHeads.push(head);
+    }
     if (lit) {
       const pt = new THREE.PointLight(0xffc98a, 0, 22, 1.8);
       pt.position.set(x, y + 4.2, z);

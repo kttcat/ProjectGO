@@ -266,7 +266,7 @@ async function boot() {
   await stage('entry', async () => {
   // 十磚預設開：先拿到地面／碰撞資料再進場；失敗或 ?tiles=0 走舊兩磚。
   const tiles = tilesWanted() && await loadTileGround();
-  if (tiles) { tilesActive = true; setSurfaceProvider(surface, footGridAdapter()); initLook(); initSubway(); setPetLook(dressDog); setRigidMerge(mergeRigid); setNpcReach(22); setStandins(() => npcs.map((n) => n.group)); setPropLooks({ stall: dressStall, car: dressCar, bed: dressBed, bike: mergeRigid }); }
+  if (tiles) { tilesActive = true; setSurfaceProvider(surface, footGridAdapter()); initLook(); initSubway(); setPetLook(dressDog); setRigidMerge(mergeRigid); setNpcReach(9); setStandins(() => npcs.map((n) => n.group)); setPropLooks({ stall: dressStall, car: dressCar, bed: dressBed, bike: mergeRigid }); }
   // 路面列車是舊兩磚版的示意，十磚寫實版不放在梳士巴利道上。
   if (!tiles) initTrain({ scene, groundHeight });
   startEntry();

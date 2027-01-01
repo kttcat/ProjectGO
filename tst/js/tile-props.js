@@ -42,7 +42,7 @@ export function dressStall(signTex) {
 export function dressCar() {
   const g = new THREE.Group(), body = openCarMesh(); body.frustumCulled = false; body.userData.keep = true; g.add(body);
   const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.42), new THREE.MeshStandardMaterial({ color: 0x9fb4bb, roughness: 0.04, transparent: true, opacity: 0.22, depthWrite: false, forceSinglePass: true, side: THREE.DoubleSide })); pane.position.set(0, 1.2, 0.6); g.add(pane);
-  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.016, 6, 20), new THREE.MeshStandardMaterial({ color: 0x131313, roughness: 0.6 })); wheel.position.set(0.38, 1.16, 0.36); wheel.rotation.x = -0.45; g.add(wheel); // right-hand drive
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.016, 6, 20), new THREE.MeshStandardMaterial({ color: 0x131313, roughness: 0.6 })); wheel.position.set(0.38, 1.16, 0.36); wheel.rotation.x = -0.45; wheel.name = 'fine-wheel'; g.add(wheel); // right-hand drive
   return g;
 }
 
@@ -67,14 +67,13 @@ export function dressDog(g) {
     const pos = [], c = [], idx = []; rings.forEach(([t, a, b, x = 0, y = 0]) => { for (let i = 0; i < seg; i++) { const w = i / seg * Math.PI * 2, u = x + Math.cos(w) * a, v = y + Math.sin(w) * b, p = axis === 'z' ? [u, v, t] : [u, t, v]; pos.push(...p); c.push(...col(...p, dark)); } });
     for (let r = 0; r + 1 < rings.length; r++) for (let i = 0; i < seg; i++) { const A = r * seg + i, B = r * seg + (i + 1) % seg; if (axis === 'z') idx.push(A, B, A + seg, B, B + seg, A + seg); else idx.push(A, A + seg, B, B, A + seg, B + seg); }
     const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); q.setIndex(idx); q.computeVertexNormals(); return q; };
-  const fur = patchProp(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide })), dark = new THREE.MeshStandardMaterial({ color: 0x120e0c, roughness: 0.25 });
+  const fur = patchProp(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }));
+  const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1) => { const b = new THREE.SphereGeometry(r, 10, 8).scale(sx, sy, sz).translate(x, y, z); b.deleteAttribute('uv'); b.setAttribute('color', new THREE.BufferAttribute(new Float32Array(b.attributes.position.count * 3).fill(0.005), 3)); return b; }; // nose and eyes
   const add = (geo, m, parent = g) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o; };
   add(mergeGeometries([ // trunk, neck, skull, muzzle
     loft([[-0.285, 0.01, 0.01, 0, 0.375], [-0.27, 0.06, 0.066, 0, 0.37], [-0.20, 0.083, 0.094, 0, 0.358], [-0.08, 0.074, 0.083, 0, 0.358], [0.04, 0.082, 0.100, 0, 0.345], [0.14, 0.088, 0.112, 0, 0.345], [0.21, 0.072, 0.096, 0, 0.368], [0.255, 0.03, 0.05, 0, 0.385], [0.262, 0.004, 0.004, 0, 0.385]], 'z', 14),
     loft([[0.13, 0.058, 0.078, 0, 0.385], [0.20, 0.054, 0.070, 0, 0.435], [0.265, 0.050, 0.060, 0, 0.478], [0.30, 0.03, 0.03, 0, 0.49]], 'z', 12),
-    loft([[0.215, 0.01, 0.01, 0, 0.515], [0.235, 0.055, 0.050, 0, 0.512], [0.285, 0.070, 0.063, 0, 0.510], [0.335, 0.062, 0.054, 0, 0.502], [0.365, 0.040, 0.037, 0, 0.485], [0.43, 0.030, 0.028, 0, 0.474], [0.462, 0.022, 0.022, 0, 0.474], [0.47, 0.004, 0.004, 0, 0.476]], 'z', 12)]), fur);
-  const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1) => new THREE.SphereGeometry(r, 10, 8).scale(sx, sy, sz).translate(x, y, z);
-  add(mergeGeometries([ball(0.015, 0, 0.487, 0.468, 1.2, 0.85, 0.8), ball(0.0095, -0.040, 0.522, 0.342), ball(0.0095, 0.040, 0.522, 0.342)]), dark);
+    loft([[0.215, 0.01, 0.01, 0, 0.515], [0.235, 0.055, 0.050, 0, 0.512], [0.285, 0.070, 0.063, 0, 0.510], [0.335, 0.062, 0.054, 0, 0.502], [0.365, 0.040, 0.037, 0, 0.485], [0.43, 0.030, 0.028, 0, 0.474], [0.462, 0.022, 0.022, 0, 0.474], [0.47, 0.004, 0.004, 0, 0.476]], 'z', 12), ball(0.015, 0, 0.487, 0.468, 1.2, 0.85, 0.8), ball(0.0095, -0.040, 0.522, 0.342), ball(0.0095, 0.040, 0.522, 0.342)]), fur);
   const legs = {}, ears = {};
   for (const [k, x, z, rear] of [['fl', -0.055, 0.15, 0], ['fr', 0.055, 0.15, 0], ['rl', -0.055, -0.19, 1], ['rr', 0.055, -0.19, 1]]) {
     const p = new THREE.Group(); p.position.set(x, 0.30, z); legs[k] = p; g.add(p);

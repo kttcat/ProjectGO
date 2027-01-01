@@ -364,7 +364,9 @@ export function buildFrontage(rect, { walls, indoors, covered, front, above }, o
   const hung = new Map(), room = (x, z, y, rad) => { const i = Math.floor(x / 5), j = Math.floor(z / 5); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of hung.get((i + a) + ':' + (j + b)) || []) if (Math.hypot(q[0] - x, q[1] - z) < rad && Math.abs(q[2] - y) < 3.4) return false; const k = i + ':' + j; if (!hung.has(k)) hung.set(k, []); hung.get(k).push([x, z, y]); return true; };
   for (const { x, z, tx, tz, wd, top, ox, oz, r } of cands) {
     const ledge = top < 8.5; if ((ledge && (top < 3.6 || !isTall(x, z))) || r < -11 || r > 3.6 || keepPhoto(x, z) || rawShade(x, z, 3) > -6 || indoors(x + ox * 2.2, z + oz * 2.2) || rawDeck(x + ox * 1.5, z + oz * 1.5) !== null || road(x + ox * 7, z + oz * 7) < r - 2.5 || above(x + ox * 1.7, z + oz * 1.7)) continue; // buried behind an outer skin
+    if (rawShade(x + ox * 1.5, z + oz * 1.5, 1) > -1.5) continue;
     const s = H(Math.round(x * 2), Math.round(z * 2)), e = (s - 0.5) * wd * 0.66, px = x + tx * e, pz = z + tz * e, yaw = Math.atan2(ox, oz), lo = rawGround(x + ox * 1.6, z + oz * 1.6), calm = top > 60 ? 0.62 : 1, arm = top > 9.5 && H(z * 2.3, x * 1.7) < 0.40 * calm;
+    if (ledge && [-8, -4, 0, 4, 8].some((u) => [-6, 0, 2, 4].some((v) => rawShade(x + tx * u + ox * v, z + tz * u + oz * v, 1) > -1))) continue; // a low wall by the park is not a podium
     if (ledge) { const y = Math.max(4.3, top - 0.3); if (H(x * 5, z * 3) < 0.66 && room(px, pz, y, 3.2)) blades.push({ x: px, y: lo + y, z: pz, yaw, w: 1, sy: 0.8 + 0.6 * s, seed: H(s, 9) }); continue; }
     if (arm) { const y = 5.6 + 4.6 * H(z * 2, x); if (room(px, pz, y, 2.4)) reaches.push({ x: px, y: lo + y, z: pz, yaw, w: 1, sy: 1 + 0.75 * s, sz: 1 + 0.6 * s, seed: H(x + 3, z) }); }
     for (let k = 0; k < 3; k++) { const y = 4.6 + k * 4.1 + 1.5 * H(z + k, x), sy = 0.72 + 0.5 * H(x * 2, z + k); if (y + sy * 3.3 > top || H(x + k * 5, z * 3) > [0.70, 0.56, 0.42][k] * calm || !room(px, pz, y, 1.7)) continue;
@@ -373,11 +375,12 @@ export function buildFrontage(rect, { walls, indoors, covered, front, above }, o
   // Arcades, bay windows and leaning glass have no flat wall at the shop
   // line. Walk in from the kerb instead and hang the sign on the first
   // thing that stands out over the pavement, facing the road.
+  const park = (x, z) => rawShade(x, z, 1) > -1.5;
   for (let z = rect[1] + 1; z < rect[3]; z += 2) for (let x = rect[0] + 1; x < rect[2]; x += 2) {
     const s = road(x, z); if (s > 0.9 || s < -1.1) continue;
     const a = road(x + 2, z) - road(x - 2, z), b = road(x, z + 2) - road(x, z - 2), l = Math.hypot(a, b); if (l < 1) continue; const nx = a / l, nz = b / l; if (road(x + nx * 4.5, z + nz * 4.5) < 2.6) continue;
     let d = 0.4; while (d < 9 && !above(x - nx * d, z - nz * d)) d += 0.5; if (d >= 9 || d < 0.9) continue;
-    const px = x - nx * (d - 0.35), pz = z - nz * (d - 0.35), h = H(x * 1.9, z * 2.7); if (h > 0.62 || keepPhoto(px, pz) || rawShade(px, pz, 3) > -6 || rawDeck(px, pz) !== null) continue;
+    const px = x - nx * (d - 0.35), pz = z - nz * (d - 0.35), h = H(x * 1.9, z * 2.7); if (h > 0.62 || keepPhoto(px, pz) || rawShade(px, pz, 3) > -6 || rawDeck(px, pz) !== null || park(px, pz) || park(px - nx * 4, pz - nz * 4) || ![1, 2, 3, 4, 5].some((k) => rawSolid(px - nx * k, pz - nz * k))) continue; // trees and walkways are not shop walls
     const g = rawGround(x, z), yaw = Math.atan2(nx, nz), y = 6.3 + 1.6 * H(z, x), reach = Math.min(1.7, 1 + Math.max(0, d - 1.5) * 0.14);
     if (h < 0.26) { if (room(px, pz, y, 4.6)) reaches.push({ x: px, y: g + y, z: pz, yaw, w: 1, sy: 1.1 + 0.8 * H(x, 3), sz: reach, seed: H(x + 3, z) }); }
     else if (room(px, pz, y, 3.6)) blades.push({ x: px, y: g + y, z: pz, yaw, w: 1, sy: 0.8 + 0.5 * H(x, 5), sz: 1 + 0.35 * H(z, 5), seed: H(x, z + 1) });
