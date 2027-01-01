@@ -58,6 +58,11 @@ def main():
     case("sign unknown poi", lambda d: d["signs"][1].update(poi="ghost"), "signs[1].poi")
     case("sign yaw out of range", lambda d: d["signs"][0].update(yawDeg=-90), "signs[0].yawDeg")
     case("liveData unknown station", lambda d: d["liveData"][0].update(stations=["ghost"]), "liveData[0].stations")
+    case("materialCodes missing version", lambda d: d["materialCodes"].pop("version"), "materialCodes.version")
+    case("materialCodes number version", lambda d: d["materialCodes"].update(version=0.8), "materialCodes.version")
+    case("materialCodes short commit", lambda d: d["materialCodes"].update(commit="e0f2d92"), "materialCodes.commit")
+    case("materialCodes unknown field", lambda d: d["materialCodes"].update(codes=["grass"]), "materialCodes.codes")
+    case("materialCodes not a mapping", lambda d: d.update(materialCodes="mapmoor"), "materialCodes")
     # bool is an int subclass and json round-trips NaN/Infinity:
     # none of them may pass as a coordinate, heading or radius.
     case("bool schemaVersion", lambda d: d.update(schemaVersion=False), "schemaVersion")

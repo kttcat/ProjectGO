@@ -20,6 +20,13 @@ source:
   redistribution: attribution-only
 assetsLicence:
   licence: CC-BY-SA-4.0
+# Which list the material code names (asphalt, paving_stones, ...) come
+# from. Codes are only ever added there, never renamed or removed.
+# Declaration only: nothing reads it at runtime yet.
+materialCodes:
+  table: mapmoor # src/materials.ts, https://github.com/sunososobro-hub/mapmoor
+  version: "0.8.0"
+  commit: e0f2d92de99cdf6d3bd69faba8cf96ed11013af6
 origin:
   raw: [0, 0]
   recenterPin: [-35.882, 0, 279.256]

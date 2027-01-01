@@ -29,12 +29,14 @@ TOP_FIELDS = {
     "schemaVersion", "id", "name", "version", "description", "source",
     "assetsLicence", "origin", "bounds", "spawn", "assets", "pois",
     "questSchemaVersion", "quests", "quest", "signs", "environment", "liveData",
-    "provenance",
+    "provenance", "materialCodes",
 }
 # Provenance answers "where did this data come from", strongest first.
 # It is orthogonal to any source-grading ("how thoroughly was it checked").
 PROVENANCE_LEVELS = ["measured", "mapped", "estimated", "generated"]
 PROVENANCE_RANK = {level: i for i, level in enumerate(PROVENANCE_LEVELS)}
+SEMVER = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
+COMMIT = re.compile(r"^[0-9a-f]{40}$")
 KEBAB = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 INT_RE = re.compile(r"^[-+]?[0-9]+$")
 FLOAT_RE = re.compile(
@@ -646,6 +648,32 @@ def _validate_provenance(c, data):
             visit(node, [])
 
 
+def _validate_material_codes(c, data):
+    """Optional materialCodes block: which code list, at which version."""
+    codes = data.get("materialCodes")
+    if codes is None:
+        return
+    if not isinstance(codes, dict):
+        c.err("materialCodes", "must be a mapping {table, version, commit}",
+              "name the code list and pin its version")
+        return
+    for key in codes:
+        if key not in ("table", "version", "commit"):
+            c.err(f"materialCodes.{key}", "unknown materialCodes field",
+                  "use table, version and commit; the codes themselves "
+                  "stay in the table")
+    for key, pattern, problem, fix in (
+            ("table", KEBAB, "must be kebab-case", "name the code list, e.g. mapmoor"),
+            ("version", SEMVER, "must be a quoted x.y.z version",
+             'write version: "0.8.0"'),
+            ("commit", COMMIT, "must be a full 40-digit commit hash",
+             "copy it from git rev-parse HEAD in the table's repo")):
+        value = c.req(codes, key, f"materialCodes.{key}")
+        if value is not None and not (
+                isinstance(value, str) and pattern.match(value)):
+            c.err(f"materialCodes.{key}", problem, fix)
+
+
 def validate(path, poi_ids=None):
     c = Checker(path)
     try:
@@ -802,6 +830,7 @@ def validate(path, poi_ids=None):
                       f"references unknown POI {st!r}",
                       "add the POI or fix the id")
     _validate_provenance(c, data)
+    _validate_material_codes(c, data)
     return c
 
 
