@@ -31,7 +31,7 @@ import {
 } from './state.js';
 import {
   createFerry, createPet, createLamps, lampLights, lampHeads,
-  createPierDeck, pierDeck,
+  createPierDeck, pierDeck, mergeBoxProps
 } from './world.js';
 import { createPlaceProps } from './props.js';
 import { disposeGroup } from './dispose.js';
@@ -2130,6 +2130,7 @@ function onLoaded(gltf, name) {
   createStall();
   createRoom();
   createBed();
+  mergeBoxProps();
   createPet();
   if (!surface) createPierDeck(); // the tiles carry the real waterfront
   // Cold start: street signs (canvas text, ~490ms of the ~1.2s sync

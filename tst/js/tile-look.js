@@ -284,7 +284,7 @@ export function patchCity(m) {
 // The same facades when a tile's atlases are layers of one array texture
 // (tile-batch.js): aWall then also carries the layer (x 10000).
 export function cityAtlas(tex, like) {
-  const m = new THREE.MeshStandardMaterial({ roughness: like.roughness, metalness: 0, side: like.side, color: like.color.clone() });
+  const m = new THREE.MeshStandardMaterial({ roughness: like.roughness, metalness: 0, side: like.side, color: like.color.clone(), transparent: like.transparent, alphaTest: like.alphaTest, opacity: like.opacity, depthWrite: like.depthWrite, forceSinglePass: true });
   m.envMapIntensity = like.envMapIntensity; Object.assign(m.defines, { USE_MAP: '', MAP_UV: 'uv', USE_ATLAS_LAYER: '' }); // opens vMapUv without binding material.map
   const own = { uAtlas: { value: tex } }, look = LOOK_ON;
   if (look) patch(m, 'city-layers', CITY, FACADE, { head: 'attribute float aWall; flat varying float vWall, vLayer;\n', main: '\n  vLayer = floor(aWall / 10000.0 + 1e-4); vWall = aWall - vLayer * 10000.0;' });

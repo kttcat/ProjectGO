@@ -41,7 +41,7 @@ export function dressStall(signTex) {
 
 export function dressCar() {
   const g = new THREE.Group(), body = openCarMesh(); body.frustumCulled = false; body.userData.keep = true; g.add(body);
-  const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.42), new THREE.MeshStandardMaterial({ color: 0x9fb4bb, roughness: 0.04, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide })); pane.position.set(0, 1.2, 0.6); g.add(pane);
+  const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.42), new THREE.MeshStandardMaterial({ color: 0x9fb4bb, roughness: 0.04, transparent: true, opacity: 0.22, depthWrite: false, forceSinglePass: true, side: THREE.DoubleSide })); pane.position.set(0, 1.2, 0.6); g.add(pane);
   const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.016, 6, 20), new THREE.MeshStandardMaterial({ color: 0x131313, roughness: 0.6 })); wheel.position.set(0.38, 1.16, 0.36); wheel.rotation.x = -0.45; g.add(wheel); // right-hand drive
   return g;
 }

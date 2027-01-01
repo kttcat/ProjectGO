@@ -173,6 +173,9 @@ let _petPlayerSpeed = 0; // smoothed player horizontal speed, m/s
 
 let petLook = null, rigid = null;
 export function setRigidMerge(fn) { rigid = fn; } // fn(group): many small meshes -> one
+export function mergeBoxProps() { // anything still built as a handful of plain boxes
+  if (rigid) for (const g of scene.children.filter((o) => o.isGroup && o.children.length > 5 && o.children.every((c) => c.isMesh && c.geometry.type === 'BoxGeometry' && !c.children.length))) rigid(g, [], { roughness: 0.72, metalness: 0.15 });
+}
 export function setPetLook(fn) { petLook = fn; }
 export function createPet() {
   if (pet) { scene.remove(pet.group); disposeGroup(pet.group); pet = null; }

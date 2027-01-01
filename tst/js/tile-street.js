@@ -19,7 +19,9 @@ import { cityAtlas, makeStreetMaterial, patchProp, patchBark, patchRaw, patchDec
 import { SUN_LAYER } from './tile-sun.js';
 import { extractWalls, buildFrontage } from './tile-walls.js';
 import { placePeople, dropPeople, peopleStats } from './tile-people.js';
-import { traceTraffic, dropTraffic, setParked, nearLane, trafficAssets, trafficStats, TRAFFIC_ON } from './tile-traffic.js';
+import { traceTraffic, dropTraffic, setParked, nearLane, trafficAssets, trafficStats, lanePaths, TRAFFIC_ON } from './tile-traffic.js';
+
+import { paintLanes, paintBoxes, lookSigns, lookDecal } from './tile-paint.js';
 
 const DRESS = params.get('dress') !== '0';
 const hash2 = (x, z) => {
@@ -35,6 +37,7 @@ function materials() {
   if (mats) return mats;
   const M = (o) => patchProp(new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...o }));
   const off = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
+  const decal = (map) => patchProp(new THREE.MeshStandardMaterial({ map, alphaTest: 0.35, roughness: 0.82, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
   mats = {
     street: makeStreetMaterial(),
     paintwork: vehicleMaterial(),
@@ -51,13 +54,14 @@ function materials() {
     solid: M({ vertexColors: true, roughness: 0.78, side: THREE.DoubleSide }), // everything static and plain, colours baked in (batchStatics)
     marks: M({ vertexColors: true, roughness: 0.82, ...off }),
     rail: M({ color: 0x8b9094, roughness: 0.45, metalness: 0.55, side: THREE.DoubleSide }),
+    lookRight: decal(lookDecal('望右', 'LOOK RIGHT', false)), lookLeft: decal(lookDecal('望左', 'LOOK LEFT', true)),
     bark: patchBark(new THREE.MeshStandardMaterial({ color: 0x6f665a, roughness: 1 })),
     leaf: leafMaterial(),
     frond: frondMaterial(),
     wood: M({ vertexColors: true, roughness: 0.75 }),
     cloth: M({ color: 0xffffff, roughness: 0.95, side: THREE.DoubleSide }),
     bamboo: M({ color: 0xb08d4c, roughness: 0.8 }),
-    net: M({ color: 0x2f6b46, roughness: 1, side: THREE.DoubleSide, transparent: true, opacity: 0.42, depthWrite: false }),
+    net: M({ color: 0x2f6b46, roughness: 1, side: THREE.DoubleSide, transparent: true, opacity: 0.42, depthWrite: false, forceSinglePass: true }),
     lampHead: new THREE.MeshStandardMaterial({ color: 0xd8d8d0, roughness: 0.4, emissive: 0xffb45e, emissiveIntensity: 0 }),
     glow: glowMaterial(),
     contact: contactMaterial(),
@@ -301,7 +305,7 @@ function paintMesh(out, mat) {
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true; return m;
 }
 const LANES = { primary: 4, secondary: 3, tertiary: 2, residential: 2, unclassified: 2, primary_link: 1, secondary_link: 1 };
-async function buildMarkings(rect) {
+async function buildMarkings(rect, tileName) {
   const out = { pos: [], idx: [] }, yel = { pos: [], idx: [] }, D = groundData();
   // crossings: pairs of stop-dash lines (signalised), ladder (cautionary skipped)
   const near = [];
@@ -311,7 +315,7 @@ async function buildMarkings(rect) {
     near.push([mx, mz]);
     const L = Math.hypot(bx - ax, bz - az); if (L < 2) continue;
     const ux = (bx - ax) / L, uz = (bz - az) / L;
-    if (type === 30) for (let s = 0.5; s < L - 0.5; s += 1.05) { const x0 = ax + ux * s, z0 = az + uz * s; if (roadSdf(x0, z0) > 0.25) quadStrip(yel, x0, z0, x0 + ux * 0.5, z0 + uz * 0.5, 1.3); } // the yellow bars of a Hong Kong green-man crossing
+    if (type === 30) for (let s = 1.9; s < L - 1.9; s += 1.05) { const x0 = ax + ux * s, z0 = az + uz * s; if (roadSdf(x0, z0) > 0.25) quadStrip(yel, x0, z0, x0 + ux * 0.5, z0 + uz * 0.5, 1.3); } // the yellow bars of a Hong Kong green-man crossing
     for (let s = 0.3; s < L - 0.3; s += type === 31 ? 1.2 : 0.9) for (const side of type === 31 ? [0] : [-1.55, 1.55]) {
       const w = type === 31 ? 0.6 : 0.45, x0 = ax + ux * s - uz * side, z0 = az + uz * s + ux * side;
       if (roadSdf(x0, z0) < 0.1) continue;
@@ -339,6 +343,9 @@ async function buildMarkings(rect) {
       }
     }
   }
+  const inTile = (x, z) => inRect(x, z, rect), own = lanePaths(), G = dressGeos(), M = materials();
+  paintLanes(out, own.filter((p) => p.tile === tileName)); paintBoxes(yel, quadStrip, inTile);
+  const look = lookSigns(own, inTile); OWNER = tileName; chunked(null, G.lookRight, M.lookRight, look.right); chunked(null, G.lookLeft, M.lookLeft, look.left);
   const g = new THREE.Group(); for (const [o, m] of [[out, materials().paint], [yel, materials().yellow]]) { const q = paintMesh(o, m); if (q) g.add(q); } return g;
 }
 
@@ -479,7 +486,7 @@ const face = (r, x, c, n) => part(new THREE.CircleGeometry(r, n).rotateY(sx * Ma
   const carG = shell(SED, sedGlass, 0xffffff, 0xffffff, trimOf(1.74, 2.22, -2.27, 0.64), [1.42, -1.34], 0.33, 1.76);
   // The player's car: the same saloon without its roof, so the driver shows.
   const OPEN = [[2.30, 0.42, 0.70, 0.58, 0.62, 0.60], [2.16, 0.27, 0.81, 0.68, 0.75, 0.70], [1.5, 0.26, 0.86, 0.82, 0.88, 0.74], [0.98, 0.26, 0.87, 0.90, 0.95, 0.74], [0.66, 0.26, 0.88, 0.92, 0.97, 0.80], [0.60, 0.26, 0.88, 0.93, 0.95, 0.80], [-1.12, 0.26, 0.88, 0.95, 0.96, 0.80], [-1.20, 0.26, 0.875, 0.95, 1.00, 0.78], [-1.78, 0.27, 0.86, 0.95, 1.00, 0.72], [-2.2, 0.30, 0.82, 0.88, 0.93, 0.68], [-2.3, 0.42, 0.74, 0.74, 0.80, 0.6]];
-  const openCar = shell(OPEN, () => false, 0x7c1f1b, 0x7c1f1b, [...trimOf(1.74, 2.22, -2.30, 0.64), [0, 0.965, -0.27, 1.5, 0.03, 1.66, 0x17130f], ...[-0.38, 0.38].flatMap((x) => [[x, 1.03, -0.32, 0.52, 0.12, 0.52, 0x8a6a48], [x, 1.28, -0.64, 0.50, 0.52, 0.13, 0x8a6a48], [x, 1.60, -0.68, 0.26, 0.15, 0.09, 0x7a5d3e]]), [0, 1.03, -1.0, 1.3, 0.14, 0.3, 0x7a5d3e], [0, 1.02, 0.52, 1.5, 0.12, 0.2, 0x1a1714],
+  const openCar = shell(OPEN, () => false, 0x7c1f1b, 0x7c1f1b, [...trimOf(1.74, 2.22, -2.30, 0.64), [0, 0.965, -0.27, 1.5, 0.03, 1.66, 0x17130f], ...[-0.38, 0.38].flatMap((x) => [[x, 1.03, -0.32, 0.52, 0.12, 0.52, 0x8a6a48], [x, 1.19, -0.63, 0.48, 0.38, 0.11, 0x8a6a48], [x, 1.43, -0.66, 0.24, 0.11, 0.08, 0x7a5d3e]]), [0, 1.03, -1.0, 1.3, 0.14, 0.3, 0x7a5d3e], [0, 1.02, 0.52, 1.5, 0.12, 0.2, 0x1a1714],
     [-0.72, 1.20, 0.60, 0.05, 0.48, 0.05, 0x9da1a4], [0.72, 1.20, 0.60, 0.05, 0.48, 0.05, 0x9da1a4], [0, 1.43, 0.60, 1.49, 0.04, 0.05, 0x9da1a4], [0, 0.99, 0.66, 1.49, 0.03, 0.05, 0x9da1a4]], [1.42, -1.34], 0.33, 1.76);
   kind(openCar, 1);
   const VAN = [[2.40, 0.40, 0.72, 0.78, 0.86, 0.66], [2.24, 0.28, 0.83, 0.95, 1.04, 0.74], [1.95, 0.27, 0.85, 1.04, 1.24, 0.74], [1.36, 0.27, 0.855, 1.10, 1.92, 0.70], [0.48, 0.27, 0.86, 1.12, 1.98, 0.71], [0.38, 0.27, 0.86, 1.12, 1.98, 0.71], [-1.0, 0.27, 0.86, 1.12, 1.98, 0.71], [-1.1, 0.27, 0.86, 1.12, 1.98, 0.71], [-2.2, 0.28, 0.85, 1.12, 1.94, 0.70], [-2.36, 0.36, 0.82, 1.08, 1.78, 0.68]];
@@ -520,14 +527,14 @@ const face = (r, x, c, n) => part(new THREE.CircleGeometry(r, n).rotateY(sx * Ma
   for (const [x, z, c, l] of [[0.6, 2.262, 0xf2efe2, 1], [-0.6, 2.262, 0xf2efe2, 1], [0.62, -2.262, 0x8e1410, 2], [-0.62, -2.262, 0x8e1410, 2]]) { const g = new THREE.PlaneGeometry(0.34, 0.16); if (z < 0) g.rotateY(Math.PI); const t = g.translate(x, 0.7, z).toNonIndexed(); t.deleteAttribute('uv'); farCar.userData.l = [...(farCar.userData.l || []), col(t, c, l)]; }
   const farCarG = mergeGeometries([farCar, ...farCar.userData.l]); kind(farCarG, 0);
   kind(taxi, 1); kind(carG, 1); kind(van, 2);
-  geos = { ac: mergeGeometries(ac), pipe: mergeGeometries(pipe), awning: awn, bamboo: pole1, bambooX: pole2, net: new THREE.PlaneGeometry(1, 1), grille: mergeGeometries(grille), openCar, farCar: farCarG, taxi, car: carG, van, mini, bus, busY, shrub: bush(18, 0.88), shrubLite: bush(7, 1.25), pot: mergeGeometries(pot), trunk: mergeGeometries([trunk, ...limbs]), canopy: crown(isMobile || liteLevel ? 30 : 60, 0.5, 1), canopyLite: crown(15, 0.62, 1.75), trunkLite: new THREE.CylinderGeometry(0.09, 0.15, 4.4, 3, 1, true).translate(0.05, 2.2, 0), pole: mergeGeometries(pole), poleLite: mergeGeometries([at(new THREE.CylinderGeometry(0.06, 0.11, 9.2, 3, 1, true), 0, 4.6, 0), arm.clone()]), head: headG, railing: mergeGeometries(railing), railingLite: mergeGeometries(railingLite), searailLite: mergeGeometries(searailLite), acLite: mergeGeometries(acLite), signal: mergeGeometries(sig), bin: mergeGeometries(bin), glow: new THREE.PlaneGeometry(4.2, 4.2), pad: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), bench: mergeGeometries(bench), searail: mergeGeometries(searail), ptrunk, fronds: mergeGeometries(fronds) };
+  geos = { ac: mergeGeometries(ac), pipe: mergeGeometries(pipe), awning: awn, bamboo: pole1, bambooX: pole2, net: new THREE.PlaneGeometry(1, 1), grille: mergeGeometries(grille), openCar, farCar: farCarG, taxi, car: carG, van, mini, bus, busY, shrub: bush(18, 0.88), shrubLite: bush(7, 1.25), pot: mergeGeometries(pot), trunk: mergeGeometries([trunk, ...limbs]), canopy: crown(isMobile || liteLevel ? 30 : 60, 0.5, 1), canopyLite: crown(15, 0.62, 1.75), trunkLite: new THREE.CylinderGeometry(0.09, 0.15, 4.4, 3, 1, true).translate(0.05, 2.2, 0), pole: mergeGeometries(pole), poleLite: mergeGeometries([at(new THREE.CylinderGeometry(0.06, 0.11, 9.2, 3, 1, true), 0, 4.6, 0), arm.clone()]), head: headG, railing: mergeGeometries(railing), railingLite: mergeGeometries(railingLite), searailLite: mergeGeometries(searailLite), acLite: mergeGeometries(acLite), signal: mergeGeometries(sig), bin: mergeGeometries(bin), glow: new THREE.PlaneGeometry(4.2, 4.2), pad: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), lookRight: new THREE.PlaneGeometry(2.1, 1.05).rotateX(-Math.PI / 2), lookLeft: new THREE.PlaneGeometry(2.1, 1.05).rotateX(-Math.PI / 2), bench: mergeGeometries(bench), searail: mergeGeometries(searail), ptrunk, fronds: mergeGeometries(fronds) };
   return geos;
 }
 // Every kind of street object is one pool (tile-batch.js): far = where it
 // stops being drawn, swap = where the light version takes over, near =
 // how far round the player it still throws a live shadow.
 const KINDS = { trunk: { far: 330, swap: 42, near: 34 }, canopy: { far: 480, swap: 55, near: 38 }, shrub: { far: 150, swap: 38, near: 20 }, pot: { far: 120, near: 16 }, pole: { far: 250, swap: 60, near: 34 }, head: { far: 250, receive: false }, glow: { far: 330, receive: false, order: 3, on: () => lookUniforms.uNight.value > 0.01 },
-  railing: { far: 130, swap: 26 }, signal: { far: 170, near: 30 }, bin: { far: 90, near: 14 }, grille: { far: 50 }, bench: { far: 120, near: 16 }, searail: { far: 240, swap: 40, near: 22 }, ptrunk: { far: 300, near: 30 }, fronds: { far: 340, near: 34 }, pad: { far: 60, receive: false },
+  railing: { far: 130, swap: 26 }, signal: { far: 170, near: 30 }, bin: { far: 90, near: 14 }, grille: { far: 50 }, bench: { far: 120, near: 16 }, searail: { far: 240, swap: 40, near: 22 }, ptrunk: { far: 300, near: 30 }, fronds: { far: 340, near: 34 }, pad: { far: 60, receive: false }, lookRight: { far: 70 }, lookLeft: { far: 70 },
   ac: { far: 150, swap: 55 }, pipe: { far: 90 }, awning: { far: 170, near: 20 }, bamboo: { far: 160, near: 24 }, bambooX: { far: 160 }, net: { far: 380 } };
 let OWNER = ''; // tile being dressed
 function chunked(group, geo, mat, list, tint) {
@@ -609,9 +616,9 @@ function buildDressing(rect) {
     }
     // Squares: a tree in a grille here and there, with a bench facing it.
     // Generic planting, kept off the walking lines and away from the spawn.
-    if (s < -8.5 && sea < -15 && h > 0.62 && spot(x, z, 17) && Math.hypot(x - 220, z - 465) > 17 && [0, 1, 2, 3, 4, 5].every((k) => !rawSolid(x + Math.cos(k * 1.047) * 3.2, z + Math.sin(k * 1.047) * 3.2)) && !rawSolid(x, z) && rawDeck(x, z) === null && rawShade(x, z, 1) < -3) {
+    if (s < -8.5 && sea < -11.5 && h > 0.38 && spot(x, z, 13) && Math.hypot(x - 220, z - 465) > 11 && [0, 1, 2, 3, 4, 5].every((k) => !rawSolid(x + Math.cos(k * 1.047) * 3.2, z + Math.sin(k * 1.047) * 3.2)) && !rawSolid(x, z) && rawDeck(x, z) === null && rawShade(x, z, 1) < -3) {
       trees.push({ x, y: rawGround(x, z), z, yaw: h * 77, s: 1.0 + 0.5 * hash2(z, x), sy: 1 }); grilles.push({ x, y: rawGround(x, z) + 0.012, z, yaw: 0 });
-      if (h > 0.74) { const a = h * 50, bx1 = x + Math.sin(a) * 2.3, bz1 = z + Math.cos(a) * 2.3; benches.push({ x: bx1, y: rawGround(bx1, bz1), z: bz1, yaw: a }); } }
+      if (h > 0.6) { const a = h * 50, bx1 = x + Math.sin(a) * 2.3, bz1 = z + Math.cos(a) * 2.3; benches.push({ x: bx1, y: rawGround(bx1, bz1), z: bz1, yaw: a }); } }
     const gr = rawShade(x, z, 1);
     if (gr > 1.2 && h < 0.13 && spot(x, z, 5) && !rawSolid(x, z) && rawDeck(x, z) === null) trees.push({ x, y: rawGround(x, z), z, yaw: h * 99, s: 1.05 + hash2(x + 5, z) * 1.15, sy: 0.9 + h * 2 });
   }
@@ -654,13 +661,12 @@ export async function buildStreet(name, rect, walls, survey) {
   rec.group.name = 'street-' + name; outdoor.add(rec.group);
   const live = () => built.get(name) === rec;
   rec.group.add(buildFill(rect));
-  const rest = [() => { if (survey) rec.group.add(buildPlanters(survey)); }, () => rec.group.add(buildBridges(rect)), async () => { const m = await buildMarkings(rect); if (m && live()) rec.group.add(m); },
+  const rest = [() => { if (survey) rec.group.add(buildPlanters(survey)); }, () => rec.group.add(buildBridges(rect)), () => { if (DRESS) rec.lanes = traceTraffic(name, rect); }, async () => { const m = await buildMarkings(rect, name); if (m && live()) rec.group.add(m); },
     () => { if (DRESS && walls) { const f = buildFrontage(rect, walls, name); rec.front = f.stats; rec.bays = f.bays; buildReliefMeshes(rec.group, f.relief); } },
-    () => { if (DRESS) { rec.lanes = traceTraffic(name, rect); } },
     () => { if (DRESS) { const d = buildDressing(rect); rec.group.add(d.group); rec.stats = { ...rec.front, ...d.stats }; addObstacles(name, d.ob); } },
     () => { if (DRESS) placePeople(name, rect, rec.bays || []); }];
   const M = materials(), SOLID = new Map([[M.concrete, 0x8d8a83], [M.granite, 0x8d8981], [M.cover, 0x2c3a1a], [M.kerb, 0xa9a59c], [M.roof, 0x5d6a70], [M.steel, 0x8b9094]]), MARK = new Map([[M.paint, 0xb9b7ae], [M.yellow, 0xb98a1c]]);
-  rest.splice(3, 0, () => batchStatics(rec.group, (m) => (SOLID.has(m) ? { mat: M.solid, color: SOLID.get(m) } : MARK.has(m) ? { mat: M.marks, color: MARK.get(m), name: 'marks', sun: false } : m === M.street ? { mat: m, extra: 'aRoad', name: 'ground', sun: false } : m === M.deck ? { mat: m, name: 'quay', sun: false } : null), SUN_LAYER));
+  rest.splice(4, 0, () => batchStatics(rec.group, (m) => (SOLID.has(m) ? { mat: M.solid, color: SOLID.get(m) } : MARK.has(m) ? { mat: M.marks, color: MARK.get(m), name: 'marks', sun: false } : m === M.street ? { mat: m, extra: 'aRoad', name: 'ground', sun: false } : m === M.deck ? { mat: m, name: 'quay', sun: false } : null), SUN_LAYER));
   for (const f of rest) { // one piece per frame: no long stall on a boundary crossing
     await new Promise((r) => setTimeout(r, 16)); if (!live()) return; OWNER = name;
     try { await f(); } catch (e) { console.warn('[tile-street]', name, e); }

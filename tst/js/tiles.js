@@ -21,6 +21,7 @@ import { groundData, sceneOf } from './tile-ground.js';
 import { disposeGroup } from './dispose.js';
 import { patchCity } from './tile-look.js';
 import { updateFarSun } from './tile-sun.js';
+import { propVersion } from './tile-batch.js';
 import { buildStreet, dropStreet, chunkTile, buildInfraDecks, setLampNight, streetStats, extractWalls, surveyTile } from './tile-street.js';
 
 const TILES = {
@@ -52,7 +53,7 @@ const distToRect = (x, z, [x0, z0, x1, z1]) =>
 
 const resident = new Map(); // name -> THREE.Group
 let cityVersion = 0; // bumped on every load / unload, so the long-range shadow knows to redraw
-export function updateCityShadow() { updateFarSun(cityVersion); }
+export function updateCityShadow() { updateFarSun(cityVersion && cityVersion + propVersion()); }
 const loading = new Set();
 // #272: cap concurrent tile downloads at 2 (nearest first) so a
 // boundary crossing cannot fire every want tile at once; failed

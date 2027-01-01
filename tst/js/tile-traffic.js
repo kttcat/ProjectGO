@@ -53,7 +53,7 @@ function walk(x, z, lane, dir, id, limit) {
 export function traceTraffic(name, rect) {
   if (!TRAFFIC_ON || tiles.has(name)) return;
   const D = groundData(), paths = [], cross = [];
-  for (let i = 0; i < D.crossings.length; i += 7) { const c = D.crossings.subarray(i, i + 7); if (c[6] !== 32) cross.push([c[0], c[2], c[3], c[5]]); }
+  for (let i = 0; i < D.crossings.length; i += 7) { const c = D.crossings.subarray(i, i + 7); if (c[6] !== 32) cross.push([c[0], c[2], c[3], c[5], c[6]]); }
   for (const lane of LOW ? [0] : [0, 1]) for (let z = rect[1] + 3; z < rect[3]; z += 5) for (let x = rect[0] + 3; x < rect[2]; x += 5) {
     const s = sdf(x, z); if (s < 1.6 || s > 9) continue;
     const n = grad(x, z), L = n && want(halfWidth(x, z, n), lane); if (!L || Math.abs(s - L) > 2.6) continue;
@@ -63,7 +63,7 @@ export function traceTraffic(name, rect) {
     if (pts.length < 34) continue;
     let mx = 0, mz = 0; for (const p of pts) { mx += p[0]; mz += p[1]; } mx /= pts.length; mz /= pts.length;
     if (mx < rect[0] || mx >= rect[2] || mz < rect[1] || mz >= rect[3]) continue; // the neighbour tile owns it
-    paths.push(finish(pts, !!f.closed, id, cross, lane));
+    paths.push(Object.assign(finish(pts, !!f.closed, id, cross, lane), { tile: name }));
   }
   tiles.set(name, paths);
   return paths.length;
@@ -85,11 +85,12 @@ function finish(pts, closed, id, cross, lane) {
     const ex = c[2] - c[0], ez = c[3] - c[1];
     for (let i = 0; i + 1 < N; i++) { const p = sm[i], q = sm[i + 1], dx = q[0] - p[0], dz = q[1] - p[1], det = dx * ez - dz * ex; if (Math.abs(det) < 1e-6) continue;
       const u = ((c[0] - p[0]) * ez - (c[1] - p[1]) * ex) / det, v = ((c[0] - p[0]) * dz - (c[1] - p[1]) * dx) / det; if (u < 0 || u > 1 || v < -0.05 || v > 1.05) continue;
-      stops.push([s[i] + u * (s[i + 1] - s[i]) - 3.4, axisOf(ex, ez), signalSlot((c[0] + c[2]) / 2, (c[1] + c[3]) / 2)]); i += 4; }
+      stops.push([s[i] + u * (s[i + 1] - s[i]) - 3.4, axisOf(ex, ez), signalSlot((c[0] + c[2]) / 2, (c[1] + c[3]) / 2), c[4]]); i += 4; }
   }
   return { pts: sm, s, len, lim, box, stops: stops.sort((a, b) => a[0] - b[0]), closed, id, lane, cars: null };
 }
 export const axisOf = (ex, ez) => (Math.abs(ex) > Math.abs(ez) ? 1 : 0); // crossing direction -> signal group of the road under it
+export const lanePaths = () => [...tiles.values()].flat();
 export function dropTraffic(name) {
   parked.delete(name); const l = tiles.get(name); if (!l) return; tiles.delete(name); const ids = new Set(l.map((p) => p.id));
   for (const [k, q] of used) { const r = q.filter((e) => !ids.has(e[4])); if (r.length) used.set(k, r); else used.delete(k); }

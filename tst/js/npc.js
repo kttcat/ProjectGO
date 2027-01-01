@@ -133,7 +133,7 @@ export function spawnNpcs() {
     // leave the skinned meshes pointing at Bryce's bones
     const group = SkeletonUtils.clone(getBryce().group);
     group.rotation.order = 'YXZ'; // knockdown pitch (rotation.x) must tip in the NPC's local frame, not the world frame (see npc-combat)
-    group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.material.forceSinglePass = true; } });
     // tint this NPC's shirt/shorts — clone the materials first (the
     // clone shares Ch42_Body with the player; tinting in place would
     // recolour Bryce too)

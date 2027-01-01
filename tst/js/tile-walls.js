@@ -52,7 +52,7 @@ function markFacades(root, o0, y0) {
   }
 }
 export function extractWalls(root) { // before the tile is chunked
-  const planes = new Map(), skins = new Map(), roof = new Set(), low = new Set(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), y0 = sceneOf(0, 0, 0)[1], mx = new THREE.Matrix4(), o0 = rawOf(0, 0);
+  const planes = new Map(), skins = new Map(), roof = new Set(), low = new Set(), over = [new Set(), new Set()], A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), y0 = sceneOf(0, 0, 0)[1], mx = new THREE.Matrix4(), o0 = rawOf(0, 0);
   root.updateMatrixWorld(true);
   markFacades(root, o0, y0);
   root.traverse((o) => {
@@ -61,6 +61,10 @@ export function extractWalls(root) { // before the tile is chunked
     for (let i = 0; i < I.count; i += 3) {
       A.fromBufferAttribute(P, I.getX(i)).applyMatrix4(mx); B.fromBufferAttribute(P, I.getX(i + 1)).applyMatrix4(mx); C.fromBufferAttribute(P, I.getX(i + 2)).applyMatrix4(mx);
       const lo = Math.min(A.y, B.y, C.y), hi = Math.max(A.y, B.y, C.y);
+      if (hi > y0 + 7) { // what hangs over the street at sign height (6-10 m, 10-14 m), flat or not, on a 1 m grid
+        const g = rawGround((A.x + B.x + C.x) / 3 + o0[0], (A.z + B.z + C.z) / 3 + o0[1]) + y0;
+        if (hi > g + 6 && lo < g + 14) { const n = Math.min(24, Math.ceil(Math.max(A.distanceTo(B), B.distanceTo(C), C.distanceTo(A)) / 1.1)); for (let a = 0; a <= n; a++) for (let b = 0; a + b <= n; b++) { const u = a / n, v = b / n, w = 1 - u - v, h = A.y * u + B.y * v + C.y * w - g; if (h > 6 && h < 14) over[h < 10 ? 0 : 1].add((Math.floor(A.x * u + B.x * v + C.x * w + o0[0]) + 4096) * 8192 + Math.floor(A.z * u + B.z * v + C.z * w + o0[1]) + 4096); } }
+      }
       if (hi - lo > 0.5) { // anything upright at street level, whatever its height: shutters, panels, window boxes
         const ex = B.x - A.x, ez = B.z - A.z, fx = C.x - A.x, fz = C.z - A.z, ny0 = Math.abs(ez * fx - ex * fz), nx0 = (B.y - A.y) * fz - ez * (C.y - A.y), nz0 = ex * (C.y - A.y) - (B.y - A.y) * fx, m = Math.hypot(nx0, nz0);
         if (m > 0.8 && ny0 < 0.15 * m && lo < rawGround((A.x + B.x + C.x) / 3 + o0[0], (A.z + B.z + C.z) / 3 + o0[1]) + y0 + 3.6) {
@@ -101,7 +105,7 @@ export function extractWalls(root) { // before the tile is chunked
     return d + best * q;
   };
   const cellOf = (x, z) => (Math.round(x / 2) + 4096) * 8192 + Math.round(z / 2) + 4096;
-  return { front, walls: out.filter((w) => w.a1 - w.a0 > 2.4), indoors: (x, z) => roof.has(cellOf(x, z)), covered: (x, z) => low.has(cellOf(x, z)) || roof.has(cellOf(x, z)) };
+  return { front, walls: out.filter((w) => w.a1 - w.a0 > 2.4), indoors: (x, z) => roof.has(cellOf(x, z)), covered: (x, z) => low.has(cellOf(x, z)) || roof.has(cellOf(x, z)), above: (x, z, k = 0) => over[k].has((Math.floor(x) + 4096) * 8192 + Math.floor(z) + 4096) };
 }
 // Where a walker can get to from the carriageway, on a 1 m grid. The tile
 // shells are hollow, so this is what tells the street side of a wall from
@@ -309,7 +313,7 @@ function buildRelief(walls, sideOf, indoors, road, rect) {
 
 // Bays for one tile. Returns the meshes and the wall list the dressing
 // pass can reuse.
-export function buildFrontage(rect, { walls, indoors, covered, front }, owner) {
+export function buildFrontage(rect, { walls, indoors, covered, front, above }, owner) {
   shopAssets(); const bays = [], blades = [], reaches = [], boards = [], grid = new Map();
   const near = (x, z, tx, tz, wd, ox, oz) => { // an accepted bay on this wall, or a parallel one just in front of it
     const i = Math.floor(x / 6), j = Math.floor(z / 6);
@@ -352,16 +356,34 @@ export function buildFrontage(rect, { walls, indoors, covered, front }, owner) {
     const key = Math.floor(x / 6) + ':' + Math.floor(z / 6); if (!grid.has(key)) grid.set(key, []); grid.get(key).push([x, z, tx, tz, wd, ox, oz]);
     const yaw = Math.atan2(ox, oz), seed = H(Math.round(x * 2), Math.round(z * 2)) + (roofed ? 0 : 1); // seed above 1: site hoarding, not a shop
     bays.push({ x, y: lo + 0.02, z, yaw, w: wd + 0.02, sy, seed, ox, oz });
-    if (top < 7.5 || r < -11 || !roofed) continue;
-    // Signs stack up the wall: a board over the shop, blades at second to
-    // fifth floor, and arms reaching out over the road.
-    const calm = top > 60 ? 0.6 : 1, e = (seed - 0.5) * wd * 0.66, arm = top > 9.5 && H(z * 2.3, x * 1.7) < 0.24 * calm;
-    if (top > 9.5 && H(x * 1.7, z * 2.3) < 0.32 * calm) boards.push({ x, y: lo + 4.25, z, yaw, w: wd * (0.72 + 0.26 * seed), sy: 1.25 + 0.7 * H(z, x * 2), seed: H(x, z + 7) });
-    if (arm) reaches.push({ x: x - tx * e, y: lo + 5.6 + 3.8 * H(z * 2, x), z: z - tz * e, yaw, w: 1, sy: 1 + 0.45 * seed, seed: H(x + 3, z) });
-    for (let t = 0; t < 3; t++) { const y = 4.4 + t * 4.1 + 1.5 * H(z + t, x), sy = 0.72 + 0.5 * H(x * 2, z + t); if (y + sy * 3.3 > top || H(x + t * 5, z * 3) > [0.52, 0.34, 0.22][t] * calm || (arm && t === 1)) continue;
-      blades.push({ x: x + tx * e, y: lo + y, z: z + tz * e, yaw, w: 1, sy, seed: H(seed, t + 1) }); }
+    if (top > 9.5 && r > -11 && roofed && H(x * 1.7, z * 2.3) < 0.34 * (top > 60 ? 0.6 : 1)) boards.push({ x, y: lo + 4.25, z, yaw, w: wd * (0.72 + 0.26 * seed), sy: 1.25 + 0.7 * H(z, x * 2), seed: H(x, z + 7) });
+  }
+  // Projecting signs hang on any tall wall that looks onto a street, shop
+  // below or not: blades at second to fifth floor, arms out over the road.
+  // On a low podium with the tower behind they stand on its edge.
+  const hung = new Map(), room = (x, z, y, rad) => { const i = Math.floor(x / 5), j = Math.floor(z / 5); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of hung.get((i + a) + ':' + (j + b)) || []) if (Math.hypot(q[0] - x, q[1] - z) < rad && Math.abs(q[2] - y) < 3.4) return false; const k = i + ':' + j; if (!hung.has(k)) hung.set(k, []); hung.get(k).push([x, z, y]); return true; };
+  for (const { x, z, tx, tz, wd, top, ox, oz, r } of cands) {
+    const ledge = top < 8.5; if ((ledge && (top < 3.6 || !isTall(x, z))) || r < -11 || r > 3.6 || keepPhoto(x, z) || rawShade(x, z, 3) > -6 || indoors(x + ox * 2.2, z + oz * 2.2) || rawDeck(x + ox * 1.5, z + oz * 1.5) !== null || road(x + ox * 7, z + oz * 7) < r - 2.5 || above(x + ox * 1.7, z + oz * 1.7)) continue; // buried behind an outer skin
+    const s = H(Math.round(x * 2), Math.round(z * 2)), e = (s - 0.5) * wd * 0.66, px = x + tx * e, pz = z + tz * e, yaw = Math.atan2(ox, oz), lo = rawGround(x + ox * 1.6, z + oz * 1.6), calm = top > 60 ? 0.62 : 1, arm = top > 9.5 && H(z * 2.3, x * 1.7) < 0.40 * calm;
+    if (ledge) { const y = Math.max(4.3, top - 0.3); if (H(x * 5, z * 3) < 0.66 && room(px, pz, y, 3.2)) blades.push({ x: px, y: lo + y, z: pz, yaw, w: 1, sy: 0.8 + 0.6 * s, seed: H(s, 9) }); continue; }
+    if (arm) { const y = 5.6 + 4.6 * H(z * 2, x); if (room(px, pz, y, 2.4)) reaches.push({ x: px, y: lo + y, z: pz, yaw, w: 1, sy: 1 + 0.75 * s, sz: 1 + 0.6 * s, seed: H(x + 3, z) }); }
+    for (let k = 0; k < 3; k++) { const y = 4.6 + k * 4.1 + 1.5 * H(z + k, x), sy = 0.72 + 0.5 * H(x * 2, z + k); if (y + sy * 3.3 > top || H(x + k * 5, z * 3) > [0.70, 0.56, 0.42][k] * calm || !room(px, pz, y, 1.7)) continue;
+      blades.push({ x: px, y: lo + y, z: pz, yaw, w: 1, sy, seed: H(s, k + 1) }); }
+  }
+  // Arcades, bay windows and leaning glass have no flat wall at the shop
+  // line. Walk in from the kerb instead and hang the sign on the first
+  // thing that stands out over the pavement, facing the road.
+  for (let z = rect[1] + 1; z < rect[3]; z += 2) for (let x = rect[0] + 1; x < rect[2]; x += 2) {
+    const s = road(x, z); if (s > 0.9 || s < -1.1) continue;
+    const a = road(x + 2, z) - road(x - 2, z), b = road(x, z + 2) - road(x, z - 2), l = Math.hypot(a, b); if (l < 1) continue; const nx = a / l, nz = b / l; if (road(x + nx * 4.5, z + nz * 4.5) < 2.6) continue;
+    let d = 0.4; while (d < 9 && !above(x - nx * d, z - nz * d)) d += 0.5; if (d >= 9 || d < 0.9) continue;
+    const px = x - nx * (d - 0.35), pz = z - nz * (d - 0.35), h = H(x * 1.9, z * 2.7); if (h > 0.62 || keepPhoto(px, pz) || rawShade(px, pz, 3) > -6 || rawDeck(px, pz) !== null) continue;
+    const g = rawGround(x, z), yaw = Math.atan2(nx, nz), y = 6.3 + 1.6 * H(z, x), reach = Math.min(1.7, 1 + Math.max(0, d - 1.5) * 0.14);
+    if (h < 0.26) { if (room(px, pz, y, 4.6)) reaches.push({ x: px, y: g + y, z: pz, yaw, w: 1, sy: 1.1 + 0.8 * H(x, 3), sz: reach, seed: H(x + 3, z) }); }
+    else if (room(px, pz, y, 3.6)) blades.push({ x: px, y: g + y, z: pz, yaw, w: 1, sy: 0.8 + 0.5 * H(x, 5), sz: 1 + 0.35 * H(z, 5), seed: H(x, z + 1) });
+    if (h > 0.2 && above(px - nx * 0.7, pz - nz * 0.7, 1) && room(px, pz, 10.6, 3.6)) blades.push({ x: px, y: g + 10.6 + H(x, 8), z: pz, yaw, w: 1, sy: 0.8 + 0.4 * h, sz: 1 + 0.3 * h, seed: H(z, x + 1) });
   }
   const relief = buildRelief(walls, sideOf, indoors, road, rect);
-  for (const [k, l] of [['bay', bays], ['blade', blades], ['reach', reaches], ['board', boards]]) fillPool(k, owner, l.map((t) => { const [x, y, z] = sceneOf(t.x, t.y, t.z); return { x, y, z, yaw: t.yaw, sx: t.w, sy: t.sy, sz: 1, seed: t.seed }; }));
+  for (const [k, l] of [['bay', bays], ['blade', blades], ['reach', reaches], ['board', boards]]) fillPool(k, owner, l.map((t) => { const [x, y, z] = sceneOf(t.x, t.y, t.z); return { x, y, z, yaw: t.yaw, sx: t.w, sy: t.sy, sz: t.sz || 1, seed: t.seed }; }));
   return { bays, relief, stats: { bays: bays.length, blades: blades.length + reaches.length + boards.length, acs: relief.ac.length, scaffolds: relief.scaffolds } };
 }

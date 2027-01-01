@@ -72,7 +72,8 @@ void pPose(inout vec3 p, bool isN){ // iWalk = path length, rise, speed, seed
 }
 void pSetup(){ vec2 g = pGait(iWalk, ph1(7.0)); pS = g.x; pIdle = 1.0 - g.y; float v = mod(iWalk.z, 10.0), T = iWalk.z < 0.01 ? 1.0 : 2.0 * iWalk.x / max(v, 0.1), e = min(0.12, 0.45 / T); pU = iWalk.z < 0.01 || iWalk.z > 10.0 ? 0.0 : fract(uTime / T + ph1(7.0));
   float tn = pTurn(iWalk); pYaw = tn > -0.5 ? 3.14159 * tn : 3.14159 * (smoothstep(0.5 - e, 0.5 + e, pU) + smoothstep(1.0 - 2.0 * e, 1.0, pU)); pF = uTime * v * 4.6 + iWalk.w * 40.0; if (iWalk.z < 0.01) pYaw = 0.10 * sin(uTime * 0.4 + iWalk.w * 30.0); }`;
-const VBEGIN = `vec3 transformed = position; pSetup(); pPose(transformed, false); transformed.z += iWalk.x * pS; transformed.y += iWalk.y * pS;
+const VBEGIN = `vec3 transformed = position; pSetup(); pPose(transformed, false); transformed.z += iWalk.x * pS; transformed.y += iWalk.y * pS; { vec3 wc = (modelMatrix * instanceMatrix * vec4(0.0, 1.0 + iWalk.y * pS, iWalk.x * pS, 1.0)).xyz - cameraPosition; if (dot(wc, wc) < 4.4) transformed = vec3(0.0, -60.0, 0.0); } // nobody walks through the lens
+
   vSlot = aSlot; vSd = iWalk.w; vPy = position.y; vPp = position;`;
 let mats = null;
 function material() {
@@ -131,13 +132,18 @@ export function placePeople(name, rect, bays) {
     }
   }
   for (let z = rect[1] + 3; z < rect[3]; z += 5) for (let x = rect[0] + 3; x < rect[2]; x += 5) { // squares, promenade, park
-    const r = rawShade(x, z, 0), s = rawShade(x, z, 3), g = rawShade(x, z, 1); if (r > -5 || s > -1.2 || rawSolid(x, z)) continue;
-    const h = H(x * 1.3, z * 0.7), sea = s > -11.5, px = x + 3 * (H(x, z) - 0.5), pz = z + 3 * (H(z, x) - 0.5); if (h > (sea ? 0.42 : g > 0 ? 0.03 : 0.20)) continue;
+    const r = rawShade(x, z, 0), s = rawShade(x, z, 3), g = rawShade(x, z, 1); if (s > -1.2 || rawSolid(x, z)) continue;
+    if (r > -6 && r < 2) for (let k = 0; k < 3; k++) { // pavements without shops: still somebody walking along the kerb
+      const X = x + 5 * (H(z + k, x * 2) - 0.5), Z = z + 5 * (H(x + k, z * 2) - 0.5), e = rawShade(X, Z, 0); if (e > -0.8 || e < -5 || H(X * 2.1, Z * 1.9) > 0.34) continue;
+      const a = rawShade(X + 2, Z, 0) - rawShade(X - 2, Z, 0), b = rawShade(X, Z + 2, 0) - rawShade(X, Z - 2, 0), l = Math.hypot(a, b); if (l < 0.5) continue;
+      stroll(X, Z, Math.atan2(-b / l, a / l) + (H(X, Z) < 0.5 ? Math.PI : 0), 12 + 24 * H(Z * 3, X), H(X * 5, Z)); }
+    if (r > -5) continue;
+    const h = H(x * 1.3, z * 0.7), sea = s > -11.5, px = x + 3 * (H(x, z) - 0.5), pz = z + 3 * (H(z, x) - 0.5); if (h > (sea ? 0.42 : g > 0 ? 0.05 : 0.36)) continue;
     const gx = rawShade(px + 2, pz, 3) - rawShade(px - 2, pz, 3), gz = rawShade(px, pz + 2, 3) - rawShade(px, pz - 2, 3), l = Math.hypot(gx, gz);
     if (sea && l > 0.3) { const ux = gx / l, uz = gz / l;
       if (s > -6 && h < 0.16) { const to = -1.25 - rawShade(px, pz, 3); for (let k = 0; k < (h < 0.07 ? 2 : 1); k++) add(px + ux * to - uz * k * 0.75, pz + uz * to + ux * k * 0.75, Math.atan2(ux, uz) + (k ? -0.35 : 0.2), 0, H(x + k, z * 2)); } // at the railing
       else stroll(px, pz, Math.atan2(-uz, ux) + (h * 50 % 1 < 0.5 ? Math.PI : 0), 14 + 26 * H(z, h), H(x, z * 2)); }
-    else if (h < 0.045) { const n = 2 + Math.floor(H(x, 5) * 3); for (let k = 0; k < n; k++) { const a = k / n * 6.283; add(px + Math.sin(a) * 0.62, pz + Math.cos(a) * 0.62, a + Math.PI, 0, H(x + k, z * 2)); } } // a group talking
+    else if (h < 0.10) { const n = 2 + Math.floor(H(x, 5) * 3); for (let k = 0; k < n; k++) { const a = k / n * 6.283; add(px + Math.sin(a) * 0.62, pz + Math.cos(a) * 0.62, a + Math.PI, 0, H(x + k, z * 2)); } } // a group talking
     else stroll(px, pz, h * 400, 10 + 24 * H(z, h), H(x, z * 2));
   }
   all.set(name, out); dirty = true; return out.length;

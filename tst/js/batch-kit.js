@@ -33,6 +33,28 @@ export function mergeRigid(root, moving = [], look = { roughness: 0.42, metalnes
   for (const [p, e] of by) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(e.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(e.nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(e.col, 3)); const m = new THREE.Mesh(g, mat); m.name = 'rigid'; m.castShadow = m.receiveShadow = true; p.add(m); }
   return by.size;
 }
+// Small separate props (a bench, a parked bike) drop out past `far`.
+// Looks at root's direct children, or one level down where a child is
+// only a holder. Animated figures and anything in `skip` are left alone;
+// what somebody else has hidden stays hidden. On first sight parts under
+// `small` metres and see-through or paper-thin ones stop casting live, and
+// props for which still(o) holds move to the static sun map's `layer`.
+export function createPropCuller(root, camera, { far = 110, size = 7, skip = [], every = 400, small = 0.165, still = () => false, layer = 0 } = {}) {
+  const known = new WeakMap(), B = new THREE.Box3(), c = new THREE.Vector3(), w = new THREE.Vector3(), cam = new THREE.Vector3(); let last = -1e9;
+  const look = (o) => { let k = known.get(o); if (k) return k; let skin = false, light = false; o.traverse((q) => { if (q.isSkinnedMesh) skin = true; if (q.isLight) light = true; }); B.setFromObject(o); k = { skin, light, r: B.isEmpty() ? 1e9 : B.getSize(c).length() / 2, off: B.getCenter(new THREE.Vector3()).sub(o.getWorldPosition(w)) }; if (B.isEmpty()) return k; known.set(o, k); const rest = still(o);
+    if (!skin) o.traverse((q) => { if (!q.isMesh) return; if (rest) { q.castShadow = false; q.layers.enable(layer); api.version++; } else if (q.castShadow) { q.geometry.boundingSphere || q.geometry.computeBoundingSphere(); if (q.material.transparent || q.geometry.boundingSphere.radius < small || /Plane|Torus/.test(q.geometry.type)) q.castShadow = false; } });
+    return k; };
+  const api = { version: 0, update };
+  function update(now) {
+    if (now - last < every) return; last = now; camera.getWorldPosition(cam);
+    for (const g of root.children) {
+      if (!(g.isGroup || g.isMesh) || g.isInstancedMesh || skip.includes(g)) continue; const k = look(g); if (k.skin) continue;
+      for (const o of k.r <= size && !k.light ? [g] : g.isGroup ? g.children : []) { const q = look(o); if (q.skin || q.light || q.r > size) continue;
+        const out = o.getWorldPosition(w).add(q.off).distanceTo(cam) - q.r > far; if (out && o.visible) { o.visible = false; o.userData.propCulled = true; } else if (!out && o.userData.propCulled) { o.visible = true; o.userData.propCulled = false; } }
+    }
+  }
+  return api;
+}
 const frame = () => new Promise((r) => setTimeout(r, 0));
 export function createBatcher({ parent, camera, renderer, focus = null, scale = 1, minAngle = 0.0034, cell = 110, staticCell = 130, maxLayers = 6 }) {
 // parent: Object3D that receives the pools; focus: Vector3 (default camera);
@@ -115,7 +137,9 @@ async function batchAtlas(root, { filter, material, attr, layer = 0, alive = () 
   const list = []; root.updateMatrixWorld(true); root.traverse((o) => { if (o.isMesh && o.geometry.index) list.push(o); });
   const size = (m) => (m.map?.isCompressedTexture ? `${m.map.image.width}x${m.map.image.height}:${m.map.format}:${m.map.mipmaps.length}:${m.transparent ? 1 : 0}` : ''), by = new Map();
   for (const o of list) { const k = size(o.material); if (k) { if (!by.has(k)) by.set(k, []); by.get(k).push(o); } }
-  const main = [...by.values()].sort((a, b) => b.length - a.length)[0] || [], all = [...new Set(main.map((o) => o.material.map))], made = [];
+  const made = [], taken = new Set();
+  for (const main of [...by.values()].sort((a, b) => b.length - a.length)) { // one array texture per atlas size
+  const all = [...new Set(main.map((o) => o.material.map))]; if (all.length < 2) continue; main.forEach((o) => taken.add(o));
   for (let first = 0; first < all.length; first += maxLayers) {
     const maps = all.slice(first, first + maxLayers), part = main.filter((o) => maps.includes(o.material.map));
     const src = part.map((o) => ({ P: o.geometry.attributes.position, N: o.geometry.attributes.normal, U: o.geometry.attributes.uv, W: o.geometry.attributes[attr], L: maps.indexOf(o.material.map), I: o.geometry.index, M: o.matrixWorld, drop: filter && filter(o) }));
@@ -128,8 +152,9 @@ async function batchAtlas(root, { filter, material, attr, layer = 0, alive = () 
     mesh.userData.free = () => { mesh.dispose(); mat.dispose(); tex.dispose(); }; made.push(mesh);
     for (const o of part) { o.parent.remove(o); o.geometry.dispose(); o.material.map.dispose(); o.material.dispose(); }
   }
+  }
   // The rest (a few cut-out quads and small textures) stays as it came.
-  for (const o of list) if (!main.includes(o)) { o.castShadow = false; o.receiveShadow = true; if (layer) o.layers.enable(layer); o.geometry.computeBoundingSphere(); o.userData.far = leftoverFar; loose.add(o); o.geometry.addEventListener('dispose', () => loose.delete(o)); }
+  for (const o of list) if (!taken.has(o)) { o.material.forceSinglePass = true; o.castShadow = false; o.receiveShadow = true; if (layer) o.layers.enable(layer); o.geometry.computeBoundingSphere(); o.userData.far = leftoverFar; loose.add(o); o.geometry.addEventListener('dispose', () => loose.delete(o)); }
   for (const mesh of made) { root.add(mesh); mesh.matrix.copy(root.matrixWorld).invert(); mesh.matrixWorldNeedsUpdate = true; }
   return made;
 }
@@ -199,7 +224,7 @@ function update(stopped) {
       const l = pick[k], n = l.length / 2; if (!n) { if (P.mesh[k]) { P.mesh[k].visible = false; P.mesh[k].count = 0; } continue; }
       const m = meshOf(P, k, n), A = m.instanceMatrix.array, B = m.instanceColor?.array, S = P.seed && m.geometry.attributes[P.seed].array;
       for (let j = 0; j < n; j++) { const e = l[j * 2], i = l[j * 2 + 1], a = i * 16, b = j * 16; for (let q = 0; q < 16; q++) A[b + q] = e.m[a + q]; if (B) { B[j * 3] = e.c[i * 3]; B[j * 3 + 1] = e.c[i * 3 + 1]; B[j * 3 + 2] = e.c[i * 3 + 2]; } if (S) S[j] = e.sd[i]; }
-      m.count = n; m.visible = true; m.userData.near = k ? 0 : near;
+      m.count = n; m.visible = true; m.userData.near = k ? 0 : near; m.castShadow = m.userData.near > 0;
       for (const t of [m.instanceMatrix, m.instanceColor, P.seed && m.geometry.attributes[P.seed]]) if (t) { t.clearUpdateRanges(); t.addUpdateRange(0, n * t.itemSize); t.needsUpdate = true; }
     }
   }
