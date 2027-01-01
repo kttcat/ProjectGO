@@ -67,7 +67,8 @@ export async function boot() {
     van.reset({ x: 0, y: 0.02, z: 0 }, p.fx, p.fz, speed);
     U.shift.value.set(origin.x, origin.z);
     traffic.place(origin, true);
-    pull(now); old.p.copy(now.p); old.q.copy(now.q);
+    pull(now);
+    for (const o of [old, shown]) { o.p.copy(now.p); o.q.copy(now.q); }
     S.s = S.far = s; S.u = u; S.stuck = 0; S.acc = 0; rig.cut();
   }
 

@@ -26,10 +26,13 @@ export class Rig {
     const c = this.cam, sp = Math.abs(van.speed), fast = smooth(4, 30, sp);
     // Torso on a spring: thrown forward by the brakes, outwards by a bend.
     const ax = clamp(van.yawRate * van.speed, -8, 8), az = clamp(van.accel, -9, 9);
-    this.vel.x += ((-ax * 0.0055 - this.off.x) * 95 - this.vel.x * 11) * dt;
-    this.vel.z += ((-az * 0.007 - this.off.z) * 95 - this.vel.z * 11) * dt;
-    this.vel.y += (-this.off.y * 240 - this.vel.y * 13) * dt;
-    this.off.addScaledVector(this.vel, dt); this.off.clampScalar(-0.09, 0.09);
+    for (let left = dt; left > 1e-6; left -= 1 / 60) { // small steps, or the spring blows up at low frame rates
+      const h = Math.min(left, 1 / 60);
+      this.vel.x += ((-ax * 0.0055 - this.off.x) * 95 - this.vel.x * 11) * h;
+      this.vel.z += ((-az * 0.007 - this.off.z) * 95 - this.vel.z * 11) * h;
+      this.vel.y += (-this.off.y * 240 - this.vel.y * 13) * h;
+      this.off.addScaledVector(this.vel, h); this.off.clampScalar(-0.09, 0.09);
+    }
     const n = (a, b) => Math.sin(time * a) * 0.6 + Math.sin(time * b + 1.7) * 0.4, hum = 0.0011 + fast * 0.0019;
     const wide = c.aspect > 1;
     let fov;

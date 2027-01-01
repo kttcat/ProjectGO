@@ -216,8 +216,11 @@ export function makeVan(scene, noise, drops) {
       }
       // Pendulum pushed by the same accelerations the driver feels.
       const ax = -v.yawRate * v.speed, az = -v.accel;
-      swing.vx += (Math.max(-6, Math.min(6, az)) * 2.2 - swing.x * 70 - swing.vx * 1.5) * dt; swing.x += swing.vx * dt;
-      swing.vz += (-Math.max(-6, Math.min(6, ax)) * 2.2 - swing.z * 70 - swing.vz * 1.5) * dt; swing.z += swing.vz * dt;
+      for (let left = dt; left > 1e-6; left -= 1 / 60) {
+        const h = Math.min(left, 1 / 60);
+        swing.vx += (Math.max(-6, Math.min(6, az)) * 2.2 - swing.x * 70 - swing.vx * 1.5) * h; swing.x += swing.vx * h;
+        swing.vz += (-Math.max(-6, Math.min(6, ax)) * 2.2 - swing.z * 70 - swing.vz * 1.5) * h; swing.z += swing.vz * h;
+      }
       charm.rotation.set(-swing.x, 0.5 + swing.z, swing.z);
 
       const ph = time % WIPE, s = ph < SWEEP ? 0.5 - 0.5 * Math.cos(ph / SWEEP * Math.PI * 2) : 0, prev = this.ph ?? 0;
