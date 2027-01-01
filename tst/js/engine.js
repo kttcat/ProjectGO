@@ -39,6 +39,7 @@ import { buildProcBuildings } from './proc-buildings.js';
 import { prewarmMergeWorker, mergeBuildings } from './merge-client.js';
 import { buildStreetTrees } from './trees.js';
 import { buildStreetProps } from './street-props.js';
+import { useSharedProps } from './shared-props.js';
 import { buildGrounding } from './grounding.js';
 import { getManifest } from './manifest.js';
 import { markMilestone, markFunnel } from './diag.js';
@@ -1276,6 +1277,7 @@ function maybeBuildProps() {
     const built = buildStreetProps(roadGrid, footGrid, camBoxes, terrainHeight, spawn);
     scene.add(built.group);
     console.log('street props loaded:', JSON.stringify(built.stats));
+    useSharedProps(built.group, loader); // no-op unless ?sharedprops=1
   } catch (err) { console.warn('street props failed, continuing without', err); }
 }
 
