@@ -63,17 +63,32 @@ export class Vehicle {
   }
 
   // Heave from an expansion joint under one axle (+1 front, -1 rear).
-  joint(axle) {
+  // Fades out above uDreamFactor 0.5 and vanishes at 0.6 (uncanny smoothness).
+  joint(axle, dream = 0) {
+    const fade = 1 - smooth(0.5, 0.6, dream);
+    if (fade <= 0.001) return 0;
     const k = this.k, t = this.body.translation(), { fwd } = this.axes();
-    const dv = k.impactImpulse * k.impactScale * smooth(3, 24, Math.abs(this.speed));
+    const dv = k.impactImpulse * k.impactScale * smooth(3, 24, Math.abs(this.speed)) * fade;
     const r = axle * BODY.axle;
     this.body.applyImpulseAtPoint({ x: 0, y: dv * k.mass * 0.5, z: 0 },
       { x: t.x + fwd[0] * r, y: t.y, z: t.z + fwd[2] * r }, true);
     return dv;
   }
 
+  // Small pulse (0.25) when tyres cross cat's eyes at x = +/-1.8 m.
+  stud(side, dream = 0) {
+    const fade = 1 - smooth(0.5, 0.6, dream);
+    if (fade <= 0.001) return 0;
+    const k = this.k, t = this.body.translation(), { left } = this.axes();
+    const dv = 0.25 * k.impactScale * smooth(3, 24, Math.abs(this.speed)) * fade;
+    const r = -side * BODY.track;
+    this.body.applyImpulseAtPoint({ x: 0, y: dv * k.mass * 0.4, z: 0 },
+      { x: t.x + left[0] * r, y: t.y, z: t.z + left[2] * r }, true);
+    return dv;
+  }
+
   // One fixed step; the caller steps the world afterwards.
-  update() {
+  update(dream = 0) {
     const k = this.k, I = this.input, c = this.ctl, v = this.body.linvel(), w = this.body.angvel();
     const { fwd, left } = this.axes();
     const before = this.speed;
@@ -120,8 +135,12 @@ export class Vehicle {
     const slipAt = (z) => Math.atan2(this.side + w.y * z, Math.max(3, abs));
     const front = slipAt(BODY.axle) - this.steer * Math.sign(this.speed || 1), rear = slipAt(-BODY.axle);
     this.slip = Math.max(Math.abs(front), Math.abs(rear)) * smooth(2, 6, abs);
+    const floaty = smooth(0.6, 0.9, dream);
     for (let i = 0; i < 4; i++) {
       const f = i < 2, hand = f ? 0 : I.hand;
+      c.setWheelSuspensionStiffness(i, lerp(24, 13, floaty));
+      c.setWheelSuspensionCompression(i, lerp(2.5, 1.5, floaty));
+      c.setWheelSuspensionRelaxation(i, lerp(3.1, 1.9, floaty));
       c.setWheelSteering(i, f ? this.steer : 0);
       c.setWheelEngineForce(i, f ? 0 : drive / 2);
       c.setWheelBrake(i, (brake * (f ? 0.32 : 0.18) + hand * 2600) * DT);

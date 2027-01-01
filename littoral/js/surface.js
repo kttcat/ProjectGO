@@ -28,7 +28,7 @@ export function makeRoad(noise, stone) {
   const kerb = smoothstep(4.2, 5.7, abs(u));
   const level = pool.r.mul(0.82).add(patch.g.mul(0.12)).add(rut.mul(0.09)).add(kerb.mul(0.1)).sub(fine.b.sub(0.5).mul(0.05));
   const cut = span(LOOK.puddleCut);
-  const puddle = smoothstep(cut, cut.add(0.05), level);
+  const puddle = smoothstep(cut, cut.add(0.08), level);
   const damp = smoothstep(cut.sub(0.42), cut.sub(0.04), level);
 
   // Paint: solid edges, 2 m lane dashes every 9 m, worn by traffic.
@@ -52,7 +52,7 @@ export function makeRoad(noise, stone) {
   base = base.mul(float(1).sub(crack.mul(0.75))).mul(float(1).sub(joint.mul(0.7)));
   base = mix(base, vec3(0.56, 0.55, 0.5), paint);
   const wet = max(damp, puddle);
-  const albedo = base.mul(float(1).sub(wet.mul(LOOK.dampDarken))).mul(float(1).sub(puddle.mul(0.45)));
+  const albedo = base.mul(float(1).sub(wet.mul(LOOK.dampDarken))).mul(mix(float(1), float(0.35), puddle));
 
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   m.name = 'wet-asphalt';
@@ -79,7 +79,18 @@ export function makeRoad(noise, stone) {
   const taps = TIER.name === 'lite' ? [[-0.5, 0.5], [0.5, 0.5]] : [[-1, 0.12], [-0.5, 0.22], [0, 0.32], [0.5, 0.22], [1, 0.12]];
   for (const [o, k] of taps) smear = smear.add(min(mirror.sample(at.add(vec2(jitter.mul(0.006), reach.mul(jitter.mul(0.5).add(o))))).rgb, 6).mul(k));
   const sharp = min(mirror.sample(at).rgb, 9);
-  const mirrorLight = mix(smear.mul(damp.mul(0.5).add(0.06)).mul(fine.b.mul(0.8).add(0.5)), sharp.mul(0.95), puddle).mul(fresnel);
+  // Daytime cumulus blue sky inside standing puddles (dreamcore signature).
+  const refl = normalize(vec3(look.x.negate(), max(look.y, 0.06), look.z.negate()));
+  const skyUv = refl.xz.div(refl.y.add(0.28)).mul(0.14).add(swell.mul(1.8));
+  const c1 = texture(noise, skyUv.add(vec2(U.time.mul(0.0022), U.time.mul(0.0009)))).r;
+  const c2 = texture(noise, skyUv.mul(2.35).sub(vec2(U.time.mul(0.0014), U.time.mul(0.0026)))).g;
+  const cloud = smoothstep(0.36, 0.76, c1.mul(0.65).add(c2.mul(0.35)));
+  const skyGrad = mix(vec3(0.20, 0.50, 0.88), vec3(0.05, 0.22, 0.64), smoothstep(0.06, 0.65, refl.y));
+  const cloudCol = mix(vec3(0.42, 0.56, 0.74), vec3(0.86, 0.91, 0.97), smoothstep(0.45, 0.82, c1));
+  const dreamSkyColor = mix(skyGrad, cloudCol, cloud).mul(LOOK.skyDreamGain);
+  const portal = mix(float(0.45), float(0.82), smoothstep(0.08, 0.65, U.dream));
+  const puddleReflect = sharp.mul(0.65).mul(fresnel).add(dreamSkyColor.mul(portal).mul(max(fresnel, 0.42)));
+  const mirrorLight = mix(smear.mul(damp.mul(0.5).add(0.06)).mul(fine.b.mul(0.8).add(0.5)).mul(fresnel), puddleReflect, puddle);
 
   // Lamps beyond the real lights still leave their pools on the road.
   const near = mod(s.add(ROAD.lampGap / 2), ROAD.lampGap).sub(ROAD.lampGap / 2);
