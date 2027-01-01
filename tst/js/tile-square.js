@@ -1,6 +1,5 @@
 // Life on squares, promenades and wide footways: news stands, parasol
-// tables, flags on the lamp posts, notice boards, bollards along the road,
-// and a timber-and-steel frame round any low free-standing photo wall.
+// tables, flags on the lamp posts, notice boards, bollards along the road.
 //
 // Everything is placed by rule from the kerb / planting / sea distance
 // fields and baked, colours and all, into the tile's one static mesh, so
@@ -50,10 +49,10 @@ function flags(m, seed) { // two banners on a 9 m lamp post, arm side left clear
 
 // rect: tile in raw coordinates; lamps: posts already placed there; keep:
 // [x, z, r] circles to leave empty; focus: [x, z, r] places people are sent
-// to (start, check-in points), furnished more densely than the rest; walls: wall planes of the tile.
+// to (start, check-in points), furnished more densely than the rest.
 // Returns { mesh parts, obstacles, boards (fascia signs to hang) }.
-export function buildSquares(rect, { lamps = [], keep = [], focus = [], walls = [], blocked = () => false }) {
-  const m = maker(), ob = [], boards = [], used = [], stats = { stands: 0, tables: 0, notices: 0, flags: 0, bollards: 0, frames: 0 };
+export function buildSquares(rect, { lamps = [], keep = [], focus = [], blocked = () => false }) {
+  const m = maker(), ob = [], boards = [], used = [], stats = { stands: 0, tables: 0, notices: 0, flags: 0, bollards: 0 };
   const road = (x, z) => rawShade(x, z, 0), open = (x, z, r) => { if (rawDeck(x, z) !== null || rawShade(x, z, 3) > -3.2 || rawShade(x, z, 1) > -0.3) return false; for (let k = 0; k < 8; k++) { const px = x + Math.cos(k * 0.785) * r, pz = z + Math.sin(k * 0.785) * r; if (rawSolid(px, pz)) return false; } return !rawSolid(x, z) && !blocked(x, z, r); };
   const free = (x, z, r) => keep.every((k) => Math.hypot(x - k[0], z - k[1]) > k[2] + r) && used.every((k) => Math.hypot(x - k[0], z - k[1]) > k[2] + r) && open(x, z, r) && Math.abs(rawGround(x + r, z) - rawGround(x - r, z)) < 0.25 && Math.abs(rawGround(x, z + r) - rawGround(x, z - r)) < 0.25;
   const inR = (x, z) => x >= rect[0] + 2 && x < rect[2] - 2 && z >= rect[1] + 2 && z < rect[3] - 2;
@@ -73,18 +72,6 @@ export function buildSquares(rect, { lamps = [], keep = [], focus = [], walls = 
     const nx = a / l, nz = b / l; if (road(x - nx * 9, z - nz * 9) > -8 || rawShade(x - nx * 9, z - nz * 9, 1) > -1) continue; // only in front of open ground
     const px = x + nx * (-0.62 - s), pz = z + nz * (-0.62 - s); if (!inR(px, pz) || rawSolid(px, pz) || blocked(px, pz, 0.3) || used.some((k) => k[3] && Math.hypot(px - k[0], pz - k[1]) < 1.65)) continue;
     m.tube(0.065, 0.075, 0.86, 0, 0.43, 0, 0x2c3134, 7, true); m.tube(0.02, 0.07, 0.05, 0, 0.885, 0, 0x2c3134, 7); m.tube(0.069, 0.069, 0.10, 0, 0.72, 0, 0xe9b81e, 7, true); m.set(px, rawGround(px, pz), pz, 0); used.push([px, pz, 0.1, 1]); ob.push([px, pz, 0.11]); stats.bollards++;
-  }
-  // Low photo walls standing by themselves on a square: posts, a capping
-  // rail, a plinth and a row of hooded lamps, so the print reads as a board.
-  const seen = [];
-  for (const w of walls) {
-    const L = w.a1 - w.a0, d = (w.d0 + w.d1) / 2, mid = (w.a0 + w.a1) / 2, tx = w.nz, tz = -w.nx, cx = w.nx * d + tx * mid, cz = w.nz * d + tz * mid;
-    if (w.top < 2.6 || w.top > 9 || L < 5 || !inR(cx, cz) || road(cx, cz) > -4.5 || rawShade(cx, cz, 3) > -3 || rawShade(cx, cz, 1) > -1.5) continue;
-    const q = [1, -1].find((e) => !rawSolid(cx + w.nx * e * 1.6, cz + w.nz * e * 1.6) && !rawSolid(cx + w.nx * e * 3, cz + w.nz * e * 3)); if (!q || seen.some((k) => Math.hypot(k[0] - cx, k[1] - cz) < 2 && Math.abs(k[2] * w.nx + k[3] * w.nz) > 0.9)) continue; seen.push([cx, cz, w.nx, w.nz]);
-    const D = q > 0 ? w.d1 : w.d0, yaw = Math.atan2(w.nx * q, w.nz * q), x = w.nx * (D + 0.05 * q) + tx * mid, z = w.nz * (D + 0.05 * q) + tz * mid, y = rawGround(x + w.nx * q, z + w.nz * q), top = w.top, n = Math.max(2, Math.round(L / 3.4)), K = 0x33373a;
-    m.box(L + 0.3, 0.22, 0.26, 0, top + 0.05, 0.02, K); m.box(L + 0.2, 0.42, 0.18, 0, 0.21, 0.04, 0x77746d); m.box(L + 0.1, 0.07, 0.12, 0, 0.47, 0.06, K); m.box(L + 0.1, 0.10, 0.14, 0, top - 0.42, 0.06, 0xb9b6ac);
-    for (let i = 0; i <= n; i++) { const u = (i / n - 0.5) * L; m.box(0.15, top, 0.18, u, top / 2, 0.06, K); if (i < n) { const v = u + L / n / 2; m.box(0.05, 0.05, 0.5, v, top + 0.20, 0.25, K); m.box(0.34, 0.09, 0.16, v, top + 0.16, 0.52, 0xd9d6cc); } }
-    m.set(x, y, z, yaw); stats.frames++;
   }
   const parts = m.done(); return { geometry: parts.length ? mergeGeometries(parts) : null, ob, boards, stats };
 }

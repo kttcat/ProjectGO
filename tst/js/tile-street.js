@@ -676,7 +676,7 @@ export async function buildStreet(name, rect, walls, survey) {
     () => { if (DRESS) { const d = buildDressing(rect); rec.group.add(d.group);
       const near = new Map(); for (const o of d.ob) { const k = Math.floor(o[0] / 6) + ':' + Math.floor(o[1] / 6); if (!near.has(k)) near.set(k, []); near.get(k).push(o); }
       const blocked = (x, z, r) => { const i = Math.floor(x / 6), j = Math.floor(z / 6); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of near.get((i + a) + ':' + (j + b)) || []) if (Math.hypot(o[0] - x, o[1] - z) < o[2] + r) return true; return false; };
-      const q = buildSquares(rect, { lamps: d.lamps, walls: walls ? walls.walls : [], blocked,
+      const q = buildSquares(rect, { lamps: d.lamps, blocked,
         keep: [0, 9, 18, 27, 36].map((t) => [SPAWN_RAW.x - Math.sin(SPAWN_YAW) * t, SPAWN_RAW.z - Math.cos(SPAWN_YAW) * t, 7]), // the first view down the square stays open
         focus: [[SPAWN_RAW.x, SPAWN_RAW.z, 55], ...CHECKIN_POIS.map((p) => [p.raw[0], p.raw[1], p.radius + 20])] });
       if (q.geometry) rec.group.add(new THREE.Mesh(q.geometry, M.baked)); if (walls) fillPool('board', name, q.boards.map((t) => { const [x, y, z] = sceneOf(t.x, t.y, t.z); return { x, y, z, yaw: t.yaw, sx: t.w, sy: t.sy, sz: 1, seed: t.seed }; }));
