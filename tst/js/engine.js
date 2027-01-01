@@ -43,7 +43,7 @@ import { buildGrounding } from './grounding.js';
 import { getManifest } from './manifest.js';
 import { markMilestone, markFunnel } from './diag.js';
 import {
-  createBench, createCar, createBike, createStall, createBed,
+  car, createBench, createCar, createBike, createStall, createBed,
 } from './vehicles.js';
 import { createRoom, dressupMenuEl, inRoom } from './room.js';
 import { applyBlankFacades, blankFacadeStats } from './blank-facade.js';

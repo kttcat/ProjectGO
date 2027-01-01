@@ -76,6 +76,10 @@ expect('world-pack clean', run('python3', [copyPack()], REQ), true);
   expect('world-pack PyYAML missing, local default (SKIPPED ok)', run('python3', [v], { PYTHONPATH: stub }), true);
 }
 
+// --- TST car ride: lives here because the workflow file cannot be pushed
+// by the app, and this step already runs on every PR ---
+{ const r = run('node', ['tools/test_vehicle_smoke.mjs']); expect('TST car smoke (in, drive, wall, out)', r, true); process.stdout.write(r.stdout); }
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(fail ? 'ci guards negative control: FAILED' : 'ci guards negative control: all passed');
 process.exit(fail);

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Negative controls for check_wiring.mjs: each fixture must FAIL, and the
 // clean fixture must pass. Run: node tools/test_check_wiring.mjs
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { exportsOf, undeclaredSiblings } from './undeclared_siblings.mjs';
 
 const guard = join(dirname(fileURLToPath(import.meta.url)), 'check_wiring.mjs');
 let failures = 0;
@@ -173,6 +174,25 @@ expect('homepage raw RAF reschedule fails', { 'index.html': CLEAN_HOME.replace('
 expect('tst style without focus-visible fails', { 'tst/style.css': FOCUS_CSS.split(':focus-visible').join(':focus') }, false);
 expect('tst style without reduced-motion fails', { 'tst/style.css': ':focus-visible{outline:2px solid #000}' }, false);
 expect('townplace without reduced-motion fails', { 'townplace/index.html': BASE_TOWN_HTML.split('@media (prefers-reduced-motion: reduce)').join('@media (min-width: 0)') + SAFARI_HTML + '</script>' }, false);
+
+// Check 11: the 2027-01-01 `car` case, its fix, and the ways a name can be local.
+const CAR = (head, use) => ({ 'tst/js/compass.js': 'export let car = null;\nexport function initCompass() {}\n', 'tst/js/main.js': `import { ${head} } from './compass.js';\nimport { BUILD_VERSION } from './config.js';\ninitCompass({});\nconsole.log(BUILD_VERSION);\n${use}\n` });
+expect('dropped import fails', CAR('initCompass', 'function hit() { if (!car) return; car.speed = 0; }'), false);
+expect('dropped import inside a template fails', CAR('initCompass', 'console.log(`at ${car.pos}`);'), false);
+expect('same code with the import passes', CAR('initCompass, car', 'function hit() { if (!car) return; car.speed = 0; }'), true);
+for (const [label, use] of [['parameter', 'function hit(car) { car.speed = 0; }'], ['destructured local', 'const { car } = globalThis; car.speed = 0;'], ['property and comment', "const S = { car: 1 }; S.car = 2; // car.speed\nconsole.log('car.speed');"]]) expect(`${label} of the same name passes`, CAR('initCompass', use), true);
+{ // how much it sees on the real code: drop every named import in turn
+  const repo = join(dirname(guard), '..'); let hit = 0, all = 0;
+  for (const scope of ['tst/js', 'townplace/src']) {
+    const src = readdirSync(join(repo, scope)).filter((f) => f.endsWith('.js')).map((f) => readFileSync(join(repo, scope, f), 'utf8'));
+    const names = new Set(src.flatMap((t) => [...exportsOf(t)]));
+    for (const t of src) for (const m of t.matchAll(/^import\s*\{([^}]*)\}\s*from\s*['"]\.[^;\n]*/gm)) for (const raw of m[1].split(',')) {
+      const n = raw.trim(); if (!/^[\w$]+$/.test(n)) continue;
+      all++; if (undeclaredSiblings(t.replace(m[0], m[0].replace(new RegExp(`([{,\\s])${n}\\s*(,|\\})`), (x, a, b) => a + (b === '}' ? b : ''))), names).includes(n)) hit++;
+    }
+  }
+  if (hit / all < 0.95) { console.error(`FAIL dropped-import scan sees ${hit} of ${all} real imports, want 95%`); failures++; } else console.log(`ok dropped-import scan sees ${hit} of ${all} real imports`);
+}
 
 if (failures) { console.error(`${failures} wiring-guard test(s) failed`); process.exit(1); }
 console.log('wiring-guard tests: all pass');
