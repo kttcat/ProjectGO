@@ -46,6 +46,45 @@ export class Mesher {
   }
 }
 
+// The same mesher, in road coordinates around an anchor.
+export function roadFrame(route, A) {
+  const q = {};
+  const P = (s, u, h = 0) => { route.place(s, u, h, q); return [q.x - A.x, q.y - A.y, q.z - A.z]; };
+  const axes = (s, r, h, f) => { route.at(s, q); return [[-q.fz * r, 0, q.fx * r], [0, h, 0], [q.fx * f, 0, q.fz * f]]; };
+  // Box at (s, u), centred h above the road: w across, t tall, l along.
+  const put = (m, s, u, h, w, t, l, col, skip) => m.box(P(s, u, h), ...axes(s, w / 2, t / 2, l / 2), col, skip);
+  return { P, axes, put };
+}
+
+// Square bar between two points.
+export function bar(m, a, b, w, col) {
+  const f = [0, 1, 2].map((k) => (b[k] - a[k]) / 2), l = Math.hypot(...f) || 1, d = f.map((v) => v / l);
+  const side = Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+  const r = [d[1] * side[2] - d[2] * side[1], d[2] * side[0] - d[0] * side[2], d[0] * side[1] - d[1] * side[0]], n = Math.hypot(...r);
+  for (let k = 0; k < 3; k++) r[k] *= w / 2 / n;
+  const u = [d[1] * r[2] - d[2] * r[1], d[2] * r[0] - d[0] * r[2], d[0] * r[1] - d[1] * r[0]];
+  m.box([0, 1, 2].map((k) => a[k] + f[k]), r, u, f, col);
+}
+
+// Skin over a row of ellipses: [x, y, z, rx, ry] with the ring in the plane
+// across the given axis. Smooth normals, closed ends.
+export function loft(m, rings, col, n = 10, axis = 'z') {
+  const base = m.p.length / 3, R = rings.length;
+  rings.forEach(([x, y, z, a, b], i) => {
+    for (let k = 0; k <= n; k++) {
+      const t = k / n * Math.PI * 2, c = Math.cos(t), s = Math.sin(t);
+      const p = axis === 'z' ? [x + c * a, y + s * b, z] : [x + c * a, y, z + s * b];
+      const nn = axis === 'z' ? [c / a, s / b, 0] : [c / a, 0, s / b], l = Math.hypot(...nn);
+      m.vert(p, nn.map((v) => v / l), [k / n, i], typeof col === 'function' ? col(i, p) : col);
+    }
+  });
+  const flip = axis === 'z' ? (rings[R - 1][2] > rings[0][2]) : (rings[R - 1][1] < rings[0][1]);
+  for (let i = 0; i < R - 1; i++) for (let k = 0; k < n; k++) {
+    const a = base + i * (n + 1) + k, b = a + 1, c = a + n + 1, d = c + 1;
+    if (flip) m.i.push(a, b, c, b, d, c); else m.i.push(a, c, b, b, c, d);
+  }
+}
+
 // Axis-aligned box helper for vehicles: size and centre in metres, x = left.
 export const block = (m, x, y, z, w, h, l, col, skip) =>
   m.box([x, y, z], [-w / 2, 0, 0], [0, h / 2, 0], [0, 0, l / 2], col, skip);

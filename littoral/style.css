@@ -7,13 +7,20 @@ body { background: var(--night); color: var(--ink); font: 400 16px/1.7 var(--san
 [data-phase="loading"] #view, [data-phase="failed"] #view { opacity: 0; }
 [data-phase="done"] #view { opacity: .16; transition-duration: 4s; }
 
-/* Burnt into the tape: no speed, no map, nothing to read while driving. */
+/* Burnt into the tape. Only the sign you are putting together is a task. */
 #tape { position: fixed; inset: max(22px, env(safe-area-inset-top)) max(26px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(26px, env(safe-area-inset-left)); pointer-events: none; font: 600 14px/1 var(--mono); letter-spacing: .04em; color: rgba(238, 240, 236, .82); text-shadow: 1px 0 rgba(255, 60, 60, .35), -1px 0 rgba(60, 190, 255, .35), 0 1px 3px #000; font-variant-numeric: tabular-nums; transition: opacity .5s; }
 #tape p { position: absolute; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .rec { left: 0; top: 0; } .power { right: 0; top: 0; }
 #speed { left: 0; bottom: 22px; } #gps { right: 0; bottom: 22px; opacity: .78; }
 #stamp { left: 0; bottom: 0; } .unit { right: 0; bottom: 0; opacity: .72; }
 .rec i { width: 10px; height: 10px; border-radius: 50%; background: #ff3526; animation: rec 1.6s steps(1) infinite; }
+.job { left: 0; top: 30px; } #tape .job { gap: 12px; } .job canvas { width: 92px; height: 46px; border-radius: 4px; opacity: .88; } .job b { font-weight: 600; }
+#caption { position: fixed; left: 50%; bottom: max(13vh, 84px); transform: translateX(-50%); max-width: min(88vw, 30em); text-align: center; font: 500 clamp(18px, 2.3vw, 25px)/1.5 var(--sans); text-shadow: 0 0 14px #000, 0 1px 4px #000, 0 0 2px #000; pointer-events: none; }
+#caption:empty, body:not([data-phase="drive"]) #caption { display: none; }
+#caption[data-who="radio"] { color: #ffd9ae; } #caption[data-who="phone"] { color: #d6fff2; }
+#pick { position: fixed; left: 50%; bottom: max(22vh, 132px); transform: translateX(-50%); background: #1d7a50; border-color: #58d69a; font-weight: 700; } #pick:hover { background: #24945f; }
+#pick[hidden], body:not([data-phase="drive"]) #pick { display: none; } kbd { font: 600 13px/1 var(--mono); margin-left: 8px; opacity: .8; }
+#final { width: min(360px, 72vw); height: auto; aspect-ratio: 2; border-radius: 10px; }
 @keyframes rec { 60% { opacity: .1; } }
 .cell { width: 26px; height: 12px; border: 1.5px solid currentColor; border-radius: 2px; padding: 1.5px; } .cell i { display: block; height: 100%; width: 87%; background: currentColor; }
 body:not([data-phase="drive"]) #tape { opacity: 0; }
@@ -43,8 +50,9 @@ nav { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 14px; } nav a { 
 
 #pads { display: none; }
 @media (pointer: coarse) {
-  .keys { display: none; } .touch-only { display: block; }
+  kbd { display: none; } .keys { display: none; } .touch-only { display: block; }
   [data-phase="drive"] #pads { display: block; }
+  #gps { display: none !important; } #speed { bottom: auto; top: 88px; } /* the pads sit where these would be */
   #pads > div { position: fixed; bottom: max(44px, calc(env(safe-area-inset-bottom) + 30px)); display: flex; gap: 12px; }
   #pads > div:nth-child(1) { left: max(18px, env(safe-area-inset-left)); } #pads > div:nth-child(2) { right: max(18px, env(safe-area-inset-right)); align-items: flex-end; }
   #pads > .top { bottom: auto; top: max(44px, calc(env(safe-area-inset-top) + 30px)); right: max(18px, env(safe-area-inset-right)); }

@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, cross, float, length, mod, normalize, positionGeometry, smoothstep, uv, vec3 } from 'three/tsl';
 import { TIER, hash } from './config.js';
 import { U } from './uniforms.js';
+import { INSIDE } from './van.js';
 
 export function makeRain() {
   const plane = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry();
@@ -17,6 +18,6 @@ export function makeRain() {
   m.colorNode = U.cabin.mul(0.9).add(vec3(0.05, 0.045, 0.04));
   m.opacityNode = smoothstep(0.5, 0.1, uv().y.sub(0.5).abs()).mul(smoothstep(11, 6, far)).mul(0.34);
   const o = new THREE.Mesh(g, m);
-  o.frustumCulled = false; o.renderOrder = 4;
+  o.frustumCulled = false; o.renderOrder = 4; o.layers.set(INSIDE);
   return o;
 }

@@ -17,5 +17,20 @@ export const U = {
   shift: uniform(new Vector2()).setName('uWorldShift'),  // floating origin, for world-space noise
   rain: uniform(new Vector3()).setName('uRainShift'),
   wind: uniform(new Vector3(0, -8, 0)).setName('uRainFall'),
+  fogColor: uniform(new Color(LOOK.fog[0])).setName('uFogColor'),
+  fogGround: uniform(LOOK.fogGround[0]).setName('uFogGround'),
+  fogBanks: uniform(LOOK.fogBanks[0]).setName('uFogBanks'),
+  ground: uniform(0).setName('uGroundY'),    // road height under the camera
+  right: uniform(new Vector2(1, 0)).setName('uRoadRight'),
+  open: uniform(0).setName('uSeaOpen'),      // 1 where there is water on the right
+  camRight: uniform(new Vector3(1, 0, 0)).setName('uCamRight'),
+  camUp: uniform(new Vector3(0, 1, 0)).setName('uCamUp'),
+  rush: uniform(0).setName('uRush'),         // 0 parked .. 1 full dream speed
+  fx: uniform(1).setName('uFx'),             // how fierce the lens may get
+  flash: uniform(new Color(0)).setName('uPassingLight'), // train, carousel: light that is not ours
+  tube: uniform(0).setName('uTube'),         // dashboard: 0 orange bulbs, 1 fluorescent
+  tubeOn: uniform(0).setName('uTubeOn'),
+  film: uniform(new Vector3(0, 0, 0)).setName('uNightFilm'), // night on the glass: ahead of the blade, behind it, out of its reach
+  blade: uniform(3).setName('uBladeAngle'),
   cabin: uniform(new Color(0)).setName('uCabinLight'),
 };

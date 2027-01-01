@@ -1,8 +1,8 @@
-// Littoral V0.1 tuning table. Everything that changes the feel or the look
+// Littoral V0.2 tuning table. Everything that changes the feel or the look
 // of the drive lives here, so a value can be argued about without reading
 // the systems that use it. Ranges are [low, high]: low = calm / slow,
 // high = full dream / full speed.
-export const VERSION = '2027-01-01-littoral-v0.1';
+export const VERSION = '2027-01-01-littoral-v0.2';
 
 export const DRIVE = {
   steerSmooth: [0.12, 0.2],   // s, lag of the wheel behind the hands, by speed
@@ -26,12 +26,46 @@ export const DRIVE = {
   impactScale: 0.25,          // joint strength -> m/s of body heave
 };
 
+// Dream pace. The van is still driven at an honest 100 km/h; the night slides
+// past it `stretch` times faster, so 10.4 km takes about two minutes and the
+// steering keeps the weight it had in V0.1. Near a landmark time thickens.
+export const PACE = {
+  stretch: [1.55, 3.9],      // at a landmark, on open road
+  wake: [2, 15],              // m/s of real speed over which the stretch sets in
+  ease: 170,                  // m to slide in and out of a slow stretch
+  slow: [[2330, 2790], [4140, 4500], [6520, 6800], [8090, 8440]],
+  call: 0.72,                 // x the stretch while somebody is on the phone
+};
+
+// Sites the chunks leave empty: [from s, to s, from u, to u, level ground].
+export const SITES = {
+  station: [-60, 330, 19, 62, 0],
+  plaza: [-60, 300, 62, 260, 0],
+  river: [1290, 1740, 27, 260, 0], // the Shing Mun River, pulled 200 m closer than it is
+  race: [2330, 2800, 24, 135, 0],
+  carousel: [4270, 4410, -52, -8, 1],
+  site: [8120, 8420, -62, -8, 1],
+};
+
+export const TASK = {
+  count: 24, cols: 6, rows: 4, // one sign, cut into 24 pieces
+  first: 330, gap: 408,       // m, where they hang
+  warn: 200,                  // m, the ring opens this far ahead
+  magnet: 62, reach: 4.9,     // m ahead and m sideways that a piece will lean to
+  take: 2.3,                  // m sideways that counts as caught
+};
+
+export const GHOST = { gap: 155, from: 640, to: 9900 }; // red tail lights, always this far ahead
+export const STALK = { from: 5040, to: 6330, ahead: 88, u: -33 }; // the block that keeps its distance
+export const CALL = { at: 6960, rings: 9 };             // m, s
+export const SCRAPE = [[8930, 0.55], [9120, 0.2], [9310, 0]]; // s, night left on the glass after that wipe
+
 export const CAMERA = {
   lag: 0.16,                  // s, spring behind the body
   lookAhead: 0.3,             // share of the bend the head turns into
   mount: [-0.08, 1.28, 0.25], // bodycam, metres from the road under the van
-  bodycamFov: [95, 110],      // deg, horizontal on landscape screens
-  chaseFov: [60, 70],         // deg, vertical
+  bodycamFov: [95, 116],      // deg, horizontal on landscape screens
+  chaseFov: [60, 78],         // deg, vertical
 };
 
 export const LOOK = {
@@ -42,16 +76,21 @@ export const LOOK = {
   dampDarken: 0.42,           // share of albedo lost when wet
   skyDreamGain: 1.15,
   wave: [1.1, 0.018],         // speed, amplitude of the dream swell
-  barrel: [0.18, 0.26],
-  aberration: [0.0025, 0.0085],
-  bloomThreshold: 0.72,
-  bloomStrength: [0.35, 0.95],
-  bloomRadius: [0.45, 0.92],
-  halation: [1.18, 0.88, 1.25],
-  grain: [0.045, 0.085],
+  barrel: [0.2, 0.34],
+  aberration: [0.005, 0.019],
+  bloomThreshold: 0.66,
+  bloomStrength: [0.55, 1.35],
+  bloomRadius: [0.62, 0.98],
+  halation: [1.35, 0.8, 1.05],
+  grain: [0.05, 0.095],
   shadowTint: [0x102e32, 0x2a1f3d],
-  fog: [0x07090e, 0x1c1429],
-  fogDensity: [0.0046, 0.0062],
+  fog: [0x394156, 0x58467c],
+  fogDawn: 0xb39fb0,
+  fogGround: [0.019, 0.025], // per metre at road level, thins with height
+  fogHigh: 0.003,            // per metre everywhere
+  fogDepth: 15,               // m, height over which the ground fog thins
+  fogBanks: [0.6, 0.95],     // drifting layers
+  fogSea: 0.1,               // share of it that is left over the water
   sodium: 0xff9d3b,           // 2200 K
   led: 0xdceeff,              // LED through a warm white balance
   mint: 0x4ff0d0,             // lamps that have gone wrong
@@ -69,8 +108,8 @@ const lite = (q.get('tier') || (coarse ? 'lite' : 'high')) === 'lite';
 const num = (k) => (q.has(k) && Number.isFinite(+q.get(k)) ? +q.get(k) : null);
 
 export const TIER = lite
-  ? { name: 'lite', dpr: 1.25, mirror: 0.3, msaa: false, lamps: 4, rain: 140, trees: 14, bloom: 0.25 }
-  : { name: 'high', dpr: 1.75, mirror: 0.6, msaa: true, lamps: 6, rain: 420, trees: 34, bloom: 0.5 };
+  ? { name: 'lite', dpr: 1.25, mirror: 0.3, msaa: false, lamps: 4, rain: 140, trees: 12, bloom: 0.25, banks: 1, mist: 7, halos: 22, smear: 3 }
+  : { name: 'high', dpr: 1.75, mirror: 0.6, msaa: true, lamps: 6, rain: 420, trees: 30, bloom: 0.5, banks: 3, mist: 16, halos: 44, smear: 7 };
 
 export const DEBUG = {
   on: q.has('debug'),
@@ -78,7 +117,12 @@ export const DEBUG = {
   dream: num('dream'),              // hold uDreamFactor
   start: num('s'),                  // start this many metres down the road
   still: q.has('still'),            // no frame loop, tests step by hand
+  auto: q.has('auto'),              // the van drives itself, and picks up the phone
+  pace: num('pace'),                // hold the stretch, 1 = honest speed
 };
+
+// Heavy picture, or a calm one for those who asked their system for less.
+export const CALM = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
