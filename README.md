@@ -1,9 +1,7 @@
 # ProjectGO
 
-<img width="480" height="270" alt="image" src="https://github.com/user-attachments/assets/e58fdafb-a0eb-43d7-9f0a-429ce4782380" />
-<img width="480" height="270" alt="image" src="https://github.com/user-attachments/assets/575d4fd1-5784-4ff6-a69e-3f29140f35e8" /> 
-<img width="480" height="270" alt="image" src="https://github.com/user-attachments/assets/058c724d-6341-4163-b312-24ba745519de" /> 
-<img width="480" height="270" alt="image" src="https://github.com/user-attachments/assets/b46223bf-e45b-4383-a279-1d47d1fe0fd9" /> 
+<img width="960" height="540" alt="image" src="https://github.com/user-attachments/assets/575d4fd1-5784-4ff6-a69e-3f29140f35e8" /> 
+<img width="960" height="540" alt="image" src="https://github.com/user-attachments/assets/b46223bf-e45b-4383-a279-1d47d1fe0fd9" /> 
 
 
 
