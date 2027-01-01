@@ -37,6 +37,7 @@
 import * as THREE from 'three';
 import { scene, params, terrainHeight, roadHeight, roadCollisionState } from './engine.js';
 import { model, modelCenter, charPos, loadOsmFull } from './state.js';
+import { classifyGround } from './vendor-mapmoor-materials.js'; // trial ?groundmat=1, mapmoor de35dac MIT
 
 const DEFAULT_LANES = {
   primary: 4, secondary: 3, tertiary: 2, residential: 2,
@@ -265,12 +266,23 @@ async function build() {
   }
 
   let roadTris0 = 0, totalLen = 0;
+  const groundMat = params.get('groundmat') === '1';
+  const matCounts = {}, basisCounts = {};
+  const matOf = (w) => {
+    const kind = ['pedestrian','footway','path','steps'].includes(w.hw) ? 'footway'
+      : w.hw === 'cycleway' ? 'cycleway' : 'roadway';
+    const a = classifyGround({kind, tags:{highway:w.hw, surface:w.surface}, object:'way/'+w.id});
+    matCounts[a.material] = (matCounts[a.material]||0)+1;
+    basisCounts[a.basis] = (basisCounts[a.basis]||0)+1;
+    return a.material;
+  };
   const segments = []; // for nearest-road HUD: [x0,z0,x1,z1,nameZh,nameEn]
   const labelBest = new Map(); // nameEn -> {len, mid, zh, en}
   for (const w of surfaceWays) {
     const pts = w.refs.map((r) => nodes[r]).filter(Boolean);
     if (pts.length < 2) continue;
     const half = ribbonWidth(w) / 2;
+    if (groundMat && w.hw !== 'pedestrian') matOf(w);
     const lines = prepareLine(pts, rect);
     for (const line of lines) {
       for (let i = 0; i + 1 < line.length; i++) {
@@ -280,7 +292,8 @@ async function build() {
         }
       }
       if (w.hw === 'pedestrian') {
-        addRibbon(pedB, line, half, 0.07);
+        const m = groundMat ? matOf(w) : null;
+        addRibbon(m === 'asphalt' ? roadB : pedB, line, half, 0.07);
       } else {
         if (w.hw !== 'service') addRibbon(paveB, line, half + 1.5, 0.04);
         addRibbon(roadB, line, half, 0.08);
@@ -450,6 +463,7 @@ async function build() {
     parkTris, drawCalls: 5 + labels.length,
     graphNodes: adj.size,
   };
+  if (groundMat) stats.groundMat = {matCounts, basisCounts};
   window.__osmRoad = { stats, route, nearestRoad, data };
   console.log('[osm-road]', JSON.stringify(stats));
   return stats;
