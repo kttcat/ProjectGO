@@ -36,7 +36,6 @@ export function initNpc(deps) {
 // no interaction yet (talk/shop comes later), all NPCs look like Bryce.
 const NPC_COUNT = 2;
 let reach = 1e9;
-const _see = new THREE.Vector3(), _at = new THREE.Vector3();
 export function setNpcReach(m) { reach = m; } // metres; beyond it the full model is swapped for a crowd figure (tile-people.js)
 const NPC_WANDER_RADIUS = 20; // metres around the spawn, pier plaza
 const NPC_WALK_SPEED = 1.4; // m/s, a stroll (the player walks 6 m/s)
@@ -208,9 +207,12 @@ export function updateNpcs(dt) {
   if (!npcs.length) return;
   const sx = SPAWN_RAW.x - modelCenter.x;
   const sz = SPAWN_RAW.z - modelCenter.z;
+  let full = null, best = reach; // one full model at a time: the nearest within reach
+  if (reach < 1e9) for (const npc of npcs) { const d = camera.position.distanceTo(npc.group.position); if (d < best && d > 2.4) { best = d; full = npc; } } // not the one brushing past the lens: its name tag would fill the screen
   for (const npc of npcs) {
     if (reach < 1e9) { // 50k triangles each: past this a crowd figure stands in and the walk pauses
-      const far = camera.position.distanceTo(npc.group.position) > reach; npc.group.visible = !far; const near = reach < 1e9 && camera.position.distanceTo(npc.group.position) < 6 && camera.getWorldDirection(_see).dot(_at.subVectors(npc.group.position, camera.position)) > -1; if (npc.casts !== near) { npc.casts = near; npc.group.traverse((o) => { if (o.isMesh) o.castShadow = near && !/Eyelash|Sneaker|Hair/.test(o.name); }); } if (far && npc.state !== 'down' && npc.state !== 'gettingup') continue;
+      const far = npc !== full && npc.state !== 'down' && npc.state !== 'gettingup'; npc.group.visible = !far; if (npc.casts !== false) { npc.casts = false; npc.group.traverse((o) => { if (o.isMesh) o.castShadow = false; }); } // the soft patch under the feet is the shadow
+      if (far && npc.state !== 'down' && npc.state !== 'gettingup') continue;
     }
     npc.mixer.update(dt);
     const p = npc.group.position;
