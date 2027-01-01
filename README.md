@@ -2,6 +2,8 @@
 
 Interactive 3D city prototypes built with Web + Three.js, exploring how public spatial data, real-time simulation, and urban design can verify each other. Two separate prototypes live here: a walkable Tsim Sha Tsui street demo, and Townplace, a demonstration world and place for connection.
 
+MAIN UPDATE: https://github.com/kttcat/ProjectGO/pull/392
+
 [繁體中文](#繁體中文)
 
 Play in your browser, no install:
@@ -11,7 +13,7 @@ Play in your browser, no install:
 
 **Want your own city?** Fork the base, swap in your data: [three steps](#fork-it-your-city-in-three-steps). Tsim Sha Tsui is the street-level demo; Townplace is the demonstration world of the-seed — a place to show the system and connect people, not a product for sale.
 
-## PJGO:TST (Tsim Sha Tsui)
+## ProjectGO:TST (Tsim Sha Tsui)
 
 The default city is ten Lands Department 3D tiles inside a 3.0 x 1.8 km frame, streamed around the player, with a baked walking surface, moving traffic and generic shopfronts (windows, rooms, shops, signs and vehicles are procedural, not survey data). `?tiles=0` opens the earlier two-tile map: 750 x 1200 m, 460 real buildings reconciled against the source data, with 148 ground-level / podium repairs so the city massing lands as a walkable street interface at eye height. Start at the Star Ferry Pier plaza. Current stack: Web + Three.js in the browser, no install.
 
@@ -87,7 +89,7 @@ Bug or idea: [Issues](https://github.com/kttcat/ProjectGO/issues) / [Discussions
 
 **想做自己的城市？** Fork 底圖、換上你的數據：[三步驟](#fork-換你的城市三步驟)。尖沙咀是街道尺度的示範；Townplace 是 the-seed 的示範世界——展示系統、連結人的場，不是拿來賣的產品。
 
-## PJGO:TST（尖沙咀）
+## ProjectGO:TST（尖沙咀）
 
 預設城市是地政總署十塊 3D 圖磚，範圍 3.0 × 1.8 公里，隨玩家串流載入，配上烘焙的行走地面、行進車流與通用店面（窗、室內、店、招牌、車輛是程序生成，非測繪資料）。加 `?tiles=0` 可開舊的兩磚地圖：750 × 1200 米、460 棟真實建築已與來源資料對帳，並修補 148 處地面層／裙樓落差，讓城市量體落地為人眼高度可步行的街道介面。由天星碼頭廣場出發。現行技術棧：Web + Three.js，瀏覽器即開、免安裝。
 
