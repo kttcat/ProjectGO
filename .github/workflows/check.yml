@@ -107,6 +107,8 @@ jobs:
         run: node tools/test_dynres.mjs
       - name: Boot guard policy (+ negative controls)
         run: node tools/test_boot_guard.mjs
+      - name: Player body, budget, joints, hair, no stand-in primitives (+ negative controls)
+        run: node tools/test_hero.mjs
       - name: Wiring negative control
         run: node tools/test_check_wiring.mjs
       - name: Townplace SW client (simulated Safari gaps + negative controls)

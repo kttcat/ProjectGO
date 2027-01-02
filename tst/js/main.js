@@ -34,7 +34,7 @@ import {
   setCamOverride, spawnCharacter, updateWalkCamera, streetGroundY,
   returnToGround, resetView, startAction, loadBryce,
   resetBryceAttempts, applyRideLean, applyRideIK, playLoco,
-  playOneShot, updateWalk,
+  playOneShot, updateWalk, updateHero,
 } from './player.js';
 import { initWorld, updateFerry, updatePet, setPetLook, setRigidMerge } from './world.js';
 import { initNpc, updateNpcs, nearestTalkNpc, talkToNpc, npcs, setNpcReach } from './npc.js';
@@ -115,6 +115,7 @@ function animate() {
   if (bryce && bryce.mixer) bryce.mixer.update(dt);
   applyRideLean(dt); // riding tuck, after the mixer so it isn't overwritten
   applyRideIK(); // riding hands onto the grips, right after the lean
+  updateHero(dt); // hair trails the body, after every pose change
   updateNpcs(dt);
   updatePet(dt);
   updateContextButton();

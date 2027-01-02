@@ -81,16 +81,21 @@ document.getElementById('set-room').addEventListener('click', () => {
 // flat colour: the shirt texture is red, so a multiply tint could never
 // produce the chosen colour. Without a saved tint, a reload restores
 // the original textured look.
-// Persisted in localStorage (projectgo_shirt_tint /
-// projectgo_shorts_tint): a reload keeps the picked colours.
+// Since ./hero.js draws the body, the swatches colour its jacket and
+// trousers through bryce.paint; the Ch42 path below only serves ?hero=0
+// (or a failed body download).
+// Persisted in localStorage (projectgo_jacket_tint /
+// projectgo_trousers_tint): a reload keeps the picked colours.
 
 // null = no tint picked yet / nothing saved: Bryce keeps his original
 // textured look (red shirt, blue jeans). A tint only applies after the
 // user picks a swatch — previously these defaulted to 0xffffff and
 // loadBryce's re-apply call tinted Bryce flat white on every load (VM
 // check 2026-11-23: Bryce spawned white/grey instead of red/blue).
-const SHIRT_TINT_KEY = 'projectgo_shirt_tint';
-const SHORTS_TINT_KEY = 'projectgo_shorts_tint';
+// New keys with the suit: a colour picked for the old T-shirt is not a
+// choice about the jacket, so everyone first sees the intended black.
+const SHIRT_TINT_KEY = 'projectgo_jacket_tint';
+const SHORTS_TINT_KEY = 'projectgo_trousers_tint';
 function loadTint(key) {
   const v = lsGet(key);
   if (v === null || v === '') return null;
@@ -120,6 +125,8 @@ function tintBryceMesh(nodeName, hex) {
 
 export function applyDressUp() {
   if (!getBryce()) return;
+  const { paint } = getBryce();
+  if (paint) { paint('jacket', shirtTint); paint('trousers', shortsTint); return; } // null = as designed
   if (shirtTint !== null) tintBryceMesh('Ch42_Shirt', shirtTint);
   if (shortsTint !== null) tintBryceMesh('Ch42_Shorts', shortsTint);
 }

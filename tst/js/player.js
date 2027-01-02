@@ -1,5 +1,5 @@
-// Player peeled out of main.js (split ticket 7/7, final): procedural
-// character, spawn, walk camera, return-to-ground, reset view, input
+// Player peeled out of main.js (split ticket 7/7, final): the body
+// (./hero.js) and its stand-in motion, spawn, walk camera, return-to-ground, reset view, input
 // keys, martial arts, Bryce (rigged character load, locomotion /
 // one-shot clips, riding lean + hand IK), updateWalk movement +
 // collision response. Moved verbatim from main.js; the only code
@@ -27,6 +27,7 @@ import {
 import { pierDeck } from './world.js';
 import { tileGround } from './tile-ground.js';
 import { makeBlobShadow } from './grounding.js';
+import { loadHero, HERO_ON } from './hero.js';
 import { sfx } from './sound.js';
 import {
   spawnNpcs, checkNpcHits, isAttackOneShot, ATTACK_CLIPS,
@@ -86,47 +87,61 @@ export function setCamDist(v) { camDist = v; }
 export function setCamOverride(v) { camOverride = v; }
 export function resetBryceAttempts() { bryceAttempts = 0; }
 
-// ---------- character (built from primitives, ~2m tall) ----------
+// ---------- character ----------
+// charGroup carries the body until the rigged file is in. It used to be a
+// capsule figure from the first prototype, on screen for as long as that
+// 7.7 MB download took and for good if it failed; now it is the real body
+// (./hero.js, same-origin, ready before the map) on a plain joint tree, with
+// the limb swing below standing in for the mocap.
 export const charGroup = new THREE.Group();
 let blobShadow = null;
-let legL, legR, charBody, armL, armR;
+let hero = null, heroTries = 0;
+const ARM_REST = 1.28; // the rig binds in a T: radians down to the sides
+let J = null; // joints by name while the body hangs on charGroup
 let swingPhase = 0;
 let stepTimer = 0; // footstep sfx cadence (sound minimal pack)
 
 function createCharacter() {
-  const mat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 });
-  charBody = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 0.7, 4, 12), mat(0xff6b35));
-  body.position.y = 1.15;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 12), mat(0xffd9b3));
-  head.position.y = 1.95;
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.32, 0.16, 16), mat(0x2563eb));
-  cap.position.y = 2.15;
-  charBody.add(body, head, cap);
-  // legs pivot at the hip so they can swing
-  const legGeo = new THREE.CapsuleGeometry(0.13, 0.55, 4, 8);
-  legL = new THREE.Group(); legR = new THREE.Group();
-  const meshL = new THREE.Mesh(legGeo, mat(0x2b3a55));
-  const meshR = new THREE.Mesh(legGeo, mat(0x2b3a55));
-  meshL.position.y = -0.42; meshR.position.y = -0.42;
-  legL.add(meshL); legR.add(meshR);
-  legL.position.set(-0.18, 0.85, 0);
-  legR.position.set(0.18, 0.85, 0);
-  // arms pivot at the shoulder (children of charBody so they bob with it)
-  const armGeo = new THREE.CapsuleGeometry(0.11, 0.45, 4, 8);
-  armL = new THREE.Group(); armR = new THREE.Group();
-  const armMeshL = new THREE.Mesh(armGeo, mat(0xff6b35));
-  const armMeshR = new THREE.Mesh(armGeo, mat(0xff6b35));
-  armMeshL.position.y = -0.32; armMeshR.position.y = -0.32;
-  armL.add(armMeshL); armR.add(armMeshR);
-  armL.position.set(-0.42, 1.5, 0);
-  armR.position.set(0.42, 1.5, 0);
-  charBody.add(armL, armR);
-  charGroup.add(charBody, legL, legR);
-  charGroup.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });
   scene.add(charGroup);
+  if (HERO_ON) fetchHero();
   blobShadow = makeBlobShadow(0.55);
   if (blobShadow) scene.add(blobShadow);
+}
+function fetchHero() {
+  loadHero().then((h) => {
+    hero = h;
+    if (bryce) dressBryce();
+    else { J = h.stand(charGroup); poseStandIn(0, false, null); }
+  }).catch((e) => {
+    console.warn('[hero] body failed to load' + (heroTries ? ', the rigged file keeps its own look' : ', retrying'), e);
+    if (heroTries++ < 1) setTimeout(fetchHero, 3000);
+  });
+}
+// Same joints, same clips, new surface. NPCs are cloned before this runs, so
+// passers-by keep the file's original look.
+function dressBryce() {
+  if (!hero.dress(bryce.group)) { console.warn('[hero] rig does not match, keeping the file\'s own look'); return; }
+  J = null; charGroup.clear();
+  bryce.paint = hero.paint;
+  applyDressUp();
+}
+export function updateHero(dt) { if (hero) hero.update(dt, charPos, charYaw); } // hair, after the clips
+
+// Limb swing without clips: legs from the hip with a bending knee, arms
+// opposite, a lean when flying, and the code-driven strikes of actionPose().
+function poseStandIn(swing, airborne, pose) {
+  if (!J) return;
+  const arm = (o, side, x) => o.rotation.set(x, 0, -side * ARM_REST);
+  const s = Math.sin(swingPhase);
+  J.LeftUpLeg.rotation.x = airborne ? 0.4 : (pose && pose.legL) || swing;
+  J.RightUpLeg.rotation.x = airborne ? 0.4 : (pose && pose.legR) || -swing;
+  J.LeftLeg.rotation.x = airborne ? 0.3 : Math.abs(swing) * (1 + s) * 0.55;
+  J.RightLeg.rotation.x = airborne ? 0.3 : Math.abs(swing) * (1 - s) * 0.55;
+  arm(J.LeftArm, 1, airborne ? 0.2 : (pose && pose.armL) || -swing * 0.6);
+  arm(J.RightArm, -1, airborne ? 0.2 : (pose && pose.armR) || swing * 0.6);
+  J.Spine.rotation.set(airborne ? 0.3 : pose ? pose.bodyX : 0, pose ? pose.bodyY : 0, 0);
+  if (J.Hips.userData.y === undefined) J.Hips.userData.y = J.Hips.position.y;
+  J.Hips.position.y = J.Hips.userData.y - Math.abs(swing) * 0.05;
 }
 export const _prevCharPos = new THREE.Vector3();
 
@@ -404,9 +419,9 @@ function actionPose(now) {
 }
 
 // ---------- Mixamo character (Bryce, rigged + mocap clips) ----------
-// Replaces the procedural character once loaded; the procedural one
-// stays as a fallback if the file is missing (e.g. before it is pushed
-// to the repo). Clips: Idle/Walking/Running (locomotion), Punching/
+// Brings the skeleton and the clips; the body drawn on it is ./hero.js.
+// If the file never arrives the same body stays on charGroup with the
+// hand-made swing. Clips: Idle/Walking/Running (locomotion), Punching/
 // Kicking (martial arts, J/K/L), Entering Car/Exiting Car/Driving
 // (car, F), Sitting/Sitting Idle/Stand Up (bench, E),
 // Eating (stall, E), Sleeping (bed, E), Riding (bike, F).
@@ -431,9 +446,10 @@ export function loadBryce() {
       armL: group.getObjectByName('mixamorigLeftArm'), foreL: group.getObjectByName('mixamorigLeftForeArm'), handL: group.getObjectByName('mixamorigLeftHand'),
       armR: group.getObjectByName('mixamorigRightArm'), foreR: group.getObjectByName('mixamorigRightForeArm'), handR: group.getObjectByName('mixamorigRightHand') };
     scene.add(group);
-    charGroup.visible = false; // procedural character stands down
+    charGroup.visible = false; // the stand-in hands over
     playLoco('Idle');
-    spawnNpcs();
+    spawnNpcs(); // before dressBryce: they are clones of the file's own look
+    if (hero) dressBryce();
     applyDressUp(); // re-apply any tint picked before Bryce finished loading
     console.log('Bryce loaded, clips:', Object.keys(clips).join(', '));
   }, undefined, (err) => {
@@ -444,12 +460,12 @@ export function loadBryce() {
     // instead of binding NPCs to the first attempt's luck. A later
     // map reload also re-enters here via onLoaded (attempts reset
     // there), so even a final failure is not permanent for the page.
-    console.warn('Bryce GLB failed to load, using procedural character:', err);
+    console.warn('Bryce GLB failed to load, keeping the stand-in motion:', err);
     if (bryceAttempts < 3) {
-      showToast('角色載入失敗，正在重試…', 4000);
+      showToast('角色動作載入失敗，正在重試…', 4000);
       setTimeout(loadBryce, 3000);
     } else {
-      showToast('角色載入失敗，改用備用角色，路人暫時不會出現', 6000);
+      showToast('角色動作載入失敗，暫用簡化動作，路人暫時不會出現', 6000);
     }
   });
 }
@@ -768,23 +784,7 @@ export function updateWalk(dt) {
     else if (sleepState === 'asleep') playLoco('Sleeping');
     else playLoco(flying ? 'Idle' : (!moving ? 'Idle' : (running ? 'Running' : 'Walking')));
   }
-  // legs swing when running on the ground; dangle + lean forward when flying
-  const swing = (moving && !flying) ? Math.sin(swingPhase) * 0.7 : 0;
-  legL.rotation.x = flying ? 0.4 : swing;
-  legR.rotation.x = flying ? 0.4 : -swing;
-  armL.rotation.x = flying ? 0.2 : -swing * 0.6; // arms swing opposite the legs
-  armR.rotation.x = flying ? 0.2 : swing * 0.6;
-  charBody.position.y = (moving && !flying) ? Math.abs(Math.sin(swingPhase)) * 0.08 : 0;
-  charBody.rotation.x = flying ? 0.3 : 0;
-  charBody.rotation.y = 0;
-  // martial arts pose overrides the walk pose while a move is playing
-  if (pose) {
-    if (pose.armL) armL.rotation.x = pose.armL;
-    if (pose.armR) armR.rotation.x = pose.armR;
-    if (pose.legL) legL.rotation.x = pose.legL;
-    if (pose.legR) legR.rotation.x = pose.legR;
-    charBody.rotation.x = pose.bodyX;
-    charBody.rotation.y = pose.bodyY;
-  }
+  // no clips yet: swing the limbs by hand (strikes override the stride)
+  if (!bryce) poseStandIn((moving && !flying) ? Math.sin(swingPhase) * 0.7 : 0, flying, pose);
   updateWalkCamera();
 }
