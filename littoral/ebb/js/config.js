@@ -3,7 +3,7 @@
 // rules can be played in Node (tools/test_littoral_ebb.mjs).
 import { smooth } from '../../js/config.js';
 
-export const VERSION = '2027-01-02-littoral-ebb-v0.3';
+export const VERSION = '2027-01-02-littoral-ebb-v0.4';
 
 // The ground falls from the hill in the north to the harbour in the south.
 // Kept to sines so the water shader can work out its own depth.
@@ -63,6 +63,14 @@ export const SAN0 = 55, SIT = 12;           // SAN without a night on the road b
 export const DOORS = [[11.4, -72, 0], [-10.6, 214, 0]];
 export const DOOR = { w: 1.5, h: 3.1 };
 export const BOOTH = [13.2, 15.5, -2.2];
+
+// The building site west of the avenue: two cranes, and nothing to fetch. They
+// are there to be seen from the camp and to ride under. at = [x, z, turn],
+// foot = what stands on the ground, in the crane's own space: x0, x1, z0, z1.
+export const CRANES = {
+  tower_crane: { at: [-22, 84, Math.PI / 2], foot: [-3.2, 3.2, -3.2, 3.2] },   // its hook hangs over the avenue
+  crawler_crane: { at: [-22, 65, 1.92], foot: [-2.21, 2.21, -4.42, 3.4] },
+};
 
 export const DEBUG = (() => {
   const q = new URLSearchParams(globalThis.location?.search ?? ''), n = (k) => (q.has(k) && Number.isFinite(+q.get(k)) ? +q.get(k) : null);

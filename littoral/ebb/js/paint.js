@@ -55,7 +55,17 @@ export function plainMaterial(noise) {
   const n = texture(noise, vec2(positionWorld.x.add(positionWorld.y.mul(0.7)), positionWorld.z.sub(positionWorld.y.mul(0.6))).mul(0.21)).g;
   m.colorNode = tideline(attribute('color', 'vec3').mul(n.mul(0.24).add(0.86)), noise, F(0.2)); return m;
 }
-// The same, for what is moved about: no tide mark, no world-space grain.
+// Painted steel the sea has been at. Rust runs down it, so the mask is narrow
+// across and long down; the fine grain in it is only there close to. uv.x = how
+// much paint there is to lose: none on glass and concrete. Kept to tea and sand,
+// with soft edges: dark red runs on a wall say something else.
+export function steelMaterial(noise) {
+  const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide }); m.name = 'steel';
+  const p = positionWorld, across = p.x.add(p.z), near = smoothstep(60, 15, length(p.sub(cameraPosition))), patch = texture(noise, vec2(across, p.y).mul(0.047)).r, run = texture(noise, vec2(across.mul(0.41), p.y.mul(0.031))).g, grain = texture(noise, vec2(across, p.y).mul(0.53)).g.sub(0.5).mul(near);
+  const rust = smoothstep(0.5, 0.92, patch.mul(0.6).add(run.mul(0.4)).add(grain.mul(0.2))).mul(uv().x);
+  m.colorNode = tideline(mix(attribute('color', 'vec3'), mix(color(0xc79d74), color(0xa98462), run), rust.mul(0.8)).mul(grain.mul(0.14).add(1)), noise, F(0.35)); return m;
+}
+// One colour per face again, for what is moved about: no tide mark, no world-space grain.
 export function toyMaterial() { const m = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide }); m.colorNode = attribute('color', 'vec3'); return m; }
 export function glowMaterial(k = null) { const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); m.colorNode = attribute('color', 'vec3').mul(k ?? 1); return m; }
 
