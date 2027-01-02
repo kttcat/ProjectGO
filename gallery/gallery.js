@@ -566,7 +566,11 @@ function resize() {
 addEventListener('resize', () => { resize(); redraw(); }); resize(); // setSize clears the canvas
 
 /* ---------- navigation, damped spring motion & multi-touch water ---------- */
-const state = { cur: +(document.documentElement.dataset.room || 0), next: -1, p: 0, vp: 0, dir: 1 };
+const state = { cur: +(document.documentElement.dataset.room || 0), next: -1, p: 0, vp: 0, dir: 1, goal: 1 }; // goal 0 = turned back halfway
+function settle() {
+  if (state.goal) state.cur = state.next;
+  state.next = -1; state.p = 0; state.vp = 0; state.goal = 1;
+}
 let px = 0, py = 0, vx = 0, vy = 0, tpx = 0, tpy = 0;
 const activePointers = new Map();
 
@@ -596,13 +600,16 @@ addEventListener('pointercancel', endPointer);
 
 window.__gallery = {
   go(target, dir) {
-    if (state.next !== -1) { state.cur = state.next; state.next = -1; state.p = 0; state.vp = 0; }
+    if (state.next !== -1) {
+      if (target === (state.goal ? state.cur : state.next)) { state.goal = 1 - state.goal; redraw(); return; }
+      settle();
+    }
     if (target === state.cur) return;
     state.next = target; state.dir = dir; state.p = mq.matches ? 1 : 0.0001; state.vp = 0;
     for (let i = 0; i < 3; i++) queueDrop(0.25 + i * 0.25, 0.16 + (i % 2) * 0.1, 0.032, -0.22);
     redraw();
   },
-  get index() { return state.next !== -1 ? state.next : state.cur; }
+  get index() { return state.next !== -1 && state.goal ? state.next : state.cur; }
 };
 
 const clock = new THREE.Clock();
@@ -647,14 +654,12 @@ function frame() {
   // Damped spring room transition
   if (state.next !== -1) {
     if (mq.matches) {
-      state.cur = state.next; state.next = -1; state.p = 0; state.vp = 0;
+      settle();
     } else {
-      const ap = 22 * (1 - state.p) - 8.2 * state.vp;
+      const ap = 22 * (state.goal - state.p) - 8.2 * state.vp;
       state.vp += ap * dt;
       state.p = Math.max(0, Math.min(1, state.p + state.vp * dt));
-      if (1 - state.p < 0.004 && Math.abs(state.vp) < 0.01) {
-        state.cur = state.next; state.next = -1; state.p = 0; state.vp = 0;
-      }
+      if (Math.abs(state.goal - state.p) < 0.004 && Math.abs(state.vp) < 0.01) settle();
     }
   }
   stepWave(dt);

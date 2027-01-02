@@ -1,6 +1,6 @@
 // DOM layer: wall labels, rail, keyboard, wheel, swipe. Loops 4 -> 1.
 (function () {
-  var N = 4, cur = 0, lock = 0;
+  var N = 4, cur = 0, lock = 0, lockDir = 0;
   var plates = document.querySelectorAll('.plate');
   var ticks = document.querySelectorAll('.ticks button');
   var count = document.getElementById('count-cur');
@@ -11,16 +11,20 @@
   function show(i, dir) {
     i = (i + N) % N;
     if (i === cur) return;
-    plates[cur].hidden = true; plates[cur].classList.remove('in');
-    plates[i].hidden = false; void plates[i].offsetWidth; plates[i].classList.add('in');
+    var motion = window.__galleryMotion; // GSAP timeline; absent or declined = plain swap
+    if (!motion || !motion.go(cur, i, dir)) {
+      plates[cur].hidden = true; plates[cur].classList.remove('in');
+      plates[i].hidden = false; void plates[i].offsetWidth; plates[i].classList.add('in');
+      count.textContent = '0' + (i + 1);
+    }
     ticks.forEach(function (b, k) { b.setAttribute('aria-current', k === i ? 'true' : 'false'); });
-    count.textContent = '0' + (i + 1);
     root.dataset.room = String(i);
     if (window.__gallery) window.__gallery.go(i, dir);
     cur = i;
     if (hint) hint.classList.add('gone');
   }
-  function step(d) { var now = Date.now(); if (now < lock) return; lock = now + 900; show(cur + d, d); }
+  // The lock stops one long swipe from skipping rooms; turning back is always allowed.
+  function step(d) { var now = Date.now(); if (now < lock && d === lockDir) return; lock = now + 900; lockDir = d; show(cur + d, d); }
   document.getElementById('next').onclick = function () { step(1); };
   document.getElementById('prev').onclick = function () { step(-1); };
   ticks.forEach(function (b) { b.onclick = function () { var i = +b.dataset.go; show(i, i > cur ? 1 : -1); }; });
