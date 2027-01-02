@@ -33,7 +33,7 @@ export async function loadSignFont() {
   } catch { /* the system font stands in */ }
 }
 
-function paint(g, w, h, sign) {
+export function paint(g, w, h, sign) {
     g.fillStyle = sign.bg; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#eef2ee'; g.lineWidth = 9;
     g.beginPath(); g.roundRect(18, 18, w - 36, h - 36, 34); g.stroke();
