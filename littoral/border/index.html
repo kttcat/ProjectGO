@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Littoral 岸川，離境 — Departure</title>
+<meta name="description" content="Littoral 岸川，離境：章蓋好了，走路過三道關到海邊。字幕有兩行，中文是你聽見的，英文是寫下來給檢查的人看的，兩行說的不一樣。你信哪一行，海就退一點，或漲一點。">
+<meta name="theme-color" content="#07090e">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Littoral 岸川，離境">
+<meta property="og:description" content="字幕有兩行，說的不一樣。你信哪一行，海就往哪邊走。">
+<meta property="og:url" content="https://kttcat.github.io/ProjectGO/littoral/border/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='48' font-size='44'%3E🌅%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Noto+Sans+HK:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="../style.css">
+<style>
+/* Only what the crossing adds to ../style.css: here the tape runs on foot. */
+[data-phase="camp"] #tape { opacity: 1 !important; }
+#tape #sea { left: 0; bottom: 22px; }
+#film { position: fixed; left: 50%; bottom: max(9vh, 64px); transform: translateX(-50%); width: min(92vw, 46em); text-align: center; pointer-events: none; font-family: var(--sans); font-weight: 700; color: #fff; }
+#film p { -webkit-text-stroke: .2em #000; paint-order: stroke fill; stroke-linejoin: round; text-wrap: balance; }
+#zh { font-size: clamp(21px, 2.9vw, 32px); line-height: 1.35; letter-spacing: .04em; } #en { font-size: clamp(15px, 1.9vw, 21px); line-height: 1.35; margin-top: 2px; }
+#film[hidden], body:not([data-phase="camp"]) #film { display: none; }
+[data-phase="camp"] #act { bottom: max(25vh, 168px); } #lid { transition: none; }
+#end table { border-collapse: collapse; font-size: 15px; } #end th, #end td { text-align: left; padding: 7px 26px 7px 0; border-bottom: 1px solid rgba(243, 238, 232, .22); font-weight: 400; } #end th { color: #dcd9d0; }
+.source { color: #dcd9d0; font-size: 14px; max-width: 32em; } .source a { color: inherit; text-underline-offset: 3px; } #end nav a { color: #dcd9d0; } #mind { max-width: 30em; }
+.row .next { display: inline-flex; align-items: center; min-height: 48px; padding: 0 22px; border: 1px solid rgba(243, 238, 232, .34); border-radius: 6px; color: var(--ink); text-decoration: none; background: rgba(243, 238, 232, .1); } .row .next:hover { background: rgba(243, 238, 232, .2); }
+@media (min-aspect-ratio: 1) { #end { background: linear-gradient(90deg, rgba(7, 9, 14, .86), rgba(7, 9, 14, .62) 38%, transparent 68%); } }
+@media (pointer: coarse) { #pads > .top { left: auto; } #film { bottom: max(13vh, 96px); } [data-phase="camp"] #act { bottom: max(28vh, 200px); } }
+</style>
+<!-- The shared modules ask for config.js; on this page they get this leg's. -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+    "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+    "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+    "../js/config.js": "./js/config.js"
+  }
+}
+</script>
+</head>
+<body data-phase="loading">
+<div id="view"></div>
+
+<div id="tape" aria-hidden="true">
+  <p class="rec"><i></i>REC</p>
+  <p class="power"><span id="battery">38%</span><span class="cell"><i id="level"></i></span></p>
+  <p id="sea">SEA +1.38 M</p>
+  <p id="stamp">1997/07/01 04:00:00</p>
+  <p class="unit">LITTORAL CAM 03 · © OpenStreetMap contributors</p>
+</div>
+
+<div id="film" role="status" hidden><p id="zh" lang="zh-Hant"></p><p id="en" lang="en"></p></div>
+<button id="act" type="button" hidden><span id="actText"></span><kbd>E</kbd></button>
+<div id="lid" aria-hidden="true"></div>
+
+<main id="title" class="sheet">
+  <h1>岸川 <span>離境</span></h1>
+  <p class="tagline">字幕有兩行，說的不一樣</p>
+  <p>章蓋好了，接下來用走的。三道關，走到海邊為止。中文是你聽見的，英文是寫下來給檢查的人看的。兩條通道都開著：信中文，海退下去；信英文，海漲上來。</p>
+  <button id="go" type="button"><span class="when-ready">過關</span><span class="when-loading">正在點燈</span></button>
+  <p id="fault" role="alert" hidden></p>
+  <dl class="keys">
+    <div><dt>W A S D</dt><dd>走路</dd></div>
+    <div><dt>拖曳</dt><dd>轉頭</dd></div>
+    <div><dt>E</dt><dd>動手、上船</dd></div>
+    <div><dt>M</dt><dd>聲音</dd></div>
+    <div><dt>Esc</dt><dd>暫停</dd></div>
+  </dl>
+  <p class="touch-only">左邊拖曳走路，右邊拖曳轉頭。</p>
+  <nav aria-label="連結"><a href="../north/">上一段：北段</a><a href="../">第一段：沙田到元洲仔</a><a href="../../">ProjectGO 首頁</a><a href="https://github.com/kttcat/ProjectGO/issues/383">項目規格 #383</a><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></nav>
+</main>
+
+<section id="pause" class="sheet" aria-label="暫停">
+  <h2>停在半路</h2>
+  <p id="mind"></p>
+  <div class="row"><button id="resume" type="button">繼續走</button><button id="mute" type="button" aria-pressed="false">關聲音</button></div>
+  <nav aria-label="離開"><a href="../north/">上一段：北段</a><a href="../">第一段：沙田到元洲仔</a><a href="../../">ProjectGO 首頁</a><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></nav>
+</section>
+
+<section id="end" class="sheet" aria-label="終點">
+  <h2 id="endTitle">突堤上有一輛機車</h2>
+  <table aria-label="三道關，信了哪一行，怎麼過去的"><tbody id="rows"></tbody></table>
+  <p id="tally"></p>
+  <p class="source">街是虛構的。臺灣的戒嚴在<a href="https://art.archives.gov.tw/tw/art/2159.html">一九八七年七月十五日零時解除</a>，那天之後<a href="https://www.archives.gov.tw/tw/arctw/69.html?stage=cp&amp;dataId=5bdac5fc77a31882b261e3c1620f004c">海岸仍有一部分管制</a>。海邊「禁止留步觀望」的牌子見<a href="https://www.nmmst.gov.tw/chhtml/contenttab/220/1594/572">國立海洋科技博物館</a>，桅杆上每天換顏色的燈號見<a href="https://culture-tourism.hualien.gov.tw/review_dt.php?id=24">花蓮縣文化局的口述紀錄</a>。</p>
+  <div class="row"><button id="again" type="button">再過一次</button><a id="onward" class="next" href="../ebb/">騎著它進潮間</a></div>
+  <nav aria-label="其他段"><a href="../north/">北段</a><a href="../">從沙田開始</a><a href="../../">ProjectGO 首頁</a></nav>
+</section>
+
+<div id="pads"><div class="top"><button type="button" id="stop">暫停</button></div></div>
+<pre id="debug" hidden></pre>
+
+<script type="module">
+const fail = (e) => {
+  console.error(e);
+  document.body.dataset.phase = 'failed';
+  const f = document.getElementById('fault');
+  f.hidden = false;
+  f.textContent = '載入失敗。請檢查網路後重新整理；瀏覽器需要支援 WebGPU 或 WebGL 2。';
+};
+import('./js/main.js?v=2027-01-02-littoral-border-v0.1').then((m) => m.boot()).catch(fail);
+</script>
+</body>
+</html>
