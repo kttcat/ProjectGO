@@ -210,8 +210,9 @@ const LOOK = {
   rower: { h: 1.6, w: 0.44, d: 0.28, skin: 0xb77a50, hair: 0x2a2024, top: 0xb9c9b2, low: 0x4b5a68, boot: 0x3b2a22, style: 'straw', band: 0xcfae6c },
 };
 const JOINTS = ['hips', 'chest', 'head', 'armL', 'foreL', 'armR', 'foreR', 'legL', 'shinL', 'legR', 'shinR', 'lids'];
-export function person(id) {
-  const o = LOOK[id], H = o.h, b = new Build(id.length * 7 + id.charCodeAt(0)), W = o.w / 2, D = o.d / 2;
+// dress: { look, sew } changes or adds clothes on one body (see 74-crew-figure).
+export function person(id, dress = null) {
+  const o = { ...LOOK[id], ...dress?.look }, H = o.h, b = new Build(id.length * 7 + id.charCodeAt(0)), W = o.w / 2, D = o.d / 2;
   const y = { hip: 0.48 * H, neck: 0.8 * H, arm: 0.765 * H }, legX = W * 0.42, up = 0.175 * H, lo = 0.165 * H, th = 0.235 * H;
   const pivot = [[0, y.hip, 0], [0, y.hip + 0.02, 0], [0, y.neck, 0.01], [W - 0.005, y.arm, 0], [W + 0.05, y.arm - up, 0], [0.005 - W, y.arm, 0], [-W - 0.05, y.arm - up, 0], [legX, y.hip, 0], [legX, y.hip - th, 0], [-legX, y.hip, 0], [-legX, y.hip - th, 0], [0, y.neck, 0]], parent = [-1, 0, 1, 1, 3, 1, 5, 0, 7, 0, 9, 2];
   const on = (i) => { b.bone = i; return b; }, oval = (n, yy, w, f, k, x = 0, z = 0) => ring(n, (a) => { const s = Math.sin(a), c = Math.cos(a); return [x + Math.sign(s) * Math.abs(s) ** 0.75 * w, yy, z + (c > 0 ? c * f : c * k)]; });
@@ -248,6 +249,7 @@ export function person(id) {
   if (o.style === 'cap') { b.loft([r(0.195, 0.11, 0.108, 0.126), r(0.22, 0.122, 0.118, 0.136), r(0.265, 0.108, 0.1, 0.122), r(0.28, 0.06, 0.05, 0.07)], id === 'officer' ? 0x27466b : o.band, { cap1: true }); b.box(0.15 * k, 0.012, 0.075 * k, 0, Y + 0.198 * k, 0.125 * k, 0x151a24, { rx: 0.2 }); if (id === 'officer') b.ball(0.018, 0, Y + 0.232 * k, 0.118 * k, 0xe0b04a, { detail: 0, ink: 0 }); }
   if (o.style === 'straw') { b.loft([r(0.1, 0.1, 0.03, 0.115), r(0.2, 0.102, 0.06, 0.12)], o.hair); b.loft([[0.185, 0.25], [0.2, 0.245], [0.26, 0.15], [0.335, 0.02]].map(([yy, q]) => oval(12, Y + yy * k, q * k, q * k, q * k)), o.band, { cap0: true, cap1: true, lo: 0.62, tint: 0.12 }); }
   on(11); for (const s of [1, -1]) put(0.05, 0.033, 0.008, s * 0.043, 0.145, 0.0895, o.skin, { lo: 0.85, hi: 0.85 });
+  dress?.sew({ b, on, oval, r, y, W, D, k, Y, up, lo });
   const bones = pivot.map(() => new THREE.Bone()); bones.forEach((bone, i) => { const p = parent[i] < 0 ? [0, 0, 0] : pivot[parent[i]]; bone.position.set(pivot[i][0] - p[0], pivot[i][1] - p[1], pivot[i][2] - p[2]); bone.userData.rest = bone.position.clone(); if (parent[i] >= 0) bones[parent[i]].add(bone); });
   return { ...b.done(true), bones: Object.fromEntries(JOINTS.map((j, i) => [j, bones[i]])), list: bones, look: o };
 }
