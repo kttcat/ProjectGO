@@ -75,6 +75,7 @@ export async function boot() {
 
   const S = { phase: 'ready', s: START, u: 0, time: 0, dream: 0, glitch: 0, slipDate: 0, acc: 0, stuck: 0, hits: 0, far: START, under: 0, joints: 0, frames: 0, ms: 16, flow: 0, stretch: 1, clock: 0, tube: 0 };
   let origin = { x: 0, y: 0, z: 0 };
+  try { const v = sessionStorage.getItem('littoral.san'); if (v !== null && Number.isFinite(+v)) life.san = clamp(+v, 5, 100); } catch { /* private window */ } // what the other page (ebb/) left
   const now = { p: new THREE.Vector3(), q: new THREE.Quaternion() }, old = { p: new THREE.Vector3(), q: new THREE.Quaternion() }, shown = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
   const tmp = {}, lampColor = new THREE.Color(), fogA = new THREE.Color(LOOK.fog[0]), fogB = new THREE.Color(LOOK.fog[1]), fogC = new THREE.Color(LOOK.fogDawn), skyA = new THREE.Color(0x0f1220), skyB = new THREE.Color(0x5a5275), skyC = new THREE.Color(0xd9b6ae), dir = {}, axisX = new THREE.Vector3(), axisY = new THREE.Vector3(), axisZ = new THREE.Vector3();
 
@@ -335,6 +336,7 @@ export async function boot() {
   }
   function pause() { if (S.phase === 'drive' || S.phase === 'camp') { S.back = S.phase; walker.release(); const on = S.phase === 'drive'; $('pauseTitle').textContent = on ? '停在路肩' : '夜停在這裡'; $('resume').textContent = on ? '繼續開' : '回到元洲仔'; $('cam').hidden = !on; setPhase('paused'); sound.master?.gain.setTargetAtTime(0, sound.x.currentTime, 0.05); $('resume').focus(); } else if (S.phase === 'paused') { setPhase(S.back); document.activeElement?.blur(); } }
   function finish() {
+    try { sessionStorage.setItem('littoral.san', Math.round(life.san)); } catch { /* private window */ } // for ebb/
     setPhase('done'); show(''); camp.postcard = true; walker.release(); const n = Math.round(life.san), slept = life.over === 'sleep';
     $('endTitle').textContent = slept ? '在車上睡到天亮' : '元洲仔，天亮了'; $('mended').textContent = `SAN ${n}。${slept ? '喝了酒，等酒醒才開車，明晚會少一點精神。' : n >= 70 ? '夠開下一晚了。' : '下一晚會從這裡開始。'}`;
     sign.draw($('final').getContext('2d'), 480, 240, task.got); $('tally').textContent = task.got.size === TASK.count ? '路牌拼好了。' : `路牌拼回 ${task.got.size} 塊，還有 ${TASK.count - task.got.size} 塊留在路上。`; $('recalled').textContent = recall.tally(); setTimeout(() => $('again').focus(), 2600); }

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>潮間 Ebb — Littoral 岸川</title>
+<meta name="description" content="Littoral 岸川：騎機車進一座退潮才露出來的虛構城市，把還亮著的東西載回斷橋上的營地，然後坐下來等潮水。">
+<meta name="theme-color" content="#f3d9d3">
+<meta property="og:type" content="website">
+<meta property="og:title" content="潮間 Ebb">
+<meta property="og:description" content="A city that is only there while the sea is out. Littoral 岸川">
+<meta property="og:url" content="https://kttcat.github.io/ProjectGO/littoral/ebb/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='25' r='20' fill='%23e8564a'/%3E%3Cpath d='M32 46v16' stroke='%235d5a68' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Noto+Sans+HK:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="ebb.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+    "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+    "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+    "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs"
+  }
+}
+</script>
+</head>
+<body data-phase="loading">
+<div id="view"></div>
+
+<div id="hud">
+  <p id="rack" aria-label="後架"><span>空位</span><span>空位</span></p>
+  <p id="tide" hidden></p>
+</div>
+<p id="say" role="status"></p>
+<button id="act" type="button" hidden><span id="actText"></span><kbd>E</kbd></button>
+
+<main id="title" class="sheet">
+  <h1>潮間 <span lang="en">Ebb</span></h1>
+  <p class="lede">海退了一個早上，露出一座沒有人的城，燈都還亮著。潮水會回來，高到牆上那條線。</p>
+  <p>騎車下去，把用得到的東西載回斷橋上的營地。後架只放得下兩件。</p>
+  <button id="go" type="button"><span class="when-ready">發動</span><span class="when-loading">正在退潮</span></button>
+  <p id="fault" role="alert" hidden></p>
+  <dl class="keys">
+    <div><dt>W S</dt><dd>油門、煞車</dd></div>
+    <div><dt>A D</dt><dd>壓車轉彎</dd></div>
+    <div><dt>Space</dt><dd>後煞甩尾</dd></div>
+    <div><dt>E</dt><dd>上下車、動手</dd></div>
+    <div><dt>C</dt><dd>換鏡頭</dd></div>
+    <div><dt>R</dt><dd>回到路上</dd></div>
+    <div><dt>Esc</dt><dd>暫停</dd></div>
+  </dl>
+  <p class="touch-only">騎車：左手轉向，右手油門和煞車。下車後：左邊拖曳走路，右邊拖曳轉頭。</p>
+  <nav aria-label="連結"><a href="../">岸川，9 號幹線</a><a href="https://github.com/kttcat/ProjectGO/issues/383">項目規格 #383</a><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></nav>
+  <p class="fine">虛構城市。街廓由 OpenStreetMap 的四塊街區旋轉、鏡射後拼成，不是任何一個真實地方。</p>
+</main>
+
+<section id="pause" class="sheet" aria-label="暫停">
+  <h2>潮水也停下來了</h2>
+  <div class="row"><button id="resume" type="button">繼續</button><button id="mute" type="button" aria-pressed="false">關聲音</button><button id="cam" type="button">換鏡頭</button></div>
+  <nav aria-label="離開"><a href="../">岸川，9 號幹線</a><a href="../../">ProjectGO 首頁</a><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></nav>
+</section>
+
+<section id="end" class="sheet" aria-label="夜晚">
+  <h2 id="endTitle">今晚，這裡是家</h2>
+  <div id="endLines"></div>
+  <p id="endSan"></p>
+  <div class="row"><button id="again" type="button">明天再下去一次</button><a class="button" href="../">回 9 號幹線</a></div>
+</section>
+
+<div id="pads">
+  <div><button type="button" data-hold="left" aria-label="左轉">◀</button><button type="button" data-hold="right" aria-label="右轉">▶</button></div>
+  <div><button type="button" data-hold="brake" aria-label="煞車">煞</button><button type="button" data-hold="gas" aria-label="油門" class="gas">油</button></div>
+  <div class="top"><button type="button" id="cam2">鏡頭</button><button type="button" id="stop">暫停</button></div>
+</div>
+<pre id="debug" hidden></pre>
+
+<script type="module">
+const fail = (e) => {
+  console.error(e);
+  document.body.dataset.phase = 'failed';
+  const f = document.getElementById('fault');
+  f.hidden = false;
+  f.textContent = '載入失敗。請檢查網路後重新整理；瀏覽器需要支援 WebGPU 或 WebGL 2。';
+};
+import('./js/main.js?v=2027-01-02-littoral-ebb-v0.1').then((m) => m.boot()).catch(fail);
+</script>
+</body>
+</html>
