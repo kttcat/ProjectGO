@@ -1,6 +1,6 @@
 // The form at the last counter. Three lines, filled in by how you drove.
 export function stampForm(g, w, h, rows, stamped) {
-  const font = (px, k = 500) => `${k} ${px}px "Noto Sans HK", "Noto Sans TC", sans-serif`;
+  const font = (px, k = 500) => `${k} ${px}px "Noto Sans TC", sans-serif`;
   g.save(); g.scale(w / 480, h / 300); g.clearRect(0, 0, 480, 300);
   g.fillStyle = '#e9e2d0'; g.fillRect(0, 0, 480, 300);
   g.fillStyle = '#24313a'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = font(24, 700); g.fillText('北行表', 28, 40);

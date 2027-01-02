@@ -19,6 +19,7 @@ import { ACTS, Life } from './life.js';
 import { Fragments } from './memory.js';
 import { Eight } from './myth.js';
 import { Recall, mythAt } from './north.js';
+import { english } from './lines.js';
 import { autopilot, carry, stretchAt } from './pace.js';
 import { makePost } from './post.js';
 import { makeRain } from './rain.js';
@@ -342,7 +343,7 @@ export async function boot() {
     sign.draw($('final').getContext('2d'), 480, 240, task.got); $('tally').textContent = task.got.size === TASK.count ? '路牌拼好了。' : `路牌拼回 ${task.got.size} 塊，還有 ${TASK.count - task.got.size} 塊留在路上。`; $('recalled').textContent = recall.tally(); setTimeout(() => $('again').focus(), 2600); }
   function mute() { sound.muted = !sound.muted; $('mute').setAttribute('aria-pressed', sound.muted); $('mute').textContent = sound.muted ? '開聲音' : '關聲音'; }
   const caption = $('caption'), pick = $('pick');
-  function show(text, who = '') { caption.textContent = text; caption.dataset.who = who; }
+  function show(text, who = '') { $('zh').textContent = text; $('en').textContent = text && english(text); caption.hidden = !text; caption.dataset.who = who; }
   const events = new Events(dream, show);
   const answer = () => events.answer();
   let called = '';

@@ -20,7 +20,7 @@ export const ACTS = {
   cocoa: { text: '買一罐熱可可', t: 3, san: 4, say: '找回來的零錢是一九九七年的。' },
   tv: { text: '看沒有節目的電視', t: 6, san: 3, say: '雪花也算一種天氣。' },
   horse: { text: '騎一下木馬', t: 6, san: 5, say: '它沒有停下來的打算。' },
-  slide: { text: '溜一次滑梯', t: 4, san: 4, say: '比記得的短。' },
+  slide: { text: '溜一次溜滑梯', t: 4, san: 4, say: '比記得的短。' },
   // Five corners. Looking up needs no furniture: better than a bare bench,
   // worth less than a home.
   mural: { text: '把斷掉的紅線補上', t: 6, san: 6, say: '線接上了。油漆還沒乾。' },
@@ -33,7 +33,7 @@ export const ACTS = {
   sushi: { text: '吃兩碟壽司', t: 12, san: 7, shop: true, say: '第三碟一直沒有轉過來。' },
   dessert: { text: '吃一塊蛋糕', t: 10, san: 6, shop: true, say: '沒有人生日。' },
   icecream: { text: '買一球冰淇淋', t: 7, san: 5, shop: true, say: '凌晨的冰淇淋化得比較慢。' },
-  ktv: { text: '唱一首歌', t: 18, san: 10, shop: true, say: '隔壁房有人在和音。' },
+  ktv: { text: '唱一首歌', t: 18, san: 10, shop: true, say: '隔壁包廂有人在合音。' },
   gym: { text: '拉拉筋', t: 12, san: 6, shop: true, say: '肩膀還記得方向盤。' },
   electronics: { text: '看一整牆的電視', t: 8, san: 4, shop: true, say: '十一台電視，同一片雪花。' },
 };

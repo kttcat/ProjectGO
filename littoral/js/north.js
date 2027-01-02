@@ -20,7 +20,7 @@ export const liftOf = (myth) => NORTH.lift * myth ** 1.8; // m off the ground
 export const ROOMS = MEMORY.flatMap((m, k) => Array.from({ length: m.to - m.from + 1 }, (_, j) => [k, j]));
 
 const NUM = ['零', '一', '兩', '三', '四', '五', '六', '七', '八', '九', '十'];
-const count = (n) => (n <= 10 ? NUM[n] : n < 20 ? `十${n % 10 ? NUM[n % 10].replace('兩', '二') : ''}` : `二十${n % 10 ? NUM[n % 10].replace('兩', '二') : ''}`);
+export const count = (n) => (n <= 10 ? NUM[n] : n < 20 ? `十${n % 10 ? NUM[n % 10].replace('兩', '二') : ''}` : `二十${n % 10 ? NUM[n % 10].replace('兩', '二') : ''}`);
 
 export class Recall {
   constructor() { this.kept = new Set(); this.told = new Set(); }
