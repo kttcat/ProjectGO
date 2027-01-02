@@ -4,6 +4,13 @@
 #hour { font-family: var(--mono); font-weight: 600; transition: color 1.2s; } #hour.on { color: #ffb871; }
 [data-chapter="border"][data-phase="camp"] #tape { opacity: 1 !important; } #tape p[hidden] { display: none; }
 #veil, #blink { position: fixed; inset: 0; opacity: 0; pointer-events: none; background: #020203; } [data-shade="white"] #veil { background: #fff6ee; }
+/* The last picture, let go of (drift.js). Transform and opacity only: these have to go on while the page is busy. */
+#drift { position: fixed; inset: 0; overflow: hidden; opacity: 0; pointer-events: none; background: #020203; } #view #drift canvas { will-change: transform, opacity; transform-origin: 50% 46%; }
+#drift .held { animation: drift-held 18s cubic-bezier(.3, .1, .3, 1) both; } #drift .loose { animation: drift-loose 9s ease-in-out both alternate infinite; } #drift .under { transform-origin: 50% 50%; -webkit-mask-image: linear-gradient(#000 30%, transparent 62%); mask-image: linear-gradient(#000 30%, transparent 62%); animation: drift-under 12s cubic-bezier(.3, .1, .3, 1) both; }
+@keyframes drift-held { to { transform: scale(1.3) translate3d(-1.5%, 3%, 0); } }
+@keyframes drift-loose { from { opacity: 0; transform: scale(1.02); } 45% { opacity: .62; } to { opacity: .42; transform: scale(1.5) translate3d(2.5%, -3%, 0) rotate(1.6deg); } }
+@keyframes drift-under { from { opacity: 0; transform: translate3d(0, 46%, 0) scale(1.1, -1); } 30% { opacity: .5; } to { opacity: .8; transform: translate3d(1%, 8%, 0) scale(1.24, -1); } }
+@media (prefers-reduced-motion: reduce) { #drift .held { animation: none; } #drift :is(.loose, .under) { display: none; } }
 [data-veiled="yes"] :is(#act, #pads, #hud, #tape, #camp) { opacity: 0 !important; transition: opacity .5s; } [data-veiled="yes"] #pads { visibility: hidden; }
 
 #film { position: fixed; left: 50%; bottom: max(9vh, 64px); transform: translateX(-50%); width: min(94vw, 62em); text-align: center; pointer-events: none; font-weight: 700; color: #fff; }

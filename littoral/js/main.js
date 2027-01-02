@@ -29,6 +29,7 @@ import { makeGround, makeRoad } from './surface.js';
 import { makeAggregate, makeDrops, makeNoise, makeTrees } from './textures.js';
 import { Task } from './task.js';
 import { Traffic } from './traffic.js';
+import { Passing } from './passing.js';
 import { U } from './uniforms.js';
 import { makeVan } from './van.js';
 import { BODY, DT, Vehicle } from './vehicle.js';
@@ -64,7 +65,7 @@ export async function boot() {
   road.mirror.reflector.getVirtualCamera(camera).layers.set(0);
   const chunks = new Chunks(scene, route, { road: road.material, ground: makeGround(noise, stone) }, RAPIER, world, noise, trees);
   const lamps = new LampLights(scene, route), van = new Vehicle(RAPIER, world), body = makeVan(scene, noise, drops);
-  const traffic = new Traffic(scene, route, RAPIER, world), rig = new Rig(camera), sound = new Sound();
+  const traffic = new Traffic(scene, route, RAPIER, world), rig = new Rig(camera), sound = new Sound(), passing = new Passing();
   const sign = homeSign(TASK.cols, TASK.rows), halos = new Halos(scene), mist = new Mist(scene, route, noise);
   const places = new Landmarks(scene, route, chunks, noise, sign), task = new Task(scene, route, chunks.mats.sheet, sign), ghost = new Ghost(scene, route), dream = new DreamSound();
   const post = makePost(renderer, scene, camera, noise, drops);
@@ -221,7 +222,7 @@ export async function boot() {
 
     S.under = Math.max(...BRIDGES.map((b) => 1 - smooth(5, 24, Math.abs(S.s - b + 2))));
     sound.update(van, D, S.under, rig.mode === 'chase', S.phase === 'drive' || S.phase === 'park');
-    dream.update(dt, S);
+    dream.update(dt, S); passing.update(S.s, van.speed, S.u, -ROAD.lane, traffic.cars, places.train, S.phase === 'drive' ? 1 - 0.6 * (S.hush ?? 0) : 0);
     post.update(D, morning * -0.25 + S.rush * 0.12);
     U.astig.value = damp(U.astig.value, life.astig, 0.6, dt) * (CALM ? 0.6 : 1); U.parked.value = 0;
     if (S.phase === 'drive' && S.s > FINISH) { setPhase('park'); show(''); S.lid = 0; }
@@ -269,7 +270,7 @@ export async function boot() {
     places.update(dt, S, camera.position, halos); places.light.intensity = 0; for (const l of lamps.lights) l.l.intensity = 0;
     lost.bay(dt, camp, recall, S.phase === 'done' ? 0 : hold); eight.bay(S.time, S.time - S.moored, camp, S.phase === 'done' ? 0 : hold);
     camp.update(dt, S, life, walker, halos); halos.flush(); mist.update(S.s, origin);
-    sound.update(van, 0, 0, false, true, true); dream.update(dt, S); post.update(0.12, -0.12);
+    sound.update(van, 0, 0, false, true, true); dream.update(dt, S); passing.update(S.s, 0, S.u, -ROAD.lane, traffic.cars, null, 0); post.update(0.12, -0.12);
     camp.spot = live && !life.busy && !life.rest && !camp.postcard ? camp.seek(walker, life) : null;
   }
 
@@ -328,7 +329,7 @@ export async function boot() {
   function setView(mode) { rig.mode = mode; rig.cut(); body.view(mode === 'bodycam'); U.lens.value = mode === 'bodycam' ? 1 : 0.62; U.lensRain.value = mode === 'bodycam' ? 0 : 0.75; aim(0); }
   function setPhase(p) { S.phase = p; document.body.dataset.phase = p; }
   function drive() {
-    sound.start(); dream.start(sound);
+    sound.start(); dream.start(sound); passing.start(sound, traffic.cars.length);
     if (S.phase === 'done') { strike(); life.next(); traffic.restart(START); spawn(START); S.clock = 0; S.dream = 0.08; task.restart(); recall.restart(); events.restart(); body.dial('idle'); show(''); }
     if (DEBUG.camp && !S.camped) { S.camped = true; life.san = CAMP.skip; S.lid = 0.9; spawn(FINISH, 0, 12); setPhase('park'); $('go').blur(); return; }
     if (S.s < 200) { places.depart(S.s, 74); dream.doors(); }
