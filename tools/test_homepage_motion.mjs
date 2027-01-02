@@ -1,25 +1,16 @@
 #!/usr/bin/env node
-// Homepage bg canvas motion guard (static): the inline script must
-// gate its RAF loop on prefers-reduced-motion + document.hidden, and
-// keyboard focus must be visible. Behaviour was verified by executing
-// the script under stubbed globals when this landed; this guard keeps
-// the wiring from being deleted silently (executing inline code here
-// trips CodeQL code-injection on a new file).
+// Homepage motion guard (static), standalone view of check_wiring.mjs
+// check 10: prints every rule instead of only the failures. The rules
+// live in homepage_motion_rules.mjs and read gallery/gallery.js, the file
+// that runs the loop.
 // Run: node tools/test_homepage_motion.mjs
 import { readFileSync } from 'node:fs';
+import { HOME_HTML, HOME_LOOP, homepageMotionRules } from './homepage_motion_rules.mjs';
 
-const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 let fail = 0;
-const check = (name, cond) => { console.log((cond ? 'ok   ' : 'FAIL ') + name); if (!cond) fail++; };
-
-check('focus-visible style present', html.includes(':focus-visible'));
-check('reduced-motion media query read in JS',
-  html.includes("matchMedia('(prefers-reduced-motion: reduce)')"));
-check('RAF scheduling gated on reduced-motion + hidden',
-  /function kick\(\)\{if\(!raf&&!mq\.matches&&!document\.hidden\)raf=requestAnimationFrame\(draw\)\}/.test(html));
-check('draw loop reschedules via kick, not raw RAF',
-  html.includes('kick()}draw(0)') &&
-  html.split('requestAnimationFrame(draw)').length === 2); // only inside kick
-check('visibilitychange re-kicks', html.includes("document.addEventListener('visibilitychange',kick)"));
-check('motion preference change handled', html.includes("mq.addEventListener?.('change'"));
+for (const [file, ok, rule] of homepageMotionRules(read(HOME_HTML), read(HOME_LOOP))) {
+  console.log(`${ok ? 'ok   ' : 'FAIL '}${file}: ${rule}`);
+  if (!ok) fail++;
+}
 process.exit(fail ? 1 : 0);
