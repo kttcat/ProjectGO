@@ -18,11 +18,12 @@ import { Walker } from '../../js/walker.js';
 import { E, SUN, makeFog, makeSky } from './air.js';
 import { Bike, Hands } from './bike.js';
 import { furnish, into, makeLand, raise } from './build.js';
+import { Cranes } from './cranes.js';
 import { City, beside, homeward, outward } from './city.js';
 import { BOOTH, DEBUG, DECK, DOOR, DOORS, FOOT, ITEMS, RACK, TIDE, VERSION, ground, onDeck } from './config.js';
 import { Guide, LEARNT, OPENING } from './guide.js';
 import plan from './plan.js';
-import { clothMaterial, glowMaterial, groundMaterial, leafMaterial, plainMaterial, toyMaterial, wallMaterial } from './paint.js';
+import { clothMaterial, glowMaterial, groundMaterial, leafMaterial, plainMaterial, steelMaterial, toyMaterial, wallMaterial } from './paint.js';
 import { makePost } from './post.js';
 import { makeRider } from './rider.js';
 import { Day, IDS } from './rules.js';
@@ -74,6 +75,7 @@ export async function mount(stage, ui, { mem = store, context = null, trip = nul
 
   // Borrowed props (meshmoor, CC0). Boxes stand in until they arrive.
   const models = new Models(), lent = { at: null }; function borrow() { const s = new Mesher(), g = new Mesher(); for (const [id, x, y, z, t] of [...rooms.cdn, ['phone_booth', ...fit.booth]]) { const src = models.near(propFile(id)) ?? standIn(id); for (const p of src.parts) { if (p.kind === 'glass') continue; const k = p.kind === 'glow' ? 1.5 : 1.25; into(p.kind === 'glow' ? g : s, { p: p.pos, n: p.nor, c: Array.from(p.col, (v) => Math.min(v * k + 0.02, 1.6)), t: new Float32Array(p.pos.length / 3 * 2), i: p.idx }, [x, y, z, t]); } } if (lent.at) { scene.remove(lent.at); lent.at.traverse((o) => o.geometry?.dispose()); } lent.at = group([s, toy, { cast: true }], [g, glow]); } borrow();
+  const steel = steelMaterial(noise), cranes = new Cranes((m) => add(m, steel)); cranes.load().then(() => { if (S.gone) return; cranes.show(); sun.shadow.needsUpdate = true; });
 
   const bike = new Bike(city), hands = new Hands(), rider = makeRider(toy, glow), balloons = new Balloons(scene, IDS.length), spray = new Spray(scene, right, up), sound = new Sound(context), day = new Day(city, mem.get(), trip?.tie), post = makePost(renderer, scene, camera, noise, LITE); scene.add(rider.g); rider.g.traverse((o) => { o.receiveShadow = false; }); rider.slots[0].position.set(0, 0.825, -0.78); rider.slots[1].position.set(0, 1.12, -0.78);
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 2.5).rotateX(-PI / 2), (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(58,44,78,.55)'); g.addColorStop(1, 'rgba(58,44,78,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.MeshBasicNodeMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); })()); blob.layers.set(1); blob.renderOrder = 1; scene.add(blob);

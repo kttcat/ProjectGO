@@ -4,6 +4,7 @@
 //   node tools/test_littoral_ebb.mjs
 // Numbers are a regression fence, not proof that it feels right: that
 // still takes hands on a keyboard.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 const here = new URL('../littoral/ebb/', import.meta.url);
@@ -22,6 +23,20 @@ check('no place or person is named in the data', !/"(name|addr|phone|brand)/.tes
 check('eight rooms, eight things, one each', IDS.length === 8 && new Set(IDS.map((k) => C.ITEMS[k].site)).size === 8 && IDS.every((k) => city.sites[C.ITEMS[k].site]), IDS.join(' '));
 let wall = 0; for (const s of data.sites) { const [x, z] = turned(s, 0, s[5] / 2 + 3), o = { x, z }; if (city.push(o, C.BIKE.radius ?? 0.45, false)) wall++; } check('there is room to park at every door', wall === 0, `${wall} blocked`);
 check('the camp stays dry at the night high water', C.DECK.top > C.TIDE.last + 2, `${C.DECK.top} over ${C.TIDE.last}`);
+
+// The two cranes: the files that came with the page, and what is solid about them.
+{
+  const SHA = { tower_crane: '8eda20a4705d3dae546c44dbf22f62884b27b174', crawler_crane: '6c24ee41a902a7dd72350fe5e5039b02902ad6dc' }, TRIS = { tower_crane: 3664, crawler_crane: 2299 };
+  const glb = (id) => { const b = readFileSync(new URL(`models/${id}.glb`, here)), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n)), q = j.meshes[0].primitives[0], a = j.accessors[q.attributes.POSITION], v = j.bufferViews[a.bufferView], o = 28 + n + (v.byteOffset ?? 0) + (a.byteOffset ?? 0), step = v.byteStride ?? 12; return { sha: createHash('sha1').update(`blob ${b.length}\0`).update(b).digest('hex'), tris: j.accessors[q.indices].count / 3, out: [...(j.images ?? []), ...j.buffers].filter((x) => x.uri).length, p: Array.from({ length: a.count }, (_, i) => [0, 4, 8].map((k) => b.readFloatLE(o + i * step + k))) }; };
+  const ids = Object.keys(C.CRANES), file = Object.fromEntries(ids.map((id) => [id, glb(id)])), low = (id) => { const { at, foot: [a, b, c, d] } = C.CRANES[id]; return Math.min(...[[a, c], [b, c], [b, d], [a, d]].map(([u, v]) => C.ground(...turned(['', ...at], u, v)))); };
+  check('both files are the ones meshmoor made', ids.every((id) => file[id].sha === SHA[id] && file[id].tris === TRIS[id] && !file[id].out), ids.map((id) => `${id} ${file[id].tris}`).join(', '));
+  check('and come from here, not from a CDN', !/https?:/.test(readFileSync(new URL('js/cranes.js', here), 'utf8')), 'cranes.js');
+  check('what stops a wheel is what can be seen', ids.every((id) => { const [a, b, c, d] = C.CRANES[id].foot, feet = file[id].p.filter((q) => q[1] < 1.4), e = [0, 2].flatMap((k) => [Math.min(...feet.map((q) => q[k])), Math.max(...feet.map((q) => q[k]))]); return feet.every((q) => q[0] > a - 0.02 && q[0] < b + 0.02 && q[2] > c - 0.02 && q[2] < d + 0.02) && e[0] - a < 0.3 && b - e[1] < 0.3 && d - e[3] < 0.3; }), 'feet inside foot, and no more than they need');
+  const edge = ids.flatMap((id) => { const { at, foot: [a, b, c, d] } = C.CRANES[id]; return Array.from({ length: 81 }, (_, i) => turned(['', ...at], a + (b - a) * (i % 9) / 8, c + (d - c) * Math.floor(i / 9) / 8)); }); within('this far from any carriageway', Math.min(...edge.map(([x, z]) => city.street(x, z))), 5, 9, ' m'); check('and not in anybody\'s house', city.houses.every(({ p }) => { for (let i = 0; i < p.length; i += 2) if (edge.some(([x, z]) => Math.hypot(p[i] - x, p[i + 1] - z) < 5)) return false; return true; }), `${city.houses.length} houses`);
+  const T = C.CRANES.tower_crane, hook = file.tower_crane.p.filter((q) => q[2] > 20 && q[2] < 28).reduce((m, q) => (q[1] < m[1] ? q : m)), [hx, hz] = turned(['', ...T.at], hook[0], hook[2]); check('the hook hangs over the avenue', Math.abs(hx) < 10, `x ${hx.toFixed(1)}`); within('and this far above it', low('tower_crane') + hook[1] - C.ground(hx, hz), 20, 30, ' m');
+  within('higher than the highest roof by', low('tower_crane') + Math.max(...file.tower_crane.p.map((q) => q[1])) - Math.max(...city.houses.map((b) => b.lo + b.h)), 10, 25, ' m');
+  let through = 0; for (const id of ids) { const [x, z] = C.CRANES[id].at; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, b = new Bike(city); b.reset(x - Math.sin(a) * 12, z - Math.cos(a) * 12, a); for (let t = 0; t < 4; t += DT) { Object.assign(b.input, { steer: 0, gas: 1, brake: 0, hand: 0 }); b.update(DT, -9); const dx = b.x - x, dz = b.z - z, c = Math.cos(C.CRANES[id].at[2]), s = Math.sin(C.CRANES[id].at[2]), u = dx * c - dz * s, v = dx * s + dz * c, [x0, x1, z0, z1] = C.CRANES[id].foot; if (u > x0 && u < x1 && v > z0 && v < z1) { through++; break; } } } } check('and nobody rides through one', through === 0, `${through} of 16 tries`);
+}
 
 // Every door and back, on the real bike, before the sea is in the way.
 const bike = new Bike(city), hands = new Hands(), door = (id) => { const s = city.sites[C.ITEMS[id].site]; return turned(s, 0, s[5] / 2 + 3); };

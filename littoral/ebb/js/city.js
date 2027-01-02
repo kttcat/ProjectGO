@@ -1,7 +1,7 @@
 // The baked plan, made solid: what stops a wheel, where the street is, and how
 // to get from one place to another.
 import { clamp, hash } from '../../js/config.js';
-import { BOOTH, DECK, DOOR, DOORS, LAND, deckHalf, deckTop, ground, onDeck } from './config.js';
+import { BOOTH, CRANES, DECK, DOOR, DOORS, LAND, deckHalf, deckTop, ground, onDeck } from './config.js';
 
 const CELL = 12, key = (i, j) => (i + 64) * 256 + j + 64;
 export const turned = ([, x, z, t], u, v) => { const c = Math.cos(t), s = Math.sin(t); return [x + u * c + v * s, z - u * s + v * c]; };
@@ -21,6 +21,7 @@ export class City {
     this.rails();
     for (const [x, z, t] of DOORS) for (const s of [1, -1]) this.box(['', x, z, t], s * (DOOR.w / 2 + 0.13), 0, 0.2, 0.24);
     this.box(['', ...BOOTH], 0, 0, 1, 1);
+    this.feet = Object.values(CRANES).map(({ at, foot: [x0, x1, z0, z1] }) => this.box(['', ...at], (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0).p);
   }
 
   node(p) { const k = `${p[0].toFixed(1)},${p[1].toFixed(1)}`; if (!this.nodes.has(k)) this.nodes.set(k, { x: p[0], z: p[1], to: [] }); return this.nodes.get(k); }
@@ -93,6 +94,7 @@ export class City {
     for (const { a, b, w } of this.segs) splat(road, ...a, ...b, w / 2);
     for (const { p, n } of this.houses) for (let i = 0; i < n; i++) { const j = (i + 1) % n; splat(wall, p[i * 2], p[i * 2 + 1], p[j * 2], p[j * 2 + 1], 0); }
     for (const l of this.lines ?? []) splat(wall, ...l, 0);   // walls that are not houses of the plan
+    for (const p of this.feet) for (const [i, j] of [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2]]) splat(wall, p[i * 2], p[i * 2 + 1], p[j * 2], p[j * 2 + 1], 0);   // nothing grows through a crane
     return { N, half, road, wall, at: (F, x, z) => F[clamp(Math.floor((z + half) * k), 0, N - 1) * N + clamp(Math.floor((x + half) * k), 0, N - 1)] };
   }
 
