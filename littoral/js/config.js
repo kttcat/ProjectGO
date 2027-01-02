@@ -1,8 +1,8 @@
-// Littoral V0.2 tuning table. Everything that changes the feel or the look
+// Littoral V0.3 tuning table. Everything that changes the feel or the look
 // of the drive lives here, so a value can be argued about without reading
 // the systems that use it. Ranges are [low, high]: low = calm / slow,
 // high = full dream / full speed.
-export const VERSION = '2027-01-01-littoral-v0.2';
+export const VERSION = '2027-01-02-littoral-v0.3';
 
 export const DRIVE = {
   steerSmooth: [0.12, 0.2],   // s, lag of the wheel behind the hands, by speed
@@ -45,6 +45,7 @@ export const SITES = {
   race: [2330, 2800, 24, 135, 0],
   carousel: [4270, 4410, -52, -8, 1],
   site: [8120, 8420, -62, -8, 1],
+  camp: [10340, 10470, 26, 130, 0],
 };
 
 export const TASK = {
@@ -59,6 +60,40 @@ export const GHOST = { gap: 155, from: 640, to: 9900 }; // red tail lights, alwa
 export const STALK = { from: 5040, to: 6330, ahead: 88, u: -33 }; // the block that keeps its distance
 export const CALL = { at: 6960, rings: 9 };             // m, s
 export const SCRAPE = [[8930, 0.55], [9120, 0.2], [9310, 0]]; // s, night left on the glass after that wipe
+
+// V0.3. Yuen Chau Tsai: a slab on the water at the end of the road where the
+// night is held back for a while. x runs along the road, z out to sea, both
+// from one corner stone.
+export const CAMP = {
+  s: 10386, u: 30, lift: 0.34,   // the stone: metres along the road, right of it, above it
+  x: [-30, 31], z: [-3, 24],    // the slab
+  pier: [-17.2, -14.4, 39],      // x from, x to, how far out
+  water: -0.08,                  // against the road: high tide
+  van: [-3, 12.6],
+  box: 1400, far: 450,           // m before it: stand-in boxes (L0), _far models (L1); near models (L2) only once parked
+  hold: 150, warn: 25,           // s of safety, s of notice
+  dawn: [0.4, 1],                // morning let in on arrival, when time is up
+  walk: 2.5, eye: 1.6, seat: 1.12,
+  gain: 1.7, fill: 2.1,          // x the candela the models ask for, x the sky's share while parked
+  skip: 38,                      // SAN with ?camp: about what the road leaves
+};
+
+// What the road takes and what a camp gives back, 0..100.
+export const SAN = {
+  start: 80, floor: 5,
+  road: 3.2, dream: 5,           // per km; the second times how far gone the night is
+  hit: 5, piece: 0.4, answered: 5, missed: 7,
+  sit: 0.06, cosy: 0.5,          // per s in a chair, and the extra share for each thing that makes it home
+  again: 0.7,                    // x for each more shop, each more can
+  hangover: 6,                   // per can, taken from tomorrow
+  reach: 0.62,                   // x the pull on a sign piece with nothing left
+};
+
+export const EYES = {
+  astig: [0.07, 0.42], can: 0.2, // full calm, nothing left; each can on top
+  axis: 0.38,                    // rad, the meridian that focuses short
+  veil: 0.5,                     // the faint filter, 0 = off
+};
 
 export const CAMERA = {
   lag: 0.16,                  // s, spring behind the body
@@ -117,7 +152,8 @@ export const DEBUG = {
   dream: num('dream'),              // hold uDreamFactor
   start: num('s'),                  // start this many metres down the road
   still: q.has('still'),            // no frame loop, tests step by hand
-  auto: q.has('auto'),              // the van drives itself, and picks up the phone
+  auto: q.has('auto'),              // the van drives itself, picks up the phone, sets up camp
+  camp: q.has('camp'),              // skip the road, start at the camp
   pace: num('pace'),                // hold the stretch, 1 = honest speed
 };
 

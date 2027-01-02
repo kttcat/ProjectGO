@@ -61,16 +61,17 @@ export class Sound {
   crash(force) { if (this.x) { this.thud(clamp(force) * 0.9, 58); this.burst('lowpass', 1400, 0.5, clamp(force) * 0.7, 0.4); } }
   glitch() { if (this.x) { this.burst('highpass', 1800, 0.3, 0.13, 0.5); this.thud(0.3, 48); } }
 
-  update(v, dream, under, outside, on) {
+  // `parked`: engine off, key out. What is left is the place.
+  update(v, dream, under, outside, on, parked = false) {
     if (!this.x) return;
     const t = this.x.currentTime, set = (p, val, k = 0.06) => p.setTargetAtTime(val, t, k), sp = Math.abs(v.speed), hz = v.rpm / 60 * 2;
     for (const { o, k } of this.osc) set(o.frequency, hz * k * (1 - dream * 0.02), 0.03);
     set(this.engTone.frequency, 170 + v.load * 620 + v.rpm * 0.09);
-    set(this.engVol.gain, 0.075 + v.load * 0.11);
+    set(this.engVol.gain, parked ? 0 : 0.075 + v.load * 0.11, parked ? 0.4 : 0.06);
     set(this.tyre.vol.gain, 0.16 * smooth(0, 30, sp)); set(this.tyre.fl.frequency, 380 + sp * 16);
     set(this.spray.vol.gain, 0.05 * smooth(4, 30, sp) + 0.14 * smooth(0.12, 0.45, v.slip));
     set(this.wind.vol.gain, 0.2 * (sp / 32) ** 2); set(this.wind.fl.frequency, 180 + sp * 9);
-    set(this.rain.vol.gain, outside ? 0.034 : 0.02);
+    set(this.rain.vol.gain, parked ? 0 : outside ? 0.034 : 0.02);
     set(this.padVol.gain, 0.05 * smooth(0.3, 0.9, dream), 0.8);
     set(this.tone.frequency, (outside ? 15000 : 7600) * (1 - 0.72 * smooth(0.35, 0.95, dream)), 0.3);
     set(this.echo.gain, 0.03 + 0.5 * under + 0.24 * smooth(0.4, 1, dream), 0.08);

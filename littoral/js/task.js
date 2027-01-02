@@ -50,7 +50,7 @@ export class Task {
       else if (d > 330) break;
       if (!c.state && d < TASK.warn && d > 0) { c.state = 1; sound.warn(c.u - S.u, this.got.size); }
       c.at ??= { u: c.u, h: 1.75 };
-      const pull = c.state === 1 && Math.abs(c.u - S.u) < TASK.reach ? 1 - smooth(8, TASK.magnet, d) : 0;
+      const pull = c.state === 1 && Math.abs(c.u - S.u) < TASK.reach * (this.pull?.() ?? 1) ? 1 - smooth(8, TASK.magnet, d) : 0;
       if (!c.fly) { c.at.u = lerp(c.u, S.u, pull); c.at.h = lerp(1.85 + Math.sin(S.time * 1.3 + c.i) * 0.22, 1.3, pull); }
       if (c.state < 2 && d < 1.5) {
         if (d > -14 && Math.abs(c.at.u - S.u) < TASK.take) { c.state = 2; c.fly = 1; this.got.add(c.cell); this.sign.set(this.got); sound.catch(this.got.size); this.onCatch?.(c); }
