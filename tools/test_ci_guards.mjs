@@ -49,7 +49,7 @@ else {
   expect(`collision +1 road cell (${target}) blocked`, run('node', [chk, p, '--roads']), false);
 }
 
-// --- World-pack: mirror + zone-02 environment + PyYAML required ---
+// --- World-pack: mirror + zone-01 environment + PyYAML required ---
 function copyPack() {
   const d = fs.mkdtempSync(path.join(tmp, 'wp-'));
   fs.cpSync(path.join(root, 'world-pack'), path.join(d, 'world-pack'), { recursive: true });
@@ -59,13 +59,13 @@ const REQ = { WORLD_PACK_REQUIRE_YAML: '1' };
 expect('world-pack clean', run('python3', [copyPack()], REQ), true);
 {
   const v = copyPack();
-  fs.rmSync(path.join(path.dirname(v), '../zones/zone-02-tst/environment.yaml'));
-  expect('world-pack zone-02 environment.yaml deleted', run('python3', [v], REQ), false);
+  fs.rmSync(path.join(path.dirname(v), '../zones/zone-01-townplace/environment.yaml'));
+  expect('world-pack zone-01 environment.yaml deleted', run('python3', [v], REQ), false);
 }
 {
   const v = copyPack();
-  fs.appendFileSync(path.join(path.dirname(v), '../zones/zone-02-tst/environment.yaml'), '\nbad: [unclosed\n');
-  expect('world-pack zone-02 environment.yaml broken YAML', run('python3', [v], REQ), false);
+  fs.appendFileSync(path.join(path.dirname(v), '../zones/zone-01-townplace/environment.yaml'), '\nbad: [unclosed\n');
+  expect('world-pack zone-01 environment.yaml broken YAML', run('python3', [v], REQ), false);
 }
 {
   // Hide PyYAML: a stub dir first on sys.path whose yaml.py raises ImportError.

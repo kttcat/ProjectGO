@@ -2,24 +2,30 @@
 
 Status: registered in the-seed as a provisional profile
 (seed/profiles/social_crafting_v1.yaml, status: provisional; merged
-2026-12-16). Cross-world conversion does not run until the profile
-leaves provisional status.
+2026-12-16). `status` is only a label: no conversion step depends on
+it, so a world that loads this profile already converts with it.
 
 ## Inbound (other world → Townplace)
 - Avatar identity and display name carry over.
 - Skill proficiency scales by preserve_skill_proficiency_ratio 0.85,
   capped at skill_proficiency_cap 1000.
-- World-exclusive items are stripped (strip_world_exclusive_items: true);
-  generic materials convert at face value into settlement_tokens.
-- Combat stats do not convert: Townplace ruleset is social_crafting,
-  magic none, permadeath none. Inbound combat levels map to reputation
-  tiers only, provisional mapping table to be agreed with maintainer.
+- Currency, materials and world-exclusive items stay in the origin
+  world. The Nexus packet carries none of them, only a reference to
+  where they are kept, so nothing turns into settlement_tokens.
+- Combat skills do not convert: Townplace ruleset is social_crafting,
+  magic none, permadeath none. Rule only, not enforced yet: at the-seed
+  aab5a89 the profile suspends magic alone, so the 11 melee, defense
+  and ranged domains still arrive active at 0.85. Decided 2027-01-02:
+  suspend those three categories upstream.
+- Inbound combat levels map to reputation tiers only. This is a
+  Townplace rule that no converter implements; the mapping table is
+  still to be agreed with the maintainer.
 
 ## Outbound (Townplace → other world)
-- settlement_tokens convert out at the receiving world's rate; unspent
-  balance stays in Townplace, no forced liquidation.
-- Crafted items carry provenance (maker, city pack, licence) so
-  CC-BY-SA attribution survives the move.
+- settlement_tokens stay in Townplace. There is no exchange rate and no
+  forced liquidation.
+- Crafted items stay too. Their provenance (maker, city pack, licence)
+  is kept inside Townplace.
 
 ## Currency
 settlement_tokens: provisional name. Earned by settlement building,

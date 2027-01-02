@@ -19,7 +19,7 @@ non_commercial: false  # base map + system is the commercial layer; content stay
 
 topology:
   type: "archipelago"
-  total_zones: 2
+  total_zones: 1
   scale_unit: "meters"
 
 ruleset:

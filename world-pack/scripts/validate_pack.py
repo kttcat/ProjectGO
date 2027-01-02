@@ -17,8 +17,6 @@ REQUIRED = [
     "README.md",
     "zones/zone-01-townplace/README.md",
     "zones/zone-01-townplace/environment.yaml",
-    "zones/zone-02-tst/README.md",
-    "zones/zone-02-tst/environment.yaml",
     "systems/settlement-seasons.md",
     "npcs/npc-01-villager-persona.md",
 ]
@@ -50,8 +48,7 @@ enum("scale_unit", {"meters"})
 # YAML parse if PyYAML available
 try:
     import yaml
-    for rel in ("world-pack.yaml", "zones/zone-01-townplace/environment.yaml",
-                "zones/zone-02-tst/environment.yaml"):
+    for rel in ("world-pack.yaml", "zones/zone-01-townplace/environment.yaml"):
         if (ROOT / rel).exists():  # missing already reported above
             yaml.safe_load((ROOT / rel).read_text(encoding="utf-8"))
     print("yaml parse: OK (PyYAML)")
@@ -66,7 +63,7 @@ except Exception as exc:
     errors.append(f"yaml parse failed: {exc}")
 
 # Zone frontmatter
-for rel in ("zones/zone-01-townplace/README.md", "zones/zone-02-tst/README.md"):
+for rel in ("zones/zone-01-townplace/README.md",):
     if not (ROOT / rel).exists():
         continue  # missing already reported above
     text = (ROOT / rel).read_text(encoding="utf-8")
