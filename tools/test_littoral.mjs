@@ -72,6 +72,11 @@ check('events stay on the road', [CALL.at, ...SCRAPE.map((v) => v[0]), TASK.firs
 const spoken = [...readFileSync(new URL('js/events.js', here), 'utf8').matchAll(/'([a-z]+[1-6][^']*)'/g)].map((m) => m[1]);
 let syllables = 0; try { for (const l of spoken) syllables += parse(l).filter((v) => !v.rest).length; } catch (e) { console.log(e.message); syllables = -1; }
 check('every radio and phone line can be spoken', spoken.length === 16 && syllables > 0, `${spoken.length} lines, ${syllables} syllables`);
+// What goes by, as it is heard.
+{ const { BOGIES, CAR, CARS, LOOP, hear, loopBeats, passed } = await import(new URL('js/passing.js', here)), by = hear(0, -3.5, 0), far = hear(80, -3.5, 10), gone = hear(-80, -3.5, -10);
+  check('a car is loudest beside you, and on its own side', by.gain > 0.7 && far.gain < 0.02 && by.pan < -0.8 && hear(0, 3.5, 0).pan > 0.8 && Math.abs(far.pan) < 0.05, `${by.gain.toFixed(2)} beside, ${far.gain.toFixed(3)} at 80 m`); check('higher coming, lower going', far.pitch > 1 && gone.pitch < 1 && by.pitch === 1 && hear(131, 0, 0).gain === 0, `${far.pitch.toFixed(3)} / ${gone.pitch.toFixed(3)}`);
+  let n = 0, most = 0; for (let h = -50; h < 300; h += 0.5) { const k = passed(h, 0); most = Math.max(most, k - n); n = k; } check('every bogie of the train is heard once', n === CARS * BOGIES.length && most === 1 && passed(0, 0) === 0, `${n} over ${CARS * CAR} m`);
+  check('the train in between fits its loop', loopBeats().every(([t, a, p]) => t >= 0 && t + 0.16 < LOOP && a <= 1 && p > 0 && p < 1), `${loopBeats().length} beats in ${LOOP} s`); }
 
 // North, and the four bits of city the sign pieces are rooms of.
 { const S = Array.from({ length: Math.floor(road.end / 20) + 1 }, (_, i) => i * 20), M = S.map((s) => mythAt(road, s)); let slip = 0, top = 0; for (const m of M) { top = Math.max(top, m); slip = Math.max(slip, top - m); }
