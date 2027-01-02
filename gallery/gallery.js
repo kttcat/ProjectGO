@@ -1,7 +1,8 @@
 // ProjectGO entrance gallery: four procedural rooms on one WebGL canvas.
 // Each room renders into its own render target; a 256x256 ping-pong heightfield
-// simulates water ripples, and a single composite pass blends rooms with a
-// noise wipe, mirror-water reflection, soft-focus veil, and per-room accents.
+// plus analytic radial ripples simulate water, damped springs drive motion, and
+// a single composite pass adds a mirror-painting frame, water reflection, and
+// soft-focus veil with per-room accents. No EffectComposer.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js';
 
 const canvas = document.getElementById('stage');
@@ -367,7 +368,7 @@ const rooms = [roomTST(), roomLittoral(), roomTownplace(), roomF007()];
 const rts = rooms.map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
 rooms.forEach((r, i) => { if (r.lowres) { rts[i].texture.minFilter = rts[i].texture.magFilter = THREE.NearestFilter; } });
 
-/* ---------- 256x256 ping-pong heightfield wave solver ---------- */
+/* ---------- 256x256 ping-pong heightfield + analytic radial ripples ---------- */
 const WAVE_SIZE = 256;
 const waveOpts = {
   type: THREE.HalfFloatType,
@@ -383,11 +384,17 @@ let waveIdx = 0;
 
 const MAX_DROPS = 8;
 const dropUniforms = Array.from({ length: MAX_DROPS }, () => new THREE.Vector4(0, 0, 0.02, 0));
+const analyticRipples = Array.from({ length: MAX_DROPS }, () => new THREE.Vector4(0.5, 0.2, -99, 0));
+let analyticCursor = 0;
 const pendingDrops = [];
+let t = 0;
+
 function queueDrop(u, v, radius, strength) {
   if (reduced) return;
   if (pendingDrops.length >= MAX_DROPS) pendingDrops.shift();
   pendingDrops.push([u, v, radius, strength]);
+  analyticRipples[analyticCursor].set(u, v, t, Math.abs(strength));
+  analyticCursor = (analyticCursor + 1) % MAX_DROPS;
 }
 
 const waveScene = new THREE.Scene();
@@ -427,11 +434,12 @@ const waveMat = new THREE.ShaderMaterial({
 });
 waveScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), waveMat));
 
-/* ---------- composite pass: soft-focus veil + mirror water + accents ---------- */
+/* ---------- composite pass: mirror-painting frame + water + soft filter ---------- */
 const post = new THREE.Scene();
 const postMat = new THREE.ShaderMaterial({
   uniforms: {
     tA: { value: null }, tB: { value: null }, tWave: { value: waveRTs[0].texture },
+    aRipples: { value: analyticRipples },
     p: { value: 0 }, dir: { value: 1 }, time: { value: 0 }, res: { value: new THREE.Vector2() },
     lofiA: { value: 0 }, lofiB: { value: 0 },
     accentA: { value: rooms[0].accent }, accentB: { value: rooms[0].accent },
@@ -439,7 +447,8 @@ const postMat = new THREE.ShaderMaterial({
     waveTexel: { value: new THREE.Vector2(1 / WAVE_SIZE, 1 / WAVE_SIZE) },
   },
   vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=vec4(position.xy,0.,1.); }',
-  fragmentShader: `uniform sampler2D tA,tB,tWave; uniform float p,dir,time,lofiA,lofiB,uFade;
+  fragmentShader: `uniform sampler2D tA,tB,tWave; uniform vec4 aRipples[8];
+    uniform float p,dir,time,lofiA,lofiB,uFade;
     uniform vec2 res, waveTexel; uniform vec3 accentA, accentB; varying vec2 vU;
     float h(vec2 q){ return fract(sin(dot(q,vec2(12.9898,78.233)))*43758.5453); }
     float n(vec2 q){ vec2 i=floor(q), f=fract(q); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
@@ -469,6 +478,34 @@ const postMat = new THREE.ShaderMaterial({
       vec3 b = sampSoft(tB, uv + vec2(dir*(1.-p)*.06,0.), lofiB);
       return p>0. ? mix(b, a, e) : a;
     }
+    vec2 analyticOffset(vec2 uv){
+      float aspect = res.x / max(res.y, 1.0);
+      vec2 sum = vec2(0.0);
+      for (int i = 0; i < 8; i++) {
+        float age = time - aRipples[i].z;
+        if (age <= 0.0 || age > 3.6 || aRipples[i].w <= 0.001) continue;
+        vec2 d = (uv - aRipples[i].xy) * vec2(aspect, 1.0);
+        float dist = length(d) + 0.0001;
+        float radius = age * 0.26;
+        float band = exp(-pow((dist - radius) * 18.0, 2.0));
+        float decay = exp(-age * 1.15) * aRipples[i].w;
+        float wave = sin((dist - radius) * 42.0) * band * decay;
+        sum += (d / dist) * wave;
+      }
+      return sum;
+    }
+    vec3 applyMirrorFrame(vec3 col, vec2 uv, float waterLine){
+      float bx = min(uv.x, 1.0 - uv.x);
+      float byTop = 1.0 - uv.y;
+      float byBot = uv.y - waterLine;
+      float dEdge = min(bx, min(byTop, byBot));
+      float outerMat = smoothstep(0.036, 0.028, dEdge);
+      float innerLine = exp(-abs(dEdge - 0.036) * 420.0);
+      float hairLine = exp(-abs(dEdge - 0.044) * 520.0) * 0.45;
+      col = mix(col, col * 0.72 + vec3(0.03, 0.028, 0.035), outerMat * 0.75);
+      col += vec3(0.88, 0.82, 0.72) * (innerLine * 0.32 + hairLine * 0.22);
+      return col;
+    }
     void main(){
       float sweep = dir>0. ? vU.x : 1.-vU.x;
       float m = sweep*.62 + n(vU*vec2(6.,9.))*.38;
@@ -478,13 +515,16 @@ const postMat = new THREE.ShaderMaterial({
       float hR = texture2D(tWave, vU + vec2(waveTexel.x, 0.)).r;
       float hD = texture2D(tWave, vU - vec2(0., waveTexel.y)).r;
       float hU = texture2D(tWave, vU + vec2(0., waveTexel.y)).r;
-      vec2 nrm = vec2(hR - hL, hU - hD);
+      vec2 hfNrm = vec2(hR - hL, hU - hD);
+      vec2 aNrm = analyticOffset(vU);
+      vec2 nrm = hfNrm + aNrm * 0.45;
 
       float waterLine = 0.34;
       float waterMask = smoothstep(waterLine + 0.025, waterLine - 0.02, vU.y);
-      vec3 upper = roomMix(vU + nrm * 0.012, e);
+      vec2 upUv = vU + nrm * 0.012;
+      vec3 upper = applyMirrorFrame(roomMix(upUv, e), upUv, waterLine);
       vec2 refUv = vec2(vU.x, clamp(waterLine * 2.0 - vU.y, 0.002, 0.998)) + nrm * 0.068;
-      vec3 refl = roomMix(refUv, e) * vec3(0.84, 0.89, 0.95);
+      vec3 refl = applyMirrorFrame(roomMix(refUv, e), refUv, waterLine) * vec3(0.84, 0.89, 0.95);
       vec3 wNorm = normalize(vec3(nrm * 4.2, 1.0));
       float glint = pow(clamp(dot(wNorm, normalize(vec3(0.25, 0.6, 0.75))), 0.0, 1.0), 18.0) * 0.14;
       float seam = exp(-abs(vU.y - waterLine) * 85.0) * 0.08;
@@ -525,9 +565,9 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
-/* ---------- navigation & multi-touch water interaction ---------- */
-const state = { cur: +(document.documentElement.dataset.room || 0), next: -1, p: 0, dir: 1 };
-let px = 0, py = 0, tpx = 0, tpy = 0;
+/* ---------- navigation, damped spring motion & multi-touch water ---------- */
+const state = { cur: +(document.documentElement.dataset.room || 0), next: -1, p: 0, vp: 0, dir: 1 };
+let px = 0, py = 0, vx = 0, vy = 0, tpx = 0, tpy = 0;
 const activePointers = new Map();
 
 addEventListener('pointerdown', e => {
@@ -556,9 +596,9 @@ addEventListener('pointercancel', endPointer);
 
 window.__gallery = {
   go(target, dir) {
-    if (state.next !== -1) { state.cur = state.next; state.next = -1; state.p = 0; }
+    if (state.next !== -1) { state.cur = state.next; state.next = -1; state.p = 0; state.vp = 0; }
     if (target === state.cur) return;
-    state.next = target; state.dir = dir; state.p = reduced ? 1 : 0.0001;
+    state.next = target; state.dir = dir; state.p = reduced ? 1 : 0.0001; state.vp = 0;
     for (let i = 0; i < 3; i++) queueDrop(0.25 + i * 0.25, 0.16 + (i % 2) * 0.1, 0.032, -0.22);
     kick();
   },
@@ -566,7 +606,7 @@ window.__gallery = {
 };
 
 const clock = new THREE.Clock();
-let t = 0, raf = 0, waveAcc = 0, nextRain = 3.5;
+let raf = 0, waveAcc = 0, nextRain = 3.5;
 const WAVE_STEP = 1 / 60;
 
 function stepWave(dt) {
@@ -599,16 +639,28 @@ function frame() {
   raf = 0;
   const dt = Math.min(clock.getDelta(), 0.05);
   if (!reduced) t += dt;
-  px += (tpx - px) * 0.04; py += (tpy - py) * 0.04;
+  // Damped spring parallax
+  const ax = 28 * (tpx - px) - 8.5 * vx;
+  const ay = 28 * (tpy - py) - 8.5 * vy;
+  vx += ax * dt; vy += ay * dt;
+  px += vx * dt; py += vy * dt;
+  // Damped spring room transition
   if (state.next !== -1) {
-    state.p += dt / 1.35;
-    if (state.p >= 1) { state.cur = state.next; state.next = -1; state.p = 0; }
+    if (reduced) {
+      state.cur = state.next; state.next = -1; state.p = 0; state.vp = 0;
+    } else {
+      const ap = 22 * (1 - state.p) - 8.2 * state.vp;
+      state.vp += ap * dt;
+      state.p = Math.max(0, Math.min(1, state.p + state.vp * dt));
+      if (1 - state.p < 0.004 && Math.abs(state.vp) < 0.01) {
+        state.cur = state.next; state.next = -1; state.p = 0; state.vp = 0;
+      }
+    }
   }
   stepWave(dt);
   const draw = [state.cur]; if (state.next !== -1) draw.push(state.next);
   draw.forEach(i => { rooms[i].update(t, reduced ? 0 : dt, px, py); renderer.setRenderTarget(rts[i]); renderer.render(rooms[i].scene, rooms[i].camera); });
   renderer.setRenderTarget(null);
-  const ease = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
   postMat.uniforms.tA.value = rts[state.cur].texture;
   postMat.uniforms.lofiA.value = rooms[state.cur].lowres ? 1 : 0;
   postMat.uniforms.accentA.value = rooms[state.cur].accent;
@@ -616,7 +668,7 @@ function frame() {
   postMat.uniforms.lofiB.value = state.next !== -1 && rooms[state.next].lowres ? 1 : 0;
   postMat.uniforms.accentB.value = state.next !== -1 ? rooms[state.next].accent : rooms[state.cur].accent;
   postMat.uniforms.tWave.value = waveRTs[waveIdx].texture;
-  postMat.uniforms.p.value = state.next !== -1 ? ease(state.p) : 0;
+  postMat.uniforms.p.value = state.next !== -1 ? state.p : 0;
   postMat.uniforms.dir.value = state.dir;
   postMat.uniforms.time.value = t;
   renderer.render(post, orthoCam);
