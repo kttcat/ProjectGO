@@ -6,7 +6,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js';
 
 const canvas = document.getElementById('stage');
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mq = matchMedia('(prefers-reduced-motion: reduce)'); // read live: the setting can change while the page is open
 let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -390,7 +390,7 @@ const pendingDrops = [];
 let t = 0;
 
 function queueDrop(u, v, radius, strength) {
-  if (reduced) return;
+  if (mq.matches) return;
   if (pendingDrops.length >= MAX_DROPS) pendingDrops.shift();
   pendingDrops.push([u, v, radius, strength]);
   analyticRipples[analyticCursor].set(u, v, t, Math.abs(strength));
@@ -563,7 +563,7 @@ function resize() {
   });
   postMat.uniforms.res.value.set(w * DPR, h * DPR);
 }
-addEventListener('resize', resize); resize();
+addEventListener('resize', () => { resize(); redraw(); }); resize(); // setSize clears the canvas
 
 /* ---------- navigation, damped spring motion & multi-touch water ---------- */
 const state = { cur: +(document.documentElement.dataset.room || 0), next: -1, p: 0, vp: 0, dir: 1 };
@@ -598,9 +598,9 @@ window.__gallery = {
   go(target, dir) {
     if (state.next !== -1) { state.cur = state.next; state.next = -1; state.p = 0; state.vp = 0; }
     if (target === state.cur) return;
-    state.next = target; state.dir = dir; state.p = reduced ? 1 : 0.0001; state.vp = 0;
+    state.next = target; state.dir = dir; state.p = mq.matches ? 1 : 0.0001; state.vp = 0;
     for (let i = 0; i < 3; i++) queueDrop(0.25 + i * 0.25, 0.16 + (i % 2) * 0.1, 0.032, -0.22);
-    kick();
+    redraw();
   },
   get index() { return state.next !== -1 ? state.next : state.cur; }
 };
@@ -610,7 +610,7 @@ let raf = 0, waveAcc = 0, nextRain = 3.5;
 const WAVE_STEP = 1 / 60;
 
 function stepWave(dt) {
-  if (reduced) return;
+  if (mq.matches) return;
   nextRain -= dt;
   if (nextRain <= 0) {
     nextRain = 4.5 + Math.random() * 4.5;
@@ -638,7 +638,7 @@ function stepWave(dt) {
 function frame() {
   raf = 0;
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (!reduced) t += dt;
+  if (!mq.matches) t += dt;
   // Damped spring parallax
   const ax = 28 * (tpx - px) - 8.5 * vx;
   const ay = 28 * (tpy - py) - 8.5 * vy;
@@ -646,7 +646,7 @@ function frame() {
   px += vx * dt; py += vy * dt;
   // Damped spring room transition
   if (state.next !== -1) {
-    if (reduced) {
+    if (mq.matches) {
       state.cur = state.next; state.next = -1; state.p = 0; state.vp = 0;
     } else {
       const ap = 22 * (1 - state.p) - 8.2 * state.vp;
@@ -659,7 +659,7 @@ function frame() {
   }
   stepWave(dt);
   const draw = [state.cur]; if (state.next !== -1) draw.push(state.next);
-  draw.forEach(i => { rooms[i].update(t, reduced ? 0 : dt, px, py); renderer.setRenderTarget(rts[i]); renderer.render(rooms[i].scene, rooms[i].camera); });
+  draw.forEach(i => { rooms[i].update(t, mq.matches ? 0 : dt, px, py); renderer.setRenderTarget(rts[i]); renderer.render(rooms[i].scene, rooms[i].camera); });
   renderer.setRenderTarget(null);
   postMat.uniforms.tA.value = rts[state.cur].texture;
   postMat.uniforms.lofiA.value = rooms[state.cur].lowres ? 1 : 0;
@@ -672,9 +672,17 @@ function frame() {
   postMat.uniforms.dir.value = state.dir;
   postMat.uniforms.time.value = t;
   renderer.render(post, orthoCam);
-  if (!document.hidden && (!reduced || state.next !== -1)) kick();
+  kick();
 }
-function kick() { if (!raf) raf = requestAnimationFrame(frame); }
+// The only place that schedules a frame, so the loop stops by itself when motion is reduced or the tab is hidden.
+function kick() { if (!raf && !mq.matches && !document.hidden) raf = requestAnimationFrame(frame); }
+// Reduced motion has no loop: draw one still frame (this also settles a transition cut off halfway).
+function redraw() {
+  if (!mq.matches) { kick(); return; }
+  cancelAnimationFrame(raf);
+  frame();
+}
 document.addEventListener('visibilitychange', kick);
-kick();
+mq.addEventListener?.('change', redraw);
+redraw();
 document.documentElement.classList.add('gl-ready');

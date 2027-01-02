@@ -55,7 +55,7 @@
 //      aabb). A bare fetch can stall forever and never reach the
 //      caller's existing failure path. Multi-line fetch options
 //      must keep signal on the fetch( line to pass.
-//  10. Motion/focus wiring on all three surfaces: homepage bg RAF
+//  10. Motion/focus wiring on all three surfaces: homepage gallery RAF
 //      gated on prefers-reduced-motion + hidden with visible
 //      keyboard focus (#374; its standalone test never entered CI
 //      because the workflow file cannot be pushed by the app, so
@@ -71,6 +71,7 @@
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, dirname, normalize } from 'node:path';
 import { exportsOf, undeclaredSiblings } from './undeclared_siblings.mjs';
+import { HOME_HTML, HOME_LOOP, homepageMotionRules } from './homepage_motion_rules.mjs';
 
 const root = process.argv[2] || '.';
 const SCOPES = ['tst/js', 'townplace/src'];
@@ -374,26 +375,14 @@ for (const file of files) {
   });
 }
 
-// Check 10: motion/focus wiring (see header). Homepage tokens mirror
-// tools/test_homepage_motion.mjs (local standalone); this is the CI gate.
+// Check 10: motion/focus wiring (see header). Homepage rules are shared
+// with tools/test_homepage_motion.mjs; this is the CI gate.
 {
-  const homePath = join(root, 'index.html');
-  if (!existsSync(homePath)) problems.push('index.html: missing (homepage motion/focus guard)');
-  else {
-    const html = readFileSync(homePath, 'utf8');
-    const home = [
-      [':focus-visible', 'keyboard focus must be visible'],
-      ["matchMedia('(prefers-reduced-motion: reduce)')", 'JS must read reduced-motion'],
-      ["document.addEventListener('visibilitychange',kick)", 'visibilitychange must re-kick the bg loop'],
-      ["mq.addEventListener?.('change'", 'motion preference change must be handled'],
-    ];
-    for (const [tok, why] of home) if (!html.includes(tok)) problems.push(`index.html: missing '${tok}' — ${why}`);
-    if (!/function kick\(\)\{if\(!raf&&!mq\.matches&&!document\.hidden\)raf=requestAnimationFrame\(draw\)\}/.test(html)) {
-      problems.push('index.html: kick() must gate RAF on !mq.matches && !document.hidden (reduced-motion/hidden bg loop)');
-    }
-    if (!html.includes('kick()}draw(0)') || html.split('requestAnimationFrame(draw)').length !== 2) {
-      problems.push('index.html: draw loop must reschedule via kick(), raw requestAnimationFrame(draw) only inside kick');
-    }
+  const gone = [HOME_HTML, HOME_LOOP].filter((f) => !existsSync(join(root, f)));
+  for (const f of gone) problems.push(`${f}: missing (homepage motion/focus guard)`);
+  if (!gone.length) {
+    const rules = homepageMotionRules(...[HOME_HTML, HOME_LOOP].map((f) => readFileSync(join(root, f), 'utf8')));
+    for (const [file, ok, rule] of rules) if (!ok) problems.push(`${file}: ${rule}`);
   }
   for (const [file, label] of [['tst/style.css', 'TST'], ['townplace/index.html', 'Townplace']]) {
     const p = join(root, file);
