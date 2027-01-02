@@ -18,6 +18,7 @@ body.ship > #hud, body.ship > #console, body.ship > #event-banner { display:none
 .s-left { display:flex; flex-direction:column; align-items:flex-start; max-width:min(420px, 62vw); }
 .s-place { background:var(--ochre); font-weight:800; font-size:15px; padding:4px 12px; }
 .s-goal { margin-top:-2.5px; font-size:15px; font-weight:600; }
+.s-errand { margin-top:-2.5px; font-size:15px; font-weight:600; background:#f7cdd2; } .s-errand b { display:inline-grid; place-items:center; width:22px; height:22px; margin-right:7px; border-radius:50%; background:#fffaf0; border:2px solid var(--ink); font-size:13px; line-height:1; }
 .s-right { display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
 .s-san { display:flex; align-items:center; gap:8px; font-weight:800; font-size:15px; font-variant-numeric:tabular-nums; padding:4px 10px; }
 .s-san i { display:block; width:72px; height:12px; border:2px solid var(--ink); background:linear-gradient(var(--ink),var(--ink)) left/calc(var(--v) * 1%) 100% no-repeat; }
@@ -43,6 +44,7 @@ body.ship > #hud, body.ship > #console, body.ship > #event-banner { display:none
 .s-way { position:absolute; transform:translate(-50%,-100%); font-size:14px; font-weight:800; background:var(--ochre); border:2.5px solid var(--ink); padding:2px 9px; white-space:nowrap; }
 .s-way::after { content:""; position:absolute; left:calc(50% - 6px); top:100%; border:6px solid transparent; border-top:8px solid var(--ink); border-bottom:0; }
 .s-way.off::after { display:none; }
+.s-way.rose { background:#f7cdd2; } .s-way.mint { background:#c3e6d8; }
 .s-fx { position:absolute; transform:translate(-50%,-50%) rotate(var(--a)); font-size:clamp(54px, 13vmin, 118px); line-height:1; font-weight:900; letter-spacing:-.04em; white-space:nowrap; color:var(--c); -webkit-text-stroke:.16em var(--ink); paint-order:stroke fill; animation:s-pop .82s steps(9) both; }
 @keyframes s-pop { 0% { opacity:0; scale:.4; } 14% { opacity:1; scale:1.14; } 26% { scale:1; } 78% { opacity:1; scale:1.02; } 100% { opacity:0; scale:1.08; } }
 .s-veil { position:absolute; inset:0; display:grid; place-items:end center; padding:calc(var(--t) + 12px) calc(var(--r) + 12px) calc(var(--b) + 16px) calc(var(--e) + 12px); cursor:default; }
@@ -57,7 +59,11 @@ body.ship > #hud, body.ship > #console, body.ship > #event-banner { display:none
 .s-btns button.main { background:var(--brick); color:#fff7e6; }
 .s-btns button small { display:block; font-weight:600; font-size:13px; line-height:1.3; }
 .s-btns.stack button { flex-basis:100%; text-align:left; }
+.s-card > .s-btns:not(.stack) { position:sticky; bottom:-20px; margin:4px 0 -20px; padding:10px 0 20px; background:var(--paper); } /* the way out stays in sight when a card is long */
 .s-btns i { display:inline-block; width:18px; height:18px; margin-right:8px; vertical-align:-3px; border:2px solid var(--ink); background:var(--k); }
+.s-letter { margin:4px 0 12px; padding:16px 18px 14px; background:#fffaf0 linear-gradient(#f7cdd2,#f7cdd2) 0 0/6px 100% no-repeat; border:2.5px solid var(--ink); font-size:19px; line-height:1.6; font-weight:600; overflow-wrap:anywhere; } .s-letter cite { display:block; margin-top:8px; font-style:normal; font-size:14px; text-align:right; }
+.s-card a { color:#7c2d1a; font-weight:800; text-underline-offset:3px; display:inline-block; padding:8px 0; }
+.s-knots { display:block; width:min(300px, 100%); margin:2px auto 6px; } .s-knots text { font-size:13px; font-weight:800; text-anchor:middle; dominant-baseline:central; fill:var(--ink); }
 .s-form { border-top:2px solid var(--ink); margin:10px 0 0; }
 .s-form div { display:flex; justify-content:space-between; align-items:center; gap:10px; min-height:44px; border-bottom:1.5px solid rgba(20,24,38,.35); }
 .s-form dt { font-size:15px; } .s-form dd { margin:0; font-weight:800; }
@@ -72,7 +78,8 @@ body.ship > #hud, body.ship > #console, body.ship > #event-banner { display:none
 .s-cover .s-box { max-width:430px; font-weight:600; font-size:17px; margin:14px 0 0; text-wrap:pretty; }
 .s-cover .s-btns { max-width:470px; } .s-cover .s-btns button { flex:0 1 auto; min-width:150px; font-size:19px; min-height:58px; }
 @media (min-width:900px) and (orientation:landscape) { .s-veil:not(.mid) { place-items:center end; padding-right:calc(var(--r) + 40px); } }
-@media (max-width:620px) { .s-left { max-width:54vw; } .s-san i { width:44px; } .s-cover .s-btns button { flex:1 1 100%; } .s-note { bottom:calc(var(--b) + 176px); font-size:16px; } .s-card { padding:16px 16px 18px; } .s-tools button, .s-tools a { padding:0 7px; font-size:13px; } }
+@media (max-height:480px) { .s-knots { width:210px; } .s-knots text { font-size:18px; } .s-letter { padding:10px 16px; font-size:17px; } }
+@media (max-width:620px) { .s-left { max-width:54vw; } .s-errand { font-size:14px; letter-spacing:-.2px; padding-left:7px; padding-right:7px; white-space:nowrap; } .s-errand b { margin-right:4px; } .s-san i { width:44px; } .s-cover .s-btns button { flex:1 1 100%; } .s-note { bottom:calc(var(--b) + 176px); font-size:16px; } .s-card { padding:16px 16px 18px; } .s-tools button, .s-tools a { padding:0 7px; font-size:13px; } }
 @media (max-height:460px) { .s-note { bottom:calc(var(--b) + 24px); max-width:46vw; } .s-title { font-size:64px; } .s-cover .s-box { font-size:15px; margin-top:8px; } .s-cover .s-btns { margin-top:10px; } .s-cover .s-btns button { min-height:48px; } .s-goal { font-size:14px; } }
 @media (prefers-reduced-motion:reduce) { .s-fx { animation:none !important; } }
 `;
@@ -85,7 +92,7 @@ export class ShipUI {
     this.hooks = hooks; this.root = el('div'); this.root.id = 'ship'; document.body.append(this.root);
     this.input = { x: 0, y: 0, lookX: 0, lookY: 0, hold: false, lean: 0, used: 0 }; this.keys = new Set(); this.pins = []; this.touch = matchMedia('(pointer: coarse)').matches;
     const top = el('div', 's-top'), left = el('div', 's-left'), right = el('div', 's-right'), tools = el('div', 's-tools');
-    this.placeE = el('div', 's-box s-place'); this.goalE = el('div', 's-box s-goal'); this.goalE.setAttribute('aria-live', 'polite'); left.append(this.placeE, this.goalE);
+    this.placeE = el('div', 's-box s-place'); this.goalE = el('div', 's-box s-goal'); this.goalE.setAttribute('aria-live', 'polite'); this.errandE = el('div', 's-box s-errand'); this.errandE.setAttribute('aria-live', 'polite'); this.errandE.hidden = true; left.append(this.placeE, this.goalE, this.errandE);
     this.sanE = el('div', 's-box s-san'); this.sanT = el('span'); this.sanE.append(this.sanT, el('i')); this.sanE.setAttribute('role', 'status');
     this.logB = el('button', '', '名冊'); this.logB.onclick = () => hooks.log(); this.muteB = el('button'); this.muteB.onclick = () => this.mute(hooks.mute()); this.homeB = el('a', '', '回村'); tools.append(this.logB, this.muteB, this.homeB);
     right.append(this.sanE, tools); top.append(left, right); this.hud = top;
@@ -110,8 +117,8 @@ export class ShipUI {
     const end = (e) => { if (move?.id === e.pointerId) { move = null; I.x = I.y = 0; this.stick.hidden = true; this.stick.firstChild.style.transform = ''; } if (look?.id === e.pointerId) look = null; };
     r.addEventListener('pointerup', end); r.addEventListener('pointercancel', end); r.addEventListener('contextmenu', (e) => e.preventDefault());
     const stop = () => { keys.clear(); I.hold = false; I.x = I.y = I.lean = 0; }; addEventListener('blur', stop); document.addEventListener('visibilitychange', stop);
-    addEventListener('keydown', (e) => { if (e.metaKey || e.ctrlKey || e.altKey) return; if (this.veil) { if (e.code === 'Escape' && this.veil.cancel) this.veil.cancel(); return; } if (e.target?.tagName === 'BUTTON' && (e.code === 'Enter' || e.code === 'Space')) return;
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault(); const first = !keys.has(e.code); keys.add(e.code); if (!first || e.repeat) return;
+    addEventListener('keydown', (e) => { if (e.metaKey || e.ctrlKey || e.altKey) return; if (this.veil) { if (e.code === 'Escape' && this.veil.cancel) this.veil.cancel(); return; } if (['BUTTON', 'A'].includes(e.target?.tagName) && (e.code === 'Enter' || e.code === 'Space')) return;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Enter'].includes(e.code)) e.preventDefault(); /* or Enter also answers the card it just opened */ const first = !keys.has(e.code); keys.add(e.code); if (!first || e.repeat) return;
       if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') this.hooks.act('down'); if (e.code === 'KeyQ') this.sides.querySelector('button')?.click(); if (e.code === 'KeyM') this.muteB.click(); if (e.code === 'KeyL') this.logB.click(); });
     addEventListener('keyup', (e) => keys.delete(e.code));
   }
@@ -120,6 +127,7 @@ export class ShipUI {
   show(on) { for (const e of [this.hud, this.act]) e.hidden = !on; if (!on) this.lean.hidden = true; }
   place(t) { if (this.placeE.textContent !== t) this.placeE.textContent = t; }
   goal(t) { if (this.goalE.textContent !== t) { this.goalE.textContent = t; this.goalE.hidden = !t; } }
+  errand(t, mark = '') { if (this._err === t) return; this._err = t; this.errandE.hidden = !t; this.errandE.replaceChildren(...(t ? [el('b', '', mark), t] : [])); this.errandE.firstChild?.setAttribute('aria-hidden', 'true'); }
   san(v) { v = Math.round(v); if (this._san === v) return; this._san = v; this.sanT.textContent = `SAN ${v}`; this.sanE.style.setProperty('--v', v); }
   mute(m) { this.muteB.textContent = m ? '聲關' : '聲開'; this.muteB.setAttribute('aria-label', m ? '聲音關，按下打開' : '聲音開，按下關掉'); }
   action(label, hint = '') { const key = label + '|' + hint; if (this._act === key) return; this._act = key; this.mainB.hidden = !label; this.mainB.textContent = label ?? ''; if (hint || !this.touch) this.mainB.append(el('small', '', hint || 'E')); }
@@ -128,33 +136,43 @@ export class ShipUI {
   leanOn(on) { this.lean.hidden = !on; }
   note(t, sec = 3.4) { clearTimeout(this._nt); this.noteE.hidden = !t; this.noteE.textContent = t ?? ''; if (t) this._nt = setTimeout(() => { this.noteE.hidden = true; }, sec * 1000); }
   // things that follow a place in the world; at() gives a Vector3
-  pin(cls, at, { text = '', name = '', sec = 0, edge = false, key = null } = {}) { if (key) this.unpin(key); const w = el('div', 's-float'), b = el('div', cls); if (name) b.append(el('em', '', name)); b.append(text); w.append(b); w.style.visibility = 'hidden'; this.pinL.append(w); const p = { w, b, at, edge, key, left: sec || Infinity }; this.pins.push(p); return p; }
+  pin(cls, at, { text = '', name = '', sec = 0, edge = false, low = false, key = null } = {}) { if (key) this.unpin(key); const w = el('div', 's-float'), b = el('div', cls); if (name) b.append(el('em', '', name)); b.append(text); w.append(b); w.style.visibility = 'hidden'; this.pinL.append(w); const p = { w, b, at, edge, low, key, left: sec || Infinity }; this.pins.push(p); return p; }
   unpin(key) { this.pins = this.pins.filter((p) => { if (p.key === key) { p.w.remove(); return false; } return true; }); }
   say(key, name, text, at, sec = 3.2) { this.pin('s-say', at, { text, name, sec, key: 'say' + key }); }
   clearPins() { for (const p of this.pins) p.w.remove(); this.pins = []; }
   shout(text, x = 0.5, y = 0.42, color = '#ffd25a', tilt = -7) { const e = el('div', 's-fx', text); e.style.cssText = `left:${x * 100}%;top:${y * 100}%;--c:${color};--a:${tilt}deg`; e.setAttribute('aria-hidden', 'true'); this.pinL.append(e); setTimeout(() => e.remove(), 820); }
   update(dt, cam) {
-    const w = innerWidth, h = innerHeight, used = [];
+    const w = innerWidth, h = innerHeight, used = [], hud = this.errandE.hidden ? 0 : this.errandE.getBoundingClientRect().bottom;
     this.pins = this.pins.filter((p) => { p.left -= dt; if (p.left <= 0) { p.w.remove(); return false; } const v = p.at(_p); if (!v) { p.w.style.visibility = 'hidden'; return true; } v.project(cam); const behind = v.z > 1; let x = (v.x * 0.5 + 0.5) * w, y = (0.5 - v.y * 0.5) * h;
-      if (p.edge) { const out = behind || x < 40 || x > w - 40; if (behind) x = v.x > 0 ? 0 : w; x = Math.max(58, Math.min(w - 58, x)); y = out ? h * 0.5 : Math.max(170, Math.min(h - 190, y)); p.b.classList.toggle('off', out); p.w.style.visibility = 'visible'; }
-      else { p.w.style.visibility = behind ? 'hidden' : 'visible'; if (behind) return true; if (p.b.className === 's-say') { const bw = p.b.offsetWidth / 2 + 16, bh = p.b.offsetHeight; x = Math.max(bw, Math.min(w - bw, x)); const top = w < 620 || x - bw < 260 || x + bw > w - 220 ? bh + 140 : bh + 30; if (y < top - 30) x = Math.max(bw, Math.min(w - bw, x + (x < w / 2 ? 1 : -1) * Math.min(w * 0.2, 90 + bw))); y = Math.max(top, Math.min(h - 120, y)); // too close: step aside from the face
-        for (const [ux, uy, uw, uh] of used) if (Math.abs(ux - x) < uw + bw - 16 && Math.abs(uy - y) < (uh + bh) / 2 + 22) y = uy - uh - 24 > bh + 90 ? uy - uh - 24 : uy + bh + 24; used.push([x, y, bw, bh]); } }
+      if (p.edge) { const out = behind || x < 40 || x > w - 40; if (behind) x = v.x > 0 ? 0 : w; x = Math.max(58, Math.min(w - 58, x)); y = out ? h * (p.low ? 0.6 : 0.5) : Math.max(170, Math.min(h - 190, y)); p.b.classList.toggle('off', out); p.w.style.visibility = 'visible'; }
+      else { p.w.style.visibility = behind ? 'hidden' : 'visible'; if (behind) return true; if (p.b.className === 's-say') { const bw = p.b.offsetWidth / 2 + 16, bh = p.b.offsetHeight; x = Math.max(bw, Math.min(w - bw, x)); const top = bh + (w < 620 || x - bw < 260 ? Math.max(140, hud + 20) : x + bw > w - 220 ? 140 : 30); if (y < top - 30) x = Math.max(bw, Math.min(w - bw, x + (x < w / 2 ? 1 : -1) * Math.min(w * 0.2, 90 + bw))); y = Math.max(top, Math.min(h - 120, y)); // too close: step aside from the face
+        for (const [ux, uy, uw, uh] of used) if (Math.abs(ux - x) < uw + bw - 16 && Math.abs(uy - y) < (uh + bh) / 2 + 22) y = uy - uh - 24 > top ? uy - uh - 24 : uy + bh + 24; used.push([x, y, bw, bh]); } }
       p.w.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; return true; });
   }
   // A card asks one thing and resolves with the value of the button.
   card({ title, text = [], body = null, buttons, mid = false, stack = false, cancel, onFocus }) {
     return new Promise((done) => {
-      const veil = el('div', 's-veil' + (mid ? ' mid' : '')), c = el('div', 's-card'), back = document.activeElement; c.setAttribute('role', 'dialog'); c.setAttribute('aria-modal', 'true'); c.setAttribute('aria-label', title); c.append(el('h2', '', title)); for (const t of text) c.append(el('p', t.startsWith('·') ? 'fine' : '', t.replace(/^·/, ''))); if (body) c.append(body);
+      const held = this.input.hold, veil = el('div', 's-veil' + (mid ? ' mid' : '')), c = el('div', 's-card'), back = document.activeElement; c.setAttribute('role', 'dialog'); c.setAttribute('aria-modal', 'true'); c.setAttribute('aria-label', title); c.append(el('h2', '', title)); for (const t of text) c.append(el('p', t.startsWith('·') ? 'fine' : '', t.replace(/^·/, ''))); if (body) c.append(body);
       const close = (v) => { veil.remove(); this.veil = null; back?.focus?.({ preventScroll: true }); done(v); }, row = el('div', 's-btns' + (stack ? ' stack' : ''));
       for (const b of buttons) { const e = el('button', b.main ? 'main' : ''); if (b.color) { const i = el('i'); i.style.setProperty('--k', b.color); e.append(i); } e.append(b.label); if (b.sub) e.append(el('small', '', b.sub)); e.disabled = !!b.disabled; e.onclick = () => close(b.value); if (onFocus) e.onfocus = e.onpointerenter = () => onFocus(b.value); row.append(e); }
+      if (held) { // the finger that opened this card is still down, and on a phone it rests right on a button: its release is not an answer
+        let armed = false; veil.addEventListener('click', (e) => { if (!armed) { e.preventDefault(); e.stopPropagation(); } }, true); const arm = () => { armed = true; }; veil.addEventListener('pointerdown', arm, true); veil.addEventListener('keydown', arm, true); addEventListener('pointerup', () => setTimeout(arm, 60), { once: true }); addEventListener('pointercancel', arm, { once: true });
+      }
       c.append(row); veil.append(c); veil.cancel = cancel === undefined ? null : () => close(cancel); this.keys.clear(); this.input.hold = false; this.veil = veil; this.root.append(veil); this.focusIn(veil);
     });
   }
-  focusIn(veil) { const all = () => [...veil.querySelectorAll('button:not([disabled])')]; veil.addEventListener('keydown', (e) => { if (e.code !== 'Tab') return; const a = all(), i = a.indexOf(document.activeElement); e.preventDefault(); a[(i + (e.shiftKey ? -1 : 1) + a.length) % a.length].focus(); }); (veil.querySelector('button.main') ?? all()[0])?.focus({ preventScroll: true }); }
+  focusIn(veil) { const all = () => [...veil.querySelectorAll('a[href], button:not([disabled])')]; veil.addEventListener('keydown', (e) => { if (e.code !== 'Tab') return; const a = all(), i = a.indexOf(document.activeElement); e.preventDefault(); a[(i + (e.shiftKey ? -1 : 1) + a.length) % a.length].focus(); }); (veil.querySelector('button.main') ?? veil.querySelector('button') ?? all()[0])?.focus({ preventScroll: true }); }
   cover({ corner, sub, title, small, text, buttons }) {
     return new Promise((done) => { const v = el('div', 's-cover'), top = el('div', 's-corner', corner), low = el('div'), h = el('h1', 's-title', title), row = el('div', 's-btns'); top.append(el('span', '', sub)); h.append(el('small', '', small)); low.append(h, el('p', 's-box', text), row); v.append(top, low);
       for (const b of buttons) { const e = el('button', b.main ? 'main' : '', b.label); if (b.sub) e.append(el('small', '', b.sub)); e.onclick = () => { v.remove(); this.veil = null; done(b.value); }; row.append(e); } this.veil = v; this.root.append(v); this.focusIn(v); });
   }
   stamp(text) { const s = el('div', 's-stamp', text); this.root.append(s); setTimeout(() => s.remove(), 1100); }
+}
+// Names in a circle, a line for every tied pair. hub: you, once you show.
+export function knots(names, pairs, ties, hub, label) {
+  const NS = 'http://www.w3.org/2000/svg', s = (tag, a, text) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (text) e.textContent = text; return e; };
+  const g = s('svg', { viewBox: '0 0 300 224', class: 's-knots', role: 'img', 'aria-label': label }), P = names.map((_, i) => { const a = i / names.length * Math.PI * 2 - Math.PI / 2; return [150 + Math.cos(a) * 104, 118 + Math.sin(a) * 88]; });
+  pairs.forEach(([a, b], i) => g.append(s('path', { d: `M${P[a]}Q${hub ? '150 118' : [(P[a][0] + P[b][0]) / 2 * 0.9 + 15, (P[a][1] + P[b][1]) / 2 * 0.9 + 11.8]} ${P[b]}`, fill: 'none', stroke: ties[i] ? '#d9637a' : '#141826', 'stroke-width': ties[i] ? 4 : 1, 'stroke-dasharray': ties[i] ? 'none' : '2 6', opacity: ties[i] ? 1 : 0.35 })));
+  const node = ([x, y], t, c, r) => g.append(s('circle', { cx: x, cy: y, r, fill: c, stroke: '#141826', 'stroke-width': 2.5 }), s('text', { x, y: y + 1 }, t)); P.forEach((p, i) => node(p, names[i], '#fffaf0', 24)); if (hub) node([150, 118], hub, '#f3a15f', 21); return g;
 }
 export const make = el;

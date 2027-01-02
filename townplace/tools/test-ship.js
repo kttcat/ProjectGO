@@ -2,6 +2,10 @@
 // Run alone: node tools/test-ship.js
 import { mulberry32 } from '../src/00-util.js';
 import { ABOARD, CREW, NIGHT, POSTS, SPOT, deal, faced, lit, slide, FACTS, FISH, Hull, Line, PLACES, SELF, TUNE, Voyage, crewHelm, keepOff, landNear, mealTalk, parseVoyage, planNight, tasteOf, windPush } from '../src/81-ship-log.js';
+import { readFileSync } from 'node:fs';
+import { Errands, ME, PAIRS, RINGS, TAGS, pairOf, parseErrands } from '../src/88-ship-errand.js';
+import { CREW_NOTES, HEARD, LIMIT, REPO, WRITE_URL, fault, parseBottles, pickBottle } from '../src/89-ship-bottle.js';
+import { LABEL, readForm, review, snapshot } from '../../tools/pull_bottles.mjs';
 
 export function testShip() {
   let bad = 0;
@@ -28,15 +32,16 @@ export function testShip() {
   }
   { const v = at(2); const a = v.judge('more', SELF), b = v.judge('more', (v.plan.who + 1) % 5); check('two wrong fingers end the night', !a.end && b.end && !b.ok); }
 
-  // Questions: the crew always tell the truth, a guest gives itself away on two of three.
+  // Questions: the crew always tell the truth, a guest gives itself away on all but one.
   for (let seed = 1; seed <= 60; seed++) {
     const v = at(2, 6, seed);
     if (seed % 3) v.caught(FISH[seed % 5]);
     if (seed % 2) v.basket(seed % 4);
     if (seed % 3 && seed % 4) v.serve(0.9);
+    if (seed % 2) { v.errand.ring = seed % RINGS.length; while (v.errand.hop) { v.errand.offer(v.errand.hop.from); v.deliver(v.errand.hop.to, seed % 2); } }
     let lies = 0;
-    for (const key of Object.keys(FACTS)) { v.asks = 9; const real = v.ask(v.plan.who, key), fake = v.ask(v.plan.who, key, true); check('crew tell the truth', real.includes(v.fact(key))); if (real !== fake) lies++; }
-    check('guest fails two of three', lies === 2, `seed ${seed}: ${lies}`);
+    for (const key of Object.keys(FACTS)) { v.asks = 9; const real = v.ask(v.plan.who, key), fake = v.ask(v.plan.who, key, true); check('crew tell the truth', real.includes(v.fact(key, v.plan.who))); if (real !== fake) lies++; }
+    check('guest fails all but one', lies === Object.keys(FACTS).length - 1, `seed ${seed}: ${lies}`);
   }
   { const v = at(2); for (let i = 0; i < TUNE.asks; i++) check('oil lasts', v.ask(0, 'dish') !== null); check('then it is out', v.ask(0, 'dish') === null); }
 
@@ -106,6 +111,70 @@ export function testShip() {
     for (const half of [0.35, 0.8]) for (const d of [0.5, 1, 2, 4]) { const me = { x: 1, z: -2, yaw: 2.4, pitch: -0.05 }, p = (a) => [me.x + Math.sin(me.yaw + a) * d, me.z + Math.cos(me.yaw + a) * d]; check(`looking straight at somebody ${d} m away counts`, faced(me, ...p(0), half)); check('behind you does not', !faced(me, ...p(Math.PI), half) && !faced(me, ...p(half * 1.1), half)); }
     check('one lamp is not enough', !day.some(([x, z]) => NIGHT.every((p) => lit(x, z, p[0], p[1]))));
   }
+  testErrands(check); testBottles(check);
+  console.log(bad ? `ship, errands, bottles: ${bad} failed` : 'errands and bottles: rules OK');
   return bad;
+}
+
+// Errands: every ring closes, every pair gets tied, nothing can be lost.
+function testErrands(check) {
+  for (const [k, ring] of RINGS.entries()) {
+    check(`ring ${k} has three errands`, ring.hops.length === 3 && ring.end.length > 5);
+    ring.hops.forEach((h, i) => {
+      check(`ring ${k}.${i} goes hand to hand`, h.from !== h.to && (i === 0 || ring.hops[i - 1].to === h.from));
+      check(`ring ${k}.${i} has words`, h.ask.length > 5 && h.ask.length <= 48 && (h.to === ME || (h.kind === 'word' ? h.say.length === 2 && h.say.every((s) => s.text && s.reply) : h.reply.length > 3 && h.shape && h.color)));
+      if (h.to !== ME) check(`ring ${k}.${i} is a known pair`, pairOf(h.from, h.to) >= 0);
+    });
+    check(`ring ${k} ends where it began, or with you`, [ring.hops[0].from, ME].includes(ring.hops[2].to));
+    check(`ring ${k} reaches nobody twice`, new Set(ring.hops.map((h) => h.to)).size === 3);
+  }
+  check('everybody starts one ring', new Set(RINGS.map((r) => r.hops[0].from)).size === CREW.length);
+  check('tags tell people apart', TAGS.length === RINGS.flatMap((r) => r.hops).filter((h) => h.to !== ME).length);
+
+  const day = (e, pick) => { let n = 0, out = null; while (e.hop && n++ < 9) { e.offer(e.hop.from); out = e.give(e.hop.to, pick); } return out; };
+  for (const pick of [0, 1]) { // either way of saying it gets there
+    const e = new Errands(); let full = 0; const tied = [];
+    for (let d = 0; d < 12; d++) { const r = day(e, pick); if (r.full) full++; check('a day closes a ring', !!r.end && e.rest && e.hop === null); check('one ring a day', CREW.every((_, i) => e.offer(i) === null)); tied.push(e.tied); e.newDay(); }
+    check('all ten pairs after four days', tied[3] === PAIRS.length && tied[2] < PAIRS.length, tied.join()); check('told once', full === 1, full);
+    check('your own flag on the fifth day', new Errands({ ring: 5, step: 0, held: false, ties: e.ties }).mine && !new Errands({ ring: 4, step: 0, held: false, ties: e.ties }).mine);
+  }
+  { const e = new Errands(), h = e.hop; check('wrong person, no errand', CREW.every((_, i) => i === h.from || e.offer(i) === null)); check('empty hands give nothing', e.give(h.to) === null); e.offer(h.from);
+    check('wrong person, no delivery', CREW.every((_, i) => i === h.to || e.give(i) === null) && e.held); e.newDay(); check('it waits in your pocket', e.held && e.hop === h);
+    const back = new Errands(parseErrands(JSON.parse(JSON.stringify(e.save())))); check('and survives a save', back.held && back.hop === h); }
+  for (const bad of [null, {}, { ring: -1, step: 0, held: false, ties: PAIRS.map(() => 0) }, { ring: 0, step: 1, held: false, ties: PAIRS.map(() => 0) }, { ring: 4, step: 2, held: true, ties: PAIRS.map(() => 0) }, { ring: 0, step: 0, held: false, ties: [1] }, { ring: 0, step: 0, held: 'yes', ties: PAIRS.map(() => 0) }]) check('bad errand save refused', parseErrands(bad) === null, JSON.stringify(bad));
+
+  // In the voyage: it pays, it is remembered at night, old saves still load.
+  const v = new Voyage(mulberry32(8)), was = v.san; v.errand.offer(0); const a = v.deliver(1); check('a thing pays', v.san === was + TUNE.errand.thing && a.text.length > 3);
+  const flat = new Voyage(mulberry32(8), { ...v.save(), errand: v.errand.save() }), s0 = v.san; v.deliver(2, 1); flat.deliver(2, 0); check('said so it is heard pays more, flat still pays', v.san > flat.san && flat.san > s0);
+  v.startNight(); check('they know what you brought', v.ask(1, 'errand').includes('薑湯') && v.ask(2, 'errand').includes('老舵的一句話') && v.ask(4, 'errand').includes(FACTS.errand.none));
+  const old = { v: 1, night: 3, san: 70, register: 6, log: [] }, up = parseVoyage(JSON.stringify(old)); check('a save from before errands still loads', up && up.night === 3 && up.errand === null && new Voyage(mulberry32(1), up).errand.hop === RINGS[0].hops[0]);
+  const rough = parseVoyage(JSON.stringify({ ...old, errand: { ring: 'x' }, letters: [3, 'x', -1, 9] })); check('bad errands never cost the voyage', rough && rough.errand === null && rough.letters.join() === '3,9');
+  { const t = new Voyage(mulberry32(2)); check('no treat before the ring is closed', [0, 1, 2, 3].every((i) => !t.treat(i))); day(t.errand, 1); check('one address has a treat', [0, 1, 2, 3].filter((i) => t.treat(i)).length === 1); }
+}
+
+// Bottles: only text the owner approved, unchanged since, ever gets in.
+function testBottles(check) {
+  const raw = readFileSync(new URL('../bottles.json', import.meta.url), 'utf8'), list = parseBottles(raw);
+  check('shipped letters all pass', list.length === JSON.parse(raw).bottles.length && snapshot(list) === raw);
+  check('letters go to GitHub', WRITE_URL === `https://github.com/${REPO}/issues/new?template=bottle.yml`);
+  const form = readFileSync(new URL('../../.github/ISSUE_TEMPLATE/bottle.yml', import.meta.url), 'utf8');
+  check('the form asks for what the script reads', form.includes('label: 留言') && form.includes('label: 署名') && form.includes(`${LIMIT.text} 字以內`) && form.includes(`${LIMIT.from} 字以內`) && !form.includes(LABEL));
+
+  check('plain words float', fault({ text: '今天也辛苦了。風會停的。', from: '剛下班的人' }) === null && fault({ text: '加油 2027，一起走 100 步' }) === null);
+  for (const [text, from] of [['', ''], ['   ', ''], ['好'.repeat(LIMIT.text + 1), ''], ['hi', '名'.repeat(LIMIT.from + 1)], ['看 https://a.b', ''], ['去 example.com 看', ''], ['me@mail.com', ''], ['找 @someone', ''], ['打 9123 4567', ''], ['打 ９１２３４５６７', ''], ['反\u202e轉', ''], ['藏\u200b字', ''], [5, '']]) check('this does not', fault({ text, from }) !== null, `${text} ${from}`);
+  check('rubbish files give no letters', ['', '{', 'null', '[]', '{"v":2,"bottles":[]}', '{"v":1}'].every((t) => parseBottles(t).length === 0));
+  check('bad rows are dropped, good ones stay', parseBottles({ v: 1, bottles: [{ n: 7, text: '好' }, { n: 7, text: '重號' }, { n: 'x', text: '好' }, { n: 8, text: 'http://x' }, null] }).map((b) => b.n).join() === '7');
+
+  const body = '### 留言\n\n海很大，\n你不是一個人。\n\n### 署名\n\n_No response_\n\n### 確認\n\n- [x] 這是我自己寫的';
+  const ev = (at, who = 'kttcat', name = LABEL) => ({ createdAt: at, actor: { login: who }, label: { name } });
+  const issue = (o = {}) => ({ number: 12, body, lastEditedAt: null, labels: { nodes: [{ name: LABEL }] }, timelineItems: { nodes: [ev('2027-01-03T10:00:00Z')] }, ...o });
+  check('the form is read back', readForm(body).text === '海很大，\n你不是一個人。' && readForm(body).from === '');
+  check('approved goes in', review(issue()).bottle?.text === '海很大， 你不是一個人。' && !('login' in review(issue()).bottle));
+  check('edited before approval is fine', !!review(issue({ lastEditedAt: '2027-01-03T09:00:00Z' })).bottle);
+  for (const [why, o] of [['edited after approval', { lastEditedAt: '2027-01-03T10:00:01Z' }], ['label taken off', { labels: { nodes: [] } }], ['label set by somebody else', { timelineItems: { nodes: [ev('2027-01-03T10:00:00Z', 'visitor')] } }], ['relabelled by somebody else', { timelineItems: { nodes: [ev('2027-01-03T10:00:00Z'), ev('2027-01-04T10:00:00Z', 'visitor')] } }], ['only the pending label', { labels: { nodes: [{ name: 'bottle' }] }, timelineItems: { nodes: [ev('2027-01-03T10:00:00Z', 'kttcat', 'bottle')] } }], ['a link inside', { body: body.replace('海很大', 'https://x.y') }], ['empty body', { body: null }]]) check(`${why} stays out`, !!review(issue(o)).no && !review(issue(o)).bottle);
+  check('approved again after the edit goes in', !!review(issue({ lastEditedAt: '2027-01-03T11:00:00Z', timelineItems: { nodes: [ev('2027-01-03T10:00:00Z'), ev('2027-01-03T12:00:00Z')] } })).bottle);
+
+  const some = [{ n: 3, text: 'a' }, { n: 5, text: 'b' }]; check('unread first, then round again', pickBottle(some, [], 1).n === 3 && pickBottle(some, [3], 1).n === 5 && [3, 5].includes(pickBottle(some, [3, 5], 4).n));
+  check('an empty sea has the crew\'s own, marked as such', [1, 2, 3, 4, 5, 6].every((n) => pickBottle([], [], n).crew === true) && CREW_NOTES.every((c) => !c.n && CREW[c.who]) && HEARD.every(([i]) => CREW[i]));
 }
 if (process.argv[1]?.endsWith('test-ship.js')) process.exit(testShip() ? 1 : 0);

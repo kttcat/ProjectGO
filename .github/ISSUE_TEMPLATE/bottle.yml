@@ -1,0 +1,36 @@
+name: 漂流瓶 Message in a bottle
+description: 寫一封短信給 Townplace 海洋線的其他玩家
+title: "[漂流瓶] "
+labels: ["bottle"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        這封信會被放進 `townplace/?region=ship` 的海裡，讓別的玩家撈到。
+
+        - 這張 issue 是公開的，會顯示你的 GitHub 帳號。遊戲裡只出現留言和署名，不出現帳號。
+        - 層主看過才會放進海裡，不會馬上出現，也可能不收。
+        - 請不要寫真名、電話、地址、電郵或網址。
+        - 審核後如果改過內文，要重新審核。
+        - 想收回，在這張 issue 說一聲就好。
+  - type: textarea
+    id: message
+    attributes:
+      label: 留言
+      description: 80 字以內，純文字。寫給一個你不認識、今天剛好需要的人。
+      placeholder: 今天也辛苦了。風會停的。
+    validations:
+      required: true
+  - type: input
+    id: sign
+    attributes:
+      label: 署名
+      description: 可以不填。12 字以內，不要用真名。
+      placeholder: 例：一個剛下班的人
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: 確認
+      options:
+        - label: 這是我自己寫的，同意放進遊戲裡公開顯示。
+          required: true

@@ -8,7 +8,9 @@ import { mulberry32, makeNoise2d } from './00-util.js';
 import { Build, at, ring } from './82-ship-paint.js';
 import { PLACES, MAIN, FORE, LINES, SEATS, WOK, beam, gunwale, keel, rake, deckQ, inner } from './81-ship-log.js';
 
-const WOOD = 0x8a5535, DARK = 0x5a3626, DECK = 0xb48453, TEAL = 0x2f7f7c, CREAM = 0xead9b0, BRICK = 0xc04a2c, LEAD = 0x9c3a2e, IRON = 0x3c4450, ROPE = 0xc9a86c, LAMP = 0xffc46a;
+// The ship is a chocolate bar: milk planks, dark timber, a wafer deck,
+// cream running over the rail, sugar-almond cloth.
+const WOOD = 0x7a4527, DARK = 0x43241a, DECK = 0xd0a468, TEAL = 0x7fc0ae, CREAM = 0xf6e8c8, BRICK = 0xe48c97, LEAD = 0x54291c, ROSE = 0xefb0b8, APRICOT = 0xf0b184, IRON = 0x3c4450, ROPE = 0xc9a86c, LAMP = 0xffc46a;
 export const WATER = -1.3; // sea level in ship space
 const lerp = (a, b, t) => a + (b - a) * t, sm = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 
@@ -22,7 +24,7 @@ function hull(b, near) {
     b.loft(zs.map((z) => qs.map((q) => side(z, q, out))), color, { closed: false, lo: 0.7, hi: 1.05, ...opt });
     b.loft(zs.map((z) => [...qs].reverse().map((q) => { const p = side(z, q, out); return [-p[0], p[1], p[2]]; })), color, { closed: false, lo: 0.7, hi: 1.05, ...opt });
   };
-  strip(0, 0.3, LEAD, 0); strip(0.29, 0.77, WOOD, 0, { plank: near ? 0.24 : 0 }); strip(0.74, 0.83, TEAL, 0.05); strip(0.79, 1, WOOD, 0, { plank: near ? 0.2 : 0 });
+  strip(0, 0.3, LEAD, 0); strip(0.29, 0.77, WOOD, 0, { plank: near ? 0.24 : 0 }); strip(0.74, 0.83, ROSE, 0.05); strip(0.79, 1, WOOD, 0, { plank: near ? 0.2 : 0 });
   for (let i = 0; i < 4; i++) { const a = side(8.68, i / 4), c = side(8.68, (i + 1) / 4); b.bar([0, a[1], a[2]], [0, c[1] + (i === 3 ? 0.35 : 0.02), c[2] + (i === 3 ? 0.12 : 0)], 0.13, DARK, { seg: near ? 7 : 5 }); } // stem post
   const t = -7.8, back = [...Array(5)].map((_, i) => side(t, 0.02 + i * 0.245)); // transom
   b.loft([[...back.map((p) => [-p[0], p[1], t]).reverse(), ...back], [...back.map((p) => [-p[0] * 0.98, p[1], t + 0.05]).reverse(), ...back.map((p) => [p[0] * 0.98, p[1], t + 0.05])]], 0x7d4d32, { cap0: true, cap1: true, plank: near ? 0.22 : 0 }); b.box(3.5, 0.13, 0.26, 0, gunwale(t) + 0.02, t + 0.04, CREAM, { lo: 0.85 });
@@ -31,6 +33,8 @@ function hull(b, near) {
     b.add(new THREE.CylinderGeometry(0.3, 0.3, 0.05, near ? 14 : 8).rotateX(Math.PI / 2), at(s * p[0], p[1], p[2], tip, ry, 0), CREAM, { lo: 0.95 });
     b.add(new THREE.CylinderGeometry(0.15, 0.15, 0.09, near ? 12 : 6).rotateX(Math.PI / 2), at(s * (p[0] + 0.01), p[1] - 0.03, p[2] + 0.02, tip, ry, 0), 0x14202b, { ink: 0 });
   }
+  // cream over the rail: a wavy edge outside, near and far alike
+  for (const s of [1, -1]) { const zd = [...Array(near ? 67 : 45)].map((_, i, a) => lerp(-7.7, 8.1, i / (a.length - 1))), low = (i) => 0.9 - 0.15 * Math.max(0, Math.sin(i * 1.45)) * (0.55 + 0.45 * Math.sin(i * 0.61 + s)); b.loft(zd.map((z, i) => { const r = [side(z, 1, 0.09), side(z, 0.95, 0.1), side(z, low(i), 0.075)].map((p) => [s * p[0], p[1], p[2]]); return s > 0 ? r.reverse() : r; }), CREAM, { closed: false, lo: 0.92, hi: 1.06, ink: 0.8, gloss: 0.25 }); }
   const foot = (z) => { const q = deckQ(z); return [Math.max(0.03, beam(z) * q ** 0.25 - 0.1), 0, z - rake(z, q)]; };
   b.loft(zs.map((z) => { const f = foot(z); return [f, [-f[0], 0, f[2]]]; }), DECK, { closed: false, ink: 0, lo: 1, hi: 1, plank: near ? 0.21 : 0, tint: 0.02 });
   for (const s of [1, -1]) {
@@ -63,7 +67,7 @@ export function shipFar() {
   const b = new Build(3); hull(b, false);
   b.cyl(0.1, 0.17, 10.6, 0, 5.3, MAIN, DARK, { seg: 6 }); b.cyl(0.07, 0.12, 7.4, 0, 3.7, FORE, DARK, { seg: 6 });
   // sheeted out to port, the way they sit with the wind on the quarter
-  for (const [z, turn, draw] of [[MAIN, -0.82, () => sail(b, 0.2, [1.7, -4.9, 1.95, 0.3], [0.7, -2.8, 8.6, 1.7], false, BRICK)], [FORE, -0.7, () => sail(b, 0.16, [1.5, -2.3, 2.1, 0.2], [0.7, -1.4, 5.8, 1], false, 0xcf6a3a)]]) { b.base = at(0, 0, z, 0, turn, 0); draw(); } b.base = null;
+  for (const [z, turn, draw] of [[MAIN, -0.82, () => sail(b, 0.2, [1.7, -4.9, 1.95, 0.3], [0.7, -2.8, 8.6, 1.7], false, BRICK)], [FORE, -0.7, () => sail(b, 0.16, [1.5, -2.3, 2.1, 0.2], [0.7, -1.4, 5.8, 1], false, APRICOT)]]) { b.base = at(0, 0, z, 0, turn, 0); draw(); } b.base = null;
   b.box(2.5, 2, 2.8, 0, 1, -3.8, 0xa86a42, { ink: 1 }); b.box(3, 0.16, 3.4, 0, 2.1, -3.8, TEAL); b.box(0.5, 0.45, 0.06, 0.7, 1.25, -2.38, LAMP, { glow: 1, ink: 0 }); b.box(0.06, 0.45, 0.8, -1.27, 1.25, -3.8, LAMP, { glow: 1, ink: 0 }); b.box(0.06, 0.45, 0.8, 1.27, 1.25, -3.8, LAMP, { glow: 1, ink: 0 });
   b.cyl(0.35, 0.42, 0.7, 1.75, 0.35, -1.1, 0xa5573a); b.box(1.5, 0.5, 0.8, -1, 0.3, 2.9, DECK); b.ball(0.7, 1.2, 0.3, 4.7, 0x6f8a78, { sy: 0.5 });
   for (const l of LAMPS) lantern(b, ...l, 1.3);
@@ -88,7 +92,7 @@ export function shipNear() {
     b.bar([x, y - 0.06, z0 - 0.35], [x, y - 0.06, z1 + 0.35], 0.085, DARK);
     for (let k = 0; k <= 5; k++) { const z = lerp(z0, z1, k / 5), e = k === 0 ? 0.06 : k === 5 ? -0.06 : 0; b.loft([-0.035, 0.035].map((d) => ring(9, (a) => [x + Math.sin(a) * 0.235, y + h / 2 - 0.03 - Math.cos(a) * h * 0.52, z + e + d])), ROPE, { ink: 0.5 }); }
   };
-  furl(-3.4, 3, 2.55, 0.34, 0.78, BRICK); furl(3.5, 7, 2.45, 0.26, 0.6, 0xcf6a3a);
+  furl(-3.4, 3, 2.55, 0.34, 0.78, BRICK); furl(3.5, 7, 2.45, 0.26, 0.6, APRICOT);
   // deckhouse
   b.box(2.5, 2, 2.8, 0, 1, -3.8, 0xa86a42, { plank: 0.23 }); b.box(3, 0.1, 3.4, 0, 2.05, -3.8, DARK); b.loft([-5.5, -4.65, -3.8, -2.95, -2.1].map((z, i) => { const h = 2.12 + 0.14 * Math.sin(i / 4 * Math.PI); return [[1.55, h - 0.03, z], [1.55, h + 0.08, z], [0, h + 0.2, z], [-1.55, h + 0.08, z], [-1.55, h - 0.03, z]]; }), TEAL, { cap0: true, cap1: true, plank: 0.3 });
   b.box(0.82, 1.72, 0.07, 0.35, 0.9, -2.37, TEAL, { plank: 0.2 }); b.box(0.94, 0.09, 0.1, 0.35, 1.8, -2.36, DARK); b.ball(0.035, 0.05, 0.9, -2.31, 0xe0b04a, { detail: 0 });
@@ -283,3 +287,49 @@ export function handRod() { const b = new Build(61); sleeve(b, 0, 0, 0); for (le
 export const ROD_TIP = [0, 0.98, -1.7];
 export function handLamp() { const b = new Build(62); sleeve(b, 0, 0, 0); b.bar([0, 0, 0.02], [0, 0.02, -0.34], 0.011, DARK, { seg: 6, ink: 0.7 }); lantern(b, 0, -0.21, -0.31, 0.62); return b.done(); }
 export function floatModel() { const b = new Build(63); b.ball(0.085, 0, 0.02, 0, 0xe0452c, { detail: 1 }); b.ball(0.08, 0, -0.03, 0, 0xf2e6c6, { ink: 0.6 }); b.bar([0, 0.05, 0], [0, 0.24, 0], 0.012, DARK); return b.done(); }
+
+// --- what people ask you to carry, and what it leaves behind ---
+const GOLD = 0xe7c36a;
+// One thing in the left hand, held up where you can see it.
+export function handParcel(shape, color) {
+  const b = new Build(64), y = 0.05, z = -0.07; sleeve(b, 0, 0, 0);
+  const gilt = (r, h, t = 0.012) => b.cyl(r, r, t, 0, h, z, GOLD, { seg: 12, ink: 0.5, gloss: 0.5 });
+  switch (shape) {
+    case 'bowl': b.cyl(0.092, 0.05, 0.075, 0, y + 0.03, z, color, { seg: 12 }); gilt(0.095, y + 0.068); b.cyl(0.078, 0.078, 0.01, 0, y + 0.073, z, 0xd99a4e, { seg: 12, ink: 0 }); for (let i = 0; i < 3; i++) b.ball(0.012, Math.cos(i * 2.1) * 0.035, y + 0.08, z + Math.sin(i * 2.1) * 0.035, 0xf7e3b0, { detail: 0, ink: 0.4 }); break;
+    case 'jar': b.cyl(0.058, 0.062, 0.11, 0, y + 0.05, z, color, { seg: 10, gloss: 0.5 }); b.cyl(0.07, 0.066, 0.03, 0, y + 0.118, z, ROSE, { seg: 10 }); gilt(0.062, y + 0.1); break;
+    case 'cloth': for (let i = 0; i < 3; i++) b.box(0.19 - i * 0.012, 0.026, 0.14 - i * 0.008, 0.003 * i, y + 0.012 + i * 0.027, z, color, { ry: 0.04 * (i - 1), tint: 0.05 }); b.box(0.024, 0.088, 0.15, 0, y + 0.04, z, CREAM, { ink: 0.5 }); for (const s of [1, -1]) b.ball(0.022, s * 0.024, y + 0.095, z, CREAM, { detail: 0, sx: 1.4, sy: 0.7, ink: 0.7 }); break;
+    case 'note': { // the helmsman, as drawn by somebody who likes beards
+      const on = (r, u, v, lift, c, o = {}) => b.ball(r, u, y + 0.05 + v * 0.523 + lift * 0.853, z - v * 0.853 + lift * 0.523, c, { sz: 0.12, rx: 0.55 - Math.PI / 2, detail: 2, smooth: true, ink: 0.35, gloss: -1, ...o });
+      b.box(0.21, 0.008, 0.18, 0, y + 0.05, z, color, { rx: 0.55 }); b.box(0.185, 0.008, 0.155, 0, y + 0.053, z + 0.002, 0xf3dfb4, { rx: 0.55, ink: 0.3 });
+      on(0.036, 0, 0.026, 0.006, 0xc9824f); on(0.05, 0, -0.022, 0.009, 0x3f6f9c, { sx: 1.15 }); for (const q of [-1, 1]) { on(0.022, q * 0.05, -0.008, 0.009, 0x3f6f9c); on(0.006, q * 0.013, 0.034, 0.013, DARK, { ink: 0 }); } on(0.011, 0, 0.018, 0.012, 0xb4452c, { ink: 0 }); on(0.03, 0, 0.056, 0.009, 0xd9503a, { sy: 0.45 }); break; }
+    case 'rope': for (let i = 0; i < 3; i++) b.add(new THREE.TorusGeometry(0.064 - i * 0.006, 0.014, 6, 14).rotateX(Math.PI / 2), at(0, y + 0.012 + i * 0.024, z), color, { ink: 0.8 }); b.ball(0.026, 0.066, y + 0.04, z, color, { detail: 0 }); break;
+    case 'tube': b.bar([-0.1, y + 0.025, z + 0.01], [0.01, y + 0.045, z], 0.034, color, { seg: 10, gloss: 0.6 }); b.bar([0, y + 0.043, z], [0.11, y + 0.062, z - 0.01], 0.026, DARK, { seg: 10 }); b.bar([0.1, y + 0.06, z - 0.01], [0.14, y + 0.068, z - 0.014], 0.031, color, { seg: 10, gloss: 0.6 }); break;
+    case 'float': b.ball(0.066, 0, y + 0.06, z, color, { detail: 2, smooth: true, gloss: 0.8 }); for (const r of [0, 1.05, 2.1]) b.add(new THREE.TorusGeometry(0.068, 0.005, 4, 16), at(0, y + 0.06, z, 0, r, 0), ROPE, { ink: 0.3 }); break;
+    default: b.box(0.12, 0.1, 0.1, 0, y + 0.05, z, color);
+  }
+  return b.done();
+}
+// Ten pairs, ten little flags on a line between the shrouds; the eleventh is yours.
+const FLAG = [0xf2a9b4, 0xf7cf9a, 0xcdbbe6, 0xa9cbe8, 0xa9d6c5, 0xf6e08f, 0xf3c0d6, 0xb9dfa8, 0xf5b99b, 0xc5d3f2], LINE = [[-2.12, 2.28, -0.3], [-2.12, 2.28, 2.35]];
+export function bunting(ties, mine) {
+  const b = new Build(65), [p, q] = LINE, n = ties.length + 1, pt = (t) => [lerp(p[0], q[0], t), lerp(p[1], q[1], t) - 0.5 * t * (1 - t), lerp(p[2], q[2], t)];
+  b.rope(p, q, 0.125, ROPE, { r: 0.011, n: 10 });
+  for (let i = 0; i < n; i++) { if (!(i < ties.length ? ties[i] : mine)) continue; const [x, y, z] = pt((i + 0.5) / n), w = 0.095, h = i < ties.length ? 0.21 : 0.3, tri = (d) => [[x + d, y, z - w], [x + d, y, z + w], [x + d + 0.02, y - h, z]]; b.loft([tri(-0.008), tri(0.008)], i < ties.length ? FLAG[i] : 0xf08a3c, { cap0: true, cap1: true, lo: 0.9, hi: 1.08, gloss: -1, ink: 0.7 }); b.ball(0.016, x, y + 0.004, z, GOLD, { detail: 0, ink: 0.4 }); }
+  return b.done();
+}
+// A letter, corked.
+export function bottleModel() {
+  const b = new Build(66); b.loft([[-0.2, 0.05], [-0.18, 0.085], [0.06, 0.088], [0.13, 0.04], [0.2, 0.032], [0.215, 0.042], [0.235, 0.04]].map(([y, r]) => ring(10, (a) => [Math.sin(a) * r, y, Math.cos(a) * r])), 0xb4e2d6, { cap0: true, cap1: true, gloss: 0.8, lo: 0.8 }); b.cyl(0.03, 0.028, 0.07, 0, 0.26, 0, 0xc79a62, { seg: 7 });
+  b.cyl(0.05, 0.05, 0.19, 0, -0.06, 0.045, 0xfff3d8, { seg: 8, ink: 0.6, lo: 0.95 }); b.cyl(0.054, 0.054, 0.03, 0, -0.06, 0.047, ROSE, { seg: 8, ink: 0.5 }); return b.done();
+}
+// Nobody ordered this boat.
+export function bananaBoat() {
+  const b = new Build(67), n = 15, zs = [...Array(n)].map((_, i) => -1 + 2 * i / (n - 1)), w = (t) => 0.66 * Math.sqrt(Math.max(0.006, 1 - Math.abs(t) ** 2.6)), up = (t) => 1.15 * Math.abs(t) ** 2.4, Z = (t) => t * 2.45, rim = (t) => 0.34 + up(t);
+  const dip = (x, y, z) => (z > 0.55 + 0.16 * Math.sin(x * 9 + y * 5) ? [0.33, 0.25, 0.28] : Math.abs(z) > 2.2 ? [0.45, 0.36, 0.5] : [1, 1, 1]);
+  b.loft(zs.map((t) => [[-w(t), rim(t), Z(t)], [-w(t) * 0.86, rim(t) - 0.3, Z(t)], [0, rim(t) - 0.46 * (1 - 0.6 * t * t), Z(t)], [w(t) * 0.86, rim(t) - 0.3, Z(t)], [w(t), rim(t), Z(t)]]), 0xf7d552, { closed: false, paint: dip, gloss: 0.3, lo: 0.8 });
+  b.loft(zs.map((t) => [[w(t), rim(t), Z(t)], [w(t) * 0.6, rim(t) - 0.2, Z(t)], [-w(t) * 0.6, rim(t) - 0.2, Z(t)], [-w(t), rim(t), Z(t)]]), 0xfff0c6, { closed: false, ink: 0, lo: 1 }); b.bar([0, rim(-1) - 0.1, -2.42], [0, rim(-1) + 0.28, -2.62], 0.06, 0x6b4a2a, { seg: 6 });
+  [[0xf2a9b4, -0.02], [0xfbeecb, 0.62], [0x7a4527, 1.22]].forEach(([c, z], i) => { const y = 0.5 + up(z / 2.45); b.ball(0.33, 0, y, z, c, { detail: 2, smooth: true, tint: 0.03 }); b.cyl(0.35, 0.37, 0.06, 0, y - 0.13, z, c, { seg: 11, ink: 0.6 }); b.ball(0.2, 0, y + 0.19, z, i === 2 ? 0xfbeecb : 0x54291c, { sy: 0.45, gloss: 0.6, ink: 0.6 }); });
+  b.ball(0.085, 0, 0.85, -0.02, 0xd8283c, { gloss: 0.8 }); b.bar([0, 0.9, -0.02], [0.07, 1.08, -0.05], 0.01, DARK, { ink: 0.5 });
+  for (let i = 0; i < 26; i++) { const t = 0.3 + 0.62 * ((i * 0.618) % 1), s = i % 2 ? 1 : -1, x = s * (w(t) * 0.97 + 0.012); b.box(0.02, 0.03, 0.09, x, rim(t) - 0.1 - 0.13 * ((i * 0.37) % 1), Z(t), FLAG[i % 10], { rx: i, ink: 0.3 }); }
+  b.bar([0.3, 0.55, -1.7], [1.25, -0.2, -2.7], 0.025, DARK); return b.done();
+}
