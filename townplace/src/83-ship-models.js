@@ -207,6 +207,8 @@ const LOOK = {
   lamp: { h: 1.38, w: 0.42, d: 0.34, skin: 0xbf8d6c, hair: 0xc9cacc, top: 0x74496b, low: 0x3a3444, boot: 0x3b2a22, style: 'bun', band: 0x74496b, coat: 0x74496b, glasses: true, hunch: 0.22 },
   mute: { h: 1.74, w: 0.56, d: 0.32, skin: 0x9c613c, hair: 0x1c1a20, top: 0x3d4a63, low: 0x54493c, boot: 0x2b2a30, style: 'straw', band: 0xd8bd80, scarf: 0xb9482c, bare: true },
   officer: { h: 1.76, w: 0.46, d: 0.27, skin: 0xcf9a74, hair: 0x231f24, top: 0x27466b, low: 0x22304a, boot: 0x1b1d24, style: 'cap', band: 0xe9e8da, coat: 0x27466b },
+  // On the shore shift: a voice on channel six, drawn for the pages only (92, 95), never put on deck.
+  chum: { h: 1.72, w: 0.68, d: 0.5, skin: 0xd29468, hair: 0x5a3426, top: 0xf3a7b6, low: 0x4f5f86, boot: 0xe7c36a, style: 'phones', band: 0x8fcdbb, coat: 0xf3a7b6, face: 1.2, smile: true },
   rower: { h: 1.6, w: 0.44, d: 0.28, skin: 0xb77a50, hair: 0x2a2024, top: 0xb9c9b2, low: 0x4b5a68, boot: 0x3b2a22, style: 'straw', band: 0xcfae6c },
 };
 const JOINTS = ['hips', 'chest', 'head', 'armL', 'foreL', 'armR', 'foreR', 'legL', 'shinL', 'legR', 'shinR', 'lids'];
@@ -233,7 +235,7 @@ export function person(id, dress = null) {
     on(a).loft([oval(7, k - 0.01, 0.055, 0.06, 0.055, x), oval(7, y.hip - 0.02, 0.085, 0.085, 0.09, x)], o.low, { cap0: true, cap1: true, lo: 0.75 }); on(f).loft([oval(7, 0.1, 0.045, 0.045, 0.048, x), oval(7, k * 0.7, 0.055, 0.05, 0.062, x), oval(7, k + 0.015, 0.055, 0.058, 0.055, x)], o.low, { cap1: true, lo: 0.7 });
     b.loft([oval(7, 0.0, 0.055, 0.15, 0.07, x), oval(7, 0.055, 0.052, 0.13, 0.068, x), oval(7, 0.12, 0.05, 0.055, 0.058, x), oval(7, 0.2, 0.056, 0.056, 0.06, x)], o.boot, { cap0: true }); }
   // head: rings of planes, so the light cuts a cheek and a jaw
-  const k = 1.2 + 0.16 * (1.7 - H), Y = y.neck + 0.03, r = (yy, w, f, bk) => oval(10, Y + yy * k, w * k, f * k, bk * k), fat = id === 'stove' ? 1.1 : id === 'helm' ? 0.9 : 1, old = o.beard || o.glasses;
+  const k = 1.2 + 0.16 * (1.7 - H), Y = y.neck + 0.03, r = (yy, w, f, bk) => oval(10, Y + yy * k, w * k, f * k, bk * k), fat = o.face ?? (id === 'stove' ? 1.1 : id === 'helm' ? 0.9 : 1), old = o.beard || o.glasses;
   on(2).loft([r(0, 0.042 * fat, 0.082, 0.015), r(0.035, 0.07 * fat, 0.094, 0.055), r(0.075, 0.084 * fat, 0.092, 0.088), r(0.115, 0.1 * fat, 0.088, 0.104), r(0.155, 0.093, 0.08, 0.11), r(0.185, 0.097, 0.094, 0.113), r(0.225, 0.09, 0.083, 0.106), r(0.262, 0.056, 0.05, 0.066)], o.skin, { cap0: true, cap1: true, lo: 0.82, hi: 1.06, tint: 0.035,
     paint: (x, yy, z) => { const q = (yy - Y) / k, c = Math.abs(x) / k; if (z > 0 && q > 0.13 && q < 0.17) return [0.74, 0.66, 0.72]; if (z > 0 && q > 0.09 && q < 0.13 && c > 0.04) return [1.12, 0.84, 0.78]; if (o.beard && q < 0.08 && z > -0.02) return [0.8, 0.8, 0.84]; return [1, 1, 1]; } });
   const put = (w, h, d, x, yy, z, c, opt) => b.box(w * k, h * k, d * k, x * k, Y + yy * k, z * k, c, { ink: 0, tint: 0, lo: 1, hi: 1, edge: false, ...opt });
@@ -244,6 +246,13 @@ export function person(id, dress = null) {
   if (o.glasses) for (const s of [1, -1]) b.add(new THREE.TorusGeometry(0.029 * k, 0.004, 4, 10), at(s * 0.042 * k, Y + 0.147 * k, 0.099 * k), 0xe0b04a, { ink: 0 });
   const cap = (q, grow) => [r(q, 0.1 * grow, 0.07 * grow, 0.118 * grow), r(0.2, 0.104 * grow, 0.1 * grow, 0.124 * grow), r(0.25, 0.085 * grow, 0.08 * grow, 0.1 * grow), r(0.285, 0.035 * grow, 0.03 * grow, 0.05 * grow)];
   if (o.style !== 'straw') b.loft(o.style === 'cap' ? cap(0.12, 1).slice(0, 2).map((q) => q.map(([x, yy, z]) => [x, yy, Math.min(z, 0.02)])) : cap(0.13, 1.06).map((q, i) => (i === 0 ? q.map(([x, yy, z]) => [x, z > 0.02 ? yy + 0.06 * k : yy, Math.min(z, 0.075)]) : q)), o.hair, { lo: 0.7, cap1: true, tint: 0.16 });
+  if (o.style === 'phones') { // headset, one cup pushed up, a microphone at the corner of a smile
+    b.loft([...Array(13)].map((_, i) => { const a = (i / 12 - 0.5) * 2.7; return [[0.118, -0.016], [0.132, -0.016], [0.132, 0.016], [0.118, 0.016]].map(([q, z]) => [Math.sin(a) * q * k, Y + (0.165 + Math.cos(a) * q * 1.12) * k, z * k - 0.01]); }), o.band, { cap0: true, cap1: true, lo: 0.9 });
+    for (const s of [1, -1]) { b.cyl(0.046 * k, 0.046 * k, 0.04 * k, s * 0.118 * k, Y + 0.135 * k, -0.005, o.band, { rz: Math.PI / 2, seg: 12 }); b.cyl(0.026 * k, 0.026 * k, 0.046 * k, s * 0.12 * k, Y + 0.135 * k, -0.005, 0xe7c36a, { rz: Math.PI / 2, seg: 10, ink: 0.4 }); }
+    b.bar([0.118 * k, Y + 0.11 * k, 0.02], [0.082 * k, Y + 0.035 * k, 0.118 * k], 0.006, DARK, { ink: 0.4 }); b.ball(0.016 * k, 0.074 * k, Y + 0.034 * k, 0.126 * k, DARK, { ink: 0.5 });
+    for (let i = 0; i < 9; i++) { const a = i * 2.4; b.ball(0.046 * k, Math.cos(a) * 0.06 * k, Y + (0.255 + 0.016 * (i % 3)) * k, (Math.sin(a) * 0.05 + 0.035) * k, o.hair, { detail: 0, sy: 0.85, ry: a, tint: 0.2 }); }
+  }
+  if (o.smile) for (const s of [1, -1]) { put(0.016, 0.009, 0.012, s * 0.034, 0.061, 0.09, 0x6b2f2b, { rz: s * 0.55 }); put(0.03, 0.02, 0.004, s * 0.064, 0.09, 0.084, 0xef8f86); }
   if (o.style === 'bun') { b.ball(0.062 * k, 0, Y + 0.31 * k, -0.06 * k, o.hair, { tint: 0.15 }); b.loft([r(0.2, 0.114, 0.109, 0.134), r(0.228, 0.108, 0.103, 0.126)], id === 'lamp' ? 0xd9a53f : o.band, { ink: 0.5 }); for (const s of [1, -1]) b.ball(0.012, s * 0.108 * k, Y + 0.095 * k, 0, 0xe0b04a, { detail: 0, ink: 0 }); }
   if (o.style === 'mop') for (let i = 0; i < 11; i++) { const a = i * 2.4; b.ball(0.05 * k, Math.cos(a) * 0.075 * k, Y + (0.235 + 0.02 * (i % 3)) * k, (Math.sin(a) * 0.085 - 0.01) * k, o.hair, { detail: 0, sy: 0.9, ry: a, rx: 0.5, tint: 0.2 }); }
   if (o.style === 'cap') { b.loft([r(0.195, 0.11, 0.108, 0.126), r(0.22, 0.122, 0.118, 0.136), r(0.265, 0.108, 0.1, 0.122), r(0.28, 0.06, 0.05, 0.07)], id === 'officer' ? 0x27466b : o.band, { cap1: true }); b.box(0.15 * k, 0.012, 0.075 * k, 0, Y + 0.198 * k, 0.125 * k, 0x151a24, { rx: 0.2 }); if (id === 'officer') b.ball(0.018, 0, Y + 0.232 * k, 0.118 * k, 0xe0b04a, { detail: 0, ink: 0 }); }

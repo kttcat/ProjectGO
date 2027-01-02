@@ -101,6 +101,23 @@ h3{margin:14px 0 6px;font-family:var(--serif);font-style:italic;font-weight:500;
 }
 @media(max-height:620px) and (min-width:721px){.essay{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}}
 @media(prefers-reduced-motion:reduce){.plate.in>*,.hint{animation:none}}
+/* The sea line: the one thing on this page you are meant to press. Comic panel, so it does not pretend to be a wall label. */
+.sea{position:fixed;z-index:6;right:calc(var(--pad) + 8px);top:calc(var(--pad) + 64px + env(safe-area-inset-top));width:min(460px,38vw);display:grid;gap:12px;font-family:"PingFang TC","Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei",system-ui,sans-serif;color:#17182b}
+.sea a{display:flex;align-items:center;justify-content:center;text-decoration:none;font-weight:900;border:3px solid #17182b;box-shadow:inset 0 0 0 3px rgba(255,255,255,.85),0 5px 0 #17182b;transition:transform .08s,box-shadow .08s}
+.sea a:active{transform:translateY(4px);box-shadow:inset 0 0 0 3px rgba(255,255,255,.85),0 1px 0 #17182b}
+.sea a:focus-visible{outline:4px solid #17182b;outline-offset:2px;box-shadow:inset 0 0 0 3px #fff,0 0 0 9px #e7c36a}
+.sea-go{position:relative;flex-direction:column;justify-content:flex-end!important;align-items:stretch!important;aspect-ratio:46/35;background:#ec7f95}
+.sea-go i{flex:1;min-height:0;margin:3px 3px 0;background:#3f93a6 url(townplace/sea-line.webp) 50% 50%/cover}
+.sea-go b{position:absolute;left:3px;top:3px;padding:6px 14px 8px;background:#fbe3a1;border:solid #17182b;border-width:0 3px 3px 0;font-size:22px;line-height:1.2}
+.sea-go b small{display:block;font-size:15px;font-weight:700}
+.sea-go span{margin:0 3px 3px;padding:12px;background:#ec7f95;border-top:3px solid #17182b;font-size:38px;line-height:1.15;letter-spacing:.1em;text-align:center;text-indent:.1em}
+.sea-radio{min-height:68px;background:#c3e6d8;font-size:22px;gap:10px}.sea-radio small{font-size:16px;font-weight:700}
+@media(hover:hover){.sea a:hover{filter:brightness(1.05)}}
+@media(max-width:900px) and (min-width:721px){.sea{width:300px}.sea-radio small{display:none}}
+@media(max-width:720px){.sea{left:calc(var(--pad) + 4px);right:calc(var(--pad) + 4px);top:calc(var(--pad) + 58px + env(safe-area-inset-top));width:auto;grid-template-columns:1.9fr 1fr}.mark-sub{display:none}.sea-go{aspect-ratio:auto;height:clamp(72px,calc(100dvh - 636px),300px)}.sea-go span{font-size:30px;padding:9px}.sea-radio{flex-direction:column;gap:0;font-size:21px;text-align:center}.sea-radio small{font-size:15px}}
+@media(max-width:720px) and (max-height:800px){.sea-go b,.sea-go i{display:none}.sea-go span{margin:3px;flex:1;display:grid;place-items:center;border-top:0;padding:0}.sea-go{justify-content:stretch!important}.essay{-webkit-line-clamp:3!important}}
+@media(max-height:620px) and (min-width:721px){.sea{width:280px;top:calc(var(--pad) + 44px)}.sea-go{aspect-ratio:auto;height:120px}.sea-go b small{display:none}.sea-go span{font-size:26px;padding:8px}.sea-radio{min-height:56px}}
+@media(prefers-reduced-motion:reduce){.sea a{transition:none}}
 /* Live2D test area: French gilded painting frame (Cadre doré) */
 #live2d-toggle{position:fixed;right:16px;bottom:calc(16px + 228px);z-index:11;background:#f7f1e6;border:1px solid #b89763;color:#3a2f24;font-family:var(--serif);font-size:18px;padding:4px 8px;line-height:1;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.28)}
 #live2d-box{position:fixed;right:16px;bottom:16px;width:180px;height:220px;border:5px solid #b89763;border-radius:0;background:radial-gradient(circle at 50% 35%,#fffdf9 0%,#f1e7d7 100%);outline:1px solid rgba(246,236,216,.75);outline-offset:-9px;box-shadow:inset 0 0 0 3px #efe4d0,inset 0 0 14px rgba(58,42,24,.32),0 12px 30px rgba(0,0,0,.45);cursor:pointer;overflow:hidden;touch-action:manipulation;z-index:10}
@@ -128,6 +145,11 @@ h3{margin:14px 0 6px;font-family:var(--serif);font-style:italic;font-weight:500;
     <a href="https://github.com/kttcat/ProjectGO">GitHub</a>
   </div>
 </header>
+
+<nav class="sea" aria-label="海洋線，在冊六人">
+  <a class="sea-go" href="townplace/?region=ship"><i aria-hidden="true"></i><b>在冊六人<small>Townplace 海洋線</small></b><span>出海</span></a>
+  <a class="sea-radio" href="townplace/?region=ship&amp;radio=1">無線電<small>BIG CHUM</small></a>
+</nav>
 
 <main id="gallery" aria-roledescription="carousel" aria-label="ProjectGO 四個世界">
   <div id="pane" aria-hidden="true"></div>
@@ -183,7 +205,7 @@ h3{margin:14px 0 6px;font-family:var(--serif);font-style:italic;font-weight:500;
   <button class="arrow" id="next" type="button" aria-label="下一個世界">→</button>
 </nav>
 <p class="hint" id="hint" aria-hidden="true">向右掃 · Glissez →</p>
-<noscript><p class="noscript">需要 JavaScript 才能看到 3D 藝廊。直接進入：<a href="tst/">尖沙咀</a> · <a href="littoral/">岸川</a> · <a href="townplace/">Townplace</a> · <a href="https://waterdolphinkiller.github.io/sao-100-floors/demos/floor-007/">F007</a></p></noscript>
+<noscript><p class="noscript">需要 JavaScript 才能看到 3D 藝廊。直接進入：<a href="townplace/?region=ship">海洋線 在冊六人</a> · <a href="tst/">尖沙咀</a> · <a href="littoral/">岸川</a> · <a href="townplace/">Townplace</a> · <a href="https://waterdolphinkiller.github.io/sao-100-floors/demos/floor-007/">F007</a></p></noscript>
 <!-- Live2D test area: Haru (receptionist version), a Live2D sample
      character. The Cubism runtime and model load only on click/idle. -->
 <button id="live2d-toggle" type="button" aria-expanded="false" aria-label="展開 Live2D">➕</button>

@@ -69,6 +69,13 @@ export const PLACES = [
 ];
 export const placeOf = (night) => PLACES[(night - 1) % PLACES.length];
 
+// A dish is a fish and whoever sent the seasoning; the key is what the
+// recipe book (91) and the save use. No spot: cooked plain.
+export const PLAIN = '清煮';
+export const dishKey = (fish, place = null, spot = null) => (spot === null ? `${fish}.plain` : `${fish}.${place}.${spot}`);
+export const DISHES = new Map(FISH.flatMap((f) => [[dishKey(f.id), PLAIN + f.name], ...PLACES.flatMap((p) => p.spots.map((s, k) => [dishKey(f.id, p.id, k), s.word + f.name]))]));
+const TASTE = ['burnt', 'raw', 'brown', 'soft', 'right']; // worst first
+
 export const FACTS = {
   dish: { q: '今晚吃什麼？', none: '沒開飯' },
   fish: { q: '今天釣到什麼？', none: '什麼都沒釣到' },
@@ -93,6 +100,7 @@ export class Voyage {
     this.register = saved?.register ?? 0;    // what the customs paper says, 0 = not signed yet
     this.log = saved?.log ?? [];
     this.letters = saved?.letters ?? [];     // letters already read, by issue number
+    this.cards = saved?.cards ?? {};         // recipes cooked: key -> { night, taste }. Words to keep, never a bonus
     this.errand = new Errands(saved?.errand);
     this.newDay();
   }
@@ -114,10 +122,12 @@ export class Voyage {
   basket(i) { if (this.day.spot === null) this.day.spot = i; return this.place.spots[this.day.spot]; }
   get dishName() {
     const { hold, spot } = this.day;
-    return hold ? `${spot === null ? '清煮' : this.place.spots[spot].word}${hold.name}` : null;
+    return hold ? `${spot === null ? PLAIN : this.place.spots[spot].word}${hold.name}` : null;
   }
   serve(doneness) {
-    const quality = tasteOf(doneness).q;
+    const { q: quality, id: taste } = tasteOf(doneness), key = dishKey(this.day.hold.id, this.place.id, this.day.spot), old = this.cards[key];
+    this.day.fresh = old ? null : key; // first time: a new page in the book
+    this.cards[key] = { night: old?.night ?? this.night, taste: old && TASTE.indexOf(old.taste) > TASTE.indexOf(taste) ? old.taste : taste };
     this.day.dish = this.dishName; this.day.quality = quality; this.day.hold = null;
     return this.feel(TUNE.meal[0] + (TUNE.meal[1] - TUNE.meal[0]) * quality);
   }
@@ -204,7 +214,7 @@ export class Voyage {
     const ring = this.errand.rest; this.night++; this.feel(-TUNE.leg); this.newDay();
     return { ...entry, ring };
   }
-  save() { return { v: 1, night: this.night, san: Math.round(this.san), register: this.register, log: this.log, letters: this.letters, errand: this.errand.save() }; }
+  save() { return { v: 1, night: this.night, san: Math.round(this.san), register: this.register, log: this.log, letters: this.letters, cards: this.cards, errand: this.errand.save() }; }
 }
 
 export function parseVoyage(raw) {
@@ -214,8 +224,19 @@ export function parseVoyage(raw) {
   const log = s.log.filter((e) => e && int(e.night, 1, 1e5) && [e.place, e.note].every((t) => typeof t === 'string' && t.length < 60)
     && (e.dish === null || (typeof e.dish === 'string' && e.dish.length < 20))).slice(-30)
     .map(({ night, place, dish, note, ok }) => ({ night, place, dish, note, ok: !!ok }));
-  return { night: s.night, san: Math.max(TUNE.san.floor, s.san), register: s.register, log,
+  return { night: s.night, san: Math.max(TUNE.san.floor, s.san), register: s.register, log, cards: parseCards(s.cards, log),
     letters: Array.isArray(s.letters) ? s.letters.filter((n) => int(n, 1, 1e9)).slice(-200) : [], errand: parseErrands(s.errand) };
+}
+
+// A save from before the book has no cards; what the log remembers is copied in.
+function parseCards(raw, log) {
+  const out = {};
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const key of DISHES.keys()) { const c = raw[key]; if (c && Number.isInteger(c.night) && c.night >= 1 && c.night <= 1e5) out[key] = { night: c.night, taste: TASTE.includes(c.taste) ? c.taste : null }; }
+    return out;
+  }
+  for (const e of log) for (const [key, name] of DISHES) if (e.dish === name) out[key] ??= { night: e.night, taste: null };
+  return out;
 }
 
 // Table talk: who says what over the dish. Night 1 carries the one rule
