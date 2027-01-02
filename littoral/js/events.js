@@ -33,10 +33,13 @@ export class Ghost {
 const RADIO = [
   [560, '各位乘客，本班車不設終點。', 'gok3 wai2 sing4 haak3 , bun2 baan1 ce1 bat1 cit3 zung1 dim2'],
   [1850, '天文台話，今晚落微雨。聽日唔會嚟。', 'tin1 man4 toi4 waa6 , gam1 maan5 lok6 mei4 jyu5 . ting1 jat6 m4 wui5 lai4'],
-  [3200, '而家係，三點五十九分。', 'ji4 gaa1 hai6 , saam1 dim2 ng5 sap6 gau2 fan1'],
+  [2720, '山上嗰個人，仲喺度等。', 'saan1 soeng6 go2 go3 jan4 , zung6 hai2 dou6 dang2'],
+  [3300, '而家係，三點五十九分。', 'ji4 gaa1 hai6 , saam1 dim2 ng5 sap6 gau2 fan1'],
+  [4260, '海底啲珠，仲未熄燈。', 'hoi2 dai2 di1 zyu1 , zung6 mei6 sik1 dang1'],
   [5300, '對面嗰棟樓，一直都喺度。', 'deoi3 min6 go2 dung6 lau2 , jat1 zik6 dou1 hai2 dou6'],
   [7860, '而家係，三點五十九分。', 'ji4 gaa1 hai6 , saam1 dim2 ng5 sap6 gau2 fan1'],
   [9150, '天光喇。', 'tin1 gwong1 laa3'],
+  [9480, '八盞燈，行緊過嚟。', 'baat3 zaan2 dang1 , haang4 gan2 gwo3 lai4'],
 ];
 const VOICE = [
   [0.5, '喂？', 'wai2'],
@@ -57,6 +60,9 @@ export class Events {
   restart() { this.call = 'idle'; this.t = 0; this.line = 0; this.next = 0; this.cap = 0; this.film = 0; this.stroke = -1; this.answered = false; }
   skipTo(s) { while (RADIO[this.next]?.[0] < s) this.next++; while (SCRAPE[this.stroke + 1]?.[0] < s) { this.stroke++; this.film = SCRAPE[this.stroke][1]; } if (s > CALL.at + 60) this.call = 'over'; }
 
+  // Nobody is talking and nothing is on the screen.
+  get idle() { return this.cap <= 0 && this.call !== 'ring' && this.call !== 'talk'; }
+  note(text) { this.show(text); this.cap = 3.2; }
   say(text, jyut, who, hold) { this.show(text, who); this.cap = hold; this.sound.say(jyut, who); }
 
   answer() {

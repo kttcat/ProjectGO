@@ -7,6 +7,7 @@ import {
 } from 'three/tsl';
 import { LOOK, ROAD, SITES, TIER, clamp, hash, smooth } from './config.js';
 import { Mesher, roadFrame } from './geo.js';
+import { pearls } from './myth.js';
 import { SIGNS, signRect, signSheet } from './signs.js';
 import { U } from './uniforms.js';
 import { INSIDE, MIRROR } from './van.js';
@@ -104,7 +105,8 @@ export class Chunks {
     const town = texture(noise, vec2(flat.y.mul(3.1), 0.37)).b, tall = smoothstep(0.55, 1, town).mul(exp(low.mul(-11))).mul(chop.mul(1.6)).mul(float(1).sub(U.dawn.mul(0.75)));
     M.sea.colorNode = U.sky.mul(exp(low.mul(-4))).mul(chop.mul(1.15).add(0.5)).add(vec3(0.003, 0.006, 0.009))
       .add(mix(vec3(0.5, 0.62, 0.8), vec3(1.5, 0.95, 0.75), U.dawn).mul(spark).mul(path.mul(1.5).add(0.16)))
-      .add(mix(color(LOOK.sodium), color(LOOK.led), step(0.8, town)).mul(tall).mul(0.5));
+      .add(mix(color(LOOK.sodium), color(LOOK.led), step(0.8, town)).mul(tall).mul(0.5))
+      .add(pearls(noise, w.add(chop.sub(0.5).mul(1.6)), away));
   }
 
   chunkOf(s) { return Math.floor(s / ROAD.chunk); }

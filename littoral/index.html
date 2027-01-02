@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Littoral 岸川 — A Mari Usque Ad Mare</title>
-<meta name="description" content="Littoral 岸川 V0.4：凌晨的 9 號幹線，兩分鐘開完沙田到大埔的 10.4 公里夢，然後下車，在元洲仔住一會兒。A Mari Usque Ad Mare。">
+<meta name="description" content="Littoral 岸川 V0.5：凌晨的 9 號幹線，兩分鐘開完沙田到大埔的 10.4 公里夢。接住的碎片是記得的城市，接不住的，越往北越有別的燈替你亮著。A Mari Usque Ad Mare。">
 <meta name="theme-color" content="#07090e">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Littoral 岸川">
@@ -35,7 +35,7 @@
   <p class="power"><span id="battery">87%</span><span class="cell"><i id="level"></i></span></p>
   <p id="speed">000 KM/H</p>
   <p id="gps">22.3824°N 114.1880°E</p>
-  <p class="job"><canvas id="mini" width="120" height="60"></canvas><span>路牌 <b id="count">0/24</b><br><span id="mind">SAN 080</span></span></p>
+  <p class="job"><canvas id="mini" width="120" height="60"></canvas><span>路牌 <b id="count">0/24</b><br><span id="room">天井 0/5</span><br><span id="mind">SAN 080</span></span></p>
   <p id="stamp">1997/07/01 03:59:59:00</p>
   <p class="unit">LITTORAL CAM 01 · © OpenStreetMap contributors</p>
 </div>
@@ -53,7 +53,7 @@
 <main id="title" class="sheet">
   <h1>岸川 <span lang="en">Littoral</span></h1>
   <p class="tagline" lang="la">A Mari Usque Ad Mare</p>
-  <p>凌晨，9 號幹線。一塊路牌碎成 24 片，飄在往大埔的路上。光環亮起，就開過去。路會一直拿走你的 SAN，到了元洲仔就下車，把它住回來。</p>
+  <p>凌晨，9 號幹線。一塊路牌碎成 24 片，飄在往大埔的路上。光環亮起，就開過去。接住幾片，路旁的舊城就記得幾塊；忘掉的，越往北越有別的燈替你亮著。路會一直拿走你的 SAN，到了元洲仔就下車，把它住回來。</p>
   <button id="go" type="button"><span class="when-ready">上路</span><span class="when-loading">正在鋪路</span></button>
   <p id="fault" role="alert" hidden></p>
   <dl class="keys">
@@ -79,6 +79,7 @@
   <h2 id="endTitle">元洲仔，天亮了</h2>
   <canvas id="final" width="480" height="240"></canvas>
   <p id="tally"></p>
+  <p id="recalled"></p>
   <p id="mended"></p>
   <div class="row"><button id="again" type="button">再開一次</button></div>
 </section>
@@ -98,7 +99,7 @@ const fail = (e) => {
   f.hidden = false;
   f.textContent = '載入失敗。請檢查網路後重新整理；瀏覽器需要支援 WebGPU 或 WebGL 2。';
 };
-import('./js/main.js?v=2027-01-02-littoral-v0.4').then((m) => m.boot()).catch(fail);
+import('./js/main.js?v=2027-01-02-littoral-v0.5').then((m) => m.boot()).catch(fail);
 </script>
 </body>
 </html>

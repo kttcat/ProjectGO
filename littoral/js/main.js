@@ -1,10 +1,11 @@
-// Littoral V0.4: one van, one road, the hour before dawn, and somewhere to
+// Littoral V0.5: one van, one road, the hour before dawn, and somewhere to
 // stop at the end of it. Wires the parts together: surface, lens and road
 // from V0.1; fog, places, pieces and events from V0.2; the camp from V0.3
-// and its five corners from V0.4.
+// and its five corners from V0.4; what is remembered and what is told,
+// further north, from V0.5.
 import * as THREE from 'three/webgpu';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { CALM, CAMP, DEBUG, DRIVE, LOOK, PACE, ROAD, SCRAPE, SITES, TASK, TIER, VERSION, clamp, damp, hash, lerp, smooth } from './config.js';
+import { CALM, CAMP, DEBUG, DRIVE, LOOK, MEMORY, PACE, ROAD, SCRAPE, SITES, TASK, TIER, VERSION, clamp, damp, hash, lerp, smooth } from './config.js';
 import { Sound } from './audio.js';
 import { Rig } from './camera.js';
 import { Camp, PLAN, SOLID, SPOTS } from './camp.js';
@@ -15,6 +16,9 @@ import { Halos, Mist, makeFog } from './fog.js';
 import { Input } from './input.js';
 import { Landmarks } from './landmarks.js';
 import { ACTS, Life } from './life.js';
+import { Fragments } from './memory.js';
+import { Eight } from './myth.js';
+import { Recall, mythAt } from './north.js';
 import { autopilot, carry, stretchAt } from './pace.js';
 import { makePost } from './post.js';
 import { makeRain } from './rain.js';
@@ -66,6 +70,8 @@ export async function boot() {
   const post = makePost(renderer, scene, camera, noise, drops);
   const camp = new Camp(scene, route, chunks.mats, noise, [...lamps.lights.map((v) => v.l), places.light]), life = new Life();
   camp.mirrored(camera, sky, places.ridge, halos.mesh); body.pack(camp.luggage());
+
+  const recall = new Recall(), lost = new Fragments(scene, route, noise), eight = new Eight(scene), chime = (i) => dream.setOff(i);
 
   const S = { phase: 'ready', s: START, u: 0, time: 0, dream: 0, glitch: 0, slipDate: 0, acc: 0, stuck: 0, hits: 0, far: START, under: 0, joints: 0, frames: 0, ms: 16, flow: 0, stretch: 1, clock: 0, tube: 0 };
   let origin = { x: 0, y: 0, z: 0 };
@@ -183,7 +189,7 @@ export async function boot() {
     U.glitch.value = S.glitch;
     const morning = smooth(0.45, 1, dawn), wet = S.s > SITES.river[0] - 30 && S.s < SITES.river[1] ? 40 : route.shore(S.s + 30);
     S.sea = damp(S.sea ?? 0, 1 - smooth(150, 330, wet), 0.5, dt); S.rush = damp(S.rush ?? 0, smooth(25, 105, S.flow), 0.3, dt);
-    weather(dawn, D);
+    weather(dawn, D); U.myth.value = mythAt(route, S.s);
     U.fogGround.value = lerp(...LOOK.fogGround, D) * (1 - 0.35 * morning) * (1 - 0.3 * (S.hush ?? 0)); U.fogBanks.value = lerp(...LOOK.fogBanks, D) * (1 - 0.3 * morning);
     U.open.value = S.sea; U.rush.value = S.rush;
     route.at(S.s, dir); U.right.value.set(-dir.fz, dir.fx); U.ground.value = dir.y - origin.y;
@@ -202,9 +208,10 @@ export async function boot() {
     aim(dt);
     camera.matrixWorld.extractBasis(axisX, axisY, axisZ); U.camRight.value.copy(axisX); U.camUp.value.copy(axisY);
     places.update(dt, S, camera.position, halos); camp.beacon(S.s, halos); ghost.update(dt, S, van, origin, halos);
+    lost.drive(dt, S.s, origin, recall, halos); eight.drive(S.s, S.time, U.myth.value, origin, camera.position, camp, dawn, S.phase === 'drive' ? chime : null);
     lamps.halos(S.s, origin, D, S.glitch, dawn, halos);
     if (S.phase === 'drive') task.update(dt, S, origin, halos, dream);
-    events.update(dt, S, DEBUG.auto); events.glass(dt, S.s, body.wiperStart);
+    events.update(dt, S, DEBUG.auto); if (S.phase === 'drive' && events.idle) { const line = recall.passing(S.s); if (line) events.note(line); } events.glass(dt, S.s, body.wiperStart);
     halos.flush(); mist.update(S.s, origin);
     const v = van.body.linvel();
     U.wind.value.set(-v.x * S.stretch + 0.8, -8.5, -v.z * S.stretch);
@@ -225,9 +232,9 @@ export async function boot() {
   const walker = new Walker($('view'), { codes: new Set(), gamepad: () => null }), idle = { steer: 0, gas: 0, brake: 0, hand: 0 };
   function pitch() {
     spawn(FINISH, 0, 0); S.dream = Math.min(S.dream, 0.3); S.glitch = 0; S.slipDate = 0; S.flow = 0; S.stretch = 1; S.hush = 0;
-    life.arrive(); camp.enter(); body.shell.visible = body.cabin.visible = rain.visible = ghost.g.visible = false; for (const o of traffic.meshes) o.visible = false;
+    life.arrive(); camp.enter(); S.moored = S.time; body.shell.visible = body.cabin.visible = rain.visible = ghost.g.visible = false; for (const o of traffic.meshes) o.visible = false;
     flats(false); body.beam.intensity = body.fill.intensity = 0; U.film.value.set(0, 0, 0); U.flash.value.setRGB(0, 0, 0);
-    U.lens.value = 0.3; U.lensRain.value = 0; walker.place(2.9, 15.9, -1.93, -0.05, 0); walker.on = true; S.plan = 0; S.booth = 0; S.told = false; setPhase('camp');
+    U.lens.value = 0.3; U.lensRain.value = 0; walker.place(2.9, 15.9, -1.93, -0.05, 0); walker.on = true; S.plan = 0; S.booth = 0; S.told = S.sat = false; setPhase('camp');
     show('元洲仔。夜還沒有過去。'); events.cap = 4;
   }
   function flats(on) { for (const c of chunks.live.values()) for (const o of c.group.children) if (o.userData.flat) o.visible = on; }
@@ -253,12 +260,13 @@ export async function boot() {
     if (events.cap > 0) { events.cap -= dt; if (events.cap <= 0) show(''); }
     S.glitch = S.glitch < 0.01 ? 0 : S.glitch * Math.exp(-dt / 0.24); S.dream = damp(S.dream, 0.1, 2, dt);
     const late = 1 - hold, dawn = damp(U.dawn.value, lerp(...CAMP.dawn, late ** 1.7), live && life.left > life.held - 0.5 ? 0.001 : 0.8, dt), rise = smooth(0.82, 1, late);
-    weather(dawn, S.dream); hemi.intensity *= CAMP.fill; S.sea = damp(S.sea ?? 1, 1, 0.5, dt); S.rush = 0; U.open.value = S.sea; U.rush.value = 0; U.glitch.value = S.glitch; U.parked.value = 1;
+    weather(dawn, S.dream); U.myth.value = mythAt(route, S.s); hemi.intensity *= CAMP.fill; S.sea = damp(S.sea ?? 1, 1, 0.5, dt); S.rush = 0; U.open.value = S.sea; U.rush.value = 0; U.glitch.value = S.glitch; U.parked.value = 1;
     U.fogGround.value = LOOK.fogGround[0] * lerp(0.16, 0.9, rise); U.fogBanks.value = lerp(0.12, 0.8, rise); U.fogColor.value.multiplyScalar(lerp(0.55, 1, dawn));
     U.astig.value = damp(U.astig.value, life.astig, 0.9, dt) * (CALM ? 0.8 : 1);
     halos.clear(); camp.aim(dt, camera, walker, S.time, camera.aspect > 1); sky.position.copy(camera.position);
     camera.matrixWorld.extractBasis(axisX, axisY, axisZ); U.camRight.value.copy(axisX); U.camUp.value.copy(axisY);
     places.update(dt, S, camera.position, halos); places.light.intensity = 0; for (const l of lamps.lights) l.l.intensity = 0;
+    lost.bay(dt, camp, recall, S.phase === 'done' ? 0 : hold); eight.bay(S.time, S.time - S.moored, camp, S.phase === 'done' ? 0 : hold);
     camp.update(dt, S, life, walker, halos); halos.flush(); mist.update(S.s, origin);
     sound.update(van, 0, 0, false, true, true); dream.update(dt, S); post.update(0.12, -0.12);
     camp.spot = live && !life.busy && !life.rest && !camp.postcard ? camp.seek(walker, life) : null;
@@ -273,7 +281,7 @@ export async function boot() {
   }
   function begin(id) {
     if (!life.begin(id)) return false;
-    if (ACTS[id].rest) { S.settle = 1.6; dream.cloth(); } else if (id === 'call') { S.booth = 0; dream.pickUp(); } else if (['awning', 'table', 'laundry'].includes(id)) dream.cloth(); else if (id === 'beer') dream.can(); else dream.click();
+    if (ACTS[id].rest) { S.settle = 1.6; dream.cloth(); if (!S.sat) { S.sat = true; show(recall.seat()); events.cap = 4.5; } } else if (id === 'call') { S.booth = 0; dream.pickUp(); } else if (['awning', 'table', 'laundry'].includes(id)) dream.cloth(); else if (id === 'beer') dream.can(); else dream.click();
     return true;
   }
   function finished(id) {
@@ -310,6 +318,7 @@ export async function boot() {
       : `${(22.3824 + p * 0.068).toFixed(4)}°N ${(114.188 - p * 0.014).toFixed(4)}°E`;
     if (gpsEl.textContent !== gps) gpsEl.textContent = gps;
     if (S.shownPieces !== task.got.size) { S.shownPieces = task.got.size; $('count').textContent = `${task.got.size}/${TASK.count}`; sign.draw(mini, 120, 60, task.got); }
+    const k = recall.at(S.s), room = `${MEMORY[k].name} ${recall.got(k)}/${recall.size(k)}`; if (S.room !== room) { S.room = room; $('room').textContent = room; }
     const b = Math.round(lerp(87, 4, p));
     if (S.battery !== b) { S.battery = b; battery.textContent = `${b}%`; level.style.width = `${b}%`; }
     if (DEBUG.on && S.frames % 15 === 0) $('debug').textContent = `${backend} ${TIER.name} dpr ${dpr.toFixed(2)} ${S.ms.toFixed(1)} ms  camp L${camp.level} van L${camp.vanLevel}\ndraws ${S.draws}  tris ${S.tris}\ns ${S.s.toFixed(0)}  u ${S.u.toFixed(2)}  ${(S.flow * 3.6).toFixed(0)} km/h (x${S.stretch.toFixed(2)})  slip ${van.slip.toFixed(2)}\ndream ${S.dream.toFixed(2)}  chunks ${chunks.live.size} (+${chunks.built} -${chunks.freed})  rebased ${S.rebased ?? 0}`;
@@ -319,7 +328,7 @@ export async function boot() {
   function setPhase(p) { S.phase = p; document.body.dataset.phase = p; }
   function drive() {
     sound.start(); dream.start(sound);
-    if (S.phase === 'done') { strike(); life.next(); traffic.restart(START); spawn(START); S.clock = 0; S.dream = 0.08; task.restart(); events.restart(); body.dial('idle'); show(''); }
+    if (S.phase === 'done') { strike(); life.next(); traffic.restart(START); spawn(START); S.clock = 0; S.dream = 0.08; task.restart(); recall.restart(); events.restart(); body.dial('idle'); show(''); }
     if (DEBUG.camp && !S.camped) { S.camped = true; life.san = CAMP.skip; S.lid = 0.9; spawn(FINISH, 0, 12); setPhase('park'); $('go').blur(); return; }
     if (S.s < 200) { places.depart(S.s, 74); dream.doors(); }
     setPhase('drive'); $('go').blur();
@@ -328,7 +337,7 @@ export async function boot() {
   function finish() {
     setPhase('done'); show(''); camp.postcard = true; walker.release(); const n = Math.round(life.san), slept = life.over === 'sleep';
     $('endTitle').textContent = slept ? '在車上睡到天亮' : '元洲仔，天亮了'; $('mended').textContent = `SAN ${n}。${slept ? '喝了酒，等酒醒才開車，明晚會少一點精神。' : n >= 70 ? '夠開下一晚了。' : '下一晚會從這裡開始。'}`;
-    sign.draw($('final').getContext('2d'), 480, 240, task.got); $('tally').textContent = task.got.size === TASK.count ? '路牌拼好了。' : `路牌拼回 ${task.got.size} 塊，還有 ${TASK.count - task.got.size} 塊留在路上。`; setTimeout(() => $('again').focus(), 2600); }
+    sign.draw($('final').getContext('2d'), 480, 240, task.got); $('tally').textContent = task.got.size === TASK.count ? '路牌拼好了。' : `路牌拼回 ${task.got.size} 塊，還有 ${TASK.count - task.got.size} 塊留在路上。`; $('recalled').textContent = recall.tally(); setTimeout(() => $('again').focus(), 2600); }
   function mute() { sound.muted = !sound.muted; $('mute').setAttribute('aria-pressed', sound.muted); $('mute').textContent = sound.muted ? '開聲音' : '關聲音'; }
   const caption = $('caption'), pick = $('pick');
   function show(text, who = '') { caption.textContent = text; caption.dataset.who = who; }
@@ -339,7 +348,7 @@ export async function boot() {
   const swap = () => { if (S.phase === 'camp') camp.postcard = !camp.postcard; else if (S.phase !== 'done' && S.phase !== 'park' && (S.phase !== 'paused' || S.back !== 'camp')) setView(rig.mode === 'bodycam' ? 'chase' : 'bodycam'); };
   const input = new Input({ KeyC: swap, KeyR: recover, KeyM: mute, KeyE: () => (S.phase === 'camp' ? act() : answer()), Escape: pause, KeyP: pause });
   for (const [id, f] of [['go', drive], ['resume', pause], ['again', drive], ['mute', mute], ['cam', swap], ['stop', pause], ['cam2', swap], ['pick', answer], ['act', act]]) $(id).addEventListener('click', f);
-  walker.input = input; task.pull = () => life.reach; task.onCatch = () => life.piece(); events.onCall = (ok) => life.phone(ok);
+  walker.input = input; task.pull = () => life.reach; task.onCatch = (c) => { life.piece(); recall.keep(c.i); }; events.onCall = (ok) => life.phone(ok);
   document.addEventListener('visibilitychange', () => { if (document.hidden && (S.phase === 'drive' || S.phase === 'camp')) pause(); });
 
   function resize() {
@@ -377,15 +386,15 @@ export async function boot() {
     s: +S.s.toFixed(1), u: +S.u.toFixed(2), kmh: +(van.speed * 3.6).toFixed(1), steer: +van.steer.toFixed(3), slip: +van.slip.toFixed(3), yawRate: +van.yawRate.toFixed(3),
     stretch: +S.stretch.toFixed(2), flowKmh: +(S.flow * 3.6).toFixed(0), clock: +S.clock.toFixed(1), pieces: task.got.size, call: events.call, answered: events.answered, sea: +(S.sea ?? 0).toFixed(2), halos: halos.n,
     dream: +S.dream.toFixed(2), glitch: +S.glitch.toFixed(2), chunks: chunks.live.size, built: chunks.built, freed: chunks.freed, rebased: S.rebased ?? 0, joints: S.joints, hits: S.hits,
-    san: +life.san.toFixed(1), astig: +U.astig.value.toFixed(3), camp: { level: camp.level, van: camp.vanLevel, loaded: camp.models.got.size, failed: camp.models.failed.length, lights: (camp.all ?? []).length, left: +life.left.toFixed(1), cosy: life.cosy, done: life.done, cans: life.cans, busy: life.busy?.id ?? '', rest: life.rest ?? '', spot: camp.spot?.id ?? '', x: +walker.x.toFixed(2), z: +walker.z.toFixed(2), yaw: +walker.yaw.toFixed(2), over: life.over },
+    myth: +U.myth.value.toFixed(3), recall: MEMORY.map((_, k) => recall.got(k)), lost: lost.mesh.visible, eight: eight.mesh.visible, san: +life.san.toFixed(1), astig: +U.astig.value.toFixed(3), camp: { level: camp.level, van: camp.vanLevel, loaded: camp.models.got.size, failed: camp.models.failed.length, lights: (camp.all ?? []).length, left: +life.left.toFixed(1), cosy: life.cosy, done: life.done, cans: life.cans, busy: life.busy?.id ?? '', rest: life.rest ?? '', spot: camp.spot?.id ?? '', x: +walker.x.toFixed(2), z: +walker.z.toFixed(2), yaw: +walker.yaw.toFixed(2), over: life.over },
     draws: S.draws, tris: S.tris, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, ms: +S.ms.toFixed(1), wheels: van.grounded(),
     cars: traffic.cars.map((c) => +(c.s - S.s).toFixed(0)).sort((a, b) => a - b), sign: signText(SIGNS.find((g) => g.s > S.s) ?? SIGNS.at(-1)),
   });
   window.advanceTime = (ms, render = true) => { for (let i = Math.max(1, Math.round(ms / (1000 / 60))); i--;) simulate(1 / 60); if (render) draw(); };
-  if (DEBUG.on || DEBUG.still) window.littoral = { S, van, post, sound, U, renderer, scene, chunks, camera, rig, spawn, setView, drive, route, traffic, body, lamps, road, input, places, task, events, ghost, halos, dream, jump, answer, camp, life, walker, pitch, begin, act };
+  if (DEBUG.on || DEBUG.still) window.littoral = { S, van, post, sound, U, renderer, scene, chunks, camera, rig, spawn, setView, drive, route, traffic, body, lamps, road, input, places, task, events, ghost, halos, dream, jump, answer, camp, life, walker, pitch, begin, act, recall, lost, eight };
   if (DEBUG.on) $('debug').hidden = false;
   // One frame with every place on stage, so nothing compiles on the road.
-  simulate(1 / 60); places.warm(true); camp.warm(true); task.plate.visible = task.ring.visible = ghost.g.visible = body.shell.visible = true; draw();
+  simulate(1 / 60); places.warm(true); camp.warm(true); lost.warm(); eight.flush(true); task.plate.visible = task.ring.visible = ghost.g.visible = body.shell.visible = true; draw();
   places.warm(false); camp.warm(false); body.view(true); simulate(1 / 60); draw();
   if (!DEBUG.still) renderer.setAnimationLoop(frame);
   setPhase('ready');

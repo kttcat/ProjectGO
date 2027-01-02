@@ -1,8 +1,8 @@
-// Littoral V0.4 tuning table. Everything that changes the feel or the look
+// Littoral V0.5 tuning table. Everything that changes the feel or the look
 // of the drive lives here, so a value can be argued about without reading
 // the systems that use it. Ranges are [low, high]: low = calm / slow,
 // high = full dream / full speed.
-export const VERSION = '2027-01-02-littoral-v0.4';
+export const VERSION = '2027-01-02-littoral-v0.5';
 
 export const DRIVE = {
   steerSmooth: [0.12, 0.2],   // s, lag of the wheel behind the hands, by speed
@@ -42,8 +42,13 @@ export const SITES = {
   station: [-60, 330, 19, 62, 0],
   plaza: [-60, 300, 62, 260, 0],
   river: [1290, 1740, 27, 260, 0], // the Shing Mun River, pulled 200 m closer than it is
+  stone1: [330, 730, -110, -9, 0], // bare hill, so that the stone stands against the sky
+  atrium: [2085, 2215, 27, 120, 0],
   race: [2330, 2800, 24, 135, 0],
+  stone2: [2890, 3280, -110, -9, 0],
   carousel: [4270, 4410, -52, -8, 1],
+  ring: [4650, 4790, 30, 150, 0],
+  stone3: [7040, 7460, -110, -9, 0],
   site: [8120, 8420, -62, -8, 1],
   camp: [10340, 10470, 26, 130, 0],
 };
@@ -94,6 +99,33 @@ export const EYES = {
   axis: 0.38,                    // rad, the meridian that focuses short
   veil: 0.25,                    // the faint filter, 0 = off
 };
+
+// V0.5. The further north, the less the night is only a place. `from` and
+// `full` are shares of the way north (latitude, not odometer).
+export const NORTH = {
+  from: 0.08, full: 0.98, curve: 1.25,
+  lift: 30,                      // m a remembered bit of city floats at the far end
+  gap: 1.5,                      // m its rooms have drifted apart by then
+  seen: [860, 560],              // m ahead: first light, all there
+  after: 130,                    // m past it, when it is counted
+  pearls: [0.3, 0.72],           // myth at which the harbour floor starts to glow, and glows
+  lights: [0.4, 0.53],           // the same for the eight on the ridge: while it is dead ahead
+  walk: [8450, 9900, 70],        // m of road over which they come down, and how far apart
+};
+
+// Four bits of city that are not from here. Pieces from..to are their rooms.
+// s, u: where it stands beside the road. bay: where it ends up, in camp space.
+export const MEMORY = [
+  { name: '天井', from: 0, to: 4, s: 2150, u: 62, bay: [-92, 15, 176, 0.3], k: 1 },
+  { name: '圓環', from: 5, to: 10, s: 4720, u: 92, bay: [-26, 27, 224, 0.1], k: 1 },
+  { name: '斜街', from: 11, to: 17, s: 7560, u: 88, bay: [44, 18, 190, -0.15], k: 1 },
+  { name: '彩屋', from: 18, to: 23, s: 9930, u: 88, bay: [84, 11, 152, -0.45], k: 1.4 },
+];
+
+// The stone that waits. Always on the next hill, each time turned a little
+// further from the sea, and a little taller, as it is when a story is told
+// again: [s, u, heading against the road, size].
+export const STONE = [[700, -62, -2.1, 1.15], [3250, -64, -1.1, 1.6], [7430, -66, 0.1, 2.2]];
 
 export const CAMERA = {
   lag: 0.16,                  // s, spring behind the body

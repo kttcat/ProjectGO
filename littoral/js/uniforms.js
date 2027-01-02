@@ -28,6 +28,7 @@ export const U = {
   campRight: uniform(new Vector3(1, 0, 0)).setName('uCampRight'), // the same, in the parked van's space
   astig: uniform(0).setName('uAstig'),       // two eyes that were never quite round
   parked: uniform(0).setName('uParked'),
+  myth: uniform(0).setName('uMyth'),         // 0 a place .. 1 a story, by latitude
   rush: uniform(0).setName('uRush'),         // 0 parked .. 1 full dream speed
   fx: uniform(1).setName('uFx'),             // how fierce the lens may get
   flash: uniform(new Color(0)).setName('uPassingLight'), // train, carousel: light that is not ours

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Littoral V0.3: road data, handling, the whole drive at dream pace, and
-// what the minutes at the camp are worth.
+// Littoral V0.5: road data, handling, the whole drive at dream pace, what
+// the minutes at the camp are worth, and how far north the legends start.
 //   node tools/test_littoral.mjs                 road + tuning table
 //   node tools/test_littoral.mjs --rapier <dir>  also drives the real van,
 //     on a flat pad and then down all 10.4 km with the autopilot;
@@ -16,13 +16,14 @@ import { pathToFileURL } from 'node:url';
 // module in its place lets the camp be built here without a browser.
 register('data:text/javascript,' + encodeURIComponent(`export const resolve = (n, c, next) => (n.startsWith('three') ? { url: 'data:text/javascript,export{}', shortCircuit: true } : next(n, c));`));
 const here = new URL('../littoral/', import.meta.url);
-const { CALL, CAMP, DRIVE, LOOK, PACE, ROAD, SAN, SCRAPE, SITES, TASK } = await import(new URL('js/config.js', here));
+const { CALL, CAMP, DRIVE, LOOK, MEMORY, NORTH, PACE, ROAD, SAN, SCRAPE, SITES, STONE, TASK, VERSION } = await import(new URL('js/config.js', here));
 const { Route, dreamAt } = await import(new URL('js/route.js', here));
 const { autopilot, carry, stretchAt } = await import(new URL('js/pace.js', here));
 const { ACTS, Life } = await import(new URL('js/life.js', here));
 const { parse } = await import(new URL('js/dreamsound.js', here));
 const { GROUND, HILL, HOLES, PLINTH, RAMP, SPACES, STELE, TOWER, WALLS, cornersFar, cornersNear, groundAt } = await import(new URL('js/corners.js', here));
 const { Walker } = await import(new URL('js/walker.js', here));
+const { ROOMS, Recall, liftOf, mythAt, mythOf, northAt } = await import(new URL('js/north.js', here));
 let bad = 0;
 const check = (name, ok, got) => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}  ${got}`); };
 const within = (name, v, lo, hi, unit = '') => check(name, v >= lo && v <= hi, `${v.toFixed(2)}${unit} (want ${lo}..${hi})`);
@@ -55,7 +56,26 @@ check('ring opens 200 m ahead', TASK.warn === 200 && TASK.count === TASK.cols * 
 check('events stay on the road', [CALL.at, ...SCRAPE.map((v) => v[0]), TASK.first + TASK.count * TASK.gap, ...Object.entries(SITES).filter(([k]) => k !== 'camp').map(([, v]) => v[1])].every((s) => s < 10330), '');
 const spoken = [...readFileSync(new URL('js/events.js', here), 'utf8').matchAll(/'([a-z]+[1-6][^']*)'/g)].map((m) => m[1]);
 let syllables = 0; try { for (const l of spoken) syllables += parse(l).filter((v) => !v.rest).length; } catch (e) { console.log(e.message); syllables = -1; }
-check('every radio and phone line can be spoken', spoken.length === 13 && syllables > 0, `${spoken.length} lines, ${syllables} syllables`);
+check('every radio and phone line can be spoken', spoken.length === 16 && syllables > 0, `${spoken.length} lines, ${syllables} syllables`);
+
+// North, and the four bits of city the sign pieces are rooms of.
+{ const S = Array.from({ length: Math.floor(road.end / 20) + 1 }, (_, i) => i * 20), M = S.map((s) => mythAt(road, s)); let slip = 0, top = 0; for (const m of M) { top = Math.max(top, m); slip = Math.max(slip, top - m); }
+  check('myth stays in 0..1', M.every((m) => m >= 0 && m <= 1), `${Math.min(...M).toFixed(2)}..${Math.max(...M).toFixed(2)}`);
+  check('a place at the start, a legend at the camp', M[0] === 0 && mythAt(road, 10316) > 0.97, mythAt(road, 10316).toFixed(3));
+  within('the story never takes much back', slip, 0, 0.02);
+  check('measured by latitude, not by odometer', Math.max(...S.map((s) => Math.abs(northAt(road, s) - s / road.end))) > 0.02, Math.max(...S.map((s) => Math.abs(northAt(road, s) - s / road.end))).toFixed(3)); }
+check('legends come in order: pearls, then the eight', NORTH.pearls[0] < NORTH.lights[0] && mythOf(NORTH.from) === 0 && mythOf(NORTH.full) === 1, `${NORTH.pearls} / ${NORTH.lights}`);
+{ const seen = ROOMS.map(([k, j]) => MEMORY[k].from + j); check('every piece is exactly one room', ROOMS.length === TASK.count && seen.every((v, i) => v === i) && MEMORY.every((m, k) => m.from === (k ? MEMORY[k - 1].to + 1 : 0)) && MEMORY.at(-1).to === TASK.count - 1, MEMORY.map((m) => m.to - m.from + 1).join('+')); }
+check('each place stands after its own pieces, before the next', MEMORY.every((m, k) => m.s > TASK.first + m.to * TASK.gap + 20 && (!MEMORY[k + 1] || m.s < TASK.first + MEMORY[k + 1].to * TASK.gap)), MEMORY.map((m) => `${m.s - (TASK.first + m.to * TASK.gap)} m`).join(', '));
+check('told before the van stops', MEMORY.at(-1).s + NORTH.after < 10330 && NORTH.walk[1] < 10330 && STONE.every(([s]) => s < 10330), MEMORY.at(-1).s + NORTH.after);
+check('nothing grows in front of the stone, and it gets taller', STONE.every(([s, u, , k], i) => (!i || k > STONE[i - 1][3]) && Object.values(SITES).some(([a, b, c, d]) => a <= s - 350 && b > s && c < u && d > -10)), STONE.map((v) => v[3]).join(' < '));
+{ const L = MEMORY.map((m) => liftOf(mythAt(road, m.s))); check('each one floats higher than the last', L.every((v, k) => !k || v > L[k - 1]) && L[0] < 1, L.map((v) => v.toFixed(1)).join(', ') + ' m'); }
+{ const r = new Recall(); let said = []; for (let s = 0; s < 10330; s += 10) { const l = r.passing(s); if (l) said.push(l); }
+  check('missing everything is allowed, and said once per place', said.length === 4 && said.every((l) => l.includes('想不起來')) && r.lost === 24 && /只剩下燈/.test(r.tally()), said.length);
+  for (let i = 0; i < 24; i++) r.keep(i); r.keep(24); r.keep(-1); check('all 24 restores all four', r.lost === 0 && MEMORY.every((_, k) => r.share(k) === 1) && /全部記得/.test(r.seat()), r.tally());
+  r.restart(); check('a second drive starts with nothing', r.lost === 24 && r.passing(2500) !== '', r.lost);
+  for (const i of [0, 2, 5]) r.keep(i); check('the clearest one is named', r.got(0) === 2 && r.got(1) === 1 && r.tally().includes('天井') && r.tally().includes('二十一'), r.tally()); }
+check('page asks for this version', readFileSync(new URL('index.html', here), 'utf8').includes(`main.js?v=${VERSION}'`), VERSION);
 
 // Camp life, played by hand. Walking costs real time, so every step does too.
 const night = (san, plan, walk = 3.5) => {
