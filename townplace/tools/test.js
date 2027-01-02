@@ -6,6 +6,7 @@ import { nearRiver } from '../src/10-island.js';
 import { defaultSave, serializeSave, parseSave, resolveDoll, validateSave, cyclePart, cycleColor } from '../src/35-doll.js';
 import { testShip } from './test-ship.js';
 import { testCrew } from './test-crew.js';
+import { testStory } from './test-story.js';
 let failures = 0;
 
 // Doll catalog/save unit checks: roundtrip, invalid part/color rejected.
@@ -1134,6 +1135,7 @@ for (let seed = 1; seed <= 20; seed++) {
 }
 failures += testShip(); // the ocean line has its own rules, 81-ship-log
 failures += testCrew(); // one crew member, 72-crew-net
+failures += testStory(); // six stories at roll call, 97-ship-story
 console.log(`\nwins=${wins} losses=${losses} timeouts=${timeouts} failures=${failures}`);
 if (failures > 0 || wins === 0 || timeouts > 0) process.exit(1);
 console.log('PASS: loop closes, milestone layer runs, demand/milestone/stage respect boundaries, cap gate holds');

@@ -11,12 +11,13 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const _p = new THREE.Vector3();
 
 export class ShipUI {
-  // hooks: act, tap (the picture itself was touched), log, mute, peek (what the pages may read), sound, heard
+  // hooks: act, tap (the picture itself was touched), log, mute, peek (what the pages may read), sound, heard,
+  // again (read a story once more), wrote (the recipe card in it)
   constructor(hooks) {
     document.head.append(Object.assign(el('style'), { textContent: CSS })); document.body.classList.add('ship');
     this.hooks = hooks; this.root = el('div'); this.root.id = 'ship'; document.body.append(this.root);
     this.input = { x: 0, y: 0, lookX: 0, lookY: 0, hold: false, lean: 0, used: 0 }; this.keys = new Set(); this.pins = []; this.touch = matchMedia('(pointer: coarse)').matches;
-    this.store = createStore({ show: false, place: '', goal: '', errand: null, san: 0, muted: false, home: './', touch: this.touch, action: null, sides: [], lean: null, keys: null, sub: null, card: null, cover: null, page: null, air: null });
+    this.store = createStore({ show: false, place: '', goal: '', errand: null, san: 0, muted: false, home: './', touch: this.touch, action: null, sides: [], lean: null, keys: null, sub: null, card: null, cover: null, page: null, air: null, tale: null });
     this.layers = []; this.cards = 0; this.hudB = 0; this.els = {};
     // handles for what is written by hand: the big button (its gauge), and where the top left panel ends
     const size = new ResizeObserver(() => { this.hudB = this.els.left?.getBoundingClientRect().bottom ?? 0; }), at = { main: (e) => { this.els.main = e; }, left: (e) => { size.disconnect(); this.els.left = e; if (e) size.observe(e); } };
@@ -29,7 +30,7 @@ export class ShipUI {
   // What is on top of the picture. The game stands still while there is anything.
   layer(cancel = null) { const l = { cancel }; this.layers.push(l); return () => { this.layers = this.layers.filter((x) => x !== l); }; }
   get veil() { return this.layers.at(-1) ?? null; }
-  get covered() { return !!this.store.get().page; } // a whole page: nothing behind it needs drawing
+  get covered() { const s = this.store.get(); return !!(s.page || s.tale); } // a whole page: nothing behind it needs drawing
   listen() {
     const r = this.root, keys = this.keys, I = this.input; let move = null, look = null;
     r.addEventListener('pointerdown', (e) => { if (e.target !== r && e.target.tagName !== 'CANVAS') return; if (e.pointerType === 'touch') { this.touch = true; this.store.set({ touch: true }); } I.used = performance.now(); this.hooks.tap?.();
@@ -93,6 +94,8 @@ export class ShipUI {
   close() { this._off?.(); this._off = null; if (this._from) this.open('menu'); else this.store.set({ page: null }); }
   play(n) { this._air?.(); this._air = this.layer(() => this.stop(n)); this.store.set({ air: n }); }
   stop(n) { this._air?.(); this._air = null; this.hooks.heard(n); this.store.set({ air: null }); }
+  // A story (98). Resolves true when it was read to the end, false when left.
+  tale(t) { return new Promise((done) => { const close = (v) => { off(); this.store.set({ tale: null }); done(v); }, off = this.layer(() => close(false)); this.still(); this.store.set({ tale: { ...t, key: ++this.cards, close } }); this.hooks.sound('page'); }); }
   still() { this.keys.clear(); this.input.hold = false; this.input.x = this.input.y = this.input.lean = 0; }
   stamp(text) { const s = el('div', 's-stamp', text); this.root.append(s); setTimeout(() => s.remove(), 1100); }
 }

@@ -2,7 +2,8 @@
 // anchor off a village, live a day on deck, count heads at night.
 // The ship never lands. Rules are in 81, looks in 82-84, page in 85,
 // what the crew ask you to carry in 88, other players' letters in 89,
-// recipes in 91, the radio in 92, pages and portraits in 93-95.
+// recipes in 91, the radio in 92, pages and portraits in 93-95, what the
+// crew mean by their answers in 97 (read on 98), what it leaves behind in 78.
 // Two detail levels: L0 under way, L2 at anchor; a brush wipe hides the
 // swap. The ship's village save is its own key; the village is untouched.
 import * as THREE from 'three';
@@ -17,10 +18,11 @@ import { ShipUI, make, knots } from './85-ship-ui.js';
 import { ShipSound } from './86-ship-sound.js';
 import { PAIRS } from './88-ship-errand.js';
 import { CREW_SAVE_KEY, parseCrew } from './72-crew-net.js';
-import { netDress } from './74-crew-figure.js';
+import { dressOf, keepsakes } from './78-crew-dress.js';
 import { HEARD, WRITE_URL, loadBottles, pickBottle } from './89-ship-bottle.js';
 import { CALLS, RADIO_KEY, nextUp, parseHeard } from './92-ship-radio.js';
 import { createPortraits } from './95-ship-portrait.js';
+import { TALES, TALE_KEY, Tales, habitOf, parseTales, ta, taleOf } from './97-ship-story.js';
 
 const NUM = ['', '一', '二', '三', '四', '五', '六', '七', '八'], many = (n) => (n === 2 ? '兩' : NUM[n] || '零') + '個';
 const SHORE = LAND.off, LIFT = -M.WATER; // metres from rail to village; deck above sea
@@ -40,26 +42,31 @@ export function startShip(seed) {
   document.title = '在冊六人｜Townplace 海洋線';
   const snd = new ShipSound();
   let heard = parseHeard(storageGet(RADIO_KEY));
+  // ?story=ID reads one at once, ?told=ID,ID (or all) shows the deck after them. Both are for looking: nothing is kept.
+  const peeked = taleOf(q.get('story')), trial = q.get('told') === 'all' ? TALES.map((t) => t.id) : (q.get('told') ?? '').split(',').filter(taleOf), dry = !!peeked || trial.length > 0;
+  const net = parseCrew(storageGet(CREW_SAVE_KEY)), tales = new Tales(trial.length ? null : parseTales(storageGet(TALE_KEY))); for (const id of trial) tales.told[id] = 0; if (net.story && !tales.has('net')) tales.told.net = V.night; // told on his own page (76)
+  let coat = trial.includes('net') || (net.story && net.skin === 'six') ? 'six' : null; const keepTales = () => dry || storageSet(tales.save(), TALE_KEY);
   const ui = new ShipUI({ act: () => press(), tap: () => { if (S.mode === 'fish' && S.line?.state === 'bite') press(); }, log: () => book(), mute: () => snd.toggle(), sound: (n, v) => snd.play(n, v),
-    peek: () => ({ night: V.night, register: V.register, cards: V.cards, ties: V.errand.ties, heard }), heard: (n) => { if (!heard.includes(n)) { heard = [...heard, n]; storageSet(heard, RADIO_KEY); } } }); ui.mute(snd.muted);
-  const home = new URLSearchParams(location.search); for (const k of ['region', 'phase', 'night', 'tier', 'res', 'ring', 'radio']) home.delete(k); ui.home(location.pathname + (home.size ? '?' + home : ''));
+    peek: () => ({ night: V.night, register: V.register, cards: V.cards, ties: V.errand.ties, heard, tales: { told: tales.told, card: tales.has('stove') ? tales.card : null } }), again: (id) => reread(id), wrote: (card) => { S.wrote = card; }, heard: (n) => { if (!heard.includes(n)) { heard = [...heard, n]; storageSet(heard, RADIO_KEY); } } }); ui.mute(snd.muted);
+  const home = new URLSearchParams(location.search); for (const k of ['region', 'phase', 'night', 'tier', 'res', 'ring', 'radio', 'story', 'told']) home.delete(k); ui.home(location.pathname + (home.size ? '?' + home : ''));
   gl.outputColorSpace = THREE.LinearSRGBColorSpace; ui.root.prepend(gl.domElement); gl.domElement.setAttribute('aria-label', '漁船「半日閒」');
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, 0.06, 1400); cam.rotation.order = 'YXZ';
   const brush = brushTexture(tier === 'lite' ? 512 : 1024), rig = createRig(brush), hours = new Hours(rig), page = new Page(gl, rig, tier === 'lite' ? 2 : 4);
-  ui.pics = createPortraits(gl, brush, (id) => (id === 'net' ? worn : null)); ui.mount();
+  // what somebody has on today; a story may ask for a coat from before or after (95)
+  const COAT = { oil: null, six: 'cut', sewn: 'six' }, dress = (id, [c] = []) => dressOf(id, { told: Object.keys(tales.told), coat: c in COAT ? COAT[c] : coat });
+  ui.pics = createPortraits(gl, brush, dress); ui.mount();
   const paint = paintMaterial(rig), ink = inkMaterial(rig), melt = paintMaterial(rig, { melt: true }), tint = paintMaterial(rig, { tint: true });
   const put = (made, parent = scene, mat = paint) => { const g = new THREE.Group(); g.add(new THREE.Mesh(made.paint, mat), new THREE.Mesh(made.ink, ink)); parent.add(g); return g; };
   const sky = createSky(rig, hours), sea = createSea(rig, hours, tier !== 'lite'), fx = new Effects(rig); scene.add(sky, sea, fx.mesh);
   const ship = new THREE.Group(), L0 = put(M.shipFar(), ship), L2 = new THREE.Group(); ship.add(L2); scene.add(ship); let deckReady = false;
   const isles = put(M.islands()), boat = M.sampan(), moored = put(boat, ship), trader = new THREE.Group(), plain = put(boat, trader), flask = put(M.bottleModel()), launch = put(M.customsLaunch()); moored.position.set(...DINGHY); moored.rotation.y = 0.08; moored.visible = trader.visible = launch.visible = flask.visible = false; scene.add(trader); let sweet = null, flags = null, parcel = null; // built when first needed
-  const net = parseCrew(storageGet(CREW_SAVE_KEY)), worn = net.story && net.skin === 'six' ? netDress('six') : null; // the coat from his own story (76), if he has it
-  const body = (id, mat = paint, line = ink) => M.embody(M.person(id, id === 'net' ? worn : null), mat, line);
+  const body = (id, mat = paint, line = ink) => M.embody(M.person(id, dress(id)), mat, line);
   const officer = body('officer'), rower = body('rower'); officer.group.position.set(0.72, 0.6, 1.1); officer.group.rotation.y = -1.57; launch.add(officer.group); rower.group.position.set(0, 0.08, -1.35); trader.add(rower.group);
   const spotAt = [0, 1, 2, 3].map(() => V3()), coast = new THREE.Group(); scene.add(coast); let shown = '';
   const hand = new THREE.Group(); cam.add(hand); scene.add(cam); let rod, lamp;
   const wire = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(13 * 3), 3)), new THREE.LineBasicMaterial({ color: 0xf3e8cf })); wire.frustumCulled = false; wire.visible = false; scene.add(wire);
   const bob = put(M.floatModel()), meat = put(M.fishModel(), ship, tint), bowl = put(M.bowlModel(), ship); bob.visible = meat.visible = bowl.visible = false;
-  let crew = [], guest = null, mail = { ok: false, list: [] }; loadBottles().then((m) => { mail = m; });
+  let crew = [], guest = null, kept = null, mail = { ok: false, list: [] }; loadBottles().then((m) => { mail = m; });
 
   // --- state ---
   const S = { phase: 'title', t: 0, clock: 0, beat: 0, busy: false, wipe: 0, wipeTo: 0, mode: 'walk', orbit: 0.7, tilt: 0.2, called: null, trade: null, line: null, cook: null, counted: 0, idle: 0, calls: 0, tris: 0, ease: 0, lit: [0, 0, 0, 0], shore: 0, melt: -1, foot: 0, bottle: 'none', hush: false, used: { walk: 0, look: 0, helm: 0 }, still: 0 };
@@ -104,15 +111,16 @@ export function startShip(seed) {
   function buildDeck() {
     if (deckReady) return; deckReady = true; put(M.shipNear(), L2);
     crew = CREW.map((c, i) => { const p = body(c.id); L2.add(p.group); return { i, p, x: 0, z: 0, f: 0, kind: 'stand', look: 0, seen: 0, on: true, k: i * 1.7 }; });
-    rod = put(M.handRod(), hand); lamp = put(M.handLamp(), hand);
+    rod = put(M.handRod(), hand); lamp = put(M.handLamp(), hand); leave();
   }
+  function leave() { drop(kept); const made = keepsakes(Object.keys(tales.told)); kept = made ? put(made, L2) : null; }
   const stand = (c, [x, z, f], kind) => { Object.assign(c, { x, z, f, kind, seen: 0, count: 0 }); c.p.group.position.set(x, 0, z); c.p.group.rotation.y = f; };
   const DAY = ['stir', 'helm', 'mend', 'lamp', 'rail'];
   function level(n) { // 0 under way, 2 at anchor
     L0.visible = n === 0; L2.visible = n === 2; moored.visible = n === 2; isles.visible = true; setVillage(n); if (n === 2) buildDeck();
     if (n === 2) { hull.x = hull.z = hull.h = hull.v = 0; coast.position.set(-SHORE, 0, 4); coast.rotation.y = Math.PI / 2; isles.position.set(0, 0, 0); } else { coast.position.set(goal.x - SHORE, 0, goal.z + 4); coast.rotation.y = Math.PI / 2; }
     coast.updateMatrixWorld(true); const front = frontOf(shoreLine(V.place.id)); [-29, -11, 9, 28].forEach((x, i) => spotAt[i].copy(coast.localToWorld(V3(x, 5, front(x) + (V.place.id === 'sheko' ? -6 : 6)))));
-    rod && (rod.visible = lamp.visible = false); wire.visible = bob.visible = meat.visible = bowl.visible = false; trader.visible = flask.visible = false; if (!flags) hoist(); S.trade = null; fx.list = []; ui.clearPins(); ui.leanOn(false); ui.gauge(null);
+    rod && (rod.visible = lamp.visible = false); wire.visible = bob.visible = meat.visible = bowl.visible = false; trader.visible = flask.visible = false; if (!flags) hoist(); S.trade = null; fx.list = []; S.urge = null; ui.clearPins(); ui.leanOn(false); ui.gauge(null);
   }
   async function wipe(mid) { S.busy = true; snd.play('page'); S.wipeTo = 1; await wait(calm ? 0.12 : 0.55); await mid(); await wait(0.1); S.wipeTo = 0; await wait(calm ? 0.1 : 0.4); S.busy = false; }
 
@@ -122,21 +130,22 @@ export function startShip(seed) {
     const asked = ui.cover({ corner: 'kttc.', sub: '海洋線 第一號', title: '在冊六人', small: 'Six on the Register', text: saved ? `船在等你。今天往${V.place.name}。` : '船不靠岸。白天釣魚、做飯，晚上提燈數人頭。',
       buttons: saved ? [{ label: '接著走', sub: `第 ${V.night} 夜，往${V.place.name}`, value: 'go', main: true }, { label: '重來', sub: '從第一夜', value: 'new' }] : [{ label: '出海', value: 'go', main: true }] });
     if (q.has('radio')) { q.delete('radio'); ui.open('radio'); } // ?radio=1, the second door on the front page
+    if (peeked && !S.peeked) { S.peeked = true; reread(peeked.id); }
     const pick = await asked; snd.wake(); if (pick === 'new') {
-      if (!await ui.card({ title: '從第一夜重來？', mid: true, text: ['名冊和打過的結會清掉。食譜和聽過的無線電會留著。'], buttons: [{ label: '先不要', value: false, main: true }, { label: '重來', value: true }], cancel: false })) return title();
-      const { cards } = V; V = new Voyage(rand); V.cards = cards; storageSet(V.save(), SHIP_SAVE_KEY); hoist(); } sail();
+      if (!await ui.card({ title: '從第一夜重來？', mid: true, text: ['名冊和打過的結會清掉。食譜、無線電和他們說過的故事會留著。'], buttons: [{ label: '先不要', value: false, main: true }, { label: '重來', value: true }], cancel: false })) return title();
+      const { cards } = V; V = new Voyage(rand); V.cards = cards; tales.night = 0; storageSet(V.save(), SHIP_SAVE_KEY); hoist(); } sail();
   }
 
   // --- under way ---
   function sail() {
-    S.phase = 'sail'; S.clock = 0; S.mode = 'sail'; S.orbit = 0; S.tilt = 0.2; S.idle = 9; S.signed = V.register > 0; S.turned = 0; Object.assign(hull, { x: 0, z: 0, h: 0, v: 5, rudder: 0, sail: 1 }); goal.set(rand() * 60 - 30, 0, TUNE.leg_m); level(0); ui.show(true); ui.san(V.san);
+    S.phase = 'sail'; S.clock = 0; S.mode = 'sail'; S.orbit = 0; S.tilt = 0.2; S.idle = 9; S.signed = V.register > 0; S.turned = 0; S.steered = 0; Object.assign(hull, { x: 0, z: 0, h: 0, v: 5, rudder: 0, sail: 1 }); goal.set(rand() * 60 - 30, 0, TUNE.leg_m); level(0); ui.show(true); ui.san(V.san);
     far('helm', V.night === 1 ? '錨起了。舵你要就拿去，不拿我來。' : '錨起了。下一個地方，也不上岸。', 4); S.meet = V.register ? 9e9 : 95;
     if (V.night === 1) ui.call('chum', CALLS.sail, 5); else if (nextUp(V.night, heard) >= 0) ui.call('chum', CALLS.more, 5);
   }
   const farAt = Object.fromEntries(Object.entries({ stove: [1, 2.2, -1.2], helm: [0.1, 2.6, -6.5], net: [1.2, 2, 4.2], lamp: [-0.8, 2.1, 0.6], mute: [2, 2.3, 1.7] }).map(([k, [x, y, z]]) => [k, [x * BIG, y, z * BIG]]));
   function far(id, text, sec) { const i = CREW.findIndex((c) => c.id === id); ui.say('far', CREW[i].name, text, at(...farAt[id]), sec); snd.play('talk', i * 0.6); }
   function sailing(dt, I) {
-    if (Math.abs(I.x) > 0.1) { if (S.idle > 5) ui.note('你掌舵。放手老舵就接回去。'); S.idle = 0; } else S.idle += dt;
+    if (Math.abs(I.x) > 0.1) { if (S.idle > 5) ui.note('你掌舵。放手老舵就接回去。'); S.idle = 0; S.steered += dt; } else S.idle += dt;
     S.orbit -= I.dx * 0.005; S.tilt = clamp(S.tilt + I.dy * 0.003, 0.05, 0.9); if (S.idle > 2 && !I.dx) S.orbit *= 1 - dt * 0.5;
     const off = Math.hypot(hull.x - goal.x, hull.z - goal.z); let helm = S.idle < 4 ? I.x : crewHelm(hull, goal.x, goal.z), cloth = I.y > 0.4 ? 1.12 : I.y < -0.4 ? 0.3 : 1; // W a little more sail, S nearly none
     if (off > 520) helm = crewHelm(hull, goal.x, goal.z); const keep = keepOff(hull, goal, helm); helm = keep.helm; if (keep.turned && S.clock > S.turned) { S.turned = S.clock + 12; far('helm', '淺了。再過去就是岸。', 3.4); }
@@ -172,7 +181,7 @@ export function startShip(seed) {
       if (S.bottle === 'float') add('jar', ...P.jar, 1.4, '撈起瓶子', letter);
       for (const c of crew) { const h = due(c.i); add('c' + c.i, c.x, c.z, 1.55, !h ? `跟${who(c.i)}說話` : !V.errand.held ? `聽${who(c.i)}說` : h.kind === 'thing' ? `把${h.item}交給${who(c.i)}` : `替${who(h.from)}傳話`, () => (!h ? chat(c) : V.errand.held ? pass(c) : take(c)), 1.3); if (h) list.at(-1).due = true; }
     } else if (S.phase === 'night' && !S.end) {
-      const all = guest ? [...crew, guest] : crew; for (const c of all) if (c.on && c.count) add('c' + c.i + (c.guest ? 'g' : ''), c.x, c.z, 2.3, S.pointing ? '多的是這個' : V.asks > 0 ? `問${CREW[c.i].name}一句` : null, () => (S.pointing ? verdict('more', c.guest ? 'guest' : c.i) : ask(c)), 1.3);
+      const all = guest ? [...crew, guest] : crew; for (const c of all) if (c.on && c.count) add('c' + c.i + (c.guest ? 'g' : ''), c.x, c.z, 2.3, S.pointing ? '多的是這個' : urged(c) ? `聽${CREW[c.i].name}說` : V.asks > 0 ? `問${CREW[c.i].name}一句` : null, () => (S.pointing ? verdict('more', c.guest ? 'guest' : c.i) : ask(c)), 1.3);
     }
     return list;
   }
@@ -182,7 +191,7 @@ export function startShip(seed) {
     if (S.mode === 'fish') { const L = S.line; if (L.strike()) { snd.play('bite'); ui.shout('中！', 0.42, 0.44); ui.unpin('bite'); } else if (L.state === 'wait') { ui.note('還沒。等浮標沉下去。', 1.8); } return; }
     if (S.mode === 'cook') return dishUp(); if (S.mode === 'walk' && target) target.run();
   }
-  function chat(c) { const r = V.talk(c.i), id = CREW[c.i].id; c.look = 5; if (id === 'mute') snd.play('knock'); say(c.i, r.line, 4.2); if (r.first) { ui.note(CREW[c.i].habit, 3); } }
+  function chat(c) { const r = V.talk(c.i), id = CREW[c.i].id; c.look = 5; if (id === 'mute') snd.play('knock'); say(c.i, r.line, 4.2); if (r.first) { ui.note(habitOf(CREW[c.i], tales.told), 3); } }
 
   // errands: one person asks, another gets it, and passes you the next
   const due = (i) => { const h = S.hush ? null : V.errand.hop; return h && i === (V.errand.held ? h.to : h.from) ? h : null; };
@@ -270,7 +279,7 @@ export function startShip(seed) {
   async function dusk() {
     if (S.busy || S.phase !== 'day') return; S.busy = true; if (S.mode === 'fish') endFish(); if (S.mode === 'cook') { snd.fry = 0; fx.drop(S.fire); S.cook = null; meat.visible = false; } S.mode = 'wait'; ui.action(null); ui.side([]); for (let i = 0; i < 3; i++) { snd.play('bell'); ui.shout('噹', 0.4 + i * 0.1, 0.34 + 0.05 * (i % 2), '#ffd25a', -12 + i * 10); await wait(0.62); }
     await wipe(() => {
-      S.phase = 'night'; S.mode = 'walk'; S.clock = 0; S.counted = 0; S.pointing = false; S.end = false; level(2); hours.to('night', 1); const plan = V.startNight(), { crew: posts, extra } = deal(plan, rand); S.lit = V.place.id === 'sheko' ? [0.9, 0.9, 0.9, 0.9] : [1, 0, 0, 0];
+      S.phase = 'night'; S.mode = 'walk'; S.clock = 0; S.counted = 0; S.pointing = false; S.end = false; S.asked = false; level(2); hours.to('night', 1); const plan = V.startNight(), { crew: posts, extra } = deal(plan, rand); S.lit = V.place.id === 'sheko' ? [0.9, 0.9, 0.9, 0.9] : [1, 0, 0, 0];
       crew.forEach((c, i) => { c.on = V.present[i]; c.p.group.visible = c.on; stand(c, posts[i], nightPose(i, posts[i])); }); if (guest) { L2.remove(guest.p.group); guest = null; } melt.uniforms.uMelt.value = 0;
       if (extra) { const p = body(CREW[plan.who].id, melt, null); L2.add(p.group); guest = { i: plan.who, p, guest: true, on: true, look: 0, k: 9 }; stand(guest, extra, 'stand'); } moored.visible = plan.kind !== 'ashore'; lamp.visible = true; Object.assign(me, { x: -0.65, z: 2.5, yaw: 0.15, pitch: -0.05, eye: 1.5 });
     });
@@ -279,11 +288,37 @@ export function startShip(seed) {
   function see(dt) { // count by light: near, in frame, nothing in between
     const half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect);
     for (const c of guest ? [...crew, guest] : crew) { if (!c.on || c.count) continue; const ok = lit(me.x, me.z, c.x, c.z) && faced(me, c.x, c.z, half);
-      c.seen = ok ? c.seen + dt : Math.max(0, c.seen - dt); if (c.seen < 0.5) continue; c.count = ++S.counted; c.look = 3; const n = c.count; snd.play('count', n); if (CREW[c.i].id === 'mute' && !c.guest) snd.play('knock'); ui.pin('s-num', head(c.p), { text: NUM[n], key: 'n' + n }); ui.say('r' + n, CREW[c.i].name, CREW[c.i].reply, (v) => head(c.p)(v).add(V3(0, 0.26, 0)), 2); }
+      c.seen = ok ? c.seen + dt : Math.max(0, c.seen - dt); if (c.seen < 0.5) continue; c.count = ++S.counted; c.look = 3; const n = c.count; snd.play('count', n); if (CREW[c.i].id === 'mute' && !c.guest) snd.play('knock'); ui.pin('s-num', head(c.p), { text: NUM[n], key: 'n' + n }); const id = CREW[c.i].id; ui.say('r' + n, CREW[c.i].name, tales.reply(id, !!c.guest), (v) => head(c.p)(v).add(V3(0, 0.26, 0)), tales.done(id) ? 2.8 : 2); }
+  }
+
+  // stories: the count itself opens them (97), at most one a night
+  const tonight = (ok = false) => ({ night: V.night, dish: !!V.day.dish, fish: !!V.day.fish, helm: S.steered > 0.6, asked: S.asked, counted: S.counted, lit: crew.filter((c) => c.on && c.count).map((c) => CREW[c.i].id), odd: ['guest', 'ashore'].includes(V.plan?.kind) ? CREW[V.plan.who]?.id : null, ok });
+  const urged = (c) => !!S.urge && !c.guest && CREW[c.i].id === S.urge;
+  const pose1 = (id, beats) => ui.pics.get(id, 'full', beats[0].mood ?? ''); // have the first picture taken before the page opens
+  function urge() {
+    const id = S.phase === 'night' && !S.end && !S.pointing && S.mode === 'walk' ? tales.next(tonight(), S.urge) : null; if (S.urge === id) return; S.urge = id; ui.unpin('urge'); if (!id) return; pose1(id, taleOf(id).parts[0].beats);
+    const c = crew.find((p) => CREW[p.i].id === id); ui.pin('s-way rose', (v) => head(c.p)(v).add(V3(0, 0.14, 0)), { text: '有話說', edge: true, low: true, key: 'urge' }); if (S.urgedOn !== V.night) { S.urgedOn = V.night; ui.note(`${CREW[c.i].name}好像有話要說。`, 3); }
+  }
+  // Told tonight, finished in the morning: what it leaves is there when you wake up.
+  async function tell(id) {
+    const t = taleOf(id); S.wrote = null; if (!await ui.tale({ id, title: t.title, parts: t.parts, card: tales.card, last: '記住了' })) return false;
+    tales.tell(id, V.night); if (S.wrote) tales.card = S.wrote; keepTales(); return true;
+  }
+  async function reread(id) { const t = taleOf(id); S.wrote = null; if (await ui.tale({ id, title: t.title, parts: [...t.parts, { hour: 'dawn', beats: t.coda }], card: tales.card, last: '闔上' }) && S.wrote && tales.has(id)) { tales.card = S.wrote; keepTales(); } }
+  async function hail() { // channel six calls you
+    snd.play('static'); pose1('chum', taleOf('chum').parts[0].beats); if (await ui.card({ title: '第六頻道在叫你。', text: ['BIG CHUM 還沒睡。她說，只耽誤你一下。'], buttons: [{ label: '接起來', sub: '約\u00a02\u00a0分\u2060鐘', value: 1, main: true }, { label: '明天再說', value: 0 }], cancel: 0 })) await tell('chum');
+  }
+  async function morning(night) { // the rest of it, then what has changed
+    const ids = [...tales.due]; for (const id of ids) { const t = taleOf(id); await ui.tale({ id, title: t.title, parts: [{ hour: 'dawn', beats: t.coda }], card: tales.card, last: '早安' }); } if (!ids.length) return ids;
+    tales.dawn(night); keepTales(); if (ids.includes('net')) { coat = 'six'; Object.assign(net, { story: true, skin: 'six' }); if (!dry) storageSet(net, CREW_SAVE_KEY); }
+    for (const c of crew) { const id = CREW[c.i].id; if (!ids.includes('lamp') && !(ids.includes('net') && id === 'net') && !(ids.includes('chum') && id === 'helm')) continue; const old = c.p; c.p = body(id); c.p.group.position.copy(old.group.position); c.p.group.rotation.copy(old.group.rotation); L2.add(c.p.group); drop(old.group); old.body.skeleton.dispose(); ui.pics.forget(id); }
+    leave(); return ids;
   }
   async function ask(c) {
-    c.look = 9; const key = await ui.card({ title: `問${CREW[c.i].name}`, text: [`燈油還夠問 ${V.asks} 句。白天發生的事，在場的人才答得對。`], stack: true, buttons: [...Object.entries(FACTS).map(([k, f]) => ({ label: f.q, value: k })), { label: '不問了', value: null }], cancel: null }); if (!key) return;
-    const t = V.ask(c.i, key, !!c.guest); ui.say('c' + c.i + !!c.guest, CREW[c.i].name, t, (v) => head(c.p)(v).add(V3(0, 0.26, 0)), 5); snd.play('talk', c.i * 0.6);
+    const id = CREW[c.i].id, more = urged(c), oil = V.asks > 0;
+    c.look = 9; const key = await ui.card({ title: more ? `${CREW[c.i].name}有話說` : `問${CREW[c.i].name}`, text: [oil ? `燈油還夠問 ${V.asks} 句。白天發生的事，在場的人才答得對。` : '燈油用完了。聽人說話不用燈油。'], stack: true, buttons: [...(more ? [{ label: `坐下來，聽${ta(id)}說`, sub: '一段故事，約 2 分鐘，不用燈油', value: 'tale', main: true }] : []), ...(oil ? Object.entries(FACTS).map(([k, f]) => ({ label: f.q, value: k })) : []), { label: more && !oil ? '等一下' : '不問了', value: null }], cancel: null }); if (!key) return;
+    if (key === 'tale') { if (await tell(id)) ui.note(`「${taleOf(id).title}」，記住了。`, 3.4); return; }
+    S.asked = true; const t = V.ask(c.i, key, !!c.guest); ui.say('c' + c.i + !!c.guest, CREW[c.i].name, t, (v) => head(c.p)(v).add(V3(0, 0.26, 0)), 5); snd.play('talk', c.i * 0.6);
   }
   async function write() {
     if (S.busy || ui.veil || S.end) return; if (S.counted < 3) { ui.note(`你才數到${many(S.counted)}。再走一圈。`, 2.4); return; }
@@ -291,15 +326,15 @@ export function startShip(seed) {
     if (a === 'more') { S.pointing = true; ui.note('多的是哪一個？走過去指。', 3.4); return; } verdict(a, null);
   }
   async function verdict(answer, who) {
-    const r = V.judge(answer, who), k = V.plan.who; S.pointing = false; snd.play(r.ok ? 'right' : r.end ? 'wrong' : 'page'); ui.san(V.san); if (!r.end) { ui.note(r.text, 4.2); return; }
+    const r = V.judge(answer, who), k = V.plan.who; if (CREW[who]) r.text = r.text.replace(CREW[who].reply, tales.reply(CREW[who].id)); S.pointing = false; snd.play(r.ok ? 'right' : r.end ? 'wrong' : 'page'); ui.san(V.san); if (!r.end) { ui.note(r.text, 4.2); return; }
     S.end = true; ui.action(null); ui.side([]); ui.goal(''); S.mode = 'wait';
     if (V.plan.kind === 'guest' && guest) { snd.play('guest'); S.melt = 0; const s = shipToWorld(guest.x, 0.05, guest.z); for (let i = 0; i < 3; i++) fx.put(2, s.x, s.y, s.z, 1.3, 0.9, 0x8fd6d6, { wait: i * 0.4 }); if (r.ok) { me.yaw = Math.atan2(guest.x - me.x, guest.z - me.z); ui.shout('嘩', 0.5, 0.45, '#8fd6d6'); } }
     if (V.plan.kind === 'ashore' && r.ok) { S.trade = null; S.back = { t: 0, k }; moored.visible = true; }
-    ui.note(r.text, 6); await wait(r.ok ? 5 : 5.4); dawn();
+    ui.note(r.text, 6); await wait(r.ok ? 5 : 5.4); if (tales.calls(tonight(r.ok))) await hail(); dawn();
   }
   async function dawn() {
-    let e; await wipe(() => { S.phase = 'dawn'; S.mode = 'wait'; level(2); hours.to('dawn', 1); if (guest) { L2.remove(guest.p.group); guest = null; } S.back = null; crew.forEach((c) => { c.on = true; c.p.group.visible = true; stand(c, POSTS[c.i], DAY[c.i]); }); bowl.visible = V.plan?.kind === 'guest' && !V.done?.ok; Object.assign(me, { x: 0.35 * BIG, z: 4.4 * BIG, yaw: Math.PI + 0.12, pitch: 0, eye: 1.55 }); ui.place(`第${V.night}夜過了 ${V.place.name}外海`); e = V.dawn(); storageSet(V.save(), SHIP_SAVE_KEY); });
-    snd.play('dawn'); ui.san(V.san); ui.goal(''); await wait(0.5); await ui.card({ title: `第 ${e.night} 夜，${e.place}`, text: [e.note + '。', `晚飯：${e.dish ?? '沒開飯'}。`, ...(e.ring ? ['託付：走完一圈。'] : V.errand.held ? [`託付：${V.errand.hop.kind === 'thing' ? V.errand.hop.item : who(V.errand.hop.from) + '的話'}還在你口袋裡，今天再送。`] : []), '·已經記進名冊。下次開船會從這裡接著走。'], buttons: [{ label: `起錨，往${placeOf(V.night).name}`, value: 1, main: true }] }); await wipe(() => { hours.to('day', 1); sail(); });
+    for (const id of tales.due) pose1(id, taleOf(id).coda); let e; await wipe(() => { S.phase = 'dawn'; S.mode = 'wait'; level(2); hours.to('dawn', 1); if (guest) { L2.remove(guest.p.group); guest = null; } S.back = null; crew.forEach((c) => { c.on = true; c.p.group.visible = true; stand(c, POSTS[c.i], DAY[c.i]); }); bowl.visible = V.plan?.kind === 'guest' && !V.done?.ok; Object.assign(me, { x: 0.35 * BIG, z: 4.4 * BIG, yaw: Math.PI + 0.12, pitch: 0, eye: 1.55 }); ui.place(`第${V.night}夜過了 ${V.place.name}外海`); e = V.dawn(); storageSet(V.save(), SHIP_SAVE_KEY); });
+    snd.play('dawn'); ui.san(V.san); ui.goal(''); await wait(0.5); const new_ = await morning(e.night); await ui.card({ title: `第 ${e.night} 夜，${e.place}`, text: [e.note + '。', `晚飯：${e.dish ?? '沒開飯'}。`, ...(e.ring ? ['託付：走完一圈。'] : V.errand.held ? [`託付：${V.errand.hop.kind === 'thing' ? V.errand.hop.item : who(V.errand.hop.from) + '的話'}還在你口袋裡，今天再送。`] : []), ...new_.map((id) => `${taleOf(id).left}`), '·已經記進名冊。下次開船會從這裡接著走。'], buttons: [{ label: `起錨，往${placeOf(V.night).name}`, value: 1, main: true }] }); await wipe(() => { hours.to('day', 1); sail(); });
   }
   async function book() {
     if (S.busy || ui.veil) return; const ul = make('ul', 's-log'); for (const e of [...V.log].reverse().slice(0, 12)) { const li = make('li', e.ok ? '' : 'no'); li.append(make('b', '', `第 ${e.night} 夜，${e.place}：${e.note}`), e.dish ?? '沒開飯'); ul.append(li); } if (!V.log.length) ul.append(make('li', '', '還沒有寫過。'));
@@ -336,7 +371,7 @@ export function startShip(seed) {
       if (S.melt >= 0 && guest) { S.melt += dt * 0.5; melt.uniforms.uMelt.value = Math.min(1, S.melt); if (S.melt > 1.1) { guest.on = false; guest.p.group.visible = false; S.melt = -1; } } if (S.leap != null) { S.leap += dt; const k = Math.min(1, S.leap / 0.9); meat.position.set(-3.3 - RAIL + k * 2.1, 0.4 + Math.sin(k * 2.6) * 1.5, 0.5 + k * 0.1); meat.rotation.set(k * 5, 0.6, k * 7); meat.scale.setScalar(2.1); } else meat.scale.setScalar(S.mode === 'cook' ? 1.15 : 1);
     } else { goalSea(); }
     if (anchored && S.phase === 'day') { if (!paused || S.bottle !== 'none') drift(paused ? 0 : dt, dt); } else flask.visible = false; holdUp(); if (parcel) parcel.visible = S.phase === 'day' && S.mode === 'walk'; task(anchored && S.phase === 'day' && S.mode === 'walk' && !paused); ui.errand(anchored ? wish() : null, V.errand.held ? (V.errand.hop?.kind === 'thing' ? '物' : '話') : '託');
-    if (!paused) teach(dt, I); prompt(paused); camera(dt); light(dt); sea.position.set(cam.position.x, 0, cam.position.z); sea.material.uniforms.uT.value = S.t; sea.material.uniforms.uCalm.value = ca; sea.material.uniforms.uFlow.value = anchored ? 1 : 0; sea.material.uniforms.uShip.value.set(hull.x, hull.z, hull.h, clamp(hull.v / 8, 0, 1)); fx.update(dt);
+    if (anchored && !paused) urge(); if (!paused) teach(dt, I); prompt(paused); camera(dt); light(dt); sea.position.set(cam.position.x, 0, cam.position.z); sea.material.uniforms.uT.value = S.t; sea.material.uniforms.uCalm.value = ca; sea.material.uniforms.uFlow.value = anchored ? 1 : 0; sea.material.uniforms.uShip.value.set(hull.x, hull.z, hull.h, clamp(hull.v / 8, 0, 1)); fx.update(dt);
     if (S.mode === 'fish') wireUp(); else wire.visible = false; if (!calm && S.tick && b % 90 === 0) snd.play('creak', rand());
     // words
     if (S.phase !== 'title' && S.phase !== 'dawn') ui.place(`第${V.night}天 ${where()}`); if (anchored && !paused && S.mode === 'walk') { target = choose(); ui.action(target?.label ?? null); if (S.phase === 'day') { const [id, t] = wants(); ui.goal(t); ui.side([]); way(target?.id === id ? null : id); } else if (S.phase === 'night' && !S.end) { way(null); ui.goal(S.pointing ? '多的是哪一個？走過去指。' : `數到${many(S.counted)}。名冊${many(V.register)}。`); ui.side(S.pointing ? [{ label: '是我，我沒算自己', key: 'Q', run: () => verdict('more', SELF) }, { label: '再想想', run: () => { S.pointing = false; } }] : [{ label: '寫名冊', key: 'Q', run: write }]); } } else if (anchored) { target = null; way(null); if (S.phase !== 'day' || paused) ui.action(null); } else if (S.phase === 'sign') ui.action(null);
@@ -371,7 +406,7 @@ export function startShip(seed) {
     if (!document.hidden && now > 8000) { slow = slow * 0.97 + (dt > 0.03 ? 0.03 : 0); if (slow > 0.72 && S.ease < 2) { S.ease++; slow = 0; size(); } }
   }
   gl.info.autoReset = true; setDiagProviders({ quality: () => `ship-${tier}-${S.ease}`, render: () => ({ calls: S.calls, triangles: S.tris }) });
-  const info = () => ({ phase: S.phase, mode: S.mode, night: V.night, san: V.san, register: V.register, plan: V.plan && { kind: V.plan.kind, who: V.plan.who }, counted: S.counted, seen: V.plan ? V.seen : null, me: { ...me }, line: S.line?.state ?? null, pull: S.line?.pull ?? 0, cook: S.cook?.d ?? null, day: { fish: V.day.fish?.name ?? null, dish: V.day.dish, spot: V.day.spot }, trade: S.trade?.step ?? null, treat: !!S.trade?.treat, errand: { ...V.errand.save(), rest: V.errand.rest, tied: V.errand.tied, mine: V.errand.mine, hop: V.errand.hop && { kind: V.errand.hop.kind, from: V.errand.hop.from, to: V.errand.hop.to, item: V.errand.hop.item } }, hush: S.hush, bottle: S.bottle, letters: mail.list.length, adrift: S.adrift ?? 0, target: target?.id ?? null, busy: S.busy, card: !!ui.veil, level: L2.visible ? 2 : 0, calls: S.calls, triangles: S.tris, dpr, clock: S.clock, people: [...crew, ...(guest ? [guest] : [])].filter((c) => c.on).map((c) => ({ i: c.i, x: c.x, z: c.z, guest: !!c.guest, count: c.count || 0 })) });
+  const info = () => ({ phase: S.phase, mode: S.mode, night: V.night, san: V.san, register: V.register, plan: V.plan && { kind: V.plan.kind, who: V.plan.who }, counted: S.counted, seen: V.plan ? V.seen : null, me: { ...me }, line: S.line?.state ?? null, pull: S.line?.pull ?? 0, cook: S.cook?.d ?? null, day: { fish: V.day.fish?.name ?? null, dish: V.day.dish, spot: V.day.spot }, trade: S.trade?.step ?? null, treat: !!S.trade?.treat, errand: { ...V.errand.save(), rest: V.errand.rest, tied: V.errand.tied, mine: V.errand.mine, hop: V.errand.hop && { kind: V.errand.hop.kind, from: V.errand.hop.from, to: V.errand.hop.to, item: V.errand.hop.item } }, hush: S.hush, bottle: S.bottle, letters: mail.list.length, tales: { told: { ...tales.told }, due: [...tales.due], card: tales.card, urge: S.urge ?? null, open: ui.store.get().tale?.id ?? null, steered: S.steered ?? 0 }, adrift: S.adrift ?? 0, target: target?.id ?? null, busy: S.busy, card: !!ui.veil, level: L2.visible ? 2 : 0, calls: S.calls, triangles: S.tris, dpr, clock: S.clock, people: [...crew, ...(guest ? [guest] : [])].filter((c) => c.on).map((c) => ({ i: c.i, x: c.x, z: c.z, guest: !!c.guest, count: c.count || 0 })) });
   window.__townplaceShip = Object.freeze({ info }); // read-only, for measuring
 
   // ?phase=day|night&night=N opens a page of the book for a screenshot; &ring=N with N rings of errands done

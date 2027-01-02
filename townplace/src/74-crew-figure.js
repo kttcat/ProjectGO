@@ -14,12 +14,12 @@ const CLOTH = SIX.map((c) => hex(c.color));
 // Measured off the sheet, used by the model page, the GLB and the docs.
 export const SHEET = { height: 1.44, hair: 1.55, neck: 1.152, shoulder: 1.1, hip: 0.69, knee: 0.35, width: 0.36, heads: 4.6 };
 
-// A clump of hair: a leaf of four sides, bent once, pale at the tip.
-function tuft(b, from, mid, to, w, flat = 0.5) {
+// A clump of hair: a leaf of four sides, bent once, pale at the tip (`pale` of it).
+export function tuft(b, from, mid, to, w, flat = 0.5, color = HAIR, pale = 1) {
   const A = new THREE.Vector3(...from), M = new THREE.Vector3(...mid), C = new THREE.Vector3(...to), p = (t) => A.clone().multiplyScalar((1 - t) ** 2).addScaledVector(M, 2 * t * (1 - t)).addScaledVector(C, t * t);
   const len = A.distanceTo(C) + 0.01, rings = [0, 0.35, 0.72, 1].map((t, i) => { const c = p(t), d = p(Math.min(1, t + 0.05)).sub(p(Math.max(0, t - 0.05))).normalize(), out = new THREE.Vector3(c.x, (c.y - A.y) * 0.4 + 0.02, c.z + 0.02).normalize(), side = new THREE.Vector3().crossVectors(d, out).normalize(), up = new THREE.Vector3().crossVectors(side, d).normalize(), s = w * [0.8, 1.15, 0.8, 0.06][i];
     return [[1, 0], [0, -flat], [-1, 0], [0, flat]].map(([x, y]) => c.clone().addScaledVector(side, x * s).addScaledVector(up, y * s).toArray()); });
-  b.loft(rings, HAIR, { cap0: true, cap1: true, lo: 0.95, hi: 1.05, tint: 0.1, ink: 0.7, gloss: 0.15, paint: (x, y, z) => { const t = Math.min(1, Math.hypot(x - A.x, y - A.y, z - A.z) / len), k = Math.max(0, t - 0.25) * 1.25; return [1 + k * 1.35, 1 + k * 1.15, 1 + k * 0.5]; } });
+  b.loft(rings, color, { cap0: true, cap1: true, lo: 0.95, hi: 1.05, tint: 0.1, ink: 0.7, gloss: 0.15, paint: (x, y, z) => { const t = Math.min(1, Math.hypot(x - A.x, y - A.y, z - A.z) / len), k = Math.max(0, t - 0.25) * 1.25 * pale; return [1 + k * 1.35, 1 + k * 1.15, 1 + k * 0.5]; } });
 }
 
 // skin: 'oil' the yellow oilskin he works in, 'six' the patched coat.

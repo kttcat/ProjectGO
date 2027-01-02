@@ -1,17 +1,17 @@
 // 92-ship-radio: channel six (pure data, Node-safe).
-// BIG CHUM is one of the crew, on the shore shift: he stays in Townplace
-// and minds the radio. He is a voice, never a body on deck, so he is not
+// BIG CHUM is one of the crew, on the shore shift: she stays in Townplace
+// and minds the radio. She is a voice, never a body on deck, so she is not
 // on the register and the count at night stays what it was (81).
 // Episodes open with the nights you have slept through. Nothing is sold.
 // Lines are [who, text]; who is 'chum' or an id in CREW.
-export const CHUM = { id: 'chum', name: 'BIG CHUM', job: '守無線電', reply: '這裡是第六頻道。喂，喂。', habit: '一個人吃兩份，說話只說一半。', where: '這一班留在 Townplace 村裡，人不在船上，所以名冊上沒有他。' };
+export const CHUM = { id: 'chum', name: 'BIG CHUM', job: '守無線電', reply: '這裡是第六頻道。喂，喂。', habit: '一個人吃兩份，說話只說一半。', where: '這一班留在 Townplace 村裡，人不在船上，所以名冊上沒有她。' };
 
 export const EPISODES = [
   { after: 0, title: '開機', lines: [
     ['chum', '喂，喂。這裡是第六頻道。有人在聽嗎？'],
     ['chum', '我是 BIG CHUM，Townplace 的船員。這一班輪我留在村裡，守這台無線電。'],
     ['chum', '外面那艘船叫「半日閒」。船上幾個人，等你自己數。'],
-    ['helm', '錨要起了。別跟他聊太久。'],
+    ['helm', '錨要起了。別跟她聊太久。'],
     ['chum', '剛剛那是老舵。船交給他就好，你想掌舵，再伸手。'],
     ['chum', '白天釣一條魚，喊岸上送菜，大家開飯。晚上提燈，把人數一遍。'],
     ['stove', '叫他快一點。鍋在等。'],
@@ -22,7 +22,7 @@ export const EPISODES = [
     ['chum', '我第一次守夜，數來數去都少一個，整晚沒睡。'],
     ['net', '後來呢？'],
     ['chum', '後來燈婆問我：燈是誰提的？'],
-    ['lamp', '他臉紅了三天。'],
+    ['lamp', '她臉紅了三天。'],
     ['chum', '所以少一個的時候，先別慌。想想燈在誰手上。'],
     ['chum', '今晚換個難的。數字要是剛剛好，先別急著寫「齊」。'],
   ] },
@@ -39,9 +39,9 @@ export const EPISODES = [
     ['chum', '划遠的那個，以前是我。'],
     ['chum', '岸上的燈太好看，我多划了十下。回頭的時候，船只剩一點點大。'],
     ['chum', '然後船上那盞燈升起來了。我就照著它划。'],
-    ['helm', '我只看他的鞋。乾的，沒上過岸。'],
+    ['helm', '我只看她的鞋。乾的，沒上過岸。'],
     ['chum', '他沒罵我。隔天就叫我去守無線電，說我愛講話，適合待在有電的地方。'],
-    ['stove', '是因為他一個人吃兩份。'],
+    ['stove', '是因為她一個人吃兩份。'],
     ['chum', '也有啦。總之，看見有人不在，就把燈升上去。不用喊，他看得到。'],
   ] },
   { after: 5, title: '麥克風在你那邊', lines: [
