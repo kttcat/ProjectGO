@@ -552,6 +552,7 @@ export function setupConsole(ctx) {
     setButton('region', isIsland ? '返回主島' : '前往神道島', isIsland ? '' : (facilities(econ).shrine ? '' : '需先蓋神社'), () => goRegion(isIsland ? 'main' : 'shrine-island'), groupSystemEl);
     // The ocean line (87-ship) has its own save; nothing here changes.
     if (!isIsland) setButton('ship', '出海（海洋線）', '', () => goRegion('ship'), groupSystemEl);
+    if (!isIsland) setButton('crew', '看網仔（船員原型）', '', () => goRegion('crew'), groupSystemEl);
     // Planet mode toggle: presentation only, logic plane untouched.
     setButton('planet', ctx.planetOn ? '平面模式' : '星球模式', '', () => togglePlanet(), groupSystemEl);
     // Health sync: re-applies today's stored input (synced by the iOS

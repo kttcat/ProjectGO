@@ -44,6 +44,8 @@ Papercraft village, slow pace, no harsh failure. Townplace is the demonstration 
 
 **Ocean line** ([`townplace/?region=ship`](https://kttcat.github.io/ProjectGO/townplace/?region=ship)) — a separate scene in the same surface. The ship never lands: fish, cook and talk by day, count heads against the register at night. Shek O and Ma Wan are seen from the water only; their layouts are invented, not surveyed. The crew hand each other things and words through you: three errands make a ring, and each new pair you connect hangs a flag on the ship. Own save, own renderer; the village is untouched.
 
+**One of the crew** ([`townplace/?region=crew`](https://kttcat.github.io/ProjectGO/townplace/?region=crew)) — the net mender, worked out in full as a prototype: portrait, talk, a three-minute story, one outfit, a 3D figure you can download as `.glb`, and a voice sheet (nothing recorded). He comes up in a net: one outcome, certain and free. No stats, nothing for sale. Spec in [`docs/crew-net.md`](docs/crew-net.md) (Chinese).
+
 **Message bottles** — a letter drifts past the ship each day. Players write one on GitHub with the [bottle form](https://github.com/kttcat/ProjectGO/issues/new?template=bottle.yml) (public, GitHub sign-in required). The owner reads it and adds the label `bottle-ok`; the [`bottles` workflow](.github/workflows/bottles.yml) then copies approved letters into [`townplace/bottles.json`](townplace/bottles.json) and opens a Draft PR. A letter is in the game only after that PR is merged. `node tools/pull_bottles.mjs` does the same copy by hand. The game reads that file only and never calls GitHub.
 
 What is in the demonstration world so far:
@@ -123,6 +125,8 @@ Bug or idea: [Issues](https://github.com/kttcat/ProjectGO/issues) / [Discussions
 紙雕村落，節奏慢，失敗不會受到重罰。Townplace 是 the-seed 的示範世界：都市奇幻、紙雕、治療系的場景（元朗農村——魚塘、田、村屋、祠堂——隔水望深圳灣），用一個真實地方展示 world-pack 系統。城市與系統拆成可認領、可驗證的模組，以 manifest 宣告、經 validate 檢查後才進入世界。
 
 **海洋線**（[`townplace/?region=ship`](https://kttcat.github.io/ProjectGO/townplace/?region=ship)）——同一個 surface 裡的獨立場景。船不靠岸：白天釣魚、做飯、跟人說話，晚上提燈照名冊數人頭。石澳與馬灣只從海上看，佈局為虛構，非測繪。船員會託你送東西、帶話，三趟接成一圈；每接起一對新的人，船上多掛一面旗。存檔與繪製各自獨立，不動紙雕村。
+
+**船員之一**（[`townplace/?region=crew`](https://kttcat.github.io/ProjectGO/townplace/?region=crew)）——補網的網仔，一個人做完整套的原型：立繪、對話、三分鐘的故事、一套衣服、可下載 `.glb` 的 3D 模型、台詞表（還沒錄音）。他從網裡拉上來，只有這一個結果，不用錢。沒有數值，也沒有東西要賣。規格見 [`docs/crew-net.md`](docs/crew-net.md)。
 
 **漂流瓶**——每天有一封信漂過船邊。玩家用 GitHub 的[漂流瓶表單](https://github.com/kttcat/ProjectGO/issues/new?template=bottle.yml)寫（公開，須登入 GitHub）。層主讀過、貼上 `bottle-ok` 標籤後，[`bottles` workflow](.github/workflows/bottles.yml) 把通過的信抄進 [`townplace/bottles.json`](townplace/bottles.json)，自動開一支 Draft PR；合併後才會進遊戲。要手動抄，用 `node tools/pull_bottles.mjs`。遊戲只讀這個檔，不連 GitHub。
 

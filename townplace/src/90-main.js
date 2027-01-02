@@ -10,6 +10,10 @@ try {
     hud.textContent = '海洋線載入中…';
     const [{ readSeed }, { startShip }] = await Promise.all([import('./50-input.js'), import('./87-ship.js')]);
     startShip(readSeed());
+  } else if (new URLSearchParams(location.search).get('region') === 'crew') {
+    // One crew member of that ship, on a page of his own.
+    hud.textContent = '網仔載入中…';
+    (await import('./76-crew.js')).startCrew();
   } else {
     const [{ readSeed, readRegion }, { start }, { setupSeaSound }] = await Promise.all([import('./50-input.js'), import('./40-gfx.js'), import('./61-sound.js')]);
     start(readSeed(), readRegion());

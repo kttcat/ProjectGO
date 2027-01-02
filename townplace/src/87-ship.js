@@ -15,6 +15,8 @@ import { Hours, createSky, createSea, Effects, Page, seaAt } from './84-ship-sea
 import { ShipUI, make, knots } from './85-ship-ui.js';
 import { ShipSound } from './86-ship-sound.js';
 import { PAIRS } from './88-ship-errand.js';
+import { CREW_SAVE_KEY, parseCrew } from './72-crew-net.js';
+import { netDress } from './74-crew-figure.js';
 import { HEARD, WRITE_URL, loadBottles, pickBottle } from './89-ship-bottle.js';
 
 const NUM = ['', '一', '二', '三', '四', '五', '六', '七', '八'], many = (n) => (n === 2 ? '兩' : NUM[n] || '零') + '個';
@@ -42,7 +44,8 @@ export function startShip(seed) {
   const sky = createSky(rig, hours), sea = createSea(rig, hours, tier !== 'lite'), fx = new Effects(rig); scene.add(sky, sea, fx.mesh);
   const ship = new THREE.Group(), L0 = put(M.shipFar(), ship), L2 = new THREE.Group(); ship.add(L2); scene.add(ship); let deckReady = false;
   const isles = put(M.islands()), boat = M.sampan(), moored = put(boat, ship), trader = new THREE.Group(), plain = put(boat, trader), flask = put(M.bottleModel()), launch = put(M.customsLaunch()); moored.position.set(-3.75, M.WATER, -4.6); moored.rotation.y = 0.08; moored.visible = trader.visible = launch.visible = flask.visible = false; scene.add(trader); let sweet = null, flags = null, parcel = null; // built when first needed
-  const body = (id, mat = paint, line = ink) => M.embody(M.person(id), mat, line);
+  const net = parseCrew(storageGet(CREW_SAVE_KEY)), worn = net.story && net.skin === 'six' ? netDress('six') : null; // the coat from his own story (76), if he has it
+  const body = (id, mat = paint, line = ink) => M.embody(M.person(id, id === 'net' ? worn : null), mat, line);
   const officer = body('officer'), rower = body('rower'); officer.group.position.set(0.72, 0.6, 1.1); officer.group.rotation.y = -1.57; launch.add(officer.group); rower.group.position.set(0, 0.08, -1.35); trader.add(rower.group);
   const spotAt = [0, 1, 2, 3].map(() => V3()), coast = new THREE.Group(); scene.add(coast); let shown = '';
   const hand = new THREE.Group(); cam.add(hand); scene.add(cam); let rod, lamp;
@@ -273,7 +276,7 @@ export function startShip(seed) {
   async function book() {
     if (S.busy || ui.veil) return; const ul = make('ul', 's-log'); for (const e of [...V.log].reverse().slice(0, 12)) { const li = make('li', e.ok ? '' : 'no'); li.append(make('b', '', `第 ${e.night} 夜，${e.place}：${e.note}`), e.dish ?? '沒開飯'); ul.append(li); } if (!V.log.length) ul.append(make('li', '', '還沒有寫過。'));
     const E = V.errand, all = E.tied === PAIRS.length, box = make('div'); box.append(knots(CREW.map((c) => c.name), PAIRS, E.ties, all ? '你' : null, `打了 ${E.tied} 個結，共 ${PAIRS.length} 個`), make('p', 'fine', all ? '十條線，中間那個人是你。' : `替人送到一次，兩個人之間就打一個結。現在 ${E.tied}／${PAIRS.length}。`), ul);
-    const r = await ui.card({ title: `名冊：在冊${V.register ? NUM[V.register] : '未登記'}${V.register ? '人' : ''}`, mid: true, text: [`今天：${V.day.fish ? '釣到' + V.day.fish.name : '沒釣到魚'}，${V.day.dish ? '吃' + V.day.dish : '還沒開飯'}。`, ui.touch ? '·左下拖曳走路，右邊拖曳看四周，紅色按鈕做事。' : '·WASD 走路，拖曳或左右鍵看四周，E 做事，Q 次要，M 靜音，L 名冊。'], body: box, buttons: [{ label: '闔上', value: 0, main: true }, { label: '複製診斷', value: 1 }], cancel: 0 }); if (r === 1) { const d = await copyDiagnostics(); ui.note(d.ok ? '診斷已複製。' : '這個瀏覽器不讓複製。', 2.4); }
+    const r = await ui.card({ title: `名冊：在冊${V.register ? NUM[V.register] : '未登記'}${V.register ? '人' : ''}`, mid: true, text: [`今天：${V.day.fish ? '釣到' + V.day.fish.name : '沒釣到魚'}，${V.day.dish ? '吃' + V.day.dish : '還沒開飯'}。`, ui.touch ? '·左下拖曳走路，右邊拖曳看四周，紅色按鈕做事。' : '·WASD 走路，拖曳或左右鍵看四周，E 做事，Q 次要，M 靜音，L 名冊。'], body: box, buttons: [{ label: '闔上', value: 0, main: true }, { label: '看網仔', value: 2 }, { label: '複製診斷', value: 1 }], cancel: 0 }); if (r === 2) { const p = new URLSearchParams(location.search); p.set('region', 'crew'); location.search = p; return; } if (r === 1) { const d = await copyDiagnostics(); ui.note(d.ok ? '診斷已複製。' : '這個瀏覽器不讓複製。', 2.4); }
   }
 
   // --- walking ---
