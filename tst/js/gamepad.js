@@ -24,7 +24,7 @@ export function initGamepad(d) {
   if (new URLSearchParams(location.search).get('nogamepad') === '1') return;
   deps = d;
   window.addEventListener('gamepadconnected', (e) => {
-    if (deps.showToast) deps.showToast('🎮 手把已連接：' + e.gamepad.id.slice(0, 32), 3000);
+    if (deps.showToast) deps.showToast('手把已連接：' + e.gamepad.id.slice(0, 32), 3000);
   });
   window.addEventListener('gamepaddisconnected', () => {
     for (const k of [...padKeys]) setKey(k, false);

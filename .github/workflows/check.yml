@@ -111,6 +111,8 @@ jobs:
         run: node tools/test_boot_guard.mjs
       - name: Player body, budget, joints, hair, no stand-in primitives (+ negative controls)
         run: node tools/test_hero.mjs
+      - name: Manhua page, opening length, sites, font coverage, credits stay (+ negative controls)
+        run: node tools/test_manhua.mjs
       - name: Wiring negative control
         run: node tools/test_check_wiring.mjs
       - name: Townplace SW client (simulated Safari gaps + negative controls)

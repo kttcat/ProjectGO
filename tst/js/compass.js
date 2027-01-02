@@ -112,6 +112,6 @@ export function initCompass({ getCamYaw, showToast } = {}) {
     visible = !visible;
     bar.style.display = visible ? '' : 'none';
     try { localStorage.setItem('projectgo_compass', visible ? '1' : '0'); } catch (err) { /* ignore */ }
-    if (showToast) showToast(visible ? '🧭 指南針開' : '🧭 指南針關', 1200);
+    if (showToast) showToast(visible ? '指南針開' : '指南針關', 1200);
   });
 }

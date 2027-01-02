@@ -868,7 +868,7 @@ function loadDual() {
 
 function setStatus(text, isError) {
   statusEl.textContent = text;
-  statusEl.style.color = isError ? '#fca5a5' : '#7dd3fc';
+  statusEl.classList.toggle('is-error', !!isError);
 }
 
 function showProgress(pct) {

@@ -28,6 +28,7 @@ import { sfx, isSoundEnabled, setSoundEnabled } from './sound.js';
 import { setTrainActive } from './train.js';
 import { markFunnel, copyDiagnostics } from './diag.js';
 import { BUILD_VERSION } from './config.js';
+import { label } from './icons.js';
 document.getElementById('build-version').textContent = BUILD_VERSION;
 import { nearestTalkNpc, talkToNpc } from './npc.js';
 import {
@@ -162,7 +163,7 @@ document.getElementById('comboBtn').addEventListener('click', () => startAction(
 document.getElementById('combatToggle').addEventListener('click', () => {
   const grid = document.getElementById('combatGrid');
   const open = grid.classList.toggle('open');
-  document.getElementById('combatToggle').textContent = open ? '🥊 戰鬥 ▾' : '🥊 戰鬥 ▸';
+  label(document.getElementById('combatToggle'), 'fist', open ? '戰鬥 ▾' : '戰鬥 ▸');
 });
 document.getElementById('statsToggle').addEventListener('click', () => {
   const p = document.getElementById('stats');
@@ -184,7 +185,7 @@ const uiToggleBtn = document.getElementById('uiToggle');
 export function setUICollapsed(c) {
   uiCollapsed = c;
   document.body.classList.toggle('ui-collapsed', c);
-  uiToggleBtn.textContent = c ? '☰' : '✕';
+  label(uiToggleBtn, c ? 'menu' : 'close');
 }
 uiToggleBtn.addEventListener('click', () => setUICollapsed(!uiCollapsed));
 setUICollapsed(false);
@@ -438,26 +439,13 @@ const interactRowEl = document.getElementById('interact-row');
 const interactBtnEl = document.getElementById('interactBtn');
 let ctxAction = null; // action the button currently offers (null = hidden)
 let lastCtxAction = undefined; // last action written to the DOM
+// action: [icon, words, key]. Touch labels carry no key (audit U14: phones have no E/F).
 const CTX_LABELS = {
-  wake: '☀️ 起床 (E)',
-  stand: '🧍 站起來 (E)',
-  'exit-car': '🚶 下車 (F)',
-  'exit-bike': '🚶 下車 (F)',
-  sit: '🪑 坐下 (E)',
-  eat: '🍜 吃飯 (E)',
-  sleep: '🛏️ 睡覺 (E)',
-  car: '🚗 上車 (F)',
-  bike: '🏍️ 騎車 (F)',
-  dressup: '👔 換裝 (E)',
-  talk: '💬 交談 (E)'
-};
-// touch labels carry no keyboard keys (audit U14: phones have no E/F)
-const CTX_LABELS_TOUCH = {
-  wake: '☀️ 起床', stand: '🧍 站起來',
-  'exit-car': '🚶 下車', 'exit-bike': '🚶 下車',
-  sit: '🪑 坐下', eat: '🍜 吃飯', sleep: '🛏️ 睡覺',
-  car: '🚗 上車', bike: '🏍️ 騎車',
-  dressup: '👔 換裝', talk: '💬 交談'
+  wake: ['sun', '起床', 'E'], stand: ['stand', '站起來', 'E'],
+  'exit-car': ['walk', '下車', 'F'], 'exit-bike': ['walk', '下車', 'F'],
+  sit: ['seat', '坐下', 'E'], eat: ['bowl', '吃飯', 'E'], sleep: ['bed', '睡覺', 'E'],
+  car: ['car', '上車', 'F'], bike: ['bike', '騎車', 'F'],
+  dressup: ['shirt', '換裝', 'E'], talk: ['talk', '交談', 'E'],
 };
 export function updateContextButton() {
   let action = null;
@@ -519,7 +507,8 @@ export function updateContextButton() {
   lastCtxAction = labelKey;
   if (!action) { interactRowEl.style.display = 'none'; return; }
   interactRowEl.style.display = '';
-  interactBtnEl.textContent = (getIsMobile() ? CTX_LABELS_TOUCH : CTX_LABELS)[action];
+  const [ico, words, key] = CTX_LABELS[action];
+  label(interactBtnEl, ico, getIsMobile() ? words : `${words} (${key})`);
 }
 
 function doContextAction() {
@@ -688,7 +677,7 @@ function showEventCard(kind, body, buttons) {
   eventCardEl.innerHTML = '';
   const head = document.createElement('div');
   head.className = 'event-head';
-  head.textContent = '📱 ProjectGO · 尖沙咀海濱監測';
+  label(head, 'phone', 'ProjectGO · 尖沙咀海濱監測');
   const text = document.createElement('div');
   text.className = 'event-body';
   text.textContent = body;

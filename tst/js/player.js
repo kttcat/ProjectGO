@@ -26,8 +26,11 @@ import {
 } from './state.js';
 import { pierDeck } from './world.js';
 import { tileGround } from './tile-ground.js';
-import { makeBlobShadow } from './grounding.js';
+import { makeBlobShadow, makeContactShadow } from './grounding.js';
 import { loadHero, HERO_ON } from './hero.js';
+import { litByCity, citySun } from './tile-look.js';
+import { makeWings, WINGS_ON } from './wings.js';
+import { MANHUA } from './ink.js';
 import { sfx } from './sound.js';
 import {
   spawnNpcs, checkNpcHits, isAttackOneShot, ATTACK_CLIPS,
@@ -51,12 +54,12 @@ import {
 let scene, camera, renderer, loader, clock, SPAWN_RAW;
 let groundHeight, terrainHeight, clampToBounds, collideFootprint;
 let resolvePlayerAABB, clampCameraToBuildings;
-let getCamBoxes, getFootGrid, getIsMobile;
+let getCamBoxes, getFootGrid, getIsMobile, getSunDir, getShadowsOn;
 export function initPlayer(deps) {
   ({ scene, camera, renderer, loader, clock, SPAWN_RAW,
      groundHeight, terrainHeight, clampToBounds, collideFootprint,
      resolvePlayerAABB, clampCameraToBuildings,
-     getCamBoxes, getFootGrid, getIsMobile } = deps);
+     getCamBoxes, getFootGrid, getIsMobile, getSunDir, getShadowsOn } = deps);
   createCharacter();
   renderer.domElement.addEventListener('pointerdown', (e) => {
     if (dragging) return;
@@ -85,6 +88,7 @@ export function setCamYaw(v) { camYaw = v; }
 export function setCamPitch(v) { camPitch = v; }
 export function setCamDist(v) { camDist = v; }
 export function setCamOverride(v) { camOverride = v; }
+export function snapCamera() { camSnap = true; } // next frame stands behind the player, no glide
 export function resetBryceAttempts() { bryceAttempts = 0; }
 
 // ---------- character ----------
@@ -94,7 +98,9 @@ export function resetBryceAttempts() { bryceAttempts = 0; }
 // (./hero.js, same-origin, ready before the map) on a plain joint tree, with
 // the limb swing below standing in for the mocap.
 export const charGroup = new THREE.Group();
-let blobShadow = null;
+let blobShadow = null, contact = null, wings = null, rise = 0, wingsShown = false;
+export function showWings(on) { wingsShown = on; } // on the character card he wears them standing
+export const heroReady = () => !!(hero && bryce);
 let hero = null, heroTries = 0;
 const ARM_REST = 1.28; // the rig binds in a T: radians down to the sides
 let J = null; // joints by name while the body hangs on charGroup
@@ -106,9 +112,13 @@ function createCharacter() {
   if (HERO_ON) fetchHero();
   blobShadow = makeBlobShadow(0.55);
   if (blobShadow) scene.add(blobShadow);
+  if (!MANHUA || !HERO_ON) return;
+  contact = makeContactShadow(citySun); // replaces the disc once there are feet to read
+  if (contact) { contact.visible = false; scene.add(contact); }
+  if (WINGS_ON) { wings = makeWings(litByCity); scene.add(wings); }
 }
 function fetchHero() {
-  loadHero().then((h) => {
+  loadHero(MANHUA ? litByCity : null).then((h) => {
     hero = h;
     if (bryce) dressBryce();
     else { J = h.stand(charGroup); poseStandIn(0, false, null); }
@@ -125,7 +135,17 @@ function dressBryce() {
   bryce.paint = hero.paint;
   applyDressUp();
 }
-export function updateHero(dt) { if (hero) hero.update(dt, charPos, charYaw); } // hair, after the clips
+// After the clips: hair, the two feet on the ground, the wings in the air.
+export function updateHero(dt) {
+  if (!hero) return;
+  hero.update(dt, charPos, charYaw);
+  if (contact && blobShadow) {
+    contact.visible = blobShadow.visible && charPos.y - blobShadow.userData.ground < 3;
+    blobShadow.visible = blobShadow.visible && !contact.visible; // high up the soft disc is enough
+    if (contact.visible) contact.userData.place(charPos, blobShadow.userData.ground, hero.joint, getSunDir(), getShadowsOn() ? 0 : 0.46);
+  }
+  if (wings) wings.userData.update(dt, (flying || wingsShown) && !inRoom, charPos, charYaw, hero.joint, rise, flyVel.length(), wingsShown);
+}
 
 // Limb swing without clips: legs from the hip with a bending knee, arms
 // opposite, a lean when flying, and the code-driven strikes of actionPose().
@@ -679,6 +699,7 @@ export function updateWalk(dt) {
   let vy = 0;
   if (wantFly && !inRoom && sitState === 'stand' && carState === 'none' && bikeState === 'none' && sleepState === 'awake') { flying = true; vy = 24; }
   if (wantDown) { vy = -24; }
+  rise += (Math.sign(vy) - rise) * Math.min(1, dt * 5);
   if (moving) {
     // analog stick: slight push = slow walk (keyboard input is always
     // magnitude >= 1, so it stays full speed)
@@ -767,7 +788,7 @@ export function updateWalk(dt) {
   charGroup.position.copy(charPos);
   charGroup.rotation.y = charYaw;
   if (blobShadow) {
-    const h = Math.max(0, charPos.y - gy);
+    const h = Math.max(0, charPos.y - gy); blobShadow.userData.ground = gy;
     blobShadow.visible = !inRoom && sitState === 'stand' && carState === 'none' && bikeState === 'none' && sleepState === 'awake' && h < 12;
     blobShadow.position.set(charPos.x, gy + 0.08, charPos.z);
     const fade = Math.max(0.35, 1 - h / 14);

@@ -14,12 +14,14 @@ import { renderer, isMobile } from './engine.js';
 import { rawGround, rawSolid, rawShade, rawDeck, rawOf, sceneOf } from './tile-ground.js';
 import { lookUniforms, patchRaw } from './tile-look.js';
 import { definePool, fillPool } from './tile-batch.js';
+import { inSite } from './tile-site.js';
 
 const H = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 // Landmarks keep their own photographed ground floor (raw-frame boxes).
 const KEEP = [[70, 335, 165, 412], [10, 338, 66, 425], [-135, 250, -12, 400], [85, -50, 128, 20], [55, 430, 380, 640], [-150, 430, 60, 700]];
 
 const keepPhoto = (x, z) => KEEP.some((r) => x > r[0] && x < r[2] && z > r[1] && z < r[3]);
+const closed = (x, z) => keepPhoto(x, z) || inSite(x, z, 1.6); // no shop, sign or air-conditioner here
 
 // ---------- wall planes ----------
 // Facade style per wall plane: 1 tenement windows, 2 ribbon windows,
@@ -287,7 +289,7 @@ function buildRelief(walls, sideOf, indoors, road, rect) {
   for (const w of walls) {
     if (w.top < 9 || w.a1 - w.a0 < 5) continue;
     const mid = (w.a0 + w.a1) / 2, d = (w.d0 + w.d1) / 2, tx = w.nz, tz = -w.nx, cx = w.nx * d + tx * mid, cz = w.nz * d + tz * mid;
-    if (keepPhoto(cx, cz) || rawShade(cx, cz, 3) > -6) continue;
+    if (closed(cx, cz) || rawShade(cx, cz, 3) > -6) continue;
     const q = sideOf(w), ox = w.nx * q, oz = w.nz * q, D = q > 0 ? w.d1 : w.d0;
     const r = road(cx + ox * 4, cz + oz * 4); if (r < -14 || indoors(cx + ox * 3, cz + oz * 3)) continue;
     const at = (t, out) => [w.nx * D + tx * t + ox * out, w.nz * D + tz * t + oz * out], yaw = Math.atan2(ox, oz), k = Math.round(Math.atan2(w.nx, w.nz) * 57.3 / 1.5), style = styleOf(k, d, w.top);
@@ -347,7 +349,7 @@ export function buildFrontage(rect, { walls, indoors, covered, front, above }, o
   }
   const isTall = (x, z) => { const i = Math.floor(x / 7), j = Math.floor(z / 7); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (tall.has((i + a) + ':' + (j + b))) return true; return false; };
   for (const { x, z, tx, tz, wd, top, ox, oz, r } of cands.sort((a, b) => b.r - a.r)) { // street side first
-    if (r < -14 || r > 3.4 || keepPhoto(x, z) || rawShade(x, z, 3) > -6 || near(x, z, tx, tz, wd, ox, oz)) continue;
+    if (r < -14 || r > 3.4 || closed(x, z) || rawShade(x, z, 3) > -6 || near(x, z, tx, tz, wd, ox, oz)) continue;
     if (!(open(x + ox * 1.7, z + oz * 1.7) || open(x + ox * 2.6, z + oz * 2.6)) || rawDeck(x + ox, z + oz) !== null) continue;
     const roofed = top >= 5.5 || isTall(x, z) || covered(x - ox * 2.4, z - oz * 2.4) || covered(x - ox * 4.2, z - oz * 4.2);
     if (!roofed && (r < -5 || rawGround(x - ox * 3, z - oz * 3) > rawGround(x + ox * 1.5, z + oz * 1.5) + 0.9)) continue; // a garden or retaining wall keeps its stone
@@ -363,7 +365,7 @@ export function buildFrontage(rect, { walls, indoors, covered, front, above }, o
   // On a low podium with the tower behind they stand on its edge.
   const hung = new Map(), room = (x, z, y, rad) => { const i = Math.floor(x / 5), j = Math.floor(z / 5); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of hung.get((i + a) + ':' + (j + b)) || []) if (Math.hypot(q[0] - x, q[1] - z) < rad && Math.abs(q[2] - y) < 3.4) return false; const k = i + ':' + j; if (!hung.has(k)) hung.set(k, []); hung.get(k).push([x, z, y]); return true; };
   for (const { x, z, tx, tz, wd, top, ox, oz, r } of cands) {
-    const ledge = top < 8.5; if ((ledge && (top < 3.6 || !isTall(x, z))) || r < -11 || r > 3.6 || keepPhoto(x, z) || rawShade(x, z, 3) > -6 || indoors(x + ox * 2.2, z + oz * 2.2) || rawDeck(x + ox * 1.5, z + oz * 1.5) !== null || road(x + ox * 7, z + oz * 7) < r - 2.5 || above(x + ox * 1.7, z + oz * 1.7)) continue; // buried behind an outer skin
+    const ledge = top < 8.5; if ((ledge && (top < 3.6 || !isTall(x, z))) || r < -11 || r > 3.6 || closed(x, z) || rawShade(x, z, 3) > -6 || indoors(x + ox * 2.2, z + oz * 2.2) || rawDeck(x + ox * 1.5, z + oz * 1.5) !== null || road(x + ox * 7, z + oz * 7) < r - 2.5 || above(x + ox * 1.7, z + oz * 1.7)) continue; // buried behind an outer skin
     if (rawShade(x + ox * 1.5, z + oz * 1.5, 1) > -1.5) continue;
     const s = H(Math.round(x * 2), Math.round(z * 2)), e = (s - 0.5) * wd * 0.66, px = x + tx * e, pz = z + tz * e, yaw = Math.atan2(ox, oz), lo = rawGround(x + ox * 1.6, z + oz * 1.6), calm = top > 60 ? 0.62 : 1, arm = top > 9.5 && H(z * 2.3, x * 1.7) < 0.40 * calm;
     if (ledge && [-8, -4, 0, 4, 8].some((u) => [-6, 0, 2, 4].some((v) => rawShade(x + tx * u + ox * v, z + tz * u + oz * v, 1) > -1))) continue; // a low wall by the park is not a podium
@@ -383,7 +385,7 @@ export function buildFrontage(rect, { walls, indoors, covered, front, above }, o
     const s = road(x, z); if (s > 0.9 || s < -1.1) continue;
     const a = road(x + 2, z) - road(x - 2, z), b = road(x, z + 2) - road(x, z - 2), l = Math.hypot(a, b); if (l < 1) continue; const nx = a / l, nz = b / l; if (road(x + nx * 4.5, z + nz * 4.5) < 2.6) continue;
     let d = 0.4; while (d < 9 && !above(x - nx * d, z - nz * d)) d += 0.5; if (d >= 9 || d < 0.9) continue;
-    const px = x - nx * (d - 0.35), pz = z - nz * (d - 0.35), h = H(x * 1.9, z * 2.7); if (h > 0.62 || keepPhoto(px, pz) || rawShade(px, pz, 3) > -6 || rawDeck(px, pz) !== null || park(px, pz) || park(px - nx * 4, pz - nz * 4) || ![1, 2, 3, 4, 5].some((k) => rawSolid(px - nx * k, pz - nz * k))) continue; // trees and walkways are not shop walls
+    const px = x - nx * (d - 0.35), pz = z - nz * (d - 0.35), h = H(x * 1.9, z * 2.7); if (h > 0.62 || closed(px, pz) || rawShade(px, pz, 3) > -6 || rawDeck(px, pz) !== null || park(px, pz) || park(px - nx * 4, pz - nz * 4) || ![1, 2, 3, 4, 5].some((k) => rawSolid(px - nx * k, pz - nz * k))) continue; // trees and walkways are not shop walls
     const g = rawGround(x, z), yaw = Math.atan2(nx, nz), y = 6.3 + 1.6 * H(z, x), reach = Math.min(1.7, 1 + Math.max(0, d - 1.5) * 0.14);
     if (h < 0.26) { if (room(px, pz, y, 4.6)) reaches.push({ x: px, y: g + y, z: pz, yaw, w: 1, sy: 1.1 + 0.8 * H(x, 3), sz: reach, seed: H(x + 3, z) }); }
     else if (room(px, pz, y, 3.6)) blades.push({ x: px, y: g + y, z: pz, yaw, w: 1, sy: 0.8 + 0.5 * H(x, 5), sz: 1 + 0.35 * H(z, 5), seed: H(x, z + 1) });

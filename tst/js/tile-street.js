@@ -20,6 +20,7 @@ import { batchAtlas, batchStatics, definePool, fillPool, dropPools } from './til
 import { cityAtlas, makeStreetMaterial, patchProp, patchBark, patchRaw, patchDeck, patchLeaf, lookUniforms } from './tile-look.js';
 import { SUN_LAYER } from './tile-sun.js';
 import { extractWalls, buildFrontage } from './tile-walls.js';
+import { buildSites, inSite } from './tile-site.js';
 import { placePeople, dropPeople, peopleStats } from './tile-people.js';
 import { traceTraffic, dropTraffic, setParked, nearLane, trafficAssets, trafficStats, lanePaths, TRAFFIC_ON } from './tile-traffic.js';
 
@@ -269,6 +270,7 @@ function groundTriFilter(o, survey) {
     if (h[i] > 1.9 || !(isFilled(x, z) || rawShade(x, z, 3) > 1)) continue;
     low[i] = h[i] < 0.36 ? 2 : loose(x, z) ? 1 : 0;
   }
+  for (let i = 0; i < n; i++) if (h[i] > 0.3 && inSite(xz[i * 2], xz[i * 2 + 1], 1.3)) low[i] = 4; // a broken model that makes way for a building site
   return (a, b, c) => low[a] > 0 && low[b] > 0 && low[c] > 0;
 }
 // Planters on the low islands: granite edge, ground cover, shrubs.
@@ -675,6 +677,7 @@ export async function buildStreet(name, rect, walls, survey) {
   rec.group.add(buildFill(rect));
   const rest = [() => { if (survey) rec.group.add(buildPlanters(survey)); }, () => rec.group.add(buildBridges(rect)), () => { if (DRESS) rec.lanes = traceTraffic(name, rect); }, async () => { const m = await buildMarkings(rect, name); if (m && live()) rec.group.add(m); },
     () => { if (DRESS && walls) { const f = buildFrontage(rect, walls, name); rec.front = f.stats; rec.bays = f.bays; buildReliefMeshes(rec.group, f.relief); } },
+    () => { const s = buildSites(rect); if (!s) return; s.skin.layers.enable(SUN_LAYER); rec.group.add(new THREE.Mesh(s.solid, materials().baked), s.skin); addObstacles(name, s.obstacles); },
     () => { if (DRESS) { const d = buildDressing(rect); rec.group.add(d.group);
       const near = new Map(); for (const o of d.ob) { const k = Math.floor(o[0] / 6) + ':' + Math.floor(o[1] / 6); if (!near.has(k)) near.set(k, []); near.get(k).push(o); }
       const blocked = (x, z, r) => { const i = Math.floor(x / 6), j = Math.floor(z / 6); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of near.get((i + a) + ':' + (j + b)) || []) if (Math.hypot(o[0] - x, o[1] - z) < o[2] + r) return true; return false; };
@@ -685,7 +688,7 @@ export async function buildStreet(name, rect, walls, survey) {
       rec.stats = { ...rec.front, ...d.stats, ...q.stats }; addObstacles(name, d.ob.concat(q.ob)); } },
     () => { if (DRESS) placePeople(name, rect, rec.bays || []); }];
   const M = materials(), SOLID = new Map([[M.concrete, 0x8d8a83], [M.granite, 0x8d8981], [M.cover, 0x2c3a1a], [M.kerb, 0xa9a59c], [M.roof, 0x5d6a70], [M.steel, 0x8b9094], [M.baked, 0xffffff]]), MARK = new Map([[M.paint, 0xdad7cc], [M.yellow, 0xe0a013]]);
-  rest.splice(6, 0, () => batchStatics(rec.group, (m) => (SOLID.has(m) ? { mat: M.solid, color: SOLID.get(m) } : MARK.has(m) ? { mat: M.marks, color: MARK.get(m), name: 'marks', sun: false } : m === M.street ? { mat: m, extra: 'aRoad', name: 'ground', sun: false } : m === M.deck ? { mat: m, name: 'quay', sun: false } : null), SUN_LAYER));
+  rest.splice(7, 0, () => batchStatics(rec.group, (m) => (SOLID.has(m) ? { mat: M.solid, color: SOLID.get(m) } : MARK.has(m) ? { mat: M.marks, color: MARK.get(m), name: 'marks', sun: false } : m === M.street ? { mat: m, extra: 'aRoad', name: 'ground', sun: false } : m === M.deck ? { mat: m, name: 'quay', sun: false } : null), SUN_LAYER));
   for (const f of rest) { // one piece per frame: no long stall on a boundary crossing
     await new Promise((r) => setTimeout(r, 16)); if (!live()) return; OWNER = name;
     try { await f(); } catch (e) { console.warn('[tile-street]', name, e); }
