@@ -15,6 +15,9 @@ errors = []
 REQUIRED = [
     "world-pack.yaml",
     "README.md",
+    "zones/zone-03-littoral/README.md",
+    "zones/zone-03-littoral/environment.yaml",
+    "zones/zone-03-littoral/quests/quest-first-camp.md",
     "zones/zone-01-townplace/README.md",
     "zones/zone-01-townplace/environment.yaml",
     "systems/settlement-seasons.md",
@@ -53,6 +56,8 @@ try:
     for rel in ("world-pack.yaml", "zones/zone-01-townplace/environment.yaml"):
         if (ROOT / rel).exists():  # missing already reported above
             yaml.safe_load((ROOT / rel).read_text(encoding="utf-8"))
+    for path in sorted(ROOT.glob("zones/*/environment.yaml")):  # every zone, listed or not
+        yaml.safe_load(path.read_text(encoding="utf-8"))
     print("yaml parse: OK (PyYAML)")
 except ImportError:
     # CI sets WORLD_PACK_REQUIRE_YAML=1 so a missing PyYAML cannot pass silently.
