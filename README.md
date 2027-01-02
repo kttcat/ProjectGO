@@ -44,7 +44,7 @@ Papercraft village, slow pace, no harsh failure. Townplace is the demonstration 
 
 The village island is lit as stylized PBR in HDR, under the same morning as Littoral's tidal page: the sky is the light source, water is painted in dabs, and there is one real sun shadow. Everything is computed in the page, with no texture files. Comic ink lines stay in the interface; the 3D has no outlines. `?pbr=0` brings back the earlier toon look.
 
-**Ocean line** ([`townplace/?region=ship`](https://kttcat.github.io/ProjectGO/townplace/?region=ship)) — a separate scene in the same surface. The ship never lands: fish, cook and talk by day, count heads against the register at night. Shek O and Ma Wan are seen from the water only; their layouts are invented, not surveyed. The crew hand each other things and words through you: three errands make a ring, and each new pair you connect hangs a flag on the ship. Own save, own renderer; the village is untouched.
+**Ocean line** ([`townplace/?region=ship`](https://kttcat.github.io/ProjectGO/townplace/?region=ship)) — a separate scene in the same surface. The ship never lands: fish, cook and talk by day, count heads against the register at night. Two made-up villages, 彩澳 and 展灣, are seen from the water only: their shores are real OpenStreetMap coastlines cut up, turned, shrunk and joined into places that do not exist (`tools/ship-coast/`). WASD or a thumb steers, walks and fishes; one button is enough to land a fish, and the line never breaks. The crew hand each other things and words through you: three errands make a ring, and each new pair you connect hangs a flag on the ship. Own save, own renderer; the village is untouched.
 
 Its pages are comic panels with big buttons, made for a thumb: crew portraits (photographed in code from the same 3D people who stand on deck), a recipe book of 45 cards, and a radio. BIG CHUM, a Townplace crew member on the shore shift, minds channel six and tells the story in five short calls ([`?region=ship&radio=1`](https://kttcat.github.io/ProjectGO/townplace/?region=ship&radio=1)). A card or a call is only ever words: no stats, no draws, nothing for sale. Pages are React 19 without a build step; the picture, the rules and everything per-frame stay plain JavaScript.
 
@@ -128,7 +128,7 @@ Bug or idea: [Issues](https://github.com/kttcat/ProjectGO/issues) / [Discussions
 
 紙雕村落，節奏慢，失敗不會受到重罰。Townplace 是 the-seed 的示範世界：都市奇幻、紙雕、治療系的場景（元朗農村——魚塘、田、村屋、祠堂——隔水望深圳灣），用一個真實地方展示 world-pack 系統。城市與系統拆成可認領、可驗證的模組，以 manifest 宣告、經 validate 檢查後才進入世界。
 
-**海洋線**（[`townplace/?region=ship`](https://kttcat.github.io/ProjectGO/townplace/?region=ship)）——同一個 surface 裡的獨立場景。船不靠岸：白天釣魚、做飯、跟人說話，晚上提燈照名冊數人頭。石澳與馬灣只從海上看，佈局為虛構，非測繪。船員會託你送東西、帶話，三趟接成一圈；每接起一對新的人，船上多掛一面旗。存檔與繪製各自獨立，不動紙雕村。
+**海洋線**（[`townplace/?region=ship`](https://kttcat.github.io/ProjectGO/townplace/?region=ship)）——同一個 surface 裡的獨立場景。船不靠岸：白天釣魚、做飯、跟人說話，晚上提燈照名冊數人頭。彩澳與展灣是虛構的村，只從海上看：海岸取自 OpenStreetMap 的真實岸線，剪開、轉向、縮小後重接，拼成不存在的地方（`tools/ship-coast/`）。WASD 或拇指就能開船、走路、釣魚；只按一顆鈕也釣得上來，線不會斷。船員會託你送東西、帶話，三趟接成一圈；每接起一對新的人，船上多掛一面旗。存檔與繪製各自獨立，不動紙雕村。
 
 頁面是漫畫格框加大按鈕，先照拇指的尺寸做：船員立繪（由甲板上同一批 3D 人物在程式裡拍成）、45 張食譜卡、一台無線電。BIG CHUM 是這一班留在岸上的 Townplace 船員，守第六頻道，用五段短短的通話講故事（[`?region=ship&radio=1`](https://kttcat.github.io/ProjectGO/townplace/?region=ship&radio=1)）。卡片和通話都只是文字：沒有數值、沒有抽取，也沒有東西要賣。頁面用 React 19，不需打包；畫面、規則和每格更新的部分維持原生 JavaScript。
 
