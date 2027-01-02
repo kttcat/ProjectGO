@@ -1,0 +1,48 @@
+#!/usr/bin/env node
+// Littoral, the ruins when the sea is at your feet: when the camera goes up,
+// and what swims underneath. Played in Node, without a picture.
+//   node tools/test_littoral_above.mjs
+// A regression fence, not proof that it feels right.
+import { readFileSync } from 'node:fs';
+
+const here = new URL('../littoral/', import.meta.url), at = (p) => new URL(p, here), text = (p) => readFileSync(at(p), 'utf8');
+const { Above, DEEP, Deep, VIEW } = await import(at('trip/above.js')), { TIE } = await import(at('trip/tie.js')), E = await import(at('ebb/js/config.js')), { City, turned } = await import(at('ebb/js/city.js')), { levelAt } = await import(at('ebb/js/rules.js')), { Bike, Hands } = await import(at('ebb/js/bike.js')), { beside } = await import(at('ebb/js/city.js'));
+let bad = 0; const check = (name, ok, got = '') => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}  ${got}`); }, DT = 1 / 30;
+const city = new City(JSON.parse(text('ebb/data/city.json'))), door = (id) => { const s = city.sites[E.ITEMS[id].site]; return turned(s, 0, s[5] / 2 + 3); };
+
+// --- the view ---
+const first = (x, z, san) => { const a = new Above(); for (let t = 0; t < E.TIDE.time; t += DT) { a.update(DT, { level: levelAt(t), spare: E.ground(x, z) - levelAt(t), san }); if (a.on) return t; } return Infinity; };
+const lowest = Math.min(...Object.keys(E.ITEMS).map((id) => first(...door(id), 0)), first(3.9, 313, 0));
+check('the morning is left alone: nothing for the first 100 s, anywhere, whatever is left of you', lowest > 100, `${lowest.toFixed(0)} s`);
+check('the less is left of you, the sooner it goes up', first(4, 220, 0) < first(4, 220, 50) && first(4, 220, 50) < first(4, 220, 100), [0, 50, 100].map((s) => first(4, 220, s).toFixed(0)).join(' / '));
+check('up in the north it never does', first(4, -60, 0) === Infinity && first(...door('stove'), 0) === Infinity);
+{ const a = new Above(); a.update(DT, { level: 4, spare: 0, san: 0, deck: true }); check('nor on the flyover', !a.on); for (let i = 0; i < 90; i++) a.update(DT, { level: 2, spare: 0.1, san: 50 }); const k = a.k; a.update(DT, { level: 2, spare: 5, san: 50, deck: true }); check('it takes its time going up', k === 1 && a.k < 1 && a.k > 0.9); const c = new Above(); c.update(DT, { level: 2, spare: 0.1, san: 50 }, true); check('with reduced motion it is a cut, not a flight', c.k === 1); }
+{ let most = 0; for (const t of [150, 200, 260, 320]) { const a = new Above(); let turns = 0, was = false; for (let z = 320; z > -80; z -= 9 * DT) { a.update(DT, { level: levelAt(t), spare: E.ground(4, z) - levelAt(t), san: 50 }); if (a.on !== was) { turns++; was = a.on; } } most = Math.max(most, turns); } check('riding up the avenue it changes its mind once', most <= 2, `${most} changes`); }
+
+// --- what swims ---
+const swim = (t0, secs, who) => { const d = new Deep(city), log = []; let worst = 9, t = 0; let far = 0, x0 = null; for (; t < secs; t += DT) { const level = levelAt(Math.min(E.TIDE.time, t0 + t)), o = who(t, d, level), said = d.update(DT, { level, san: 50, near: true, ...o, depth: level - E.ground(o.x, o.z) }); for (const s of said) log.push([s, +t.toFixed(2)]); if (d.out) { x0 ??= [d.x, d.z]; far = Math.max(far, Math.hypot(d.x - x0[0], d.z - x0[1])); } if (d.out && !(d.trail.length < 3)) worst = Math.min(worst, level - E.ground(d.x, d.z)); } return { d, log, worst, far, n: (k) => log.filter((l) => l[0] === k).length }; };
+{ const r = swim(0, 110, () => ({ x: 4, z: 260, noise: 1 })); check('it is not there in the morning', !r.d.out); }
+const still = [[4, 250], [4, 280], [4, 230], [2, 300]].map(([x, z]) => swim(260, 180, () => ({ x, z, noise: 0 }))); check('nobody who keeps quiet is ever touched', still.every((r) => !r.n('hit') && !r.n('heard'))); check('it stays where there is water to swim in', still.every((r) => r.worst > 0), `${Math.min(...still.map((r) => r.worst)).toFixed(2)} m at least`);
+check('and it moves about', still.every((r) => r.far > 60), still.map((r) => r.far.toFixed(0)).join(' ') + ' m');
+const loud = [[4, 250], [4, 280], [4, 230], [2, 300]].map(([x, z]) => swim(260, 150, () => ({ x, z, noise: 1 }))); check('whoever keeps the throttle open in the water is found', loud.every((r) => r.n('hit') > 0), loud.map((r) => r.n('hit')).join(' '));
+const gap = Math.min(...loud.flatMap((r) => r.log.flatMap(([k, t], i) => (k === 'hit' ? [t - r.log.slice(0, i).findLast(([q]) => q === 'rise')[1]] : [])))), lead = Math.min(...loud.map((r) => r.log.find(([k]) => k === 'hit')[1] - r.log.find(([k]) => k === 'heard')[1])); check('never without notice: a ring on the water first', gap > 2.4, `${gap.toFixed(1)} s`); check('and longer than that since it turned round', lead > gap, `${lead.toFixed(1)} s`);
+{ const r = swim(260, 200, (t, d) => ({ x: 4, z: 250, noise: d.mode === 'drift' && Math.hypot(d.x - 4, d.z - 250) > 16 ? 1 : 0 })); check('letting go while it is still 16 m away is enough', r.n('hit') === 0 && r.n('heard') > 0 && r.n('gone') > 0, `${r.n('heard')} turns, ${r.n('hit')} hits`); }
+{ const r = swim(260, 120, () => ({ x: 4, z: 60, noise: 1 })); check('on dry ground an engine is not heard', !r.n('heard')); }
+{ let folds = 0, n = 0; for (const loud of [0, 1]) { const d = new Deep(city); let head = null; for (let t = 205; t < 330; t += DT) { const level = levelAt(Math.min(E.TIDE.time, t)); d.update(DT, { level, san: 50, x: 4, z: 250, depth: level - E.ground(4, 250), noise: loud, near: true }); const T = d.trail; if (T.length < 8 || T[0] === head) continue; head = T[0]; n++; const a = [T[0][0] - T[2][0], T[0][1] - T[2][1]], b = [T[3][0] - T[6][0], T[3][1] - T[6][1]]; if (a[0] * b[0] + a[1] * b[1] < 0) folds++; } } check('it turns round in a curve, and its shadow never folds', n > 200 && folds === 0, `${n} steps, ${folds} folds`); }
+{ const d = new Deep(city); let up = 0; for (const [x, z] of [[4, 250], [4, 280], [-4, 230], [2, 300], [8, 215]]) { const q = d.shove(x, z); if (E.ground(...q) > E.ground(x, z)) up++; } check('the wave carries you towards higher ground', up === 5); }
+
+// --- a ride home through it, with the throttle open and with a light hand ---
+const WADE = E.TIDE.wade + TIE.wade, strip = [200, 260, 320].map((t) => { let m = 0; for (let z = 330; z > 0; z--) { const d = levelAt(t) - E.ground(4, z); if (d > 0.05 && d < WADE) m++; } return m; }); check('there is a stretch of street where both of you fit', Math.min(...strip) > 35 && WADE > DEEP.need + 0.4, `${strip.join(' / ')} m`);
+for (const [name, soft] of [['throttle open', false], ['light hand', true]]) { let hits = 0, lost = 0, rides = 0, far = 0, close = 0; for (const id of ['peach', 'canvas', 'boots']) for (const t0 of [150, 185, 220, 250, 280]) { const e = door(id); if (levelAt(t0) - E.ground(...e) > WADE) continue; rides++; const bike = new Bike(city), hands = new Hands(), d = new Deep(city); bike.reset(...e, 0, E.ground(...e)); for (let w = 110; w < t0; w += DT) d.update(DT, { level: levelAt(w), san: 50, x: e[0], z: e[1], depth: levelAt(w) - E.ground(...e), noise: 0, near: true }); const shut = (x, z) => levelAt(t0) + 0.3 - E.ground(x, z) > WADE, w = city.way(...e, 0, -204, shut) ?? city.way(...e, 0, -204); hands.go(beside(w.line).line); let t = 0; for (; !hands.done && t < 160; t += 1 / 60) { const level = levelAt(t0 + t); hands.drive(bike, 1 / 60, bike.input); if (soft && (d.mode === 'come' || d.mode === 'rise' || d.heard > 0.6) && bike.depth > 0.05) bike.input.gas = Math.min(bike.input.gas, 0.1); bike.update(1 / 60, level, WADE); const s = d.update(1 / 60, { level, san: 50, x: bike.x, z: bike.z, depth: level - bike.y, noise: bike.input.gas * (0.45 + 0.55 * Math.min(1, Math.abs(bike.v) / 8)), near: true }); if (s.includes('heard')) close++; if (s.includes('hit')) hits++; } far = Math.max(far, t); if (!hands.done) lost++; } check(`home from the low rooms, ${name}`, !lost && (soft ? hits === 0 : hits <= rides), `${rides} rides, turned towards ${close} times, ${hits} hits, longest ${far.toFixed(0)} s`); }
+
+// --- what is said, and how it is wired ---
+const L = text('trip/lines.js'), said = ['above', 'seen', 'heard', 'hit', 'gone'].map((k) => new RegExp(`^  ${k}: \\['([^']+)', ['"](.+)['"]\\]`, 'm').exec(L)); check('everything has two lines', said.every((m) => m && /[\u4e00-\u9fff]/.test(m[1]) && /^[A-Z]/.test(m[2]))); check('dream, not horror', !said.some((m) => /鬼|屍|血|殺|恐怖|怪物|尖叫|死/.test(m?.[1] ?? '')));
+check("Ebb's own page does not know about it", !/above|below|Deep/.test(text('ebb/index.html')) && !/from '[^']*trip\/(?!lines\.js)|import\('[^']*trip/.test(text('ebb/js/main.js'))); check('the rules draw nothing', !/three|document|window/.test(text('trip/above.js').replace(/\/\/.*$/gm, '')));
+check('its shadow is back before it can hear again', DEEP.wake > 3 && DEEP.wake < DEEP.rest - 6.6);
+check('the arrow does not say go while it is near', DEEP.hush > 2 * DEEP.reach && /guide\.to !== '' && !low\?\.hush/.test(text('ebb/js/main.js')));
+check('the night is seen from the camp, wherever the sea found you', /function finish\(\) \{[^\n]*low\?\.reset\(\)/.test(text('ebb/js/main.js')));
+// A remark at the end of a long line once took the rest of the line with it: the
+// body was then drawn before there was one. No remark in here may hold a statement.
+const hidden = (code) => code.split('\n').filter((l) => /\/\/.*[\w\])] [-+*/]?= [^;]*;/.test(l.replace(/'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g, "''"))).length;
+check('no remark swallows code', hidden("x = 1; // as it was S.up = damp(a, 'b'); y = 2;") === 1 && ['above', 'below', 'water', 'person', 'trip', 'street', 'tie'].every((f) => !hidden(text(`trip/${f}.js`))) && !hidden(text('ebb/js/main.js')));
+console.log(bad ? `${bad} failed` : 'all good'); process.exit(bad ? 1 : 0);

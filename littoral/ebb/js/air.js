@@ -8,7 +8,7 @@ export const SUN = new THREE.Vector3(0.52, 0.3, 0.66).normalize();
 export const E = {
   time: uniform(0).setName('eTime'), dusk: uniform(0).setName('eDusk'), level: uniform(-1.1).setName('eLevel'), mark: uniform(4.4).setName('eMark'),
   white: uniform(0).setName('eWhite'), soft: uniform(0.5).setName('eSoft'), aspect: uniform(1.6).setName('eAspect'), mirror: uniform(0).setName('eMirror'), green: uniform(0).setName('eGreen'),
-  camp: uniform(0).setName('eCampLights'), fire: uniform(0).setName('eFire'), ride: uniform(0).setName('eRide'), calm: uniform(1).setName('eCalm'),
+  camp: uniform(0).setName('eCampLights'), fire: uniform(0).setName('eFire'), ride: uniform(0).setName('eRide'), calm: uniform(1).setName('eCalm'), clear: uniform(0).setName('eClear'), // 1: seen from above, the street shows through
 };
 
 // Colour of the air in a direction, without clouds: horizon, zenith, sun.

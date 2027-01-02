@@ -34,7 +34,7 @@ const Title = ({ phase }) => h('main', { id: 'title', className: 'sheet' },
   h('p', null, '夜又回到三點五十九分。公路往北開到落馬洲的舊口岸，蓋一個章，走路過三道關，再騎車進一座退潮才露出來的城。全程一鏡，不換頁。'), h('p', null, '過了口岸就不在地圖上了。字幕的兩行會開始說不一樣的話，你信哪一行，海就往哪邊走。海漲得高，人也會跟著累。'),
   h('div', { className: 'row' }, B('go', [h('span', { key: 1, className: 'when-ready' }, '上路'), h('span', { key: 2, className: 'when-loading' }, '正在鋪路')], send('start'))),
   h('p', { id: 'fault', role: 'alert', hidden: phase !== 'failed' }, '載入失敗。請檢查網路後重新整理；瀏覽器需要支援 WebGPU 或 WebGL 2。'),
-  phase === 'ready' && h('p', { className: 'from' }, '從中途開始：', B(null, '落馬洲蓋章', send('start', 'post')), B(null, '離境大堂', send('start', 'border')), B(null, '廢墟', send('start', 'ruins'))),
+  phase === 'ready' && h('p', { className: 'from' }, '從中途開始：', B(null, '落馬洲蓋章', send('start', 'post')), B(null, '離境大堂', send('start', 'border')), B(null, '廢墟', send('start', 'ruins')), B(null, '漲潮的街', send('start', 'tide'))),
   h('dl', { className: 'keys' }, KEYS.map(([k, t]) => h('div', { key: k }, h('dt', null, k), h('dd', null, t)))), h('p', { className: 'touch-only' }, '開車、騎車：左手轉向，右手油門和煞車。走路：左邊拖曳移動，右邊拖曳轉頭。'), h('nav', { 'aria-label': '連結' }, LINKS));
 
 const HALT = { road: ['停在路肩', '繼續開'], line: ['停在線前', '繼續走'], street: ['停在半路', '繼續走'] };

@@ -19,6 +19,7 @@ export const TIE = {
   clock: [1.25, 0.85],                            // how fast the tide runs at SAN 0, and at SAN 100
   earth: 6, shade: 0.5,                           // SAN for stopping at the shrine; what is left of `wear` afterwards
   hold: 45,                                       // s the tide waits in front of the stone, once
+  wade: 0.45,                                     // m more that the bike takes on this trip: room to be greedy in, with company (above.js)
 };
 // Where they stand. Same metres on the crossing and in the ruins.
 export const GUARDS = {

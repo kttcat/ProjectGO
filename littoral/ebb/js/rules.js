@@ -18,7 +18,7 @@ export class Day {
   get left() { return Math.max(0, TIDE.time - this.t) / this.pace + (this.tie && this.stone && this.t < TIDE.time ? Math.max(0, this.tie.hold - this.held) : 0); }
   has(id) { return this.where[id] === 'camp' || this.where[id] === 'rack'; }
   at(s) { return IDS.filter((k) => this.where[k] === s); }
-  get wade() { return this.has('boots') ? TIDE.boots : TIDE.wade; }
+  get wade() { return (this.has('boots') ? TIDE.boots : TIDE.wade) + (this.tie?.wade ?? 0); }
   get knows() { return this.has('radio'); }            // only the radio says how long is left
   sill(id) { const [, x, z] = this.city.sites[ITEMS[id].site]; return ground(x, z); }
 
