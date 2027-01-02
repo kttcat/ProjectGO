@@ -23,6 +23,7 @@ maintainers:
 - **村落核心**：營火、村屋、祠堂尺度的建築群，村民分工與建造的起點。
 - **生產帶**：魚塘、田野，採集與季節循環的資源來源。
 - **神社與神道島**：神社是據點設施（營火之後建造），參拜有羈絆台詞與成就；神道島以 DNA 卡記錄島嶼性格。
+- **北岸水邊**：新來的人從這裡上島，要走的人也從這裡離開。水淺，大船停在外面不靠岸，只有舢舨划得進來。
 - **遠景層**：三遠風景——平遠剪影望深圳灣、深遠低飽和霧鎖腰、高遠神社進行中。取山水畫觀看邏輯，不仿古造型。
 
 ## 2. 視覺與建築語言
@@ -42,4 +43,5 @@ maintainers:
 
 - [環境設定](./environment.yaml)
 - [據點與季節系統](../../systems/settlement-seasons.md)
-- [村民人格卡範例](../../npcs/npc-01-villager-persona.md)
+- NPC：[看塘的村民](./npcs/npc-01-villager-persona.md)、[灶姐](./npcs/npc-02-stove-keeper.md)
+- 任務：[上船前的一頓](./quests/quest-01-meal-before-boarding.md)

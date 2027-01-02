@@ -18,7 +18,8 @@
 - `zones/zone-01-townplace/`：元朗農村村落主島，魚塘、田野、村屋、祠堂，遠景望深圳灣。
 - `zones/zone-02-tst/`：尖沙咀示範城市，750 × 1200 公尺、460 棟真實建築。
 - `systems/settlement-seasons.md`：採集、建造、村民分工、季節循環、神社。
-- `npcs/npc-01-villager-persona.md`：村民人格卡範例（範例人物，非正史角色）。
+- `zones/zone-01-townplace/npcs/`：看塘的村民（佈景角色，不寫進正史）、灶姐。引擎只讀區域底下的 `npcs/`，放在外層讀不到。
+- `zones/zone-01-townplace/quests/`：離島任務「上船前的一頓」。
 
 ## 驗證
 
