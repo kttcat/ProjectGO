@@ -4,6 +4,7 @@ import { createEcon, stepEcon, buildPass, growthPass, roadCapacityFor, publicCov
 import { createVillagers, stepWorld, maybeJoinVillager, skillLevel, residentLine } from '../src/30-ai.js';
 import { nearRiver } from '../src/10-island.js';
 import { defaultSave, serializeSave, parseSave, resolveDoll, validateSave, cyclePart, cycleColor } from '../src/35-doll.js';
+import { testShip } from './test-ship.js';
 let failures = 0;
 
 // Doll catalog/save unit checks: roundtrip, invalid part/color rejected.
@@ -1130,6 +1131,7 @@ for (let seed = 1; seed <= 20; seed++) {
   if (builds !== 1) { console.log('FAIL: build repeat spam', builds); failures++; }
   delete globalThis.addEventListener;
 }
+failures += testShip(); // the ocean line has its own rules, 81-ship-log
 console.log(`\nwins=${wins} losses=${losses} timeouts=${timeouts} failures=${failures}`);
 if (failures > 0 || wins === 0 || timeouts > 0) process.exit(1);
 console.log('PASS: loop closes, milestone layer runs, demand/milestone/stage respect boundaries, cap gate holds');

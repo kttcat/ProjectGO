@@ -5,9 +5,16 @@ import { installCrashGuard } from './70-crash-guard.js';
 installCrashGuard();
 const hud = document.getElementById('hud-goal') || document.getElementById('hud');
 try {
-  const [{ readSeed, readRegion }, { start }, { setupSeaSound }] = await Promise.all([import('./50-input.js'), import('./40-gfx.js'), import('./61-sound.js')]);
-  start(readSeed(), readRegion());
-  setupSeaSound();
+  if (new URLSearchParams(location.search).get('region') === 'ship') {
+    // The ocean line is a separate scene; no village module is loaded.
+    hud.textContent = '海洋線載入中…';
+    const [{ readSeed }, { startShip }] = await Promise.all([import('./50-input.js'), import('./87-ship.js')]);
+    startShip(readSeed());
+  } else {
+    const [{ readSeed, readRegion }, { start }, { setupSeaSound }] = await Promise.all([import('./50-input.js'), import('./40-gfx.js'), import('./61-sound.js')]);
+    start(readSeed(), readRegion());
+    setupSeaSound();
+  }
 } catch (err) {
   hud.textContent = '啟動失敗：無法載入遊戲模組或 WebGL。請檢查網路後重新整理。';
   console.error(err);
