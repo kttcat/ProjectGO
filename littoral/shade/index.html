@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Littoral 岸川，記憶殘影</title>
+<meta name="description" content="Littoral 岸川，記憶殘影：漲潮的街上，以前走過的人又回來走一次。俯視的即時戰鬥，用雨傘把影子掃開；被碰到會累，越累海越高，街就越短。">
+<meta name="theme-color" content="#07090e">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Littoral 岸川，記憶殘影">
+<meta property="og:description" content="用雨傘把影子掃開。被碰到會累，越累海越高，街就越短。">
+<meta property="og:url" content="https://kttcat.github.io/ProjectGO/littoral/shade/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='48' font-size='44'%3E🌅%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../trip/shell.css">
+<link rel="stylesheet" href="shade.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+    "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+    "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+    "react": "https://cdn.jsdelivr.net/npm/react@19.3.1/+esm",
+    "react-dom/client": "https://cdn.jsdelivr.net/npm/react-dom@19.3.1/client/+esm"
+  }
+}
+</script>
+</head>
+<body data-phase="loading">
+<div id="shell"></div>
+<noscript>這一頁需要 JavaScript，以及支援 WebGPU 或 WebGL 2 的瀏覽器。</noscript>
+
+<script type="module">
+import('./shell.js?v=2027-01-02-littoral-shade-v0.1').then((m) => m.open(document.getElementById('shell'), () => import('./page.js?v=2027-01-02-littoral-shade-v0.1'))).catch((e) => {
+  console.error(e); document.body.dataset.phase = 'failed';
+  const p = document.createElement('p'); p.setAttribute('role', 'alert'); p.style.padding = '24px';
+  p.textContent = '載入失敗。請檢查網路後重新整理；瀏覽器需要支援 WebGPU 或 WebGL 2。'; document.getElementById('shell').append(p);
+});
+</script>
+</body>
+</html>

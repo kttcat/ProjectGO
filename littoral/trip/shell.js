@@ -10,7 +10,7 @@ const bridge = makeBridge({ phase: 'loading', chapter: 'north', line: null, act:
 const use = () => useSyncExternalStore(bridge.hear, bridge.get), slot = bridge.slot, send = (...a) => () => bridge.send(...a);
 const A = (href, text) => h('a', { href, key: href }, text), P = (id, more) => h('p', { id, ref: slot(id), ...more });
 const B = (id, text, onClick, more) => h('button', { id, type: 'button', onClick, ...more }, text);
-const LINKS = [A('../', '第一段：沙田到元洲仔'), A('../ebb/', '潮間，單獨一頁'), A('../../', 'ProjectGO 首頁'), A('https://github.com/kttcat/ProjectGO/issues/383', '項目規格 #383'), A('https://www.openstreetmap.org/copyright', '© OpenStreetMap contributors')];
+const LINKS = [A('../', '第一段：沙田到元洲仔'), A('../ebb/', '潮間，單獨一頁'), A('../shade/', '記憶殘影，單獨一頁'), A('../../', 'ProjectGO 首頁'), A('https://github.com/kttcat/ProjectGO/issues/383', '項目規格 #383'), A('https://www.openstreetmap.org/copyright', '© OpenStreetMap contributors')];
 
 // Burnt into the tape: the van's camera first, the one on your chest after.
 function Tape({ chapter }) {
