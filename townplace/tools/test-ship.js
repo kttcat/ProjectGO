@@ -1,7 +1,7 @@
 // Ocean line rules, headless. Imported by tools/test.js so CI runs it.
 // Run alone: node tools/test-ship.js
 import { mulberry32 } from '../src/00-util.js';
-import { ABOARD, CREW, NIGHT, POSTS, SPOT, deal, faced, lit, slide, FACTS, FISH, Hull, Line, PLACES, SELF, TUNE, Voyage, crewHelm, keepOff, landNear, mealTalk, parseVoyage, planNight, tasteOf, windPush } from '../src/81-ship-log.js';
+import { ABOARD, CREW, NIGHT, POSTS, SPOT, deal, faced, lit, slide, FACTS, FISH, Hull, Line, PLACES, SELF, SHORE, TUNE, Voyage, crewHelm, keepOff, landNear, mealTalk, parseVoyage, planNight, shoreLine, tasteOf, windPush } from '../src/81-ship-log.js';
 import { readFileSync } from 'node:fs';
 import { Errands, ME, PAIRS, RINGS, TAGS, pairOf, parseErrands } from '../src/88-ship-errand.js';
 import { CREW_NOTES, HEARD, LIMIT, REPO, WRITE_URL, fault, parseBottles, pickBottle } from '../src/89-ship-bottle.js';
@@ -67,13 +67,27 @@ export function testShip() {
     for (const junk of ['', '{', 'null', '{"v":1}', JSON.stringify({ ...s, san: 900 }), JSON.stringify({ ...s, night: -1 }), JSON.stringify({ ...s, log: 3 })]) check('junk save refused', parseVoyage(junk) === null, junk.slice(0, 20));
     check('bad log rows dropped', parseVoyage(JSON.stringify({ ...s, log: [{ night: 1, place: 5, note: 'x', dish: null }] })).log.length === 0); }
 
-  // Fishing: leaning against the fish lands it, doing nothing or reeling blindly does not.
-  const fish = (seed, play) => { const l = new Line(mulberry32(seed)); l.cast(); for (let t = 0; t < 60; t += 1 / 30) { const e = l.update(1 / 30, ...play(l)); if (l.state === 'bite') l.strike(); if (e === 'landed' || e === 'snapped' || e === 'missed') return [e, t]; } return ['long', 60]; };
-  const good = [...Array(40)].map((_, i) => fish(i + 1, (l) => [-l.pull, l.state === 'tired']));
-  check('good hands land it', good.every((g) => g[0] === 'landed'), JSON.stringify(good.find((g) => g[0] !== 'landed')));
-  check('a catch takes 6 to 22 s', good.every((g) => g[1] > 5 && g[1] < 22), Math.max(...good.map((g) => g[1])).toFixed(1));
-  check('idle hands lose it', [...Array(20)].every((_, i) => fish(i + 1, () => [0, false])[0] === 'snapped'));
-  check('reeling all the time snaps it', [...Array(20)].every((_, i) => fish(i + 1, () => [0, true])[0] === 'snapped'));
+  // Fishing: one button is enough, leaning is quicker, and nothing you do loses the fish.
+  const fish = (seed, play, limit = 90) => { const l = new Line(mulberry32(seed)), seen = new Set(); l.cast(); for (let t = 0; t < limit; t += 1 / 30) { const e = l.update(1 / 30, ...play(l)); if (e) seen.add(e); if (l.state === 'bite') l.strike(); if (e === 'landed') return { t, seen }; } return { t: Infinity, seen }; };
+  const all = (play, limit) => [...Array(60)].map((_, i) => fish(i + 1, play, limit)), slow = (set) => Math.max(...set.map((g) => g.t));
+  const good = all((l) => [-l.pull, l.state === 'tired']), one = all(() => [0, true]), wrong = all((l) => [l.pull, false]), idle = all(() => [0, false]), mean = (set) => set.reduce((s, g) => s + g.t, 0) / set.length;
+  check('leaning lands it in 4 to 9 s', good.every((g) => g.t > 4 && g.t < 9), slow(good).toFixed(1));
+  check('one button alone lands it within 14 s', slow(one) < 14, slow(one).toFixed(1));
+  check('leaning is worth it', mean(good) < mean(one) - 1, `${mean(good).toFixed(1)} ${mean(one).toFixed(1)}`);
+  check('leaning the wrong way slips, and that is all', wrong.every((g) => g.seen.has('slipped') && [...g.seen].every((e) => ['bite', 'slipped', 'tired', 'again'].includes(e))));
+  check('idle hands land nothing and lose nothing', idle.every((g) => g.t === Infinity && !g.seen.has('missed')));
+  { const late = new Line(mulberry32(7)), took = []; for (let n = 0; n < 3; n++) { late.cast(); let t = 0; while (late.state === 'wait') late.update(1 / 30, 0, false); while (late.state === 'bite') { late.update(1 / 30, 0, false); t += 1 / 30; } took.push(t); }
+    check('every miss gives you longer', took[0] > 4 && took[1] > took[0] + 1 && took[2] > took[1] + 1, took.map((t) => t.toFixed(1)).join()); }
+
+  // The shore: real outlines cut up and put together again (tools/ship-coast).
+  for (const { id, name } of PLACES) {
+    const line = shoreLine(id), side = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); let cross = 0;
+    for (let i = 0; i < line.length - 1; i++) for (let j = i + 2; j < line.length - 1; j++) { const [p, q, r, s] = [line[i], line[i + 1], line[j], line[j + 1]]; if (side(p, q, r) !== side(p, q, s) && side(r, s, p) !== side(r, s, q)) cross++; }
+    check(`the shore of ${name} never crosses itself`, line.length > 40 && cross === 0, cross);
+    check(`${name} stays inside the land the helm keeps off`, line.every(([x, z]) => Math.abs(x) <= SHORE.half && z <= 4 && z >= -SHORE.deep), JSON.stringify(line.find(([x, z]) => Math.abs(x) > SHORE.half || z > 4 || z < -SHORE.deep)));
+  }
+  { const old = parseVoyage(JSON.stringify({ v: 1, night: 3, san: 70, register: 6, log: [{ night: 1, place: '石澳', note: 'x', dish: null, ok: true }, { night: 2, place: '馬灣', note: 'x', dish: null, ok: true }] }));
+    check('an old log reads with the new names', old?.log.map((l) => l.place).join() === PLACES.map((p) => p.name).join(), old?.log.map((l) => l.place).join()); }
 
   // Sailing: any wind, the crew get there alone.
   for (let w = 0; w < 6.28; w += 0.5) {

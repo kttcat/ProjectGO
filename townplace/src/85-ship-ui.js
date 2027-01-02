@@ -11,12 +11,12 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const _p = new THREE.Vector3();
 
 export class ShipUI {
-  // hooks: act, log, mute, peek (what the pages may read), sound, heard
+  // hooks: act, tap (the picture itself was touched), log, mute, peek (what the pages may read), sound, heard
   constructor(hooks) {
     document.head.append(Object.assign(el('style'), { textContent: CSS })); document.body.classList.add('ship');
     this.hooks = hooks; this.root = el('div'); this.root.id = 'ship'; document.body.append(this.root);
     this.input = { x: 0, y: 0, lookX: 0, lookY: 0, hold: false, lean: 0, used: 0 }; this.keys = new Set(); this.pins = []; this.touch = matchMedia('(pointer: coarse)').matches;
-    this.store = createStore({ show: false, place: '', goal: '', errand: null, san: 0, muted: false, home: './', touch: this.touch, action: null, sides: [], lean: false, sub: null, card: null, cover: null, page: null, air: null });
+    this.store = createStore({ show: false, place: '', goal: '', errand: null, san: 0, muted: false, home: './', touch: this.touch, action: null, sides: [], lean: null, keys: null, sub: null, card: null, cover: null, page: null, air: null });
     this.layers = []; this.cards = 0; this.hudB = 0; this.els = {};
     // handles for what is written by hand: the big button (its gauge), and where the top left panel ends
     const size = new ResizeObserver(() => { this.hudB = this.els.left?.getBoundingClientRect().bottom ?? 0; }), at = { main: (e) => { this.els.main = e; }, left: (e) => { size.disconnect(); this.els.left = e; if (e) size.observe(e); } };
@@ -32,7 +32,7 @@ export class ShipUI {
   get covered() { return !!this.store.get().page; } // a whole page: nothing behind it needs drawing
   listen() {
     const r = this.root, keys = this.keys, I = this.input; let move = null, look = null;
-    r.addEventListener('pointerdown', (e) => { if (e.target !== r && e.target.tagName !== 'CANVAS') return; if (e.pointerType === 'touch') { this.touch = true; this.store.set({ touch: true }); } I.used = performance.now();
+    r.addEventListener('pointerdown', (e) => { if (e.target !== r && e.target.tagName !== 'CANVAS') return; if (e.pointerType === 'touch') { this.touch = true; this.store.set({ touch: true }); } I.used = performance.now(); this.hooks.tap?.();
       if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.46 && e.clientY > innerHeight * 0.38 && !move) { move = { id: e.pointerId, x: e.clientX, y: e.clientY }; this.stick.hidden = false; this.stick.style.left = e.clientX + 'px'; this.stick.style.top = e.clientY + 'px'; } else if (!look) look = { id: e.pointerId, x: e.clientX, y: e.clientY };
       r.setPointerCapture?.(e.pointerId); });
     r.addEventListener('pointermove', (e) => {
@@ -48,7 +48,7 @@ export class ShipUI {
   }
   // one answer for stick, keys and arrows
   read() { const k = (...c) => c.some((x) => this.keys.has(x)) ? 1 : 0, I = this.input, x = I.x + k('KeyD') - k('KeyA'), y = I.y + k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'), turn = k('ArrowRight') - k('ArrowLeft'), o = { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)), turn, dx: I.lookX, dy: I.lookY, hold: I.hold || !!k('KeyE', 'Space', 'Enter'), lean: I.lean || Math.sign(k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft')) || (Math.abs(I.x) > 0.3 ? Math.sign(I.x) : 0) }; I.lookX = I.lookY = 0; return o; }
-  show(on) { this.store.set(on ? { show: true } : { show: false, lean: false }); }
+  show(on) { this.store.set(on ? { show: true } : { show: false, lean: null, keys: null }); }
   home(href) { this.store.set({ home: href }); }
   place(t) { this.store.set({ place: t }); }
   goal(t) { this.store.set({ goal: t }); }
@@ -58,7 +58,10 @@ export class ShipUI {
   action(label, hint = '') { const key = label + '|' + hint; if (this._act === key) return; this._act = key; this.store.set({ action: label ? { label, hint } : null }); }
   gauge(v, hot = false) { const s = this.els.main?.style; if (!s) return; s.setProperty('--go', v == null ? 0 : 1); if (v != null) { s.setProperty('--g', v.toFixed(3)); s.setProperty('--gc', hot ? '#ffb02e' : '#fffaf5'); } }
   side(list) { const key = list.map((b) => b.label).join('|'); if (this._side === key) return; this._side = key; this.store.set({ sides: list }); }
-  leanOn(on) { this.store.set({ lean: on }); }
+  // hot: the side worth pressing, -1 left, 1 right. Objects are only replaced when they change.
+  leanOn(on, hot = 0) { const now = on ? hot : null; if (this._lean === now) return; this._lean = now; this.store.set({ lean: on ? { hot } : null }); }
+  // which keys, or which drag, to show in the corner: walk, look, sail, bite, fight, reel or null
+  hint(kind, hot = 0) { const key = kind && kind + hot; if (this._keys === key) return; this._keys = key; this.store.set({ keys: kind ? { kind, hot } : null }); }
   note(t, sec = 3.4, who = null) { clearTimeout(this._nt); this.store.set({ sub: t ? { text: t, who } : null }); if (t) this._nt = setTimeout(() => this.store.set({ sub: null }), sec * 1000); }
   // The radio waits for a quiet moment, and lets it go if there is none.
   call(who, t, sec = 6, left = 12) { if (left <= 0) return; if (this.store.get().sub || this.veil) { setTimeout(() => this.call(who, t, sec, left - 1), 900); return; } this.note(t, sec, who); this.hooks.sound('talk', 3); }

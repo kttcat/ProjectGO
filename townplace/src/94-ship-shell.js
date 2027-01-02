@@ -60,10 +60,29 @@ export function mountShell(box, ui) {
     return h('div', { className: 's-act' }, sides.map((s) => h(B, { key: s.label, className: 's-side', onClick: s.run }, h('span', null, s.label, !touch && sub(s.key)))),
       h('button', { type: 'button', className: 'b main s-main', hidden: !action, ref: slot('main'), onPointerDown: down, onPointerUp: up, onPointerCancel: up, onClick: (e) => { if (e.detail === 0) hooks.act(); } }, h('i', { className: 'gauge', 'aria-hidden': true }), h('span', null, action?.label, sub(action?.hint || (!touch && 'E'))))); // detail 0: keyboard or assistive click
   }
-  function Lean() {
+  function Lean({ hot }) {
     const [on, set] = useState(0), press = (v) => (e) => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); set(v); ui.input.lean = v; }, off = (v) => () => { set(0); if (ui.input.lean === v) ui.input.lean = 0; };
     useEffect(() => () => { ui.input.lean = 0; }, []);
-    return h('div', { className: 's-lean' }, [['左', -1], ['右', 1]].map(([t, v]) => h(B, { key: t, className: on === v ? 'on' : '', 'aria-label': `往${t}頂`, onPointerDown: press(v), onPointerUp: off(v), onPointerCancel: off(v), onLostPointerCapture: off(v) }, v < 0 ? `◀ ${t}` : `${t} ▶`)));
+    return h('div', { className: 's-lean' }, [['左', -1], ['右', 1]].map(([t, v]) => h(B, { key: t, className: `${on === v ? 'on' : ''} ${hot === v ? 'hot' : ''}`, 'aria-label': `往${t}頂`, onPointerDown: press(v), onPointerUp: off(v), onPointerCancel: off(v), onLostPointerCapture: off(v) }, v < 0 ? `◀ ${t}` : `${t} ▶`)));
+  }
+  // Keys for a keyboard, a ghost of the stick for a thumb. Only a picture:
+  // it takes no presses, so a drag may start right on it.
+  const Cap = ({ k, hot }) => h('kbd', { className: hot ? 'hot' : undefined }, k);
+  const Row = ({ caps, children }) => h('div', { className: 'row' }, h('span', { className: 'caps' }, caps.map(([k, hot]) => h(Cap, { key: k, k, hot }))), h('span', null, children));
+  const Ghost = ({ at, children }) => h('div', { className: `ghost ${at}` }, h('i', null, h('b')), h('span', null, children));
+  function Keys({ kind, hot, touch }) {
+    const pad = (a, d) => h('div', { className: 'pad' }, [['W', 'w'], ['A', 'a', a], ['S', 's'], ['D', 'd', d]].map(([k, at, on]) => h('span', { key: k, style: { gridArea: at } }, h(Cap, { k, hot: on }))));
+    const body = touch ? {
+      walk: [h(Ghost, { key: 1, at: 'l' }, '拖曳走路')], look: /* one thing at a time on a small screen */ [h(Ghost, { key: 2, at: 'r' }, '拖曳看四周')], sail: [h(Ghost, { key: 1, at: 'l' }, '拖曳掌舵')],
+    }[kind] : {
+      walk: [h('div', { key: 1, className: 'row' }, pad(), h('span', null, '走路')), h(Row, { key: 2, caps: [['←'], ['→']] }, '或拖曳，看四周')],
+      look: [h(Row, { key: 1, caps: [['←'], ['→']] }, '或拖曳，看四周')],
+      sail: [h('div', { key: 1, className: 'row' }, pad(), h('span', { className: 'rows' }, h('span', null, 'A、D 掌舵'), h('span', null, 'W 快、S 慢')))],
+      bite: [h(Row, { key: 1, caps: [['E', true]] }, '提竿')],
+      fight: [h(Row, { key: 1, caps: [['A', hot < 0], ['D', hot > 0]] }, `往${hot < 0 ? '左' : '右'}頂`), h(Row, { key: 2, caps: [['E']] }, '按住也行')],
+      reel: [h(Row, { key: 1, caps: [['E', true]] }, '按住收線')],
+    }[kind];
+    return body ? h('div', { className: `s-keys ${touch ? 'touch' : 'f'}`, 'aria-hidden': true }, body) : null; // the words above say the same
   }
   const Sub = ({ sub: s }) => h('div', { role: 'status' }, s && (s.who ? h('div', { className: 'f s-sub who', key: s.text }, h(Pic, { id: s.who, kind: 'bust', tone: HUE[s.who] }), h('div', null, h('b', null, `${folk(s.who).name}，第六頻道`), h('span', { className: neat(s.text, 8) }, s.text))) : h('div', { className: `f s-sub ${neat(s.text, 12)}`, key: s.text }, s.text)));
 
@@ -75,6 +94,9 @@ export function mountShell(box, ui) {
       h('div', { className: `s-btns ${c.stack ? 'stack' : ''}` }, c.buttons.map((b, i) => h(B, { key: i, className: `${b.main ? 'main' : ''} ${b.color ? 'hue' : ''}`, disabled: !!b.disabled, onClick: () => c.close(b.value), onFocus: c.onFocus && (() => c.onFocus(b.value)), onPointerEnter: c.onFocus && (() => c.onFocus(b.value)) }, b.color && h('i', { style: { '--k': b.color } }), h('span', null, b.label, sub(b.sub)))))));
   }
 
+  // Required by the coast data (96), and true: nobody can sail to this shore.
+  const Credit = () => h('p', { className: 's-credit' }, '海岸與地名都是虛構的。岸線剪自 ', h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener noreferrer' }, '© OpenStreetMap contributors'));
+
   // --- first page ---
   const fresh = ({ night, heard }) => nextUp(night, heard);
   const Doors = [['radio', '無線電', ICON.radio, TONE.mint], ['crew', '船員', ICON.crew, TONE.sky], ['recipes', '食譜', ICON.book, TONE.butter]];
@@ -82,7 +104,7 @@ export function mountShell(box, ui) {
     const ref = useModal(false, true), k = fresh(hooks.peek());
     return h('main', { className: 's-cover', ref, tabIndex: -1 }, h('div', { className: 's-tab' }, c.corner, h('span', null, c.sub)),
       h('h1', { className: 's-title' }, h('small', null, c.small), c.title), h('div', { className: 's-dock' }, h('div', { className: 'f s-hail' }, h(Pic, { id: 'chum', kind: 'bust', tone: TONE.sky }), h('p', null, h('b', null, `${CHUM.name}，第六頻道`), k >= 0 ? `新的一段：「${EPISODES[k].title}」。` : c.text)),
-      h('div', { className: 's-go' }, c.buttons.map((b) => h(B, { key: b.value, className: b.main ? 'main' : '', onClick: () => c.close(b.value) }, h('span', null, b.label, sub(b.sub)))), Doors.map(([id, name, icon, tone]) => h(B, { key: id, tone, icon, onClick: () => ui.open(id) }, name)))));
+      h('div', { className: 's-go' }, c.buttons.map((b) => h(B, { key: b.value, className: b.main ? 'main' : '', onClick: () => c.close(b.value) }, h('span', null, b.label, sub(b.sub)))), Doors.map(([id, name, icon, tone]) => h(B, { key: id, tone, icon, onClick: () => ui.open(id) }, name))), h(Credit)));
   }
 
   // --- pages ---
@@ -98,7 +120,7 @@ export function mountShell(box, ui) {
       h(Cell, { area: 'radio', tone: TONE.mint, name: '無線電', note: k >= 0 ? '有新的一段' : '第六頻道', onClick: () => ui.open('radio') }, h(Pic, { id: 'chum', kind: 'full' })),
       h(Cell, { area: 'recipes', tone: TONE.butter, name: '食譜', note: `${Object.keys(cards).length}／${TOTAL} 道`, onClick: () => ui.open('recipes') }, h(Art, { svg: dishArt('bream', 'mawan.3'), className: 'art' })),
       h(Cell, { area: 'log', tone: TONE.lilac, name: '名冊', note: register ? `在冊${NUM[register - 1]}人` : '還沒登記', onClick: () => { ui.close(); hooks.log(); } }, h(Art, { svg: ICON.log, className: 'art' })),
-      h(B, { style: { gridArea: 'sound' }, icon: muted ? ICON.off : ICON.on, 'aria-pressed': !muted, onClick: () => ui.mute(hooks.mute()) }, muted ? '聲音關' : '聲音開'), h('a', { className: 'b', href: home, style: { gridArea: 'home' } }, h(Art, { svg: ICON.home }), '回村'))));
+      h(B, { style: { gridArea: 'sound' }, icon: muted ? ICON.off : ICON.on, 'aria-pressed': !muted, onClick: () => ui.mute(hooks.mute()) }, muted ? '聲音關' : '聲音開'), h('a', { className: 'b', href: home, style: { gridArea: 'home' } }, h(Art, { svg: ICON.home }), '回村')), h(Credit)));
   }
 
   const netPage = () => { const q = new URLSearchParams(location.search); q.delete('radio'); q.set('region', 'crew'); return location.pathname + '?' + q; }; // he has a page of his own (76)
@@ -142,7 +164,7 @@ export function mountShell(box, ui) {
     const s = use(), P = s.page && PAGES[s.page];
     // what is underneath cannot be reached, by finger, key or screen reader
     const top = s.air !== null ? 3 : s.card ? 2 : P ? 1 : 0, under = (level, key, ...kids) => h('div', { key, className: 's-level', inert: top > level }, ...kids);
-    return [under(0, 'game', s.show && h(Top, s), h('div', { hidden: !s.show }, h(Act, s)), s.show && s.lean && h(Lean), h(Sub, { sub: s.sub }), s.cover && h(Cover, { c: s.cover })), P && under(1, 'page', h(P, { key: s.page, ...s })), s.card && under(2, 'card', h(Card, { key: s.card.id, c: s.card })), s.air !== null && h(Air, { key: 'air', n: s.air })];
+    return [under(0, 'game', s.show && h(Top, s), h('div', { hidden: !s.show }, h(Act, s)), s.show && s.keys && h(Keys, { ...s.keys, touch: s.touch }), s.show && s.lean && h(Lean, s.lean), h(Sub, { sub: s.sub }), s.cover && h(Cover, { c: s.cover })), P && under(1, 'page', h(P, { key: s.page, ...s })), s.card && under(2, 'card', h(Card, { key: s.card.id, c: s.card })), s.air !== null && h(Air, { key: 'air', n: s.air })];
   }
   createRoot(box).render(h(App));
 }
