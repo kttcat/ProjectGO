@@ -92,7 +92,7 @@ export const SAN = {
 export const EYES = {
   astig: [0.07, 0.42], can: 0.2, // full calm, nothing left; each can on top
   axis: 0.38,                    // rad, the meridian that focuses short
-  veil: 0.5,                     // the faint filter, 0 = off
+  veil: 0.25,                    // the faint filter, 0 = off
 };
 
 export const CAMERA = {
