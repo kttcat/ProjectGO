@@ -97,14 +97,17 @@ h3{margin:14px 0 6px;font-family:var(--serif);font-style:italic;font-weight:500;
 }
 @media(max-height:620px) and (min-width:721px){.essay{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}}
 @media(prefers-reduced-motion:reduce){.plate.in>*,.hint{animation:none}}
-/* Live2D test area: kept from the previous entrance, restyled to the gallery */
-#live2d-toggle{position:fixed;right:16px;bottom:calc(16px + 228px);z-index:11;background:#fffefc;border:1px solid #c9bab0;color:#333033;font-family:"Jost",sans-serif;font-size:18px;padding:4px 8px;line-height:1;cursor:pointer}#live2d-box{position:fixed;right:16px;bottom:16px;width:180px;height:220px;border:1px solid #c9bab0;border-radius:0;background:#fffefc;cursor:pointer;overflow:hidden;touch-action:manipulation;z-index:10}
+/* Live2D test area: French gilded painting frame (Cadre doré) */
+#live2d-toggle{position:fixed;right:16px;bottom:calc(16px + 228px);z-index:11;background:#f7f1e6;border:1px solid #b89763;color:#3a2f24;font-family:var(--serif);font-size:18px;padding:4px 8px;line-height:1;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.28)}
+#live2d-box{position:fixed;right:16px;bottom:16px;width:180px;height:220px;border:5px solid #b89763;border-radius:0;background:radial-gradient(circle at 50% 35%,#fffdf9 0%,#f1e7d7 100%);outline:1px solid rgba(246,236,216,.75);outline-offset:-9px;box-shadow:inset 0 0 0 3px #efe4d0,inset 0 0 14px rgba(58,42,24,.32),0 12px 30px rgba(0,0,0,.45);cursor:pointer;overflow:hidden;touch-action:manipulation;z-index:10}
+#live2d-box::before,#live2d-box::after{content:"";position:absolute;inset:4px;border:1px solid rgba(184,151,99,.55);pointer-events:none;z-index:2}
+#live2d-box::after{inset:1px;border:1px double rgba(246,236,216,.65)}
 #live2d-canvas{display:none;width:100%;height:100%}
-#live2d-placeholder{display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:#9a8f8b;font-size:13px;text-align:center}
+#live2d-placeholder{display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:#7c6a58;font-family:var(--serif);font-size:13px;letter-spacing:.04em;text-align:center}
 #live2d-placeholder .ph-mini{display:none}
-#live2d-notice{position:fixed;right:16px;bottom:244px;width:180px;padding:6px;border:1px solid #e7ddd2;background:rgba(248,245,241,.92);color:#9a8f8b;font-size:9px;line-height:1.35;z-index:9}
-#live2d-bubble{position:fixed;right:16px;bottom:340px;max-width:180px;background:#fffefc;border:1px solid #c9bab0;padding:8px 12px;font-size:14px;color:#333033;z-index:10}
-@media(max-width:1031px){#live2d-toggle{right:8px;bottom:calc(104px + env(safe-area-inset-bottom))}#live2d-box{width:72px;height:88px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom))}#live2d-placeholder{font-size:11px}#live2d-placeholder .ph-full{display:none}#live2d-placeholder .ph-mini{display:block}#live2d-notice{right:8px;bottom:calc(104px + env(safe-area-inset-bottom));width:150px;font-size:8px}#live2d-bubble{right:8px;bottom:calc(196px + env(safe-area-inset-bottom));max-width:220px}}
+#live2d-notice{position:fixed;right:16px;bottom:244px;width:180px;padding:6px;border:1px solid #d4bfa0;background:rgba(248,244,236,.94);color:#7c6a58;font-size:9px;line-height:1.35;z-index:9}
+#live2d-bubble{position:fixed;right:16px;bottom:340px;max-width:180px;background:#fbf7ef;border:1px solid #b89763;padding:8px 12px;font-size:14px;color:#3a2f24;box-shadow:0 6px 18px rgba(0,0,0,.22);z-index:10}
+@media(max-width:1031px){#live2d-toggle{right:8px;bottom:calc(104px + env(safe-area-inset-bottom))}#live2d-box{width:72px;height:88px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));border-width:3px;outline-offset:-6px}#live2d-placeholder{font-size:11px}#live2d-placeholder .ph-full{display:none}#live2d-placeholder .ph-mini{display:block}#live2d-notice{right:8px;bottom:calc(104px + env(safe-area-inset-bottom));width:150px;font-size:8px}#live2d-bubble{right:8px;bottom:calc(196px + env(safe-area-inset-bottom));max-width:220px}}
 #live2d-box,#live2d-toggle,#live2d-notice,#live2d-bubble{z-index:20}#live2d-toggle{z-index:21}
 </style>
 </head>
