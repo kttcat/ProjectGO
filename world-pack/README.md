@@ -1,24 +1,33 @@
 # ProjectGO / Townplace — The Seed World-Pack（都市奇幻）
 
-> 狀態：The Seed 生態登記申請中（World-Pack #002 候選）。類型：都市奇幻。
-> 內容只取自公開 repo `kttcat/ProjectGO` 的 README，未使用任何未公開設計記錄。
+> 狀態：已登記為 The Seed 的 World-Pack #002（[登記 PR](https://github.com/waterdolphinkiller/the-seed/pull/3)，2026-12-15 合併）。類型：都市奇幻。
+> 內容只取自公開 repo `kttcat/ProjectGO`，未使用任何未公開設計記錄。
 
-**ProjectGO** 是可 fork 的城市底圖＋系統：一套能跑、能改的 3D 城市基礎，別人可以拿去做自己的城市。尖沙咀是第一個示範城市，證明管線跑得通，它不是產品本身。**Townplace** 是紙雕風、治療系、全年齡向的據點經營原型，定位是玩法規則驗證器。
+**ProjectGO** 是可 fork 的城市底圖＋系統：一套能跑、能改的 3D 城市基礎，別人可以拿去做自己的城市。尖沙咀是第一個示範城市，證明管線跑得通，它不是產品本身，目前也不在這個世界包裡。**Townplace** 是紙雕風、治療系、全年齡向的據點經營原型，定位是玩法規則驗證器。
 
 試玩（公開版）：
 
-- ProjectGO（尖沙咀）：https://kttcat.github.io/ProjectGO/tst/
+- ProjectGO（尖沙咀，不在本世界包內）：https://kttcat.github.io/ProjectGO/tst/
 - Townplace：https://kttcat.github.io/ProjectGO/townplace/
 
 ## 這個 world-pack 是什麼
 
 依 `waterdolphinkiller/the-seed` 的 `templates/world-pack.yaml` 與 `kernel/world-pack.schema.yaml`（2026-12-14 實查）把公開版 ProjectGO 對映成 Seed 相容格式：
 
-- `world-pack.yaml`：世界清單。拓撲 `archipelago`（Townplace 主島＋神道島，尖沙咀為示範城市區）、`combat_model: social_crafting`、`magic_system: none`、無懲罰性失敗。
+- `world-pack.yaml`：世界清單。拓撲 `archipelago`（Townplace 主島＋神道島）、`combat_model: social_crafting`、`magic_system: none`、無懲罰性失敗。
 - `zones/zone-01-townplace/`：元朗農村村落主島，魚塘、田野、村屋、祠堂，遠景望深圳灣。
-- `zones/zone-02-tst/`：尖沙咀示範城市，750 × 1200 公尺、460 棟真實建築。
 - `systems/settlement-seasons.md`：採集、建造、村民分工、季節循環、神社。
 - `npcs/npc-01-villager-persona.md`：村民人格卡範例（範例人物，非正史角色）。
+
+## 尖沙咀區已移出
+
+`zone-02-tst` 在 2027-01-02 移出，等實機驗收通過再放回。引擎會把任何含 `environment.yaml` 的資料夾當成一個區，所以沒有搬到 repo 的其他位置，只留在 git 歷史。放回時：
+
+```bash
+git checkout 51cdbe8 -- world-pack/zones/zone-02-tst
+```
+
+再把 `world-pack.yaml` 與鏡像的 `total_zones` 改回 2，並改寫該區 README 的開場引言，因為那一段會原樣送進模型。
 
 ## 驗證
 
@@ -35,4 +44,4 @@ python3 world-pack/scripts/validate_pack.py
 
 ## 待維護者確認
 
-貨幣名稱與 `conversion_profile: social_crafting_v1` 為 provisional，登記 PR 中請 the-seed 維護者確認接受自訂值或提案新增。
+`social_crafting_v1` 已收進 the-seed，上游仍標 `provisional`；貨幣名稱 `settlement_tokens` 也還沒定案。實際怎麼轉換見 [conversion-profile.md](./conversion-profile.md)。
