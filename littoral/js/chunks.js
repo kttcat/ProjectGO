@@ -5,7 +5,8 @@ import * as THREE from 'three/webgpu';
 import {
   abs, attribute, cameraPosition, color, exp, float, floor, fract, fwidth, max, mix, positionWorld, smoothstep, step, texture, uv, vec2, vec3,
 } from 'three/tsl';
-import { LOOK, ROAD, SITES, TIER, clamp, hash, smooth } from './config.js';
+import { LOOK, ROAD, SITES, TIER, hash, smooth } from './config.js';
+import { HILL, Terrain } from './foot.js';
 import { Mesher, roadFrame } from './geo.js';
 import { pearls } from './myth.js';
 import { SIGNS, signRect, signSheet } from './signs.js';
@@ -37,14 +38,8 @@ export class Chunks {
       const k = Math.floor(b[0] * route.step / ROAD.chunk);
       (this.byChunk.get(k) ?? this.byChunk.set(k, []).get(k)).push(b);
     }
-    // Buildings on the hill side flatten the slope; empty stretches climb.
-    const town = new Float32Array(route.n + 1);
-    for (const b of route.blds) {
-      const p = route.at(b[0] * route.step), u = -(b[1] - p.x) * p.fz + (b[2] - p.z) * p.fx;
-      if (u < 0) for (let j = -24; j <= 24; j++) { const q = b[0] + j; if (q >= 0 && q < route.n) town[q] = Math.min(1, town[q] + 0.35 * (1 - Math.abs(j) / 25)); }
-    }
-    this.level = level;
-    this.town = (s) => town[clamp(Math.round(s / route.step), 0, route.n - 1)];
+    this.level = level; this.terrain = new Terrain(route, level);
+    this.town = (s) => this.terrain.town(s);
     this.materials(noise, trees);
   }
 
@@ -166,15 +161,10 @@ export class Chunks {
     ribbon(hit, HALF + 0.12, -0.4, HALF + 0.12, 1.3, [0, 0, 0], 4);
 
     // Hill side.
-    const climb = (s, u) => (1 - this.town(s)) * this.level(s) * (u * 0.34 + 3 * Math.sin(s / 47) * smooth(10, 60, u));
-    const L = [HALF, 7.2, 12, 30, 80, 230];
-    for (let i = 0; i < L.length - 1; i++) {
-      const h = (j) => (s) => (j === 0 ? 0 : -0.06) + (L[j] > 7.3 ? climb(s, L[j] - 7.2) : 0);
-      ribbon(land, -L[i + 1], h(i + 1), -L[i], h(i), i === 0 ? C.earth : C.grass);
-    }
+    const { terrain } = this, climb = (s, u) => terrain.climb(s, u), L = HILL;
+    for (let i = 0; i < L.length - 1; i++) ribbon(land, -L[i + 1], (s) => terrain.slope(s, i + 1), -L[i], (s) => terrain.slope(s, i), i === 0 ? C.earth : C.grass);
     // Median, empty southbound side, then whatever is left before the water.
-    // Where the harbour is close it is drawn closer still, or the barrier hides it.
-    const shore = (s) => { const d = route.shore(s); return d < 150 ? 27 + Math.max(0, d - 27) * 0.2 : d; }, open = Math.min(...[0, 20, 40, 60, 80].map((d) => shore(s0 + d)));
+    const shore = (s) => terrain.shore(s), open = Math.min(...[0, 20, 40, 60, 80].map((d) => shore(s0 + d)));
     ribbon(land, HALF, 0, 7.3, 0, C.earth); ribbon(land, 7.3, 0, 18.8, 0, C.tar); ribbon(land, 18.8, 0, 26, -0.1, C.earth);
     ribbon(land, 26, -0.1, shore, -0.8, C.grass);
     if (open < 395) {
@@ -216,13 +206,14 @@ export class Chunks {
       for (const u of [-9.5, HALF + 1, 22]) for (const d of [-3, 3]) put(solid, b + d, u, 2.9, 1.2, 6.6, 1.2, C.kerb, 'td');
     }
 
-    // Buildings from OSM footprints.
-    for (const [i, x, z, w, d, h, ang] of this.byChunk.get(k) ?? []) {
-      const p = route.at(i * route.step), c = Math.cos(ang), n = Math.sin(ang), seed = hash(Math.round(x * 7), Math.round(z * 3));
-      const u = -(x - p.x) * p.fz + (z - p.z) * p.fx, base = u < 0 ? climb(i * route.step, Math.max(0, -u - 7)) * 0.9 : -0.5;
-      if (taken(i * route.step, u)) continue;
+    // Buildings from OSM footprints, standing on the lowest ground under them.
+    for (const b of this.byChunk.get(k) ?? []) {
+      const [i, x, z, w, d, h, ang] = b, p = route.at(i * route.step), c = Math.cos(ang), n = Math.sin(ang), seed = hash(Math.round(x * 7), Math.round(z * 3)), f = terrain.foot(b);
+      if (taken(i * route.step, f.u)) continue;
       // box() takes right x forward handed axes: right = width, forward = depth turned -90 degrees.
-      wall.box([x - A.x, p.y - A.y + base + h / 2 - 1, z - A.z], [w / 2 * c, 0, w / 2 * n], [0, h / 2 + 1, 0], [d / 2 * n, 0, -d / 2 * c], [seed, hash(i, Math.round(w * 9)), h > 6 ? 1 : 0.3], 'd');
+      const stand = (m, lo, hi, w2, d2, col, skip) => m.box([x - A.x, p.y - A.y + (lo + hi) / 2, z - A.z], [w2 * c, 0, w2 * n], [0, (hi - lo) / 2, 0], [d2 * n, 0, -d2 * c], col, skip);
+      stand(wall, f.bottom, f.top, w / 2, d / 2, [seed, hash(i, Math.round(w * 9)), h > 6 ? 1 : 0.3], 'd');
+      if (f.quay) stand(solid, f.quay.foot, f.quay.top, f.quay.w, f.quay.d, C.kerb, 'd');
     }
 
     // Trees: crossed cards, thick on the hill, thin by the water.
