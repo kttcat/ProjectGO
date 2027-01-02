@@ -5,6 +5,10 @@ import { ABOARD, CREW, NIGHT, POSTS, SPOT, deal, faced, lit, slide, FACTS, FISH,
 import { readFileSync } from 'node:fs';
 import { Errands, ME, PAIRS, RINGS, TAGS, pairOf, parseErrands } from '../src/88-ship-errand.js';
 import { CREW_NOTES, HEARD, LIMIT, REPO, WRITE_URL, fault, parseBottles, pickBottle } from '../src/89-ship-bottle.js';
+import { RECIPES, TASTE_WORD, TOTAL, cardOf } from '../src/91-ship-recipes.js';
+import { CALLS, CHUM, EPISODES, inReach, nextUp, parseHeard } from '../src/92-ship-radio.js';
+import { CSS, TONES, dishArt } from '../src/93-ship-skin.js';
+import { DISHES, dishKey } from '../src/81-ship-log.js';
 import { FORM_LABEL, LABEL, readForm, review, snapshot } from '../../tools/pull_bottles.mjs';
 
 export function testShip() {
@@ -111,8 +115,8 @@ export function testShip() {
     for (const half of [0.35, 0.8]) for (const d of [0.5, 1, 2, 4]) { const me = { x: 1, z: -2, yaw: 2.4, pitch: -0.05 }, p = (a) => [me.x + Math.sin(me.yaw + a) * d, me.z + Math.cos(me.yaw + a) * d]; check(`looking straight at somebody ${d} m away counts`, faced(me, ...p(0), half)); check('behind you does not', !faced(me, ...p(Math.PI), half) && !faced(me, ...p(half * 1.1), half)); }
     check('one lamp is not enough', !day.some(([x, z]) => NIGHT.every((p) => lit(x, z, p[0], p[1]))));
   }
-  testErrands(check); testBottles(check);
-  console.log(bad ? `ship, errands, bottles: ${bad} failed` : 'errands and bottles: rules OK');
+  testErrands(check); testBottles(check); testRecipes(check); testRadio(check); testSkin(check);
+  console.log(bad ? `ship, errands, bottles, recipes, radio: ${bad} failed` : 'errands, bottles, recipes and radio: rules OK');
   return bad;
 }
 
@@ -178,3 +182,43 @@ function testBottles(check) {
   check('an empty sea has the crew\'s own, marked as such', [1, 2, 3, 4, 5, 6].every((n) => pickBottle([], [], n).crew === true) && CREW_NOTES.every((c) => !c.n && CREW[c.who]) && HEARD.every(([i]) => CREW[i]));
 }
 if (process.argv[1]?.endsWith('test-ship.js')) process.exit(testShip() ? 1 : 0);
+
+// Recipes: every dish you can serve has one card, a card is only words, and no save is lost.
+function testRecipes(check) {
+  const cards = RECIPES.flatMap((r) => r.cards), rand = mulberry32(4);
+  check('45 cards, all different', TOTAL === 45 && cards.length === TOTAL && new Set(cards.map((c) => c.key)).size === TOTAL && new Set(cards.map((c) => c.name)).size === TOTAL);
+  for (const c of cards) check(`card ${c.key} is whole`, DISHES.get(c.key) === c.name && [c.how, c.tip, c.say, c.hint, c.from].every((t) => t && !/undefined|null/.test(t)) && CREW.some((p) => p.id === c.who) && /^<svg/.test(dishArt(c.fish, c.way)) && !/undefined/.test(dishArt(c.fish, c.way)));
+  for (let night = 1; night <= 2; night++) for (const f of FISH) for (const spot of [null, 0, 1, 2, 3]) { // cook all of it
+    const v = new Voyage(rand); v.night = night; v.caught(f); if (spot !== null) v.basket(spot); const name = v.dishName; v.serve(0.9); const key = dishKey(f.id, v.place.id, spot);
+    check(`serving ${name} writes its card`, v.day.fresh === key && cardOf(key)?.name === name && v.cards[key].taste === 'right' && v.cards[key].night === night);
+  }
+  { const v = new Voyage(rand), cook = (d) => { v.caught(FISH[0]); v.serve(d); return v.cards['grouper.plain']; }; const a = { ...cook(1.5) }, b = { ...cook(0.9) }, san = v.san; v.san = 50; const c = { ...cook(0.3) }, got = v.san - 50; v.night = 9; cook(0.9);
+    check('the card keeps the best time and the first night', a.taste === 'burnt' && b.taste === 'right' && c.taste === 'right' && v.cards['grouper.plain'].night === 1 && san > 0); check('a second time is not new', v.day.fresh === null);
+    const w = new Voyage(rand); w.san = 50; w.caught(FISH[0]); w.serve(0.3); check('a full book changes no number', w.san - 50 === got); }
+  check('every taste has a word', ['right', 'soft', 'brown', 'raw', 'burnt'].every((t) => TASTE_WORD[t]) && [0.3, 0.7, 0.9, 1.1, 1.4].every((d) => TASTE_WORD[tasteOf(d).id]));
+  const base = { ...new Voyage(rand).save(), log: [{ night: 1, place: '石澳', note: '齊', dish: '番茄石斑', ok: true }, { night: 2, place: '馬灣', note: '齊', dish: '沒有這道菜', ok: true }, { night: 3, place: '石澳', note: '齊', dish: '番茄石斑', ok: true }] }; delete base.cards;
+  const old = parseVoyage(JSON.stringify(base)); check('a save from before the book is copied in', Object.keys(old.cards).join() === 'grouper.sheko.0' && old.cards['grouper.sheko.0'].night === 1);
+  const dirty = parseVoyage(JSON.stringify({ ...base, cards: { 'squid.plain': { night: 2, taste: 'right' }, 'bream.plain': { night: -1 }, 'x.y': { night: 1 }, 'rabbit.plain': { night: 3, taste: '<b>' } } })); check('only known cards get in', Object.keys(dirty.cards).join() === 'squid.plain,rabbit.plain' && dirty.cards['rabbit.plain'].taste === null);
+  for (const junk of [3, 'x', [], null]) check('junk cards fall back to the log', Object.keys(parseVoyage(JSON.stringify({ ...base, cards: junk })).cards).length === 1);
+}
+
+// Radio: one story in order, and it must not give away the count.
+function testRadio(check) {
+  const ids = ['chum', ...CREW.map((p) => p.id)]; check('he is nobody on deck', !CREW.some((p) => p.id === CHUM.id) && CREW.length + 1 === ABOARD);
+  check('episodes open one after another', EPISODES[0].after === 0 && EPISODES.every((e, i) => i === 0 || e.after > EPISODES[i - 1].after));
+  for (const e of EPISODES) { check(`${e.title} is short`, e.lines.length >= 5 && e.lines.length <= 9); for (const [who, t] of e.lines) check(`${e.title}: a known voice, one breath`, ids.includes(who) && t.length > 1 && t.length <= 48, t); }
+  const early = [...EPISODES[0].lines.map((l) => l[1]), ...Object.values(CALLS)].join(''); check('night one is not spoiled', !/[五六5-6]個?人|沒算自己|少一個|多一個|自己不算/.test(early));
+  check('in reach', inReach(0, 1) && !inReach(1, 1) && inReach(1, 2) && inReach(4, 1, [4])); check('next up', nextUp(1) === 0 && nextUp(1, [0]) === -1 && nextUp(4, [0, 2]) === 1);
+  check('heard list survives rubbish', parseHeard('[0,0,2,99,-1,"1"]').join() === '0,2' && ['', null, '{}', '{'].every((r) => parseHeard(r).length === 0));
+}
+
+// Skin: big enough to press, ink readable on every colour, nothing for sale.
+function testSkin(check) {
+  const lum = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const con = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  for (const t of [...TONES, '#fffaf5', '#ec7f95', '#e7c36a', '#e6e0ea']) check(`ink on ${t}`, con('#17182b', t) >= 4.5, con('#17182b', t).toFixed(1));
+  for (const t of [...TONES, '#fffaf5']) check(`name colour on ${t}`, con('#8c2440', t) >= 4.5, con('#8c2440', t).toFixed(1));
+  check('grey on paper', con('#45445a', '#fffaf5') >= 4.5 && con('#45445a', '#e6e0ea') >= 4.5);
+  const small = [...CSS.matchAll(/font-size:(\d+)px/g)].map((m) => +m[1]).filter((n) => n < 14); check('no small print', small.length === 0, small.join());
+  const shell = ['91-ship-recipes', '92-ship-radio', '94-ship-shell'].map((f) => readFileSync(new URL(`../src/${f}.js`, import.meta.url), 'utf8')).join('').replace(/\/\/.*$/gm, ''); check('nothing to buy, draw or rank', !/抽卡|十連|保底|鑽石|儲值|購買|稀有|SSR|攻擊力|戰力|加成/.test(shell));
+}

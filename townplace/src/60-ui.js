@@ -418,6 +418,9 @@ export function setupConsole(ctx) {
     params.set('seed', String(seedLabel ?? seed)); // keep string-seed label
     location.href = location.pathname + '?' + params.toString();
   }
+  // The two doors in index.html are plain links; give them the seed too, so
+  // coming back finds the same village.
+  for (const a of document.querySelectorAll('#sea-doors a')) { const u = new URL(a.href); u.searchParams.set('seed', String(seedLabel ?? seed)); a.href = u.href; }
   const consoleButtons = new Map();
   function consoleButton(key, fn, parent) {
     let b = consoleButtons.get(key);

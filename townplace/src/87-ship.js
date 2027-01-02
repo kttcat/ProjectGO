@@ -1,7 +1,8 @@
 // 87-ship: the ocean line itself (?region=ship). Sail a leg, drop the
 // anchor off a village, live a day on deck, count heads at night.
 // The ship never lands. Rules are in 81, looks in 82-84, page in 85,
-// what the crew ask you to carry in 88, other players' letters in 89.
+// what the crew ask you to carry in 88, other players' letters in 89,
+// recipes in 91, the radio in 92, pages and portraits in 93-95.
 // Two detail levels: L0 under way, L2 at anchor; a brush wipe hides the
 // swap. The ship's village save is its own key; the village is untouched.
 import * as THREE from 'three';
@@ -18,6 +19,8 @@ import { PAIRS } from './88-ship-errand.js';
 import { CREW_SAVE_KEY, parseCrew } from './72-crew-net.js';
 import { netDress } from './74-crew-figure.js';
 import { HEARD, WRITE_URL, loadBottles, pickBottle } from './89-ship-bottle.js';
+import { CALLS, RADIO_KEY, nextUp, parseHeard } from './92-ship-radio.js';
+import { createPortraits } from './95-ship-portrait.js';
 
 const NUM = ['', '一', '二', '三', '四', '五', '六', '七', '八'], many = (n) => (n === 2 ? '兩' : NUM[n] || '零') + '個';
 const SHORE = LAND.off, LIFT = -M.WATER; // metres from rail to village; deck above sea
@@ -34,11 +37,14 @@ export function startShip(seed) {
   const gl = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }); // first: without WebGL the loader's own message must stay visible
   document.title = '在冊六人｜Townplace 海洋線';
   const snd = new ShipSound();
-  const ui = new ShipUI({ act: () => press(), log: () => book(), mute: () => snd.toggle() }); ui.mute(snd.muted);
-  const home = new URLSearchParams(location.search); for (const k of ['region', 'phase', 'night', 'tier', 'res', 'ring']) home.delete(k); ui.homeB.href = location.pathname + (home.size ? '?' + home : ''); ui.homeB.setAttribute('aria-label', '離開海洋線，回到紙雕村');
+  let heard = parseHeard(storageGet(RADIO_KEY));
+  const ui = new ShipUI({ act: () => press(), log: () => book(), mute: () => snd.toggle(), sound: (n, v) => snd.play(n, v),
+    peek: () => ({ night: V.night, register: V.register, cards: V.cards, ties: V.errand.ties, heard }), heard: (n) => { if (!heard.includes(n)) { heard = [...heard, n]; storageSet(heard, RADIO_KEY); } } }); ui.mute(snd.muted);
+  const home = new URLSearchParams(location.search); for (const k of ['region', 'phase', 'night', 'tier', 'res', 'ring', 'radio']) home.delete(k); ui.home(location.pathname + (home.size ? '?' + home : ''));
   gl.outputColorSpace = THREE.LinearSRGBColorSpace; ui.root.prepend(gl.domElement); gl.domElement.setAttribute('aria-label', '漁船「半日閒」');
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, 0.06, 1400); cam.rotation.order = 'YXZ';
-  const rig = createRig(brushTexture(tier === 'lite' ? 512 : 1024)), hours = new Hours(rig), page = new Page(gl, rig, tier === 'lite' ? 2 : 4);
+  const brush = brushTexture(tier === 'lite' ? 512 : 1024), rig = createRig(brush), hours = new Hours(rig), page = new Page(gl, rig, tier === 'lite' ? 2 : 4);
+  ui.pics = createPortraits(gl, brush, (id) => (id === 'net' ? worn : null)); ui.mount();
   const paint = paintMaterial(rig), ink = inkMaterial(rig), melt = paintMaterial(rig, { melt: true }), tint = paintMaterial(rig, { tint: true });
   const put = (made, parent = scene, mat = paint) => { const g = new THREE.Group(); g.add(new THREE.Mesh(made.paint, mat), new THREE.Mesh(made.ink, ink)); parent.add(g); return g; };
   const sky = createSky(rig, hours), sea = createSea(rig, hours, tier !== 'lite'), fx = new Effects(rig); scene.add(sky, sea, fx.mesh);
@@ -96,15 +102,19 @@ export function startShip(seed) {
   // --- title ---
   async function title() {
     S.phase = 'title'; level(0); hours.to('day', 1); ui.show(false); hull.v = 6;
-    const pick = await ui.cover({ corner: 'kttc.', sub: '海洋線 第一號', title: '在冊六人', small: 'Six on the Register', text: saved ? `第 ${V.night} 夜，往${V.place.name}。名冊上六個人。` : '船不靠岸。白天釣魚、做飯、替人送湯帶話，晚上提燈數人頭。',
-      buttons: saved ? [{ label: '接著走', sub: `第 ${V.night} 夜`, value: 'go', main: true }, { label: '從第一夜', sub: '舊名冊會蓋掉', value: 'new' }] : [{ label: '出海', value: 'go', main: true }] });
-    snd.wake(); if (pick === 'new') { V = new Voyage(rand); storageSet(V.save(), SHIP_SAVE_KEY); hoist(); } sail();
+    const asked = ui.cover({ corner: 'kttc.', sub: '海洋線 第一號', title: '在冊六人', small: 'Six on the Register', text: saved ? `船在等你。今天往${V.place.name}。` : '船不靠岸。白天釣魚、做飯，晚上提燈數人頭。',
+      buttons: saved ? [{ label: '接著走', sub: `第 ${V.night} 夜，往${V.place.name}`, value: 'go', main: true }, { label: '重來', sub: '從第一夜', value: 'new' }] : [{ label: '出海', value: 'go', main: true }] });
+    if (q.has('radio')) { q.delete('radio'); ui.open('radio'); } // ?radio=1, the second door on the front page
+    const pick = await asked; snd.wake(); if (pick === 'new') {
+      if (!await ui.card({ title: '從第一夜重來？', mid: true, text: ['名冊和打過的結會清掉。食譜和聽過的無線電會留著。'], buttons: [{ label: '先不要', value: false, main: true }, { label: '重來', value: true }], cancel: false })) return title();
+      const { cards } = V; V = new Voyage(rand); V.cards = cards; storageSet(V.save(), SHIP_SAVE_KEY); hoist(); } sail();
   }
 
   // --- under way ---
   function sail() {
     S.phase = 'sail'; S.clock = 0; S.mode = 'sail'; S.orbit = 0; S.tilt = 0.2; S.idle = 9; S.signed = V.register > 0; S.turned = 0; Object.assign(hull, { x: 0, z: 0, h: 0, v: 5, rudder: 0, sail: 1 }); goal.set(rand() * 60 - 30, 0, TUNE.leg_m); level(0); ui.show(true); ui.san(V.san);
     far('helm', V.night === 1 ? '錨起了。舵你要就拿去，不拿我來。' : '錨起了。下一個地方，也不上岸。', 4); S.meet = V.register ? 9e9 : 95;
+    if (V.night === 1) ui.call('chum', CALLS.sail, 5); else if (nextUp(V.night, heard) >= 0) ui.call('chum', CALLS.more, 5);
   }
   const farAt = { stove: [1, 2.2, -1.2], helm: [0.1, 2.6, -6.5], net: [1.2, 2, 4.2], lamp: [-0.8, 2.1, 0.6], mute: [2, 2.3, 1.7] };
   function far(id, text, sec) { const i = CREW.findIndex((c) => c.id === id); ui.say('far', CREW[i].name, text, at(...farAt[id]), sec); snd.play('talk', i * 0.6); }
@@ -116,7 +126,7 @@ export function startShip(seed) {
     if (S.phase === 'sign' || S.hail) cloth = 0.12; hull.update(dt, wind, helm, cloth);
     if (hull.z > S.meet && !S.hail) customs();
     if (off < 34 && !S.busy && S.phase === 'sail') arrive();
-    ui.goal(S.hail ? '關船靠過來了。' : V.night === 1 && S.clock < 14 ? (ui.touch ? '左下拖曳掌舵。不動手，老舵會開。' : 'A、D 掌舵。不動手，老舵會開。') : `離下錨的地方 ${Math.max(10, Math.round(off / 10) * 10)} 公尺`);
+    ui.goal(S.hail ? '關船靠過來了。' : V.night === 1 && S.clock < 14 ? (ui.touch ? '左下拖曳掌舵。不動手，老舵會開。' : 'A、D 掌舵。不動手，老舵會開。') : `離下錨處 ${Math.max(10, Math.round(off / 10) * 10)} 公尺`);
     ui.action(V.night > 1 && !S.hail && S.clock > 3 ? '睡到下錨' : null);
   }
   async function customs() {
@@ -131,7 +141,7 @@ export function startShip(seed) {
   // --- at anchor, by day ---
   async function arrive() {
     await wipe(() => { S.phase = 'day'; S.clock = 0; S.mode = 'walk'; S.called = null; level(2); crew.forEach((c) => { c.on = true; c.p.group.visible = true; stand(c, POSTS[c.i], DAY[c.i]); }); Object.assign(me, { x: -1.45, z: -0.95, yaw: -1.35, pitch: 0.02, eye: 1.5 }); S.lit = [0, 0, 0, 0]; S.fishEnd = 0; S.bottle = 'none'; S.hush = false; });
-    fx.splash(...shipToWorld(-2, M.WATER, 7).toArray(), 2.4); snd.play('splash'); ui.shout('噗通', 0.7, 0.55, '#8fd6d6'); ui.note(`${V.place.name}。${V.place.line}`, 5.5);
+    fx.splash(...shipToWorld(-2, M.WATER, 7).toArray(), 2.4); snd.play('splash'); ui.shout('噗通', 0.7, 0.55, '#8fd6d6'); ui.note(`${V.place.name}。${V.place.line}`, 5.5); if (V.night === 1) ui.call('chum', CALLS.day, 7);
   }
   const TO = { fish: '釣竿', stove: '灶', call: '喊話筒', bell: '鐘', table: '桌' };
   function wants() { // the next thing worth doing, never a must
@@ -229,7 +239,7 @@ export function startShip(seed) {
     ui.goal(`${C.name}。金黃就起鍋。`); ui.action('起鍋'); ui.side([]); if (d > 1.6) dishUp();
   }
   async function dishUp() {
-    const C = S.cook, taste = tasteOf(C.d); if (!C) return; S.mode = 'wait'; snd.fry = 0; fx.drop(S.fire); snd.play('bowl'); ui.shout(taste.q >= 1 ? '香' : taste.q > 0.3 ? '好了' : taste.id === 'raw' ? '生' : '焦', 0.55, 0.4, taste.q >= 0.6 ? '#ffd25a' : '#9fb0b4'); V.serve(C.d); ui.san(V.san); S.cook = null; meat.visible = false; ui.note(`${C.name}。${taste.text}。`, 2.6); ui.action(null); await wait(1.5); meal();
+    const C = S.cook, taste = tasteOf(C.d); if (!C) return; S.mode = 'wait'; snd.fry = 0; fx.drop(S.fire); snd.play('bowl'); ui.shout(taste.q >= 1 ? '香' : taste.q > 0.3 ? '好了' : taste.id === 'raw' ? '生' : '焦', 0.55, 0.4, taste.q >= 0.6 ? '#ffd25a' : '#9fb0b4'); V.serve(C.d); ui.san(V.san); S.cook = null; meat.visible = false; ui.note(`${C.name}。${taste.text}。${V.day.fresh ? '食譜多了一頁。' : ''}`, V.day.fresh ? 3.6 : 2.6); ui.action(null); await wait(1.5); meal();
   }
   async function meal() {
     await wipe(() => { S.phase = 'eat'; S.mode = 'eat'; ui.clearPins(); crew.forEach((c, i) => stand(c, SEATS[i], 'eat')); Object.assign(me, { x: SPOT.eat[0], z: SPOT.eat[1], yaw: 0.02, pitch: -0.2, eye: 1.04 }); meat.visible = true; meat.position.set(-0.92, 0.6, 3.02); S.lit = V.day.spot === null ? S.lit : S.lit; }); ui.goal('開飯。'); ui.action(null); ui.side([]); let skip = false; ui.side([{ label: '先吃完', key: 'Q', run: () => { skip = true; } }]);
@@ -246,16 +256,16 @@ export function startShip(seed) {
       crew.forEach((c, i) => { c.on = V.present[i]; c.p.group.visible = c.on; stand(c, posts[i], nightPose(i, posts[i])); }); if (guest) { L2.remove(guest.p.group); guest = null; } melt.uniforms.uMelt.value = 0;
       if (extra) { const p = body(CREW[plan.who].id, melt, null); L2.add(p.group); guest = { i: plan.who, p, guest: true, on: true, look: 0, k: 9 }; stand(guest, extra, 'stand'); } moored.visible = plan.kind !== 'ashore'; lamp.visible = true; Object.assign(me, { x: -0.55, z: 1.95, yaw: 0.15, pitch: -0.05, eye: 1.5 });
     });
-    ui.san(V.san); ui.note(V.night === 1 ? `名冊上${many(V.register)}人。提燈，走近，照到臉才算。` : `第 ${V.night} 夜。點名。`, 4.6);
+    ui.san(V.san); ui.note(V.night === 1 ? `名冊上${many(V.register)}人。提燈，走近，照到臉才算。` : `第 ${V.night} 夜。點名。`, 4.6); if (V.night === 1) ui.call('chum', CALLS.night, 6);
   }
   function see(dt) { // count by light: near, in frame, nothing in between
     const half = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect);
     for (const c of guest ? [...crew, guest] : crew) { if (!c.on || c.count) continue; const ok = lit(me.x, me.z, c.x, c.z) && faced(me, c.x, c.z, half);
-      c.seen = ok ? c.seen + dt : Math.max(0, c.seen - dt); if (c.seen < 0.5) continue; c.count = ++S.counted; c.look = 3; const n = c.count; snd.play('count', n); if (CREW[c.i].id === 'mute' && !c.guest) snd.play('knock'); ui.pin('s-num', head(c.p), { text: NUM[n], key: 'n' + n }); ui.say('r' + n, CREW[c.i].name, CREW[c.i].reply, (v) => head(c.p)(v).add(V3(0, 0.12, 0)), 2); }
+      c.seen = ok ? c.seen + dt : Math.max(0, c.seen - dt); if (c.seen < 0.5) continue; c.count = ++S.counted; c.look = 3; const n = c.count; snd.play('count', n); if (CREW[c.i].id === 'mute' && !c.guest) snd.play('knock'); ui.pin('s-num', head(c.p), { text: NUM[n], key: 'n' + n }); ui.say('r' + n, CREW[c.i].name, CREW[c.i].reply, (v) => head(c.p)(v).add(V3(0, 0.26, 0)), 2); }
   }
   async function ask(c) {
     c.look = 9; const key = await ui.card({ title: `問${CREW[c.i].name}`, text: [`燈油還夠問 ${V.asks} 句。白天發生的事，在場的人才答得對。`], stack: true, buttons: [...Object.entries(FACTS).map(([k, f]) => ({ label: f.q, value: k })), { label: '不問了', value: null }], cancel: null }); if (!key) return;
-    const t = V.ask(c.i, key, !!c.guest); ui.say('c' + c.i + !!c.guest, CREW[c.i].name, t, (v) => head(c.p)(v).add(V3(0, 0.12, 0)), 5); snd.play('talk', c.i * 0.6);
+    const t = V.ask(c.i, key, !!c.guest); ui.say('c' + c.i + !!c.guest, CREW[c.i].name, t, (v) => head(c.p)(v).add(V3(0, 0.26, 0)), 5); snd.play('talk', c.i * 0.6);
   }
   async function write() {
     if (S.busy || ui.veil || S.end) return; if (S.counted < 3) { ui.note(`你才數到${many(S.counted)}。再走一圈。`, 2.4); return; }
@@ -276,7 +286,7 @@ export function startShip(seed) {
   async function book() {
     if (S.busy || ui.veil) return; const ul = make('ul', 's-log'); for (const e of [...V.log].reverse().slice(0, 12)) { const li = make('li', e.ok ? '' : 'no'); li.append(make('b', '', `第 ${e.night} 夜，${e.place}：${e.note}`), e.dish ?? '沒開飯'); ul.append(li); } if (!V.log.length) ul.append(make('li', '', '還沒有寫過。'));
     const E = V.errand, all = E.tied === PAIRS.length, box = make('div'); box.append(knots(CREW.map((c) => c.name), PAIRS, E.ties, all ? '你' : null, `打了 ${E.tied} 個結，共 ${PAIRS.length} 個`), make('p', 'fine', all ? '十條線，中間那個人是你。' : `替人送到一次，兩個人之間就打一個結。現在 ${E.tied}／${PAIRS.length}。`), ul);
-    const r = await ui.card({ title: `名冊：在冊${V.register ? NUM[V.register] : '未登記'}${V.register ? '人' : ''}`, mid: true, text: [`今天：${V.day.fish ? '釣到' + V.day.fish.name : '沒釣到魚'}，${V.day.dish ? '吃' + V.day.dish : '還沒開飯'}。`, ui.touch ? '·左下拖曳走路，右邊拖曳看四周，紅色按鈕做事。' : '·WASD 走路，拖曳或左右鍵看四周，E 做事，Q 次要，M 靜音，L 名冊。'], body: box, buttons: [{ label: '闔上', value: 0, main: true }, { label: '看網仔', value: 2 }, { label: '複製診斷', value: 1 }], cancel: 0 }); if (r === 2) { const p = new URLSearchParams(location.search); p.set('region', 'crew'); location.search = p; return; } if (r === 1) { const d = await copyDiagnostics(); ui.note(d.ok ? '診斷已複製。' : '這個瀏覽器不讓複製。', 2.4); }
+    const r = await ui.card({ title: `名冊：在冊${V.register ? NUM[V.register] : '未登記'}${V.register ? '人' : ''}`, mid: true, text: [`今天：${V.day.fish ? '釣到' + V.day.fish.name : '沒釣到魚'}，${V.day.dish ? '吃' + V.day.dish : '還沒開飯'}。`, ui.touch ? '·左下拖曳走路，右邊拖曳看四周，紅色按鈕做事。' : '·WASD 走路，拖曳或左右鍵看四周，E 做事，Q 次要，M 靜音，L 名冊。'], body: box, buttons: [{ label: '闔上', value: 0, main: true }, { label: '看網仔', value: 2 }, { label: '複製診斷', value: 1 }], cancel: 0 }); if (r === 2) { const p = new URLSearchParams(location.search); p.delete('radio'); p.set('region', 'crew'); location.search = p; return; } if (r === 1) { const d = await copyDiagnostics(); ui.note(d.ok ? '診斷已複製。' : '這個瀏覽器不讓複製。', 2.4); }
   }
 
   // --- walking ---
@@ -339,7 +349,7 @@ export function startShip(seed) {
   }
   let dead = false; function frame(now) {
     if (dead) return; requestAnimationFrame(frame); const dt = clamp((now - last) / 1000, 0, 0.25); last = now; noteFrame(now); for (let left = dt; left > 0; left -= 0.05) tick(Math.min(0.05, left)); // a slow phone drops frames, not time
-    page.draw(scene, cam); S.calls = page.calls; S.tris = page.tris; if (++frames === 1) markMilestone('firstFrame');
+    if (!ui.covered || !frames) page.draw(scene, cam); ui.pics.work(); S.calls = page.calls; S.tris = page.tris; if (++frames === 1) markMilestone('firstFrame');
     if (!document.hidden && now > 8000) { slow = slow * 0.97 + (dt > 0.03 ? 0.03 : 0); if (slow > 0.72 && S.ease < 2) { S.ease++; slow = 0; size(); } }
   }
   gl.info.autoReset = true; setDiagProviders({ quality: () => `ship-${tier}-${S.ease}`, render: () => ({ calls: S.calls, triangles: S.tris }) });
