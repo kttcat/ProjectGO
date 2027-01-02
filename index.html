@@ -50,10 +50,14 @@ a{color:inherit}
 .top-r{display:flex;gap:18px;align-items:center;font-size:11px;letter-spacing:.2em;text-transform:uppercase}
 .top-r a{text-decoration:none;color:var(--ink2);border-bottom:1px solid transparent;transition:color .2s,border-color .2s}
 .top-r a:hover{color:var(--ink);border-color:var(--ink)}
-.count{font-variant-numeric:tabular-nums;color:var(--ink2)}.count b{color:var(--ink);font-weight:500}
-main{position:fixed;left:calc(var(--pad) + 8px);bottom:calc(var(--pad) + 76px + env(safe-area-inset-bottom));z-index:4;width:min(440px,calc(100vw - 2*var(--pad) - 16px))}
-.plate{padding:22px 24px 22px;background:rgba(12,12,18,.34);-webkit-backdrop-filter:blur(14px) saturate(1.1);backdrop-filter:blur(14px) saturate(1.1);border:1px solid var(--line);text-shadow:0 1px 14px rgba(0,0,0,.25)}
-html[data-room="1"] .plate{background:rgba(44,24,46,.78)}
+.count{font-variant-numeric:tabular-nums;color:var(--ink2)}.count b{color:var(--ink);font-weight:500}.count .roll{display:inline-grid;overflow:hidden;vertical-align:bottom}.roll span{grid-area:1/1}
+main{position:fixed;left:calc(var(--pad) + 8px);bottom:calc(var(--pad) + 76px + env(safe-area-inset-bottom));z-index:4;width:min(440px,calc(100vw - 2*var(--pad) - 16px));display:grid;grid-template-columns:minmax(0,1fr);align-items:end}
+/* The glass is one shared pane behind all four labels, so it can travel (gallery/motion.js). */
+#pane{position:absolute;inset:0;background:rgba(12,12,18,.34);-webkit-backdrop-filter:blur(14px) saturate(1.1);backdrop-filter:blur(14px) saturate(1.1);border:1px solid var(--line);pointer-events:none}
+html[data-room="1"] #pane{background:rgba(44,24,46,.78)}
+.plate{grid-area:1/1;position:relative;padding:22px 24px 22px;border:1px solid transparent;text-shadow:0 1px 14px rgba(0,0,0,.25)}
+.ln{display:block}
+.plate.wipe .essay{-webkit-mask-image:linear-gradient(#000 calc(var(--l,0px) - 1.85em),transparent var(--l,0px));mask-image:linear-gradient(#000 calc(var(--l,0px) - 1.85em),transparent var(--l,0px))}
 .plate.in>*{animation:rise .9s cubic-bezier(.2,.7,.2,1) both}
 .plate.in>*:nth-child(2){animation-delay:.06s}.plate.in>*:nth-child(3){animation-delay:.12s}.plate.in>*:nth-child(4){animation-delay:.18s}.plate.in>*:nth-child(5){animation-delay:.24s}.plate.in>*:nth-child(6){animation-delay:.3s}.plate.in>*:nth-child(7){animation-delay:.36s}
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
@@ -126,9 +130,10 @@ h3{margin:14px 0 6px;font-family:var(--serif);font-style:italic;font-weight:500;
 </header>
 
 <main id="gallery" aria-roledescription="carousel" aria-label="ProjectGO 四個世界">
+  <div id="pane" aria-hidden="true"></div>
   <article class="plate" data-i="0" aria-roledescription="slide" aria-label="1 / 4">
     <p class="no">I<span>Salle de la ville</span></p>
-    <h2>尖沙咀<small>Tsim Sha Tsui · 城市節律</small></h2>
+    <h2><span class="ln">尖沙咀</span><small>Tsim Sha Tsui · 城市節律</small></h2>
     <p class="medium">WebGL，程序生成夜景 · 真實城市底圖 Demo <em class="tag">門面</em></p>
     <h3>Rhythmanalysis 節奏分析</h3>
     <p class="essay">城市不是一張靜止的地圖，是疊在一起的節奏：窗燈一格一格亮、車流一條一條走、海面把整排天際線重播一次。這一室只畫節奏，不畫細節；真正的 460 棟建築在門後，用香港 3D 地圖資料搭成，可步行、開車、飛行。</p>
@@ -138,7 +143,7 @@ h3{margin:14px 0 6px;font-family:var(--serif);font-style:italic;font-weight:500;
 
   <article class="plate" data-i="1" aria-roledescription="slide" aria-label="2 / 4" hidden>
     <p class="no">II<span>Salle de la route</span></p>
-    <h2>岸川<small>Littoral · 夢核公路</small></h2>
+    <h2><span class="ln">岸川</span><small>Littoral · 夢核公路</small></h2>
     <p class="medium">WebGL，低解析度渲染 · A Mari Usque Ad Mare <em class="tag">開發中</em></p>
     <h3>Non-lieu 非地方</h3>
     <p class="essay">公路是最標準的「非地方」：人只是路過，身分暫時懸空。夢核把這種懸空染成粉色，熟悉又不對勁，像一段沒發生過的童年夏天。燈柱永遠迎面而來，紅 Van 永遠在前面，田裡那道門開著，沒人說要不要走進去。</p>
@@ -148,7 +153,7 @@ h3{margin:14px 0 6px;font-family:var(--serif);font-style:italic;font-weight:500;
 
   <article class="plate" data-i="2" aria-roledescription="slide" aria-label="3 / 4" hidden>
     <p class="no">III<span>Salle des courants</span></p>
-    <h2>Townplace<small>紙雕群島 · 大海洋流</small></h2>
+    <h2><span class="ln">Townplace</span><small>紙雕群島 · 大海洋流</small></h2>
     <p class="medium">WebGL，GPU 洋流粒子 · the-seed 示範世界 <em class="tag">開發中</em></p>
     <h3>Pensée archipélique 群島思維</h3>
     <p class="essay">一座島不是孤立的點，是一個開口。洋流把紙雕小島接起來，光沿著線來回跑：沒有中心，只有關係。Townplace 是 the-seed 的示範世界與連結場，在這裡採糧、採木、建造，也在這裡相遇；它不是賣的產品。</p>
@@ -158,7 +163,7 @@ h3{margin:14px 0 6px;font-family:var(--serif);font-style:italic;font-weight:500;
 
   <article class="plate" data-i="3" aria-roledescription="slide" aria-label="4 / 4" hidden>
     <p class="no">IV<span>Salle du ciel</span></p>
-    <h2>第 7 層 F007<small>SAO 100 Floors · 天空城堡</small></h2>
+    <h2><span class="ln">第 7 層 F007</span><small>SAO 100 Floors · 天空城堡</small></h2>
     <p class="medium">WebGL，法式庭園與浮島 · 開源共創樓層 <em class="tag">門面</em></p>
     <h3>La règle des partis 賭注的幾何</h3>
     <p class="essay">1654 年，帕斯卡與費馬用幾封信解決一個被中斷的賭局該怎麼分錢，機率從此把目光放在「還沒發生的局」上。天空城堡的每一條中軸線都對稱，只有未來不對稱。這一層的規則相同：賠率即情報，靠判讀下一步，不靠運氣。</p>
@@ -195,5 +200,8 @@ new MutationObserver(()=>{if(!open)bub.style.setProperty('display','none','impor
 </script>
 <script src="gallery/nav.js"></script>
 <script type="module" src="gallery/gallery.js"></script>
+<!-- After the canvas on purpose: motion is optional, the gallery is not. GSAP is not MIT, see docs/ASSETS.md. -->
+<script defer src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/gsap.min.js" integrity="sha384-3vCAhD+a3BOliP3QqjQINn6ZWiZxoqu0WFxX5ZQZgqekDZuSb1mJBrrLMmu94H8f" crossorigin="anonymous"></script>
+<script defer src="gallery/motion.js"></script>
 </body>
 </html>
