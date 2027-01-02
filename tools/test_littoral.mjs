@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Littoral V0.2: road data, handling, and the whole drive at dream pace.
+// Littoral V0.3: road data, handling, the whole drive at dream pace, and
+// what the minutes at the camp are worth.
 //   node tools/test_littoral.mjs                 road + tuning table
 //   node tools/test_littoral.mjs --rapier <dir>  also drives the real van,
 //     on a flat pad and then down all 10.4 km with the autopilot;
@@ -12,9 +13,10 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const here = new URL('../littoral/', import.meta.url);
-const { CALL, DRIVE, LOOK, PACE, ROAD, SCRAPE, SITES, TASK } = await import(new URL('js/config.js', here));
+const { CALL, CAMP, DRIVE, LOOK, PACE, ROAD, SAN, SCRAPE, SITES, TASK } = await import(new URL('js/config.js', here));
 const { Route, dreamAt } = await import(new URL('js/route.js', here));
 const { autopilot, carry, stretchAt } = await import(new URL('js/pace.js', here));
+const { ACTS, Life } = await import(new URL('js/life.js', here));
 const { parse } = await import(new URL('js/dreamsound.js', here));
 let bad = 0;
 const check = (name, ok, got) => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}  ${got}`); };
@@ -45,10 +47,30 @@ within('stretch on open road', stretchAt(5700), PACE.stretch[1] - 0.01, PACE.str
 within('stretch at the carousel', stretchAt(4335), PACE.stretch[0] - 0.01, PACE.stretch[0] + 0.01, ' x');
 check('no stretch when parked', stretchAt(5700, 0) === 1, stretchAt(5700, 0));
 check('ring opens 200 m ahead', TASK.warn === 200 && TASK.count === TASK.cols * TASK.rows, `${TASK.warn} m, ${TASK.count} pieces`);
-check('events stay on the road', [CALL.at, ...SCRAPE.map((v) => v[0]), TASK.first + TASK.count * TASK.gap, ...Object.values(SITES).map((v) => v[1])].every((s) => s < 10330), '');
+check('events stay on the road', [CALL.at, ...SCRAPE.map((v) => v[0]), TASK.first + TASK.count * TASK.gap, ...Object.entries(SITES).filter(([k]) => k !== 'camp').map(([, v]) => v[1])].every((s) => s < 10330), '');
 const spoken = [...readFileSync(new URL('js/events.js', here), 'utf8').matchAll(/'([a-z]+[1-6][^']*)'/g)].map((m) => m[1]);
 let syllables = 0; try { for (const l of spoken) syllables += parse(l).filter((v) => !v.rest).length; } catch (e) { console.log(e.message); syllables = -1; }
-check('every radio and phone line can be spoken', spoken.length === 10 && syllables > 0, `${spoken.length} lines, ${syllables} syllables`);
+check('every radio and phone line can be spoken', spoken.length === 13 && syllables > 0, `${spoken.length} lines, ${syllables} syllables`);
+
+// Camp life, played by hand. Walking costs real time, so every step does too.
+const night = (san, plan, walk = 3.5) => {
+  const l = new Life(), log = []; l.san = san; l.arrive();
+  const pass = (t) => { for (let i = 0; i < t * 30 && !l.over; i++) { const d = l.update(1 / 30); if (d) log.push(d); } };
+  for (const id of plan) { pass(walk); if (l.begin(id) && !ACTS[id].rest) pass(ACTS[id].t + 0.1); }
+  return { l, log, pass };
+};
+const road0 = (caught, answered, hits) => { const l = new Life(); for (let s = 0; s < 10316; s += 5) l.drive(5, dreamAt(s)); for (let i = 0; i < caught; i++) l.piece(); for (let i = 0; i < hits; i++) l.hit(); l.phone(answered); return l.san; };
+const tidy = road0(24, true, 0), rough = road0(8, false, 4);
+within('SAN after a clean drive', tidy, 30, 60); within('SAN after a rough one', rough, SAN.floor, 20);
+const PLAN = ['lamp', 'awning', 'laundry', 'table', 'cook', 'eat', 'stand', 'sit'];
+const good = night(tidy, PLAN); good.pass(200); within('a night well spent', good.l.san, 75, 97);
+const idle = night(tidy, []); idle.pass(200); check('standing about mends nothing', idle.l.san === tidy && idle.l.over === 'road', idle.l.san.toFixed(1));
+const lazy = night(tidy, ['bench']); lazy.pass(200); check('a bare bench is worth less than a home', lazy.l.san < good.l.san - 25, `${lazy.l.san.toFixed(1)} < ${good.l.san.toFixed(1)}`);
+const all = Object.keys(ACTS).filter((k) => !ACTS[k].rest && k !== 'beer'), busy = night(tidy, all, 4.5); check('there is no time for everything', !!busy.l.over && busy.log.length < all.length, `${busy.log.length} of ${all.length} things done`);
+{ const l = new Life(); check('nothing to drink on the road', !l.begin('beer') && !!l.why('beer') && !l.cans && l.canDrive, l.why('beer')); }
+{ const { l } = night(tidy, ['beer', 'beer', 'beer']), was = l.san; l.leave(); const slept = l.over; l.next(); check('after a can the van stays until morning', l.cans === 0 && slept === 'sleep' && was - l.san === 2 * SAN.hangover, `${slept}, two at most, -${(was - l.san).toFixed(0)} tomorrow`); }
+{ const a = night(40, ['door']), before = CAMP.hold; check('the door lends forty seconds and charges for them', a.l.held > before && ACTS.door.hold * SAN.sit < -ACTS.door.san && ACTS.door.hold * SAN.sit * (1 + SAN.cosy * 6) > -ACTS.door.san, `${(ACTS.door.hold * SAN.sit).toFixed(1)} bare, ${(ACTS.door.hold * SAN.sit * (1 + SAN.cosy * 6)).toFixed(1)} at home, costs ${-ACTS.door.san}`); }
+check('boxes first, far models later, both before the camp', CAMP.box > CAMP.far && CAMP.far > 0 && SITES.camp[0] > 10330, `${CAMP.box} m, ${CAMP.far} m`);
 
 const at = process.argv.indexOf('--rapier');
 if (at < 0) console.log('skip handling (no --rapier <dir>)');

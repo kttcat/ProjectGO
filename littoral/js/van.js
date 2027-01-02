@@ -61,7 +61,7 @@ export function makeVan(scene, noise, drops) {
   // Outside, chase view only.
   const parts = shellSkin(), tail = new Mesher(), head = new Mesher();
   lamps(tail, head);
-  mesh(parts.body, paint, shell); mesh(parts.glass, pane, shell); mesh(parts.trim, trim, shell);
+  const stock = [mesh(parts.body, paint, shell), mesh(parts.glass, pane, shell), mesh(parts.trim, trim, shell)];
   const tailGlow = new THREE.MeshBasicNodeMaterial({ color: 0xff1a08 });
   mesh(tail.build(), tailGlow, shell); mesh(head.build(), lit(0xffe6c0, 5), shell);
   const plate = mesh(new THREE.PlaneGeometry(0.5, 0.12), lit(0xe8c84a, 0.25), shell);
@@ -202,9 +202,11 @@ export function makeVan(scene, noise, drops) {
   const t1 = new THREE.Vector3(), t2 = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), swing = { x: 0, z: 0, vx: 0, vz: 0 };
   const WIPE = 2.6, SWEEP = 1.15, LAP = Math.PI * 1.5;
   return {
-    rig, shell, cabin, beam: beamL,
+    rig, shell, cabin, beam: beamL, beamPower: beamL.intensity, fill, fillPower: fill.intensity,
     wiperStart: false, dial,
     wiperHit: 0, // +1 / -1 on the frame a blade turns round
+    // A modelled skin over the same hard points; lamps and turning wheels stay.
+    dress(skin) { if (!skin) return; shell.add(skin); for (const o of [...stock, plate, driver]) o.visible = false; },
     view(bodycam) { shell.visible = !bodycam; cabin.visible = bodycam; },
     update(v, dt, time, flow, hurry) {
       const turn = v.steer * 6.5;

@@ -9,6 +9,7 @@ import {
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { LOOK, TIER } from './config.js';
+import { astigmatism, veil } from './eyes.js';
 import { U } from './uniforms.js';
 
 export function makePost(renderer, scene, camera, noise, drops) {
@@ -57,6 +58,7 @@ export function makePost(renderer, scene, camera, noise, drops) {
       rgb.addAssign(min(view.sample(q.add(c.mul(ca).mul(shake.add(1 - 2 * t)).mul(1.3))).rgb, 24).mul(vec3(...w)));
     }
     rgb.divAssign(vec3(...sum));
+    rgb.assign(astigmatism(rgb, view, q, shake));
 
     const halo = glowTex.sample(q).rgb.toVar();
     const film = mix(vec3(1), vec3(...LOOK.halation), U.dream.mul(0.8).add(0.2));
@@ -87,7 +89,7 @@ export function makePost(renderer, scene, camera, noise, drops) {
     // Dead lines, and a block or two that forgets which colour it was.
     out.assign(mix(out, out.zxy.mul(vec3(0.7, 1.15, 1.1)), moved.mul(step(0.55, pick.r)).mul(0.85)));
     out.mulAssign(float(1).sub(torn.mul(0.35).mul(step(0.5, fract(screenCoordinate.y.div(4))))));
-    return vec4(max(out, 0), 1);
+    return vec4(veil(max(out, 0)), 1);
   });
   pipeline.outputColorTransform = false;
   pipeline.outputNode = lens();

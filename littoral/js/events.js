@@ -45,6 +45,13 @@ const VOICE = [
   [10.0, '盞燈留咗俾你。', 'zaan2 dang1 lau4 zo2 bei2 nei5'],
 ];
 
+// The booth at the camp. Same voice, closer.
+export const BOOTH = [
+  [0.8, '食咗飯未？', 'sik6 zo2 faan6 mei6'],
+  [3.9, '早啲瞓。', 'zou2 di1 fan3'],
+  [6.8, '聽日見。', 'ting1 jat6 gin3'],
+];
+
 export class Events {
   constructor(sound, show) { this.sound = sound; this.show = show; this.restart(); }
   restart() { this.call = 'idle'; this.t = 0; this.line = 0; this.next = 0; this.cap = 0; this.film = 0; this.stroke = -1; this.answered = false; }
@@ -54,7 +61,7 @@ export class Events {
 
   answer() {
     if (this.call !== 'ring') return;
-    this.call = 'talk'; this.t = 0; this.line = 0; this.answered = true; this.sound.ring(false); this.sound.pickUp();
+    this.call = 'talk'; this.t = 0; this.line = 0; this.answered = true; this.sound.ring(false); this.sound.pickUp(); this.onCall?.(true);
   }
 
   update(dt, S, auto) {
@@ -67,7 +74,7 @@ export class Events {
     if (this.call === 'idle' && S.s > CALL.at) { this.call = 'ring'; this.t = 0; this.sound.bell(); this.sound.ring(true); S.glitch = Math.max(S.glitch, 0.7); }
     else if (this.call === 'ring') {
       if (auto && this.t > 2.4) this.answer();
-      else if (this.t > CALL.rings) { this.call = 'over'; this.sound.ring(false); this.sound.bell(0.6); this.show('未接來電', 'phone'); this.cap = 3; }
+      else if (this.t > CALL.rings) { this.call = 'over'; this.sound.ring(false); this.sound.bell(0.6); this.show('未接來電', 'phone'); this.cap = 3; this.onCall?.(false); }
     } else if (this.call === 'talk') {
       const v = VOICE[this.line];
       if (v && this.t > v[0]) { this.line++; this.say(v[1], v[2], 'phone', 3.1); }

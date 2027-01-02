@@ -25,6 +25,9 @@ export const U = {
   open: uniform(0).setName('uSeaOpen'),      // 1 where there is water on the right
   camRight: uniform(new Vector3(1, 0, 0)).setName('uCamRight'),
   camUp: uniform(new Vector3(0, 1, 0)).setName('uCamUp'),
+  campRight: uniform(new Vector3(1, 0, 0)).setName('uCampRight'), // the same, in the parked van's space
+  astig: uniform(0).setName('uAstig'),       // two eyes that were never quite round
+  parked: uniform(0).setName('uParked'),
   rush: uniform(0).setName('uRush'),         // 0 parked .. 1 full dream speed
   fx: uniform(1).setName('uFx'),             // how fierce the lens may get
   flash: uniform(new Color(0)).setName('uPassingLight'), // train, carousel: light that is not ours

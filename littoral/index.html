@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Littoral 岸川 — A Mari Usque Ad Mare</title>
-<meta name="description" content="Littoral 岸川 V0.2：凌晨的 9 號幹線，兩分鐘開完沙田到大埔的 10.4 公里夢。A Mari Usque Ad Mare。">
+<meta name="description" content="Littoral 岸川 V0.3：凌晨的 9 號幹線，兩分鐘開完沙田到大埔的 10.4 公里夢，然後下車，在元洲仔住一會兒。A Mari Usque Ad Mare。">
 <meta name="theme-color" content="#07090e">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Littoral 岸川">
@@ -35,10 +35,17 @@
   <p class="power"><span id="battery">87%</span><span class="cell"><i id="level"></i></span></p>
   <p id="speed">000 KM/H</p>
   <p id="gps">22.3824°N 114.1880°E</p>
-  <p class="job"><canvas id="mini" width="120" height="60"></canvas><span>路牌 <b id="count">0/24</b></span></p>
+  <p class="job"><canvas id="mini" width="120" height="60"></canvas><span>路牌 <b id="count">0/24</b><br><span id="mind">SAN 080</span></span></p>
   <p id="stamp">1997/07/01 03:59:59:00</p>
   <p class="unit">LITTORAL CAM 01 · © OpenStreetMap contributors</p>
 </div>
+
+<div id="camp">
+  <p class="zone"><b>元洲仔</b><span>天亮前 <span id="hold">2:30</span></span></p>
+  <p class="mend"><span>SAN</span><span class="track"><i id="san"></i></span><b id="sanNum">80</b></p>
+</div>
+<button id="act" type="button" hidden><i id="actBar"></i><span id="actText"></span><kbd>E</kbd></button>
+<div id="lid" aria-hidden="true"></div>
 
 <p id="caption" role="status"></p>
 <button id="pick" type="button" hidden>接聽 <kbd>E</kbd></button>
@@ -46,32 +53,33 @@
 <main id="title" class="sheet">
   <h1>岸川 <span lang="en">Littoral</span></h1>
   <p class="tagline" lang="la">A Mari Usque Ad Mare</p>
-  <p>凌晨，9 號幹線。一塊路牌碎成 24 片，飄在往大埔的路上。光環亮起，就開過去。</p>
+  <p>凌晨，9 號幹線。一塊路牌碎成 24 片，飄在往大埔的路上。光環亮起，就開過去。路會一直拿走你的 SAN，到了元洲仔就下車，把它住回來。</p>
   <button id="go" type="button"><span class="when-ready">上路</span><span class="when-loading">正在鋪路</span></button>
   <p id="fault" role="alert" hidden></p>
   <dl class="keys">
     <div><dt>W S</dt><dd>油門、煞車</dd></div>
     <div><dt>A D</dt><dd>轉向</dd></div>
     <div><dt>Space</dt><dd>手煞車</dd></div>
-    <div><dt>E</dt><dd>接電話</dd></div>
+    <div><dt>E</dt><dd>接電話、動手</dd></div>
     <div><dt>C</dt><dd>換鏡頭</dd></div>
     <div><dt>R</dt><dd>回到車道</dd></div>
     <div><dt>Esc</dt><dd>暫停</dd></div>
   </dl>
-  <p class="touch-only">左手轉向，右手油門和煞車。</p>
+  <p class="touch-only">開車：左手轉向，右手油門和煞車。下車後：左邊拖曳走路，右邊拖曳轉頭。</p>
   <nav aria-label="連結"><a href="../">ProjectGO 首頁</a><a href="https://github.com/kttcat/ProjectGO/issues/383">項目規格 #383</a><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></nav>
 </main>
 
 <section id="pause" class="sheet" aria-label="暫停">
-  <h2>停在路肩</h2>
+  <h2 id="pauseTitle">停在路肩</h2>
   <div class="row"><button id="resume" type="button">繼續開</button><button id="mute" type="button" aria-pressed="false">關聲音</button><button id="cam" type="button">換鏡頭</button></div>
   <nav aria-label="離開"><a href="../">ProjectGO 首頁</a><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></nav>
 </section>
 
 <section id="end" class="sheet" aria-label="終點">
-  <h2>元洲仔，天亮了</h2>
+  <h2 id="endTitle">元洲仔，天亮了</h2>
   <canvas id="final" width="480" height="240"></canvas>
   <p id="tally"></p>
+  <p id="mended"></p>
   <div class="row"><button id="again" type="button">再開一次</button></div>
 </section>
 
@@ -90,7 +98,7 @@ const fail = (e) => {
   f.hidden = false;
   f.textContent = '載入失敗。請檢查網路後重新整理；瀏覽器需要支援 WebGPU 或 WebGL 2。';
 };
-import('./js/main.js?v=2027-01-01-littoral-v0.2').then((m) => m.boot()).catch(fail);
+import('./js/main.js?v=2027-01-02-littoral-v0.3').then((m) => m.boot()).catch(fail);
 </script>
 </body>
 </html>

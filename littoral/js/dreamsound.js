@@ -72,6 +72,13 @@ export class DreamSound {
   miss() { this.tone(210, 0.5, 0.05, { type: 'triangle', bend: 0.7 }); }
   scrape() { if (!this.x) return; this.b.burst('bandpass', 1450, 3, 0.16, 0.55); this.tone(620, 0.5, 0.05, { type: 'sawtooth', bend: 1.7, attack: 0.05 }); this.strike(784, 4, 0.05, 0.45); }
 
+  // Camp noises: a switch, canvas, a pan, a can. Small on purpose.
+  click() { this.tone(1900, 0.03, 0.05, { type: 'square' }); this.tone(240, 0.05, 0.08, { when: 0.01 }); }
+  cloth() { if (!this.x) return; this.b.burst('bandpass', 900, 0.6, 0.07, 0.5); this.b.burst('bandpass', 1500, 0.8, 0.05, 0.3, 0.35); }
+  simmer() { if (!this.x) return; this.b.burst('bandpass', 2300, 0.5, 0.022, 0.5); this.tone(150 + Math.random() * 90, 0.06, 0.03, { bend: 1.6 }); }
+  can() { if (!this.x) return; this.tone(2600, 0.03, 0.05, { type: 'square' }); this.b.burst('highpass', 3600, 0.4, 0.09, 0.5, 0.03); }
+  done(n) { this.strike(330 * 2 ** ([0, 2, 4, 7, 9][n % 5] / 12), 2.4, 0.07); }
+
   say(text, where = 'radio') {
     if (!this.x) return;
     const set = this.set[where], slow = where === 'radio' ? 0.43 : 0.3, up = where === 'radio' ? 0.86 : 1.62;
@@ -95,7 +102,7 @@ export class DreamSound {
 
   update(dt, S) {
     if (!this.x) return;
-    const now = this.x.currentTime, set = (p, v, k = 0.12) => p.setTargetAtTime(v, now, k), live = S.phase === 'drive' || S.phase === 'done' ? 1 : 0, hush = 1 - 0.85 * (S.hush ?? 0);
+    const now = this.x.currentTime, set = (p, v, k = 0.12) => p.setTargetAtTime(v, now, k), live = ['drive', 'done', 'camp'].includes(S.phase) ? 1 : 0, hush = 1 - 0.85 * (S.hush ?? 0);
     const talk = now < (this.busyTo ?? 0) ? 1 : 0, tune = 0.5 + 0.5 * Math.sin(S.time * 0.37);
     set(this.carrier.gain, live * hush * (0.012 + talk * 0.03 + S.glitch * 0.12), 0.05); set(this.whistle.gain, live * hush * (0.0015 + talk * 0.004) * tune); set(this.wo.frequency, 900 + 700 * Math.sin(S.time * 0.21) + S.glitch * 900, 0.2);
     set(this.tv.gain, live * hush * (0.05 * (S.stalk ?? 0) + 0.1 * S.glitch), 0.07);
