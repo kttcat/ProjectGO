@@ -73,7 +73,7 @@ export class Landmarks {
     g.visible = false; this.scene.add(g);
     const t = { name, s, from, to, g, A, ...roadFrame(this.route, A) };
     t.add = (m, mat, mirror = true, parent = g) => {
-      const o = new THREE.Mesh(m instanceof Mesher ? m.build() : m, mat);
+      const o = new THREE.Mesh(m instanceof Mesher ? m.build(mat === this.M.solid) : m, mat);
       if (!mirror) o.layers.set(INSIDE);
       parent.add(o); return o;
     };
@@ -145,7 +145,7 @@ export class Landmarks {
     for (const x of [1.54, -1.54]) for (let k = -4; k <= 4; k++) { const door = k % 3 === 0; block(win, x, door ? 2.3 : 2.72, k * 2.3, 0.02, door ? 2.0 : 1.02, door ? 1.3 : 1.75, [2.4, 2.35, 1.95]); }
     for (const x of [0.95, -0.95]) { block(win, x, 1.5, 11.22, 0.34, 0.2, 0.05, [9, 8.6, 7]); block(win, x, 1.5, -11.22, 0.34, 0.2, 0.05, [5, 0.2, 0.1]); }
     block(win, 0, 2.9, 11.2, 2.1, 1.1, 0.04, [0.5, 0.52, 0.45]);
-    this.cars = [car, win].map((m, i) => { const o = new THREE.InstancedMesh(m.build(), i ? this.M.lum : this.M.solid, 6); o.frustumCulled = false; o.visible = false; this.scene.add(o); return o; });
+    this.cars = [car, win].map((m, i) => { const o = new THREE.InstancedMesh(m.build(!i), i ? this.M.lum : this.M.solid, 6); o.frustumCulled = false; o.visible = false; this.scene.add(o); return o; });
     this.train = { t: -1, s: -999, u: RAIL };
   }
 
@@ -234,7 +234,7 @@ export class Landmarks {
     block(solid, 0, 98, 0, 12, 5, 9, CON); block(solid, 0, 1.5, 0, 42, 5, 26, mul(CON, 0.6)); block(solid, 3, 105, 0, 0.3, 11, 0.3, STEEL);
     block(lum, 3, 110.7, 0, 0.7, 0.7, 0.7, [9, 0.5, 0.25]); block(lum, 4.1, 61.4, -10.15, 2.1, 1.6, 0.1, [4.2, 2.7, 1.1]); // one window is always the same window
     for (let i = 0; i < 46; i++) { const wing = i % 4 === 3, x = wing ? 10.9 + Math.floor(hash(i, 151) * 3) * 3 : -9.9 + Math.floor(hash(i, 152) * 7) * 3.3, y = 7 + Math.floor(hash(i, 153) * 29) * 3, k = 0.5 + hash(i, 154); block(lum, x, y, wing ? -3.1 : -10.12, 1.9, 1.45, 0.1, mul(hash(i, 155) > 0.4 ? [2.3, 1.35, 0.5] : [1.1, 1.7, 1.6], k)); }
-    for (const [m, mat] of [[wall, this.M.wall], [solid, this.M.solid], [lum, this.M.lum]]) g.add(new THREE.Mesh(m.build(), mat));
+    for (const [m, mat] of [[wall, this.M.wall], [solid, this.M.solid], [lum, this.M.lum]]) g.add(new THREE.Mesh(m.build(mat === this.M.solid), mat));
     g.visible = false; this.scene.add(g); this.block = g; this.blockS = STALK.from + STALK.ahead;
   }
 

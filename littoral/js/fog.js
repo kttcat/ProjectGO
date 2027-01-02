@@ -3,9 +3,9 @@
 // is thick, the far shore is clear.
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraPosition, dot, exp, float, fog, length, max, min, mix, positionGeometry, positionWorld, smoothstep, step, texture, uv, vec2, vec3,
+  attribute, cameraPosition, dot, exp, float, fog, length, max, min, mix, output, positionGeometry, positionWorld, smoothstep, step, texture, uv, vec2, vec3, vec4,
 } from 'three/tsl';
-import { LOOK, TIER, hash } from './config.js';
+import { DEBUG, LOOK, TIER, hash } from './config.js';
 import { U } from './uniforms.js';
 import { INSIDE } from './van.js';
 
@@ -20,12 +20,17 @@ export function makeFog(noise) {
     const at = cameraPosition.add(dir.mul(min(far, d))), n = texture(noise, at.xz.add(U.shift).mul(scale).add(vec2(U.time.mul(drift), U.time.mul(drift * 0.6)))).r;
     thick = thick.add(smoothstep(0.38, 0.9, n).mul(k).mul(U.fogBanks).mul(smoothstep(d * 0.45, d * 1.1, far)).mul(exp(max(at.y.sub(U.ground), 0).div(-5.5))));
   }
-  const amount = float(1).sub(exp(thick.mul(mix(float(1), float(LOOK.fogSea), sea)).negate()));
+  const depth = thick.mul(mix(float(1), float(LOOK.fogSea), sea)), amount = float(1).sub(exp(depth.negate()));
   // Lamps and passing lights soak into what is close to the road.
   const low = exp(max(positionWorld.y.sub(U.ground), 0).div(-7)).mul(float(1).sub(sea));
   const glow = U.lamp.mul(0.17).mul(float(1).sub(U.dawn.mul(0.8))).add(U.flash.mul(0.16)).mul(low);
   const east = dir.x.mul(0.5).add(0.5).pow(3).mul(U.dawn.mul(U.dawn)).mul(0.5);
-  return fog(U.fogColor.add(glow).add(vec3(0.62, 0.34, 0.3).mul(east)), amount);
+  const air = U.fogColor.add(glow).add(vec3(0.62, 0.34, 0.3).mul(east));
+  if (!DEBUG.finish) return fog(air, amount);
+  // Aerial perspective: blue is lost first on the way here and scattered in
+  // first, so far things go cool before they go pale.
+  const veil = vec3(1).sub(exp(depth.negate().mul(vec3(0.86, 1, 1.2))));
+  return vec4(mix(output.rgb, air, veil), output.a);
 }
 
 // Torn sheets of it hang across the road and are driven through. They stand

@@ -74,15 +74,17 @@ function materials() {
 }
 function vehicleMaterial() { // aLamp: 1 head lamp, 2 tail lamp, 3 lit sign; aKind: 1 saloon, 2 van; dark vertex colour = glass
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.0, envMapIntensity: 2.3 });
-  return patchRaw(m, 'vehicle', null, { vhead: 'attribute float aLamp, aKind, iBrk; varying float vLamp; flat varying float vKind, vBrk; varying vec3 vO, vON;', vbegin: '#include <begin_vertex>\n vLamp = aLamp; vKind = aKind; vBrk = iBrk; vO = position; vON = normal;', fhead: 'varying float vLamp; flat varying float vKind, vBrk; varying vec3 vO, vON; float vhGl;',
+  return patchRaw(m, 'vehicle', null, { vhead: 'attribute float aLamp, aKind, iBrk; varying float vLamp; flat varying float vKind, vBrk; varying vec3 vO, vON;', vbegin: '#include <begin_vertex>\n vLamp = aLamp; vKind = aKind; vBrk = iBrk; vO = position; vON = normal;', fhead: 'varying float vLamp; flat varying float vKind, vBrk; varying vec3 vO, vON; float vhGl, vhDust = 0.0;',
     color: `vhGl = step(vLamp, -0.5); if (vhGl > 0.5) diffuseColor.rgb = vec3(0.016, 0.018, 0.020);
       if (vLamp < 0.5 && vhGl < 0.5) { float fw = fwidth(vO.z) + fwidth(vO.y) + 0.002, side = step(0.6, abs(vON.x)), sm = 0.0;
         if (vKind > 0.5 && vKind < 1.5) { sm = max(max(smoothstep(0.008 + fw, 0.004, abs(vO.z - 0.72)), smoothstep(0.008 + fw, 0.004, abs(vO.z + 0.33))), smoothstep(0.008 + fw, 0.004, abs(vO.z + 1.22))) * step(0.30, vO.y) * step(vO.y, 0.96) * side; // door shuts
           sm = max(sm, side * max(step(abs(vO.z + 0.12), 0.09), step(abs(vO.z + 1.02), 0.09)) * step(abs(vO.y - 0.80), 0.014) * step(tlD, 30.0)); // handles
           sm = max(sm, (1.0 - side) * step(0.5, vON.y) * max(smoothstep(0.01 + fw, 0.004, abs(vO.z - 1.0)), smoothstep(0.01 + fw, 0.004, abs(vO.z + 1.72)))); } // bonnet and boot lid
         else if (vKind > 1.5) sm = side * max(smoothstep(0.01 + fw, 0.005, abs(vO.z - 0.42)), max(smoothstep(0.01 + fw, 0.005, abs(vO.z + 1.05)), smoothstep(0.01 + fw, 0.005, abs(vO.y - 1.0)) * step(vO.z, 0.42))) * step(0.3, vO.y);
-        diffuseColor.rgb *= 1.0 - 0.72 * sm; diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.24, 0.62, vO.y)) * (0.93 + 0.1 * texture2D(uNoise, vO.zy * 0.4).g); } // road film on the sills`,
-    rough: 'if (vLamp < 0.5) roughnessFactor = vhGl > 0.5 ? 0.05 : 0.14 + 0.16 * texture2D(uNoise, vO.zy * 0.9).g;',
+        diffuseColor.rgb *= 1.0 - 0.72 * sm; diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.24, 0.62, vO.y)) * (0.93 + 0.1 * texture2D(uNoise, vO.zy * 0.4).g); // road film on the sills
+        tlScan(abs(vON.y) > 0.6 ? vO.xz * 0.8 : vO.zy * 0.8, 5.0, 1.0 - smoothstep(5.0, 22.0, tlD)); vhDust = uScanOn * (1.0 - smoothstep(0.30, 0.72, vO.y + 0.25 * (texture2D(uNoise, vO.zy * 0.55).g - 0.5))); // fine scratches in the lacquer, dried spray along the sills
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.185, 0.16), vhDust * 0.38); }`,
+    rough: 'if (vLamp < 0.5) roughnessFactor = vhGl > 0.5 ? 0.05 : clamp(0.14 + 0.16 * texture2D(uNoise, vO.zy * 0.9).g + tlScanRough(5.0, 0.30) + 0.22 * max(tlSc.a - 0.62, 0.0) * tlSk + 0.55 * vhDust, 0.06, 1.0);',
     glow: 'if (vLamp < 0.5) { vec3 rN = normalize(vTN), rV = normalize(vTW - cameraPosition), rR = reflect(rV, rN); float fr = pow(1.0 - max(dot(-rV, rN), 0.0), 4.0); // lacquer and glass: a sharp look at the sky above, the street below\n' +
       'vec3 sk = mix(vec3(0.10, 0.098, 0.095), mix(vec3(0.66, 0.72, 0.78), vec3(0.28, 0.45, 0.70), smoothstep(0.2, 0.9, rR.y)), smoothstep(-0.04, 0.22, rR.y)) * mix(tlS.b, 1.0, 0.35) * (1.0 - 0.88 * uNight); totalEmissiveRadiance += sk * (vhGl > 0.5 ? 0.15 + 0.65 * fr : vO.y > 0.3 ? 0.035 + 0.40 * fr : 0.0); }\n' +
       'if (vLamp > 2.5) totalEmissiveRadiance += diffuseColor.rgb * (0.5 + 1.2 * uNight); else if (vLamp > 1.5) totalEmissiveRadiance += vec3(1.0, 0.05, 0.02) * (0.30 + 1.6 * uNight + vBrk * 1.5); else if (vLamp > 0.5) totalEmissiveRadiance += vec3(1.0, 0.94, 0.82) * (0.35 + 3.0 * uNight);' });

@@ -7,7 +7,8 @@ import {
   abs, cameraPosition, color, dot, exp, float, floor, fract, fwidth, max, min, mix, mod, normalize, positionWorld,
   reflector, smoothstep, step, texture, transformNormalToView, uv, vec2, vec3,
 } from 'three/tsl';
-import { LOOK, ROAD, TIER } from './config.js';
+import { DEBUG, LOOK, ROAD, TIER } from './config.js';
+import { LAYER, scan, scanned, underfoot } from './finish.js';
 import { U } from './uniforms.js';
 
 const span = (r) => mix(float(r[0]), float(r[1]), U.dream);
@@ -21,6 +22,8 @@ export function makeRoad(noise, stone) {
   const patch = texture(noise, p.mul(vec2(1 / 9, 1 / 13)).add(0.37));
   const fine = texture(stone, p.mul(1 / 1.7));
   const macro = texture(stone, p.mul(1 / 5.3));
+  // Two scales of one scan, the second turned, so neither repeat shows.
+  const tar = scan(p.mul(1 / 1.9), LAYER.asphalt), wide = scan(vec2(p.y, p.x.negate()).mul(1 / 5.9), LAYER.asphalt);
 
   // Water collects in the wheel ruts and along the kerb.
   const inLane = mod(u.add(ROAD.lane * 1.5), ROAD.lane).sub(ROAD.lane / 2);
@@ -50,18 +53,24 @@ export function makeRoad(noise, stone) {
   let base = mix(vec3(0.05, 0.05, 0.053), vec3(0.092, 0.089, 0.085), fine.b.mul(0.7).add(macro.b.mul(0.3)));
   base = base.mul(mix(float(0.72), float(1.16), patch.g)).mul(mix(float(1), float(0.62), slab)).mul(rut.mul(-0.2).add(1));
   base = base.mul(float(1).sub(crack.mul(0.75))).mul(float(1).sub(joint.mul(0.7)));
-  base = mix(base, vec3(0.56, 0.55, 0.5), paint);
+  // Oil dripped down the middle of each lane, grit swept to the kerb.
+  const oil = exp(abs(inLane).div(0.34).pow(2).negate()).mul(patch.r.mul(0.6).add(0.25)).mul(scanned), grime = smoothstep(4.9, 5.75, abs(u)).mul(scanned);
+  base = mix(base.mul(tar.tone.pow(1.7)).mul(wide.tone).mul(oil.mul(-0.4).add(1)), vec3(0.098, 0.088, 0.074).mul(tar.tone), grime.mul(0.5));
+  base = mix(base, vec3(0.56, 0.55, 0.5).mul(tar.tone.mul(0.5).add(0.5)), paint.mul(mix(float(1), smoothstep(0.42, 0.8, tar.tone.mul(0.5).add(wear.mul(0.5))), scanned)));
   const wet = max(damp, puddle);
-  const albedo = base.mul(float(1).sub(wet.mul(LOOK.dampDarken))).mul(mix(float(1), float(0.35), puddle));
+  const open = underfoot(positionWorld.xz).toVar();
+  const albedo = base.mul(open).mul(float(1).sub(wet.mul(LOOK.dampDarken))).mul(mix(float(1), float(0.35), puddle));
 
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   m.name = 'wet-asphalt';
   m.colorNode = albedo;
-  m.roughnessNode = mix(mix(span(LOOK.roughAsphalt), span(LOOK.roughDamp), damp), span(LOOK.roughPuddle), puddle);
+  const dry = mix(span(LOOK.roughAsphalt), span(LOOK.roughAsphalt).mul(tar.rough.mul(0.5).add(0.62)).sub(oil.mul(0.22)), scanned);
+  m.roughnessNode = mix(mix(dry, span(LOOK.roughDamp), damp), span(LOOK.roughPuddle), puddle);
+  if (DEBUG.finish) m.envNode = vec3(0); // it has a mirror of its own
 
   // Stone relief drowns under water; what is left is slow ripple and rain.
   const away = cameraPosition.sub(positionWorld), far = away.length();
-  const relief = fine.rg.sub(0.5).mul(mix(float(0.85), float(0), puddle)).mul(smoothstep(60, 8, far));
+  const relief = fine.rg.sub(0.5).mul(mix(float(1), float(0.55), scanned)).add(tar.slope.mul(0.8)).add(wide.slope.mul(0.3)).mul(mix(float(0.85), float(0), puddle)).mul(smoothstep(60, 8, far));
   const flow = vec2(U.time.mul(0.021), U.time.mul(-0.017));
   const ripple = texture(stone, p.mul(0.16).add(flow)).rg.sub(0.5).add(texture(stone, p.mul(0.41).sub(flow.mul(2.3))).rg.sub(0.5));
   const swell = ripple.mul(puddle).mul(mix(float(0.05), float(0.13), U.dream));
@@ -95,7 +104,7 @@ export function makeRoad(noise, stone) {
   // Lamps beyond the real lights still leave their pools on the road.
   const near = mod(s.add(ROAD.lampGap / 2), ROAD.lampGap).sub(ROAD.lampGap / 2);
   const poolLight = exp(near.div(9.5).pow(2).add(u.sub(3).div(9).pow(2)).negate()).mul(smoothstep(95, 170, far));
-  m.emissiveNode = mirrorLight.add(albedo.mul(U.lamp).mul(poolLight).mul(1.1));
+  m.emissiveNode = mirrorLight.mul(open.mul(0.75).add(0.25)).add(albedo.mul(U.lamp).mul(poolLight).mul(1.1));
   return { material: m, mirror };
 }
 
@@ -103,8 +112,9 @@ export function makeRoad(noise, stone) {
 export function makeGround(noise, stone) {
   const m = new THREE.MeshStandardNodeMaterial({ metalness: 0, vertexColors: true });
   const p = uv(), n = texture(noise, p.mul(1 / 17)), f = texture(stone, p.mul(1 / 2.3));
-  m.colorNode = color(0xffffff).mul(n.g.mul(0.8).add(0.45)).mul(f.b.mul(0.9).add(0.45));
+  const soil = scan(p.mul(1 / 3.1), LAYER.granite);
+  m.colorNode = color(0xffffff).mul(n.g.mul(0.8).add(0.45)).mul(f.b.mul(0.9).add(0.45)).mul(soil.tone);
   m.roughnessNode = mix(float(0.95), float(0.45), smoothstep(0.55, 0.8, n.r));
-  m.normalNode = transformNormalToView(normalize(vec3(f.r.sub(0.5), 1, f.g.sub(0.5))));
+  m.normalNode = transformNormalToView(normalize(vec3(f.r.sub(0.5).add(soil.slope.x.mul(0.5)), 1, f.g.sub(0.5).add(soil.slope.y.mul(0.5)))));
   return m;
 }

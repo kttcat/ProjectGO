@@ -67,7 +67,7 @@ export function dressDog(g) {
     const pos = [], c = [], idx = []; rings.forEach(([t, a, b, x = 0, y = 0]) => { for (let i = 0; i < seg; i++) { const w = i / seg * Math.PI * 2, u = x + Math.cos(w) * a, v = y + Math.sin(w) * b, p = axis === 'z' ? [u, v, t] : [u, t, v]; pos.push(...p); c.push(...col(...p, dark)); } });
     for (let r = 0; r + 1 < rings.length; r++) for (let i = 0; i < seg; i++) { const A = r * seg + i, B = r * seg + (i + 1) % seg; if (axis === 'z') idx.push(A, B, A + seg, B, B + seg, A + seg); else idx.push(A, A + seg, B, B, A + seg, B + seg); }
     const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); q.setIndex(idx); q.computeVertexNormals(); return q; };
-  const fur = patchProp(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }));
+  const fur = patchProp(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide }), true);
   const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1) => { const b = new THREE.SphereGeometry(r, 10, 8).scale(sx, sy, sz).translate(x, y, z); b.deleteAttribute('uv'); b.setAttribute('color', new THREE.BufferAttribute(new Float32Array(b.attributes.position.count * 3).fill(0.005), 3)); return b; }; // nose and eyes
   const add = (geo, m, parent = g) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; o.receiveShadow = true; parent.add(o); return o; };
   add(mergeGeometries([ // trunk, neck, skull, muzzle

@@ -2,7 +2,7 @@
 // of the drive lives here, so a value can be argued about without reading
 // the systems that use it. Ranges are [low, high]: low = calm / slow,
 // high = full dream / full speed.
-export const VERSION = '2027-01-02-littoral-v0.5.1';
+export const VERSION = '2027-01-02-littoral-v0.5.2';
 
 export const DRIVE = {
   steerSmooth: [0.12, 0.2],   // s, lag of the wheel behind the hands, by speed
@@ -187,6 +187,7 @@ export const DEBUG = {
   still: q.has('still'),            // no frame loop, tests step by hand
   auto: q.has('auto'),              // the van drives itself, picks up the phone, sets up camp
   camp: q.has('camp'),              // skip the road, start at the camp
+  finish: q.get('finish') !== '0',  // scans, sky light, AO, lamp air; 0 = as before
   pace: num('pace'),                // hold the stretch, 1 = honest speed
 };
 

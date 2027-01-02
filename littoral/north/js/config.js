@@ -5,7 +5,7 @@
 export * from '../../js/config.js?first';
 import { CAMP as CAMP1, LOOK as LOOK1, SAN as SAN1 } from '../../js/config.js?first';
 
-export const VERSION = '2027-01-02-littoral-north-v0.2.1';
+export const VERSION = '2027-01-02-littoral-north-v0.2.2';
 
 // Metres along the road. START is the Tolo Highway beside Yuen Chau Tsai;
 // LINE is the stop line of the old control point at Lok Ma Chau.

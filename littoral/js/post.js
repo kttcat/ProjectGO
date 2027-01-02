@@ -14,9 +14,10 @@ import { astigmatism, veil } from './eyes.js';
 import { U } from './uniforms.js';
 
 // LOOK: config.js's own, unless another leg on the same page brings its numbers.
-export function makePost(renderer, scene, camera, noise, drops, LOOK = HERE) {
+// finish: (pass) => { shade, dispose }, see finish.js. Legs that bring none look as before.
+export function makePost(renderer, scene, camera, noise, drops, LOOK = HERE, finish = null) {
   const pipeline = new THREE.RenderPipeline(renderer);
-  const shot = pass(scene, camera), view = shot.getTextureNode('output');
+  const shot = pass(scene, camera), view = shot.getTextureNode('output'), extra = finish?.(shot);
   const glow = bloom(view, LOOK.bloomStrength[0], LOOK.bloomRadius[0], LOOK.bloomThreshold);
   glow.setResolutionScale(TIER.bloom);
   const glowTex = glow.getTextureNode();
@@ -61,6 +62,7 @@ export function makePost(renderer, scene, camera, noise, drops, LOOK = HERE) {
     }
     rgb.divAssign(vec3(...sum));
     rgb.assign(astigmatism(rgb, view, q, shake));
+    if (extra) rgb.assign(extra.shade(rgb, q));
 
     const halo = glowTex.sample(q).rgb.toVar();
     const film = mix(vec3(1), vec3(...LOOK.halation), U.dream.mul(0.8).add(0.2));
@@ -106,7 +108,7 @@ export function makePost(renderer, scene, camera, noise, drops, LOOK = HERE) {
   pipeline.outputNode = lens();
   return {
     render: () => pipeline.render(),
-    dispose() { shot.dispose(); glow.dispose(); pipeline.dispose(); },
+    dispose() { extra?.dispose(); shot.dispose(); glow.dispose(); pipeline.dispose(); },
     update(dream, lift = 0) {
       glow.strength.value = LOOK.bloomStrength[0] + (LOOK.bloomStrength[1] - LOOK.bloomStrength[0]) * dream + lift;
       glow.radius.value = LOOK.bloomRadius[0] + (LOOK.bloomRadius[1] - LOOK.bloomRadius[0]) * dream;

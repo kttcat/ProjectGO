@@ -93,6 +93,8 @@ jobs:
       - name: Townplace balance test
         working-directory: townplace
         run: node tools/test.js
+      - name: Shared surface scans, layer order and fallbacks (+ negative controls)
+        run: node tools/test_surfaces.mjs
       - name: Townplace route validation
         working-directory: townplace
         run: node tools/route-validation.js
