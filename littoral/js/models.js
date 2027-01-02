@@ -1,13 +1,14 @@
 // Models from meshmoor (CC0), pinned to one commit: the red van, eight
 // dreamcore props and six shops. Everything is read into plain arrays so the
-// camp can merge a whole street into a few draws. Three levels: L0 is a box
-// made here, L1 the `_far` file, L2 the near one. A file that does not
-// arrive simply leaves the level below it standing.
+// camp can merge a whole street into a few draws. Two levels: L0 is a box
+// made here, for the road and for the reflection; L2 is the file, for when the
+// van has stopped. A file that does not arrive leaves its box standing.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, dot, float, floor, fract, int, max, mix, normalGeometry, normalWorldGeometry, positionGeometry, positionWorld, smoothstep, step, texture, uniformArray, vec2, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, dot, float, floor, fract, int, max, mix, normalGeometry, normalWorldGeometry, positionGeometry, positionWorld, sin, smoothstep, step, texture, uniformArray, vec2, vec3 } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { K } from './camper.js';
 import { CAMP } from './config.js';
+import { GAP, TAG, TOWER } from './corners.js';
 import { Mesher, block } from './geo.js';
 import { U } from './uniforms.js';
 
@@ -62,28 +63,24 @@ export function readModel(root) {
 }
 
 export class Models {
-  constructor() { this.got = new Map(); this.failed = []; this.loader = new GLTFLoader(); }
+  constructor() { this.got = new Map(); this.failed = []; this.queue = [...PATHS]; this.loader = new GLTFLoader(); }
 
-  has(path) { return this.got.has(path); }
   async load(path) {
     if (this.got.has(path)) return;
     try { const g = await Promise.race([this.loader.loadAsync(`${BASE}${path}.glb`), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 20000))]); this.got.set(path, readModel(g.scene)); }
     catch { if (!this.failed.includes(path)) this.failed.push(path); }
   }
 
-  // One level at a time and one file at a time: the road comes first.
-  async fetch(far) {
-    for (const p of paths(far)) { await this.load(p); await new Promise((ok) => setTimeout(ok, far ? 0 : 30)); }
-  }
-
-  // Best level at or under the one asked for.
-  pick(path, level) { return (level > 1 && this.got.get(path)) || (level > 0 && this.got.get(`${path}_far`)) || null; }
+  // One file at a time while somebody is driving, more at once when the camp
+  // is already waiting for them.
+  async lane(rest = 30) { while (this.queue.length) { await this.load(this.queue.shift()); await new Promise((ok) => setTimeout(ok, rest)); } }
+  hurry() { return Promise.all(Array.from({ length: 5 }, () => this.lane(0))); }
   near(path) { return this.got.get(path) ?? null; }
 }
 export const shopFiles = (id) => ['shell', 'interior', 'sidewalk'].map((k) => `shops/shop_${id}_${k}`);
 export const propFile = (id) => `street_dreamcore/dream_${id}`;
 export const VAN = 'vehicles/red_van';
-export const paths = (far) => [VAN, ...PROPS.map(propFile), ...SHOPS.flatMap(shopFiles)].map((p) => (far ? `${p}_far` : p));
+export const PATHS = [VAN, ...PROPS.map(propFile), ...SHOPS.flatMap(shopFiles)];
 
 const rgb = (hex) => new THREE.Color(hex).toArray();
 export function standIn(id) {
@@ -93,29 +90,30 @@ export function standIn(id) {
   return { parts: lit ? [part(solid, 'solid'), part(glow, 'glow')] : [part(solid, 'solid')], lights: [] };
 }
 
-// Growing arrays for one draw. `at` is [x, z, turn, y]; `set` names the pair
-// of lights that belongs to this piece.
+// Parts for one draw, copied once into arrays of the right size. `at` is
+// [x, z, turn, y]; `set` names the pair of lights that belongs to this piece.
 export class Batch {
-  constructor() { this.p = []; this.n = []; this.c = []; this.k = []; this.i = []; }
-  add(part, [x, z, turn = 0, y = 0], set) {
-    const c = Math.cos(turn), s = Math.sin(turn), base = this.p.length / 3, { pos, nor, col, idx } = part;
-    for (let i = 0; i < pos.length; i += 3) {
-      this.p.push(pos[i] * c + pos[i + 2] * s + x, pos[i + 1] + y, pos[i + 2] * c - pos[i] * s + z); this.n.push(nor[i] * c + nor[i + 2] * s, nor[i + 1], nor[i + 2] * c - nor[i] * s);
-      this.c.push(col[i], col[i + 1], col[i + 2]); this.k.push(set, part.flick);
-    }
-    for (const i of idx) this.i.push(base + i);
-  }
+  constructor() { this.list = []; this.verts = this.faces = 0; }
+  add(part, at, set) { this.list.push([part, at, set]); this.verts += part.pos.length / 3; this.faces += part.idx.length / 3; }
   build() {
-    const g = new THREE.BufferGeometry(), f = (a, n) => new THREE.Float32BufferAttribute(a, n);
-    g.setAttribute('position', f(this.p, 3)); g.setAttribute('normal', f(this.n, 3)); g.setAttribute('color', f(this.c, 3)); g.setAttribute('aInfo', f(this.k, 2));
-    g.setIndex(this.i); if (this.i.length) g.computeBoundingSphere(); return g;
+    const g = new THREE.BufferGeometry(), n = this.verts, p = new Float32Array(n * 3), nn = new Float32Array(n * 3), col = new Float32Array(n * 3), k = new Float32Array(n * 2), idx = new (n > 65535 ? Uint32Array : Uint16Array)(this.faces * 3); let v = 0, f = 0;
+    for (const [{ pos, nor, col: paint, idx: tri, flick }, [x, z, turn = 0, y = 0], set] of this.list) {
+      const c = Math.cos(turn), s = Math.sin(turn), base = v;
+      for (let i = 0; i < pos.length; i += 3, v++) {
+        const o = v * 3; p[o] = pos[i] * c + pos[i + 2] * s + x; p[o + 1] = pos[i + 1] + y; p[o + 2] = pos[i + 2] * c - pos[i] * s + z; nn[o] = nor[i] * c + nor[i + 2] * s; nn[o + 1] = nor[i + 1]; nn[o + 2] = nor[i + 2] * c - nor[i] * s;
+        k[v * 2] = set; k[v * 2 + 1] = flick;
+      }
+      col.set(paint, base * 3); for (const i of tri) idx[f++] = base + i;
+    }
+    for (const [name, a, size] of [['position', p, 3], ['normal', nn, 3], ['color', col, 3], ['aInfo', k, 2]]) g.setAttribute(name, new THREE.BufferAttribute(a, size));
+    g.setIndex(new THREE.BufferAttribute(idx, 1)); if (n) g.computeBoundingSphere(); return g;
   }
 }
 
 // Two lights per piece, straight from the metadata in the files. They are
-// worked out in the piece's own shader, so thirty-odd lamps add nothing to
+// worked out in the piece's own shader, so sixty-odd lamps add nothing to
 // what every other surface in the scene has to pay for.
-export const SETS = 24;
+export const SETS = 33;
 export class LightSets {
   constructor() {
     const fill = (v) => Array.from({ length: SETS * 2 }, () => new THREE.Vector4(...v));
@@ -141,7 +139,9 @@ export function streetMaterials(sets, noise) {
   };
   const air = mix(vec3(0.02, 0.017, 0.022), U.sky.mul(0.3).add(vec3(0.014, 0.016, 0.03)), N.y.mul(0.5).add(0.5)).mul(mix(float(0.75), float(1.2), N.z.mul(0.5).add(0.5)));
   M.solid = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
-  M.solid.colorNode = paint.mul(air.add(lamp(0).add(lamp(1)).mul(CAMP.gain / Math.PI)));
+  // Paint that is not on the wall yet: the brush runs up the slope.
+  const done = smoothstep(-0.05, 0.05, P.x.sub(GAP[1] + 0.1).add(K.paint.mul(GAP[1] - GAP[0] + 0.2))), coat = mix(paint, vec3(0.3, 0.29, 0.27), step(TAG.wet - 0.5, info.y).mul(done.oneMinus()));
+  M.solid.colorNode = coat.mul(air.add(lamp(0).add(lamp(1)).mul(CAMP.gain / Math.PI)));
 
   M.glow = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, forceSinglePass: true });
   const k = info.y, is = (n) => step(n - 0.5, k).mul(step(k, n + 0.5));
@@ -149,7 +149,8 @@ export function streetMaterials(sets, noise) {
   const roll = smoothstep(0.0, 0.08, fract(P.y.mul(0.9).add(U.time.mul(0.23)))).mul(0.3).add(0.7);
   const live = mix(float(1), snow.mul(0.9).add(0.45).mul(roll), is(FLICK.snow)).mul(mix(float(1), texture(noise, vec2(floor(U.time.mul(9)).mul(0.0713), 0.5)).level(0).b.mul(0.22).add(0.86), is(FLICK.neon)));
   // The van's own lamps are out when it is parked; two others have a switch.
-  const on = float(1).sub(is(FLICK.lights)).mul(mix(float(1), K.lamp, is(FLICK.cabin))).mul(mix(float(1), K.stand, is(FLICK.shade)));
+  const on = float(1).sub(is(FLICK.lights)).mul(mix(float(1), K.lamp, is(FLICK.cabin))).mul(mix(float(1), K.stand, is(FLICK.shade))).mul(mix(float(1), K.home, is(TAG.bell))).mul(mix(float(1), sin(U.time.mul(1.3)).mul(0.42).add(0.58), is(TAG.slow)))
+    .mul(mix(float(1), smoothstep(-0.4, 0.4, K.hold.mul(TOWER.floors + 1).sub(k.sub(TAG.floor)).sub(0.5)).mul(0.93).add(0.07), step(TAG.floor - 0.5, k))); // the tower tells the time
   M.glow.colorNode = paint.mul(live).mul(on).mul(2.1);
 
   M.glass = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });

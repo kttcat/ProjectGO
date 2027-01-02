@@ -21,6 +21,13 @@ export const ACTS = {
   tv: { text: '看沒有節目的電視', t: 6, san: 3, say: '雪花也算一種天氣。' },
   horse: { text: '騎一下木馬', t: 6, san: 5, say: '它沒有停下來的打算。' },
   slide: { text: '溜一次滑梯', t: 4, san: 4, say: '比記得的短。' },
+  // Five corners. Looking up needs no furniture: better than a bare bench,
+  // worth less than a home.
+  mural: { text: '把斷掉的紅線補上', t: 6, san: 6, say: '線接上了。油漆還沒乾。' },
+  holes: { text: '從六個圓裡看出去', t: 5, san: 5, say: '最裡面那盞燈，離這裡比較遠。' },
+  bell: { text: '按藍色那戶的門鈴', t: 2, san: 3, say: '沒有人應門。樓上的燈亮了。' },
+  stele: { text: '讀石碑', t: 4, san: 4, say: '「借地七英尺」。沒有寫哪一天要還。' },
+  court: { text: '躺下來看天井', rest: true, rate: 0.16 },
   // Time for sanity: pays only if the camp is worth sitting in.
   door: { text: '推開那道門，多借 40 秒', t: 2, san: -8, hold: 40, say: '門後還是三點五十九分。' },
   sushi: { text: '吃兩碟壽司', t: 12, san: 7, shop: true, say: '第三碟一直沒有轉過來。' },
@@ -49,7 +56,7 @@ export class Life {
   get reach() { return lerp(SAN.reach, 1, clamp(this.san / 60)); }
   get astig() { return clamp(lerp(EYES.astig[1], EYES.astig[0], clamp(this.san / 90)) + this.cans * EYES.can); }
   get cosy() { return COSY.filter((k) => this.done[k]).length; }
-  get rate() { return this.rest ? SAN.sit * (1 + SAN.cosy * this.cosy) : 0; }
+  get rate() { return this.rest ? ACTS[this.rest].rate ?? SAN.sit * (1 + SAN.cosy * this.cosy) : 0; }
   get night() { return clamp(this.left / this.held); }        // 1 on arrival, 0 when it is morning
   get canDrive() { return !this.cans; }
 

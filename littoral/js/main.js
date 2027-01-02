@@ -1,6 +1,7 @@
-// Littoral V0.3: one van, one road, the hour before dawn, and somewhere to
+// Littoral V0.4: one van, one road, the hour before dawn, and somewhere to
 // stop at the end of it. Wires the parts together: surface, lens and road
-// from V0.1; fog, places, pieces and events from V0.2; the camp from V0.3.
+// from V0.1; fog, places, pieces and events from V0.2; the camp from V0.3
+// and its five corners from V0.4.
 import * as THREE from 'three/webgpu';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { CALM, CAMP, DEBUG, DRIVE, LOOK, PACE, ROAD, SCRAPE, SITES, TASK, TIER, VERSION, clamp, damp, hash, lerp, smooth } from './config.js';
@@ -64,6 +65,7 @@ export async function boot() {
   const places = new Landmarks(scene, route, chunks, noise, sign), task = new Task(scene, route, chunks.mats.sheet, sign), ghost = new Ghost(scene, route), dream = new DreamSound();
   const post = makePost(renderer, scene, camera, noise, drops);
   const camp = new Camp(scene, route, chunks.mats, noise, [...lamps.lights.map((v) => v.l), places.light]), life = new Life();
+  camp.mirrored(camera, sky, places.ridge, halos.mesh); body.pack(camp.luggage());
 
   const S = { phase: 'ready', s: START, u: 0, time: 0, dream: 0, glitch: 0, slipDate: 0, acc: 0, stuck: 0, hits: 0, far: START, under: 0, joints: 0, frames: 0, ms: 16, flow: 0, stretch: 1, clock: 0, tube: 0 };
   let origin = { x: 0, y: 0, z: 0 };
@@ -225,7 +227,7 @@ export async function boot() {
     spawn(FINISH, 0, 0); S.dream = Math.min(S.dream, 0.3); S.glitch = 0; S.slipDate = 0; S.flow = 0; S.stretch = 1; S.hush = 0;
     life.arrive(); camp.enter(); body.shell.visible = body.cabin.visible = rain.visible = ghost.g.visible = false; for (const o of traffic.meshes) o.visible = false;
     flats(false); body.beam.intensity = body.fill.intensity = 0; U.film.value.set(0, 0, 0); U.flash.value.setRGB(0, 0, 0);
-    U.lens.value = 0.3; U.lensRain.value = 0; walker.place(2.9, 15.9, -1.93); walker.on = true; S.plan = 0; S.booth = 0; S.told = false; setPhase('camp');
+    U.lens.value = 0.3; U.lensRain.value = 0; walker.place(2.9, 15.9, -1.93, -0.05, 0); walker.on = true; S.plan = 0; S.booth = 0; S.told = false; setPhase('camp');
     show('元洲仔。夜還沒有過去。'); events.cap = 4;
   }
   function flats(on) { for (const c of chunks.live.values()) for (const o of c.group.children) if (o.userData.flat) o.visible = on; }
@@ -239,7 +241,7 @@ export async function boot() {
     S.time += dt; input.read(idle); const live = S.phase === 'camp', hold = life.on && !life.over ? life.night : 0;
     if (live) {
       if (DEBUG.auto) camper();
-      const busy = life.busy?.id, seat = life.rest && camp.sitting; walker.update(busy || camp.postcard ? 0 : dt, { floors: SOLID.floors, boxes: camp.pose.table > 0.5 ? [...SOLID.boxes, ...SOLID.table] : SOLID.boxes }, seat ? { x: seat.seat[0], z: seat.seat.at(-1) } : null, S.walk);
+      const busy = life.busy?.id, seat = life.rest && camp.sitting; walker.update(busy || camp.postcard ? 0 : dt, { floors: SOLID.floors, boxes: camp.pose.table > 0.5 ? [...SOLID.boxes, ...SOLID.table] : SOLID.boxes }, seat ? { x: seat.seat[0], z: seat.seat.at(-1), eye: seat.eye } : null, S.walk);
       if (life.rest && walker.asked) { life.stand(); const q = SPOTS.find((v) => v.seat && Math.hypot(v.seat[0] - walker.x, v.seat.at(-1) - walker.z) < 1); if (q) walker.place(q.x, q.z, walker.yaw, walker.pitch); }
       const q = busy && SPOTS.find((v) => v.acts.includes(busy)); if (q) walker.face(dt, q.look); else if (seat && S.settle > 0) { S.settle -= dt; walker.face(dt, seat.view, 0.5); } else if (S.walk) walker.face(dt, S.walk.look, 0.4);
       const did = life.update(dt); if (did) finished(did);
@@ -375,7 +377,7 @@ export async function boot() {
     s: +S.s.toFixed(1), u: +S.u.toFixed(2), kmh: +(van.speed * 3.6).toFixed(1), steer: +van.steer.toFixed(3), slip: +van.slip.toFixed(3), yawRate: +van.yawRate.toFixed(3),
     stretch: +S.stretch.toFixed(2), flowKmh: +(S.flow * 3.6).toFixed(0), clock: +S.clock.toFixed(1), pieces: task.got.size, call: events.call, answered: events.answered, sea: +(S.sea ?? 0).toFixed(2), halos: halos.n,
     dream: +S.dream.toFixed(2), glitch: +S.glitch.toFixed(2), chunks: chunks.live.size, built: chunks.built, freed: chunks.freed, rebased: S.rebased ?? 0, joints: S.joints, hits: S.hits,
-    san: +life.san.toFixed(1), astig: +U.astig.value.toFixed(3), camp: { level: camp.level, van: camp.vanLevel, loaded: camp.models.got.size, failed: camp.models.failed.length, lights: camp.sets.all.length, left: +life.left.toFixed(1), cosy: life.cosy, done: life.done, cans: life.cans, busy: life.busy?.id ?? '', rest: life.rest ?? '', spot: camp.spot?.id ?? '', x: +walker.x.toFixed(2), z: +walker.z.toFixed(2), yaw: +walker.yaw.toFixed(2), over: life.over },
+    san: +life.san.toFixed(1), astig: +U.astig.value.toFixed(3), camp: { level: camp.level, van: camp.vanLevel, loaded: camp.models.got.size, failed: camp.models.failed.length, lights: (camp.all ?? []).length, left: +life.left.toFixed(1), cosy: life.cosy, done: life.done, cans: life.cans, busy: life.busy?.id ?? '', rest: life.rest ?? '', spot: camp.spot?.id ?? '', x: +walker.x.toFixed(2), z: +walker.z.toFixed(2), yaw: +walker.yaw.toFixed(2), over: life.over },
     draws: S.draws, tris: S.tris, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, ms: +S.ms.toFixed(1), wheels: van.grounded(),
     cars: traffic.cars.map((c) => +(c.s - S.s).toFixed(0)).sort((a, b) => a - b), sign: signText(SIGNS.find((g) => g.s > S.s) ?? SIGNS.at(-1)),
   });
@@ -387,5 +389,5 @@ export async function boot() {
   places.warm(false); camp.warm(false); body.view(true); simulate(1 / 60); draw();
   if (!DEBUG.still) renderer.setAnimationLoop(frame);
   setPhase('ready');
-  camp.fetch(() => body.dress(camp.farSkin()));
+  camp.fetch();
 }

@@ -8,16 +8,21 @@
 // Numbers are a regression fence, not proof that it feels right: that
 // still takes hands on a keyboard.
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { createRequire, register } from 'node:module';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+// The geometry builder names three.js but only needs it to upload: an empty
+// module in its place lets the camp be built here without a browser.
+register('data:text/javascript,' + encodeURIComponent(`export const resolve = (n, c, next) => (n.startsWith('three') ? { url: 'data:text/javascript,export{}', shortCircuit: true } : next(n, c));`));
 const here = new URL('../littoral/', import.meta.url);
 const { CALL, CAMP, DRIVE, LOOK, PACE, ROAD, SAN, SCRAPE, SITES, TASK } = await import(new URL('js/config.js', here));
 const { Route, dreamAt } = await import(new URL('js/route.js', here));
 const { autopilot, carry, stretchAt } = await import(new URL('js/pace.js', here));
 const { ACTS, Life } = await import(new URL('js/life.js', here));
 const { parse } = await import(new URL('js/dreamsound.js', here));
+const { GROUND, HILL, HOLES, PLINTH, RAMP, SPACES, STELE, TOWER, WALLS, cornersFar, cornersNear, groundAt } = await import(new URL('js/corners.js', here));
+const { Walker } = await import(new URL('js/walker.js', here));
 let bad = 0;
 const check = (name, ok, got) => { if (!ok) bad++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}  ${got}`); };
 const within = (name, v, lo, hi, unit = '') => check(name, v >= lo && v <= hi, `${v.toFixed(2)}${unit} (want ${lo}..${hi})`);
@@ -70,7 +75,29 @@ const all = Object.keys(ACTS).filter((k) => !ACTS[k].rest && k !== 'beer'), busy
 { const l = new Life(); check('nothing to drink on the road', !l.begin('beer') && !!l.why('beer') && !l.cans && l.canDrive, l.why('beer')); }
 { const { l } = night(tidy, ['beer', 'beer', 'beer']), was = l.san; l.leave(); const slept = l.over; l.next(); check('after a can the van stays until morning', l.cans === 0 && slept === 'sleep' && was - l.san === 2 * SAN.hangover, `${slept}, two at most, -${(was - l.san).toFixed(0)} tomorrow`); }
 { const a = night(40, ['door']), before = CAMP.hold; check('the door lends forty seconds and charges for them', a.l.held > before && ACTS.door.hold * SAN.sit < -ACTS.door.san && ACTS.door.hold * SAN.sit * (1 + SAN.cosy * 6) > -ACTS.door.san, `${(ACTS.door.hold * SAN.sit).toFixed(1)} bare, ${(ACTS.door.hold * SAN.sit * (1 + SAN.cosy * 6)).toFixed(1)} at home, costs ${-ACTS.door.san}`); }
-check('boxes first, far models later, both before the camp', CAMP.box > CAMP.far && CAMP.far > 0 && SITES.camp[0] > 10330, `${CAMP.box} m, ${CAMP.far} m`);
+const shaft = night(tidy, ['court']); shaft.pass(200); check('looking up: more than a bench, less than a home', shaft.l.san > lazy.l.san + 5 && shaft.l.san < good.l.san - 8, `${lazy.l.san.toFixed(1)} < ${shaft.l.san.toFixed(1)} < ${good.l.san.toFixed(1)}`);
+{ const src = readFileSync(new URL('js/models.js', here), 'utf8') + readFileSync(new URL('js/camp.js', here), 'utf8'); check('two levels: boxes on the road, models once parked', CAMP.box > 0 && !('far' in CAMP) && !/_far\b/.test(src) && SITES.camp[0] > 10330, `${CAMP.box} m`); }
+
+// The five corners: what they are made of, and whether a person can get there.
+{
+  const near = cornersNear(), far = cornersFar(), tris = (l) => l.reduce((n, c) => n + c.parts.reduce((k, p) => k + p.idx.length / 3, 0), 0), flat = near.concat(far).flatMap((c) => c.parts).reduce((n, { nor }) => { for (let i = 0; i < nor.length; i += 3) if (Math.hypot(nor[i], nor[i + 1], nor[i + 2]) < 0.9) n++; return n; }, 0);
+  within('triangles in five corners, parked', tris(near), 5000, 30000); within('and as boxes', tris(far), 100, 1500);
+  check('every corner has its lamps, two at most', SPACES.every((n) => { const c = near.find((v) => v.name === n); return c && c.lights.length > 0 && c.lights.length < 3; }), `${SPACES.length} pieces, ${near.reduce((n, c) => n + c.lights.length, 0)} lamps`);
+  check('no face without a front', flat === 0, `${flat} bad normals`);
+
+  const keys = new Set(['KeyW']), w = new Walker({ addEventListener() {} }, { codes: keys, gamepad: () => null }), CX = PLINTH[0], lost = [];
+  const go = (...path) => { let t = 0; for (const [x, z] of path) for (let n = 0; Math.hypot(x - w.x, z - w.z) > 0.25; n++) { if (n > 1800) { lost.push(`${x},${z}`); break; } w.yaw = Math.atan2(x - w.x, z - w.z); w.update(1 / 60, { floors: GROUND, boxes: WALLS }); t += 1 / 60; } return t; };
+  const from = (x, z) => w.place(x, z, 0, 0, 0), arrive = (name, y, t, limit) => check(name, !lost.length && Math.abs(w.y - y) < 0.02 && t < limit, lost.length ? `stuck on the way to ${lost.splice(0).join(' then ')}` : `${t.toFixed(0)} s on foot, ${w.y.toFixed(2)} m up`);
+  from(-7, 16); let t = go([-17.6, 2.4], [-18.2, -0.6], [-25.5, -0.6]); arrive('up the slope to the mural', HILL.top * (RAMP.x[1] - w.x) / (RAMP.x[1] - RAMP.x[0]), t, 14);
+  t += go([-32, -0.6], [-32.2, 3.2], [-39.3, 3.2]); arrive('along the terrace to the blue house', HILL.top, t, 20);
+  t += go([-43.5, 3.6], [-43.5, 11.3]); arrive('down the steps to the village', 0, t, 30);
+  t += go([-36.9, 11.4], [-36.9, 17.5], [STELE[0], STELE[1] + 1.2]); arrive('through the alley to the stone', 0, t, 42);
+  from(HOLES.x, 8); t = go([HOLES.x, 22.4]); arrive('through all six holes', 0, t, 6);
+  from(7, 16); t = go([22, 11.7], [CX - 7, 11.7], [CX, PLINTH[1]]); arrive('between two shops into the tower', PLINTH[3], t, 16);
+  let off = 0, seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; // and a very drunk walk
+  for (const [x, z, y] of [[-25, -0.6, 0.95], [-38, 3, HILL.top], [-20, 12, 0], [CX, PLINTH[1], PLINTH[3]], [-36, 19, 0]]) { w.place(x, z, 0, 0, y); for (let i = 0; i < 12000; i++) { if (i % 40 === 0) w.yaw += (rnd() - 0.5) * 4; w.update(1 / 60, { floors: GROUND, boxes: WALLS }); const h = groundAt(GROUND, w.x, w.z, w.y); if (h === null || Math.abs(h - w.y) > 0.01) off++; } }
+  check('nobody walks off the edge or through a floor', off === 0, `${off} of 60000 steps`);
+}
 
 const at = process.argv.indexOf('--rapier');
 if (at < 0) console.log('skip handling (no --rapier <dir>)');
