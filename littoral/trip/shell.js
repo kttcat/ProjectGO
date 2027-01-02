@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { makeBridge } from './bridge.js';
 import { stampForm } from '../north/js/form.js';
 
-const bridge = makeBridge({ phase: 'loading', chapter: 'north', line: null, act: '', no: false, busy: false, san: 80, late: false, halt: 'road', mind: '', rack: [], tide: '', muted: false, shade: 'black', veiled: false, end: null, debug: false });
+const bridge = makeBridge({ phase: 'loading', chapter: 'north', line: null, act: '', no: false, busy: false, san: 80, late: false, halt: 'road', mind: '', rack: [], tide: '', way: false, hint: '', muted: false, shade: 'black', veiled: false, end: null, debug: false });
 const use = () => useSyncExternalStore(bridge.hear, bridge.get), slot = bridge.slot, send = (...a) => () => bridge.send(...a);
 const A = (href, text) => h('a', { href, key: href }, text), P = (id, more) => h('p', { id, ref: slot(id), ...more });
 const B = (id, text, onClick, more) => h('button', { id, type: 'button', onClick, ...more }, text);
@@ -25,6 +25,7 @@ function Tape({ chapter }) {
 const Post = ({ san, late }) => h('div', { id: 'camp' }, h('p', { className: 'zone' }, h('b', null, '落馬洲'), h('span', { id: 'hour', className: late ? 'on' : '', ref: slot('hour') })), h('p', { className: 'mend' }, h('span', null, 'SAN'), h('span', { className: 'track' }, h('i', { style: { width: `${san}%` } })), h('b', null, san)));
 // In the ruins: two places on the rack, the mind and the sea side by side.
 const Hud = ({ rack, tide, san }) => h('div', { id: 'hud' }, h('p', { id: 'rack', 'aria-label': '後架' }, [0, 1].map((i) => h('span', { key: i, className: rack[i] ? 'full' : '' }, rack[i] ?? '空位'))), h('p', { id: 'pair' }, h('span', null, `SAN ${String(san).padStart(3, '0')}`), h('span', { ref: slot('sea') })), h('p', { id: 'tide', hidden: !tide }, tide));
+const Way = ({ way, hint }) => h('p', { id: 'way', hidden: !way }, h('span', { id: 'wayArrow', ref: slot('wayArrow') }, h('svg', { viewBox: '0 0 24 24', 'aria-hidden': true }, h('path', { d: 'M12 2.5 20.5 21 12 16.6 3.5 21Z', fill: 'currentColor' }))), h('span', { id: 'wayTo', ref: slot('wayTo') }), h('span', { id: 'wayLeft', ref: slot('wayLeft') }), h('b', { id: 'wayKey', hidden: !hint }, hint));
 const Film = ({ line }) => h('div', { id: 'film', role: 'status', hidden: !line }, h('p', { id: 'zh', lang: 'zh-Hant' }, line?.[0]), h('p', { id: 'en', lang: 'en' }, line?.[1]));
 
 const KEYS = [['W A S D', '開車、走路、騎車'], ['拖曳', '轉頭'], ['E', '動手、上下車'], ['Space', '手煞車'], ['C', '換鏡頭'], ['R', '回到路上'], ['Esc', '暫停']];
@@ -62,7 +63,7 @@ const hold = (dir, label, text, cls) => h('button', { type: 'button', 'data-hold
 function App({ trip }) {
   const s = use(), view = useRef(null); useLayoutEffect(() => { Object.assign(document.body.dataset, { phase: s.phase, chapter: s.chapter, shade: s.shade, veiled: s.veiled ? 'yes' : 'no' }); }, [s.phase, s.chapter, s.shade, s.veiled]);
   useEffect(() => { let on = null, gone = false; trip().then((m) => m.mount(view.current, bridge)).then((t) => { if (gone) t.dispose(); else on = t; }).catch((e) => { console.error(e); bridge.set({ phase: 'failed' }); }); return () => { gone = true; on?.dispose(); }; }, [trip]);
-  return [h('div', { key: 'view', id: 'view', ref: view }), h('div', { key: 'veil', id: 'veil', ref: slot('veil'), 'aria-hidden': true }), s.chapter === 'ebb' ? h(Hud, { key: 'hud', ...s }) : h(Tape, { key: 'tape', ...s }), s.chapter === 'north' && h(Post, { key: 'post', ...s }), h('div', { key: 'lid', id: 'lid', 'aria-hidden': true }), h('div', { key: 'blink', id: 'blink', ref: slot('blink'), 'aria-hidden': true }), h(Film, { key: 'film', ...s }),
+  return [h('div', { key: 'view', id: 'view', ref: view }), h('div', { key: 'veil', id: 'veil', ref: slot('veil'), 'aria-hidden': true }), s.chapter === 'ebb' && h(Way, { key: 'way', ...s }), s.chapter === 'ebb' ? h(Hud, { key: 'hud', ...s }) : h(Tape, { key: 'tape', ...s }), s.chapter === 'north' && h(Post, { key: 'post', ...s }), h('div', { key: 'lid', id: 'lid', 'aria-hidden': true }), h('div', { key: 'blink', id: 'blink', ref: slot('blink'), 'aria-hidden': true }), h(Film, { key: 'film', ...s }),
     h('button', { key: 'act', id: 'act', type: 'button', hidden: !s.act, className: `${s.no ? 'no' : ''} ${s.busy ? 'busy' : ''}`, onClick: send('act') }, h('i', { id: 'actBar', ref: slot('actBar') }), h('span', null, s.act), h('kbd', null, 'E')),
     h(Title, { key: 'title', ...s }), h(Pause, { key: 'pause', ...s }), h(End, { key: 'end', ...s }),
     h('div', { key: 'pads', id: 'pads' }, h('div', null, hold('left', '左轉', '◀'), hold('right', '右轉', '▶')), h('div', null, hold('brake', '煞車', '煞'), hold('gas', '油門', '油', 'gas')), h('div', { className: 'top' }, B('cam2', '鏡頭', send('swap')), B('stop', '暫停', send('pause')))), h('pre', { key: 'debug', id: 'debug', ref: slot('debug'), hidden: !s.debug })];

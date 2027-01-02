@@ -29,6 +29,14 @@ body[data-chapter="ebb"] { --ink: #3d3352; --dim: #6b6080; --paper: #fff6ee; --c
 #rack { display: flex; gap: 8px; } #rack span { min-width: 84px; padding: 9px 14px; border-radius: 8px; border: 1.5px dashed rgba(61, 51, 82, .5); background: rgba(255, 246, 238, .5); color: var(--dim); font-size: 14px; text-align: center; } #rack .full { border-style: solid; border-color: var(--coral); background: var(--paper); color: var(--ink); font-weight: 700; }
 #pair, #tide { padding: 10px 14px; border-radius: 8px; background: rgba(61, 51, 82, .84); color: var(--paper); font: 600 14px/1.2 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; } #pair { display: flex; gap: 14px; } #tide[hidden] { display: none; }
 
+/* The same arrow as on ../ebb/, one row lower: SAN and SEA are beside the rack here. */
+#way { position: fixed; left: 50%; top: calc(max(20px, env(safe-area-inset-top)) + 54px); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 9px 16px 9px 12px; border-radius: 10px; background: rgba(61, 51, 82, .88); color: #fff6ee; font: 700 17px/1.3 var(--sans); white-space: nowrap; pointer-events: none; }
+#way[hidden], #wayKey[hidden], body:not([data-phase="ride"], [data-phase="foot"]) #way { display: none; }
+#wayArrow { width: 26px; height: 26px; color: #ffb9a6; } #wayArrow svg { display: block; width: 100%; height: 100%; }
+#wayLeft { font: 600 15px/1 var(--mono); font-variant-numeric: tabular-nums; min-width: 3.6em; text-align: right; } #wayKey { padding: 5px 9px; border-radius: 6px; background: #fff6ee; color: #3d3352; font-size: 15px; line-height: 1.2; }
+@media (max-width: 480px) { #way { top: calc(max(20px, env(safe-area-inset-top)) + 104px); } }
+[data-veiled="yes"] #way { display: none; }
+
 @media (pointer: coarse) {
   :is([data-phase="ride"], [data-phase="foot"]) #pads { display: block; } [data-phase="foot"] #pads > div:not(.top) { display: none; } [data-chapter="border"] #cam2, [data-phase="camp"] #cam2 { display: none; }
   #film { bottom: max(13vh, 96px); } :is([data-phase="drive"], [data-phase="ride"]) #film { bottom: max(24vh, 196px); } body #act:not([hidden]) { bottom: max(28vh, 200px); } body[data-chapter="ebb"][data-phase="ride"] #act:not([hidden]) { bottom: max(19vh, 160px); } [data-chapter="ebb"][data-phase="ride"] #film { bottom: max(30vh, 236px); }
