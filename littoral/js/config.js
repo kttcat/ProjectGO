@@ -2,7 +2,7 @@
 // of the drive lives here, so a value can be argued about without reading
 // the systems that use it. Ranges are [low, high]: low = calm / slow,
 // high = full dream / full speed.
-export const VERSION = '2027-01-02-littoral-v0.5';
+export const VERSION = '2027-01-02-littoral-v0.5.1';
 
 export const DRIVE = {
   steerSmooth: [0.12, 0.2],   // s, lag of the wheel behind the hands, by speed
@@ -144,7 +144,8 @@ export const LOOK = {
   skyDreamGain: 1.15,
   wave: [1.1, 0.018],         // speed, amplitude of the dream swell
   barrel: [0.2, 0.34],
-  aberration: [0.005, 0.019],
+  aberration: [0.004, 0.009], // colour split at the edge; 0.019 doubled every window in the dream
+  smear: 0.009,               // pull of full speed on the sides of the frame (was 0.019)
   bloomThreshold: 0.66,
   bloomStrength: [0.55, 1.35],
   bloomRadius: [0.62, 0.98],

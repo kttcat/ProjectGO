@@ -50,7 +50,7 @@ export function makePost(renderer, scene, camera, noise, drops, LOOK = HERE) {
     // Speed pulls the edges of the frame outwards; each tap carries its own
     // share of the spectrum, so the smear and the aberration are one thing.
     const q = c.add(0.5).toVar(), still = smoothstep(0.02, 0.2, r2).mul(smoothstep(0.78, 0.5, r2)), cabin = smoothstep(-0.02, 0.16, c.y).mul(U.lens.sub(0.62).mul(2.63)).oneMinus();
-    const ca = span(LOOK.aberration).mul(r2.mul(2.2).add(0.2)).mul(U.fx.mul(0.7).add(0.3)).add(torn.mul(0.03)).add(U.rush.mul(still).mul(cabin).mul(U.fx).mul(0.019));
+    const ca = span(LOOK.aberration).mul(r2.mul(2.2).add(0.2)).mul(U.fx.mul(0.7).add(0.3)).add(torn.mul(0.03)).add(U.rush.mul(still).mul(cabin).mul(U.fx).mul(LOOK.smear));
     const shake = texture(noise, screenCoordinate.div(512).add(fract(U.time.mul(3.7)))).level(0).b.sub(0.5).div(TIER.smear);
     const rgb = vec3(0).toVar(), N = TIER.smear;
     let sum = [0, 0, 0];

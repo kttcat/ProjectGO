@@ -48,6 +48,21 @@ check('puddle roughness in spec', Math.min(...LOOK.roughPuddle) >= 0.04 && Math.
 check('wet stone darkens 30-50 %', LOOK.dampDarken >= 0.3 && LOOK.dampDarken <= 0.5, LOOK.dampDarken);
 check('dream stays in 0..1', [...Array(104)].every((_, i) => { const d = dreamAt(i * 100, [{ s: 5000, dream: 1 }]); return d >= 0 && d <= 1; }), '');
 
+// Every building stands on something: no corner of it above what is drawn
+// there, and a quay under whatever reaches past the (pulled in) shore line.
+const { SEA, Terrain } = await import(new URL('js/foot.js', here));
+function hanging(route, rule = (T, b) => T.foot(b)) {
+  const T = new Terrain(route), out = { n: route.blds.length, air: 0, wet: 0, quays: 0, worst: 0 };
+  for (const b of route.blds) {
+    const [i, x, z, w, d, , ang] = b, s = i * route.step, f = rule(T, b), c = Math.cos(ang), n = Math.sin(ang); let air = -Infinity, wet = false;
+    for (let a = -1; a <= 1; a += 0.5) for (let e = -1; e <= 1; e += 0.5) { const q = route.project(x + a * w / 2 * c + e * d / 2 * n, z + a * w / 2 * n - e * d / 2 * c, s), g = T.at(q.s, q.u); if (g === SEA) wet = true; air = Math.max(air, route.height(s) + f.bottom - (route.height(q.s) + (f.quay ? Math.max(g, f.quay.top) : g))); }
+    if (air > 0) { out.air++; out.worst = Math.max(out.worst, air); } if (wet && !f.quay) out.wet++; if (f.quay) { out.quays++; if (f.quay.foot > SEA || f.quay.top < SEA) out.wet++; }
+  }
+  return out;
+}
+const north = new Route(JSON.parse(readFileSync(new URL('north/data/route.json', here)))), old = (T, b) => { const f = T.foot(b); return { bottom: f.top - b[5] - 2, quay: null }; };
+for (const [name, r] of [['first leg', road], ['north leg', north]]) { const now = hanging(r), was = hanging(r, old); check(`no building hangs in the air, ${name}`, !now.air && !now.wet, `${now.n} buildings, ${now.quays} on a quay`); check('and the rule before this one did', was.air > 20, `${was.air} of them, up to ${was.worst.toFixed(1)} m`); }
+
 // Dream pace and what is laid out along it.
 within('stretch on open road', stretchAt(5700), PACE.stretch[1] - 0.01, PACE.stretch[1] + 0.01, ' x');
 within('stretch at the carousel', stretchAt(4335), PACE.stretch[0] - 0.01, PACE.stretch[0] + 0.01, ' x');
