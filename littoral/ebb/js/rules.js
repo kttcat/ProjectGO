@@ -19,7 +19,7 @@ export class Day {
   has(id) { return this.where[id] === 'camp' || this.where[id] === 'rack'; }
   at(s) { return IDS.filter((k) => this.where[k] === s); }
   get wade() { return this.has('boots') ? TIDE.boots : TIDE.wade; }
-  get knows() { return this.has('radio'); }            // only the radio says how long is left
+  get knows() { return this.has('radio') || !!this.tie?.knows; }  // the radio says how long is left, or a table at the camp
   sill(id) { const [, x, z] = this.city.sites[ITEMS[id].site]; return ground(x, z); }
 
   // '' if it can be taken now, or the reason it cannot.
@@ -27,8 +27,9 @@ export class Day {
   take(id) { if (this.why(id)) return false; this.where[id] = 'rack'; this.rack.push(id); return true; }
   unload() { const got = this.rack.splice(0); for (const k of got) { this.where[k] = 'camp'; this.san = clamp(this.san + ITEMS[k].san, 0, 100); } return got; }
 
-  // The sea carries you back to the camp, and keeps what was on the rack.
-  sweep() { if (this.tie && this.earth && !this.kept && this.rack.length) { this.kept = true; this.swept++; return []; } const lost = this.rack.splice(0); for (const k of lost) this.where[k] = 'sea'; this.swept++; return lost; }
+  // The sea carries you back to the camp, and keeps what was on the rack: all
+  // of it, or all but what was tied on first.
+  sweep() { if (this.tie && this.earth && !this.kept && this.rack.length) { this.kept = true; this.swept++; return []; } const lost = this.rack.splice(this.tie?.rope ?? 0); for (const k of lost) this.where[k] = 'sea'; this.swept++; return lost; }
 
   // Returns the ids the water reached in this step.
   update(dt) {
@@ -44,8 +45,8 @@ export class Day {
   greet(id) { if (!this.tie || this[id]) return false; this[id] = true; if (id === 'earth') this.san = clamp(this.san + this.tie.gift, 0, 100); return true; }
 
   get home() { return new Set(this.at('camp').map((k) => ITEMS[k].home).filter(Boolean)); }
-  // Sit down and let the evening come.
-  rest() { if (!this.over) this.over = 'rest'; const n = this.at('camp').length; this.san = clamp(this.san + SIT * (0.25 + 0.75 * n / IDS.length) + this.home.size, 0, 100); return this.report(); }
+  // Sit down and let the evening come. What came back with you on the rack is back.
+  rest() { if (!this.over) this.over = 'rest'; this.unload(); const n = this.at('camp').length; this.san = clamp(this.san + SIT * (0.25 + 0.75 * n / IDS.length) + this.home.size, 0, 100); return this.report(); }
 
   report() {
     const got = this.at('camp'), h = this.home, n = got.length;

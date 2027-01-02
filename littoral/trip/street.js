@@ -13,6 +13,9 @@ import { makeSigns } from '../border/js/signs.js';
 import { cube, makeTown, rod, sampan } from '../border/js/town.js';
 import { shrine, stele } from './guards.js';
 import { SAID } from './lines.js';
+import { perks } from './ledger.js';
+import { makeLanterns } from './lanterns.js';
+import { SHELF, makeStall } from './stall.js';
 import { GUARDS, TIE, clock, pull } from './tie.js';
 
 // [side, from z, to z]: where the rows stand. The plan's side street goes out on
@@ -23,7 +26,8 @@ const inRow = (x, z, pad = 0) => ROWS.some(([s, a, b]) => s * x > X[0] - pad && 
 // The plan without the blocks these rows stand in.
 export const plan = (data) => ({ ...data, blds: data.blds.filter(([, , ...p]) => { for (let i = 0; i < p.length; i += 2) if (Math.abs(p[i]) < 24.5 && p[i + 1] > 122 && p[i + 1] < 268) return false; return true; }) });
 
-export function makeStreet(city, { boat = false } = {}) {
+// own(): what the camp has been given, ledger.js.
+export function makeStreet(city, { boat = false, own = () => ({}), audio = () => null } = {}) {
   const kits = makeTown(true), spots = Object.entries(GUARDS).map(([id, g]) => ({ id, ...g, act: id === 'earth' ? '上香' : g.act, said: SAID[id === 'earth' ? 'greet' : 'raise'], met: SAID[id] }));
   // Solid: the back of every row, its columns, and the two stones.
   for (const [s, a, b] of ROWS) city.box(['', s * (X[1] + X[2]) / 2, (a + b) / 2, 0], 0, 0, X[2] - X[1], b - a);
@@ -32,10 +36,11 @@ export function makeStreet(city, { boat = false } = {}) {
   const hull = [-1.6, 309.5, 0.5]; if (boat) city.box(['', ...hull], 0, 0, 1.5, 5);
   city.lines = ROWS.flatMap(([s, a, b]) => Array.from({ length: 9 }, (_, i) => [s * (X[1] + i), a, s * (X[1] + i), b])); city.covered = (x, z) => inRow(x, z, 0.4);
 
-  let rock = null, lean = 1;
+  let rock = null, lean = 1, stall = null, lanterns = null;
   return {
     guards: spots, held: SAID.held, kept: SAID.kept, signs: makeSigns,
     build({ add, plain, glow, toy, scene, signs }) {
+      stall = makeStall(add, toy, own); stall.update(); lanterns = makeLanterns(scene, { audio, shelf: SHELF });
       const { dull } = signMaterials(signs()); dull.emissiveNode = null; const dim = (c) => c.map((v) => Math.min(v, 0.72)), pass = (src, tint) => { const m = new Mesher(); m.take(src); for (let i = 0; i < m.c.length; i += 3) { const c = tint([m.c[i], m.c[i + 1], m.c[i + 2]], i / 3); m.c[i] = c[0]; m.c[i + 1] = c[1]; m.c[i + 2] = c[2]; } return m; };
       for (const k of kits) {
         const stone = pass(k.wall, (c) => shade(c, 1.12)); stone.take(pass(k.gleam, (c) => shade(c, 1.05))); stone.take(pass(k.glass, (c, i) => { const q = hash(i >> 2, 311); return q < 0.3 ? [0.1, 0.11, 0.15] : q < 0.75 ? [0.42, 0.52, 0.62] : [0.62, 0.68, 0.74]; })); stone.take(pass(k.glow, (c) => shade(dim(c), 0.7)));
@@ -63,9 +68,14 @@ export function makeStreet(city, { boat = false } = {}) {
       if (boat) { const o = sampan(), g = add(o.body, plain); g.position.set(hull[0], ground(hull[0], hull[1]) + 0.24, hull[1]); g.rotation.set(0.02, hull[2], 0.2); }
       for (const g of spots) { const q = g.id === 'earth' ? shrine() : stele(), y = ground(...g.at), parts = [[q.m, toy], [q.gleam, toy], [q.glow, glow], [q.sign, dull]].filter(([m]) => !m.empty).map(([m, mat]) => add(m, mat)); for (const o of parts) { o.position.set(g.at[0], y, g.at[1]); o.rotation.order = 'YXZ'; o.rotation.y = g.turn; } if (g.id === 'stone') rock = parts; }
     },
+    // Something new at the camp: it is there the moment it is.
+    restock() { stall?.update(); },
+    // The lights that are left, one lantern each (lanterns.js).
+    get lanterns() { return lanterns; },
     update(dt, day) { const to = day.stone ? 0 : 1; lean += (to - lean) * (1 - Math.exp(-dt / 0.28)); for (const o of rock ?? []) { o.rotation.z = -0.3 * lean; o.rotation.x = -0.1 * lean; } },
   };
 }
 
-// What ../ebb/js/rules.js is given: the coupling, and whoever was greeted.
-export const tieFor = ({ earth = false, stone = false } = {}) => ({ clock, pull, earth, stone, gift: TIE.earth, hold: TIE.hold, foot: ground(...GUARDS.stone.at) });
+// What ../ebb/js/rules.js is given: the coupling, whoever was greeted, and
+// what the camp keeps. With nothing at the camp it is what it always was.
+export const tieFor = ({ earth = false, stone = false } = {}, own = {}) => { const p = perks(own); return { clock, pull: p.wear === 1 ? pull : (level, e) => { const v = pull(level, e); return v < 0 ? v * p.wear : v; }, earth, stone, gift: TIE.earth, hold: TIE.hold + p.hold, rope: p.rope, knows: p.knows, foot: ground(...GUARDS.stone.at) }; };

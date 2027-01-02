@@ -9,9 +9,10 @@ import { DEBUG, SAN, TIER, clamp, smooth } from '../js/config.js';
 import { makeStage } from '../js/stage.js';
 import { between } from '../js/passing.js';
 import { Drift } from './drift.js';
+import { brief, buy, perks, settle, shelf, stock } from './ledger.js';
 import { SAID, both } from './lines.js';
 
-export const VERSION = '2027-01-02-littoral-trip-v0.1.1';
+export const VERSION = '2027-01-02-littoral-trip-v0.2';
 const LEGS = { north: () => import('../north/js/main.js'), border: () => import('../border/js/main.js'), ebb: () => import('../ebb/js/main.js') };
 // Where the trip can be joined: [leg, place in it].
 export const PLACES = { north: ['north'], post: ['north', 'post'], border: ['border'], school: ['border', 'school'], watch: ['border', 'watch'], town: ['border', 'town'], dike: ['border', 'dike'], shore: ['border', 'shore'], ruins: ['ebb', 'jetty'], camp: ['ebb'] };
@@ -21,7 +22,7 @@ const memory = { get() { try { const v = sessionStorage.getItem(KEY); return v =
 
 export async function mount(el, bridge) {
   const stage = await makeStage(el, { webgl: DEBUG.webgl }), q = new URLSearchParams(location.search), off = new AbortController();
-  const T = { san: memory.get(), run: 0, road: null, cross: null, camp: null, veil: 0, to: 0, wait: null, keep: 0, next: null, going: false, muted: false, audio: null, time: 0, chapters: [], gone: false };
+  const keep = shelf(), T = { san: memory.get(), book: keep.load().book, run: 0, road: null, cross: null, camp: null, veil: 0, to: 0, wait: null, keep: 0, next: null, going: false, muted: false, audio: null, time: 0, chapters: [], gone: false };
   const drift = new Drift(el); let hum = null, cover = 1; const quiet = () => T.muted || document.hidden;
   const first = PLACES[q.get('at')] ? q.get('at') : q.has('end') ? 'camp' : 'north';
 
@@ -29,7 +30,7 @@ export async function mount(el, bridge) {
   const ui = {
     phase(p) { if (!T.going && p !== 'done') bridge.set({ phase: p }); }, say(l) { if (T.going) return; if (T.keep > 0) T.next = both(l); else bridge.set({ line: both(l) }); }, set: bridge.set, text: bridge.text, style: bridge.style, ask: (name) => bridge.send(name),
     get run() { return T.run; },
-    done(out) { T.san = out.san; if (stage.leg.id === 'north') T.road = out; else if (stage.leg.id === 'border') T.cross = out; else { T.camp = out; memory.set(out.san); bridge.set({ phase: 'done', line: null, end: ending() }); return; } go(NEXT[stage.leg.id], stage.leg.id === 'north' ? { shade: 'black', line: SAID.hall } : { shade: 'white', line: SAID[out.end === 'sea' ? 'ship' : 'bike'] }); },
+    done(out) { T.san = out.san; if (stage.leg.id === 'north') T.road = out; else if (stage.leg.id === 'border') T.cross = out; else { T.camp = out; memory.set(out.san); reckon(); bridge.set({ phase: 'done', line: null, end: ending() }); return; } go(NEXT[stage.leg.id], stage.leg.id === 'north' ? { shade: 'black', line: SAID.hall } : { shade: 'white', line: SAID[out.end === 'sea' ? 'ship' : 'bike'] }); },
   };
   const context = () => { const A = globalThis.AudioContext ?? globalThis.webkitAudioContext; if (T.audio) T.audio.resume(); return T.audio ??= new A(); };
 
@@ -38,7 +39,7 @@ export async function mount(el, bridge) {
     if (id === 'north') { T.road = T.cross = T.camp = null; return on(stage, ui, { san: T.san, at, context }); }
     if (id === 'border') return on(stage, ui, { san: T.san, at, context, tick: T.road ? 14 : 0 });
     const { makeStreet, plan, tieFor } = await import('./street.js'), X = T.cross;
-    return on(stage, ui, { context, mem: { get: () => T.san ?? SAN.start * 0.7, set: (v) => { T.san = v; } }, trip: { plan, tie: tieFor(X ?? {}), ruin: (city) => makeStreet(city, { boat: X?.end === 'sea' }), hello: SAID.hello, from: at === 'jetty' ? [3.9, 313, Math.PI] : null } });
+    return on(stage, ui, { context, mem: { get: () => clamp((T.san ?? SAN.start * 0.7) + perks(T.book.own).tea, 0, 100), set: (v) => { T.san = v; } }, trip: { plan, tie: tieFor(X ?? {}, T.book.own), ruin: (city) => T.street = makeStreet(city, { boat: X?.end === 'sea', own: () => T.book.own, audio: () => (T.muted ? null : T.audio) }), hello: SAID.hello, from: at === 'jetty' ? [3.9, 313, Math.PI] : null } });
   }
   // Fetched while there is something else to look at.
   const ahead = (id) => { const n = NEXT[id]; if (!n) return; LEGS[n]().catch(() => 0); import('../ebb/js/plan.js').then((m) => m.default()).catch(() => 0); if (n === 'ebb') import('./street.js').catch(() => 0); };
@@ -62,8 +63,14 @@ export async function mount(el, bridge) {
     if (T.to > T.veil) T.veil = Math.min(1, T.veil + dt / VEIL.fall); else if (T.to < T.veil && (T.hold -= dt) < 0) T.veil = Math.max(0, T.veil - dt / VEIL.lift);
     if (from !== T.veil) { const v = smooth(0, 1, T.veil); bridge.style('veil', 'opacity', (v * cover).toFixed(3)); drift.fade(v); if (T.veil === 1 && T.wait) { T.wait(); T.wait = null; } if (T.veil === 0) { drift.drop(); bridge.set({ veiled: false }); } }
     if (T.keep > 0 && (T.keep -= dt) <= 0) bridge.set({ line: T.next });
-    stage.leg?.tick(dt);
+    stage.leg?.tick(dt); camp(dt);
   }
+
+  // The night in lights, once; then the camp is open. See ledger.js.
+  const show = (more = {}) => bridge.set({ book: brief(T.book), stock: stock(T.book), ...more });
+  // The ones from other nights come on with the dusk, tonight's when it is counted.
+  const camp = (dt) => { const l = T.street?.lanterns; if (!l || stage.leg?.id !== 'ebb') return; const p = stage.leg.debug.S.phase; if (p === 'rest' && !T.held) { T.held = true; l.hold(T.book.lights); } else if (p === 'ride' || p === 'foot') T.held = false; l.update(dt); };
+  function reckon() { const day = stage.leg.text(), X = T.cross, guards = ['earth', 'stone'].filter((k) => X?.[k] || day[k]).length; let paid; const r = keep.change((b) => (paid = settle(b, { camp: day.camp, san: T.camp.san, road: !!T.road, lines: !!X, guards })).book); T.book = r.book; if (!r.locked) T.street?.lanterns?.earn(paid.sum); show({ pay: { rows: paid.rows, sum: paid.sum, kept: !r.locked } }); }
 
   // The whole night on one sheet.
   function ending() {
@@ -73,16 +80,17 @@ export async function mount(el, bridge) {
 
   const blur = () => document.activeElement?.blur();
   bridge.on({
+    buy(id) { if (stage.leg?.id !== 'ebb' || bridge.get().phase !== 'done') return; const had = T.book.lights; T.book = keep.change((b) => buy(b, id)).book; T.street?.restock(); if (T.book.lights < had) T.street?.lanterns?.spend(had - T.book.lights, T.book.lights); show(); }, forget() { T.book = keep.clear(); T.street?.restock(); T.street?.lanterns?.clear(); show({ pay: null }); },
     start(place = first) { blur(); context(); const [id, at] = PLACES[place], now = PLACES[first]; if (T.fresh && id === now[0] && at === now[1]) { T.fresh = false; stage.leg.start(); ahead(id); } else { T.fresh = false; go(place); } },
     again(place = 'north') { blur(); T.run++; go(place, { shade: place === 'camp' ? 'white' : 'black' }); },
     act: () => stage.leg?.act(), pause() { blur(); if (!T.going) stage.leg?.pause(); }, swap: () => stage.leg?.swap?.(), mute() { T.muted = !T.muted; stage.leg?.mute(T.muted); hum?.to(quiet() ? 0 : VEIL.hum, 0.2); bridge.set({ muted: T.muted }); },
   });
   document.addEventListener('visibilitychange', () => { hum?.to(quiet() ? 0 : VEIL.hum, 0.2); if (document.hidden && stage.leg?.live && !T.going) stage.leg.pause(); }, { signal: off.signal });
 
-  T.going = true; const leg = await make(first); stage.put(leg); T.going = false; T.fresh = true; bridge.set({ chapter: leg.id, phase: 'ready', debug: DEBUG.on });
+  T.going = true; const leg = await make(first); stage.put(leg); T.going = false; T.fresh = true; show(); bridge.set({ chapter: leg.id, phase: 'ready', debug: DEBUG.on });
 
   // Test hooks, as on every leg.
-  window.render_game_to_text = () => JSON.stringify({ trip: VERSION, chapter: stage.leg?.id ?? '', going: T.going, veil: +T.veil.toFixed(2), drift: drift.on, ...stage.leg?.text(), shown: bridge.get().phase, zh: bridge.get().line?.[0] ?? '', en: bridge.get().line?.[1] ?? '', act: bridge.get().act, tape: bridge.read('stamp'), seaText: bridge.read('sea'), backend: stage.backend, tier: TIER.name, chapters: T.chapters, draws: stage.draws, tris: stage.tris, geometries: stage.renderer.info.memory.geometries, textures: stage.renderer.info.memory.textures, ms: +stage.ms.toFixed(1) });
+  window.render_game_to_text = () => JSON.stringify({ trip: VERSION, chapter: stage.leg?.id ?? '', going: T.going, veil: +T.veil.toFixed(2), drift: drift.on, ...stage.leg?.text(), shown: bridge.get().phase, zh: bridge.get().line?.[0] ?? '', en: bridge.get().line?.[1] ?? '', act: bridge.get().act, book: T.book, pay: bridge.get().pay?.sum ?? null, tape: bridge.read('stamp'), seaText: bridge.read('sea'), backend: stage.backend, tier: TIER.name, chapters: T.chapters, draws: stage.draws, tris: stage.tris, geometries: stage.renderer.info.memory.geometries, textures: stage.renderer.info.memory.textures, ms: +stage.ms.toFixed(1) });
   window.advanceTime = (ms, render = true) => { for (let i = Math.max(1, Math.round(ms / (1000 / 60))); i--;) tick(1 / 60); if (render) stage.draw(); };
   if (DEBUG.on || DEBUG.still) window.trip = { T, stage, bridge, go, get leg() { return stage.leg?.debug; } };
   if (!DEBUG.still) stage.run(tick); if (AUTO || q.has('end')) bridge.send('start');
