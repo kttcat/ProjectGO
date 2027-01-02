@@ -19,7 +19,7 @@ export function makeSea(noise, scale) {
     if (mirror) sky = mix(sky, min(mirror.sample(mirror.uvNode.add(slope.mul(0.34).mul(smoothstep(0, 1, depth)))).rgb, 4), E.mirror);
     const fres = float(1).sub(max(e.y.negate(), 0)).pow(4).mul(0.72).add(0.2), body = mix(mix(vec3(0.44, 0.66, 0.64), vec3(0.17, 0.43, 0.5), smoothstep(0.2, 2.6, depth)), vec3(0.16, 0.19, 0.36), E.dusk.mul(0.75));
     const foam = smoothstep(0.1, 0.03, abs(depth.sub(0.07).sub(n2.r.mul(0.09)))).mul(smoothstep(0.42, 0.62, n2.g)).mul(smoothstep(160, 40, far)), lane = smoothstep(0.62, 0.78, n2.r.mul(0.5).add(n1.g.mul(0.5))).mul(0.06);
-    m.colorNode = mix(body, sky, fres).add(lane).add(vec3(0.5).mul(foam)); m.opacityNode = smoothstep(0, 0.05, depth).mul(mix(float(0.42), float(0.97), smoothstep(0, 1.3, depth).max(fres.mul(0.9)))).max(foam.mul(0.8)).mul(smoothstep(-0.03, 0, depth)); return m;
+    m.colorNode = mix(body, sky, fres.mul(E.clear.mul(-0.6).add(1))).mul(mix(vec3(1), vec3(0.42, 0.82, 0.86), E.clear)).add(lane.mul(E.clear.oneMinus())).add(vec3(0.5).mul(foam)); m.opacityNode = smoothstep(0, 0.05, depth).mul(mix(float(0.42), float(0.97), smoothstep(0, 1.3, depth).max(fres.mul(0.9)))).mul(mix(smoothstep(2.4, 0.3, depth).mul(0.5), smoothstep(4.0, 0.4, depth).mul(0.8), E.clear).mul(E.clear).mul(-1).add(1)).max(foam.mul(0.8)).mul(smoothstep(-0.03, 0, depth)); return m;
   };
   const geo = new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), far = new THREE.Mesh(geo, surface(null)); let near = null, mirror = null;
   if (scale) { mirror = reflector({ resolutionScale: scale, bounces: false }); mirror.target.rotateX(-Math.PI / 2); near = new THREE.Mesh(geo, surface(mirror)); near.visible = false; near.layers.set(1); }

@@ -4,6 +4,7 @@
 // while the world runs at full rate; that gap is most of the look.
 import * as THREE from 'three';
 import { LIGHT, rgb } from './82-ship-paint.js';
+import { BIG } from './81-ship-log.js';
 
 // [direction, wavelength m, height m, speed]
 const WAVES = [[0.3, 46, 0.3, 4.2], [1.25, 23, 0.15, 3.1], [-0.7, 13, 0.085, 2.4], [2.3, 7.3, 0.05, 1.9]];
@@ -116,9 +117,10 @@ void main() {
     if (uShoreP[i].w > .01) col += uShoreC[i] * uShoreP[i].w * column(uShoreP[i].xyz, .03, s, .9) * smoothstep(.4, .54, b.r) * .95;
   }
   // foam: crests, the hull's collar and two lines astern
-  float sh = sin(uShip.z), ch = cos(uShip.z); vec2 q = p - uShip.xy, l = vec2(q.x * ch - q.y * sh, q.x * sh + q.y * ch);
-  float half_ = l.y > 0. ? 2.7 * sqrt(max(0., 1. - pow(max(0., l.y) / 8.4, 2.2))) : 2.7 - .9 * pow(min(1., -l.y / 7.8), 2.);
-  float collar = (l.y > -8.4 && l.y < 8.9) ? abs(abs(l.x) - half_ - .1) : 9., foam = smoothstep(.34 + .5 * uShip.w, .0, collar + s * .7);
+  float sh = sin(uShip.z), ch = cos(uShip.z); vec2 q = (p - uShip.xy) / ${BIG.toFixed(2)}, l = vec2(q.x * ch - q.y * sh, q.x * sh + q.y * ch); // in the small boat's metres (83)
+  // half her width where the sea cuts her, well inside the rail and short of the bow (fitted to beam, keel and rake in 81, within 5 cm)
+  float half_ = l.y > 0. ? 1.96 * sqrt(max(0., 1. - pow(l.y / 5.6, 2.9))) : 1.96 - 1.08 * pow(min(1., -l.y / 7.8), 3.);
+  float collar = (l.y > -8.1 && l.y < 6.) ? abs(abs(l.x) - half_ - .1) : 9., foam = smoothstep(.34 + .5 * uShip.w, .0, collar + s * .7);
   float aft = -l.y - 6.5; if (aft > 0. && uShip.w > .01) { float arm = abs(abs(l.x) - 1.3 - aft * .24), fade = smoothstep(46., 2., aft) * uShip.w; foam = max(foam, fade * smoothstep(.55 + aft * .045, 0., arm + s * 1.1)); foam = max(foam, fade * smoothstep(.47, .58, b.r + .1 * a.g) * smoothstep(1.8 + aft * .12, .4, abs(l.x))); }
   foam = max(foam, smoothstep(.33, .42, vP.y - uLevelY() + s * .5) * soft * .8);
   col = mix(col, mix(uSpark, uLit, .22) * (.72 + .4 * uKey.r), clamp(foam, 0., 1.) * .9);

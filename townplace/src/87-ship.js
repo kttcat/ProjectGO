@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { mulberry32, hashString, clamp } from './00-util.js';
 import { storageGet, storageSet } from './55-save.js';
 import { setDiagProviders, markMilestone, noteFrame, copyDiagnostics } from './66-diag.js';
-import { SHIP_SAVE_KEY, TUNE, CREW, SELF, FACTS, placeOf, Voyage, parseVoyage, tasteOf, mealTalk, Line, Hull, crewHelm, keepOff, SHORE as LAND, POSTS, SEATS, SPOT, WOK, inner, slide, lit, faced, deal } from './81-ship-log.js';
+import { SHIP_SAVE_KEY, TUNE, CREW, SELF, FACTS, placeOf, Voyage, parseVoyage, tasteOf, mealTalk, Line, Hull, crewHelm, keepOff, SHORE as LAND, AIM, BIG, POSTS, SEATS, SPOT, THING, WOK, frontOf, inner, shoreLine, slide, lit, faced, deal } from './81-ship-log.js';
 import { brushTexture, createRig, paintMaterial, inkMaterial, rgb } from './82-ship-paint.js';
 import * as M from './83-ship-models.js';
 import { Hours, createSky, createSea, Effects, Page, seaAt } from './84-ship-sea.js';
@@ -24,6 +24,8 @@ import { createPortraits } from './95-ship-portrait.js';
 
 const NUM = ['', '一', '二', '三', '四', '五', '六', '七', '八'], many = (n) => (n === 2 ? '兩' : NUM[n] || '零') + '個';
 const SHORE = LAND.off, LIFT = -M.WATER; // metres from rail to village; deck above sea
+const DINGHY = [-3.75 * BIG, M.WATER, -5.1 * BIG], RAIL = 2.5 * (BIG - 1); // where the small boat hangs; how much further out the rail is than it was
+const WALK = 3.1; // m/s, a longer deck
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 export function startShip(seed) {
@@ -38,7 +40,7 @@ export function startShip(seed) {
   document.title = '在冊六人｜Townplace 海洋線';
   const snd = new ShipSound();
   let heard = parseHeard(storageGet(RADIO_KEY));
-  const ui = new ShipUI({ act: () => press(), log: () => book(), mute: () => snd.toggle(), sound: (n, v) => snd.play(n, v),
+  const ui = new ShipUI({ act: () => press(), tap: () => { if (S.mode === 'fish' && S.line?.state === 'bite') press(); }, log: () => book(), mute: () => snd.toggle(), sound: (n, v) => snd.play(n, v),
     peek: () => ({ night: V.night, register: V.register, cards: V.cards, ties: V.errand.ties, heard }), heard: (n) => { if (!heard.includes(n)) { heard = [...heard, n]; storageSet(heard, RADIO_KEY); } } }); ui.mute(snd.muted);
   const home = new URLSearchParams(location.search); for (const k of ['region', 'phase', 'night', 'tier', 'res', 'ring', 'radio']) home.delete(k); ui.home(location.pathname + (home.size ? '?' + home : ''));
   gl.outputColorSpace = THREE.LinearSRGBColorSpace; ui.root.prepend(gl.domElement); gl.domElement.setAttribute('aria-label', '漁船「半日閒」');
@@ -49,7 +51,7 @@ export function startShip(seed) {
   const put = (made, parent = scene, mat = paint) => { const g = new THREE.Group(); g.add(new THREE.Mesh(made.paint, mat), new THREE.Mesh(made.ink, ink)); parent.add(g); return g; };
   const sky = createSky(rig, hours), sea = createSea(rig, hours, tier !== 'lite'), fx = new Effects(rig); scene.add(sky, sea, fx.mesh);
   const ship = new THREE.Group(), L0 = put(M.shipFar(), ship), L2 = new THREE.Group(); ship.add(L2); scene.add(ship); let deckReady = false;
-  const isles = put(M.islands()), boat = M.sampan(), moored = put(boat, ship), trader = new THREE.Group(), plain = put(boat, trader), flask = put(M.bottleModel()), launch = put(M.customsLaunch()); moored.position.set(-3.75, M.WATER, -4.6); moored.rotation.y = 0.08; moored.visible = trader.visible = launch.visible = flask.visible = false; scene.add(trader); let sweet = null, flags = null, parcel = null; // built when first needed
+  const isles = put(M.islands()), boat = M.sampan(), moored = put(boat, ship), trader = new THREE.Group(), plain = put(boat, trader), flask = put(M.bottleModel()), launch = put(M.customsLaunch()); moored.position.set(...DINGHY); moored.rotation.y = 0.08; moored.visible = trader.visible = launch.visible = flask.visible = false; scene.add(trader); let sweet = null, flags = null, parcel = null; // built when first needed
   const net = parseCrew(storageGet(CREW_SAVE_KEY)), worn = net.story && net.skin === 'six' ? netDress('six') : null; // the coat from his own story (76), if he has it
   const body = (id, mat = paint, line = ink) => M.embody(M.person(id, id === 'net' ? worn : null), mat, line);
   const officer = body('officer'), rower = body('rower'); officer.group.position.set(0.72, 0.6, 1.1); officer.group.rotation.y = -1.57; launch.add(officer.group); rower.group.position.set(0, 0.08, -1.35); trader.add(rower.group);
@@ -60,8 +62,8 @@ export function startShip(seed) {
   let crew = [], guest = null, mail = { ok: false, list: [] }; loadBottles().then((m) => { mail = m; });
 
   // --- state ---
-  const S = { phase: 'title', t: 0, clock: 0, beat: 0, busy: false, wipe: 0, wipeTo: 0, mode: 'walk', orbit: 0.7, tilt: 0.2, called: null, trade: null, line: null, cook: null, counted: 0, idle: 0, calls: 0, tris: 0, ease: 0, lit: [0, 0, 0, 0], shore: 0, melt: -1, foot: 0, bottle: 'none', hush: false };
-  const me = { x: -1.5, z: -0.9, yaw: -1.57, pitch: -0.05, eye: 1.5, bob: 0 }, hull = new Hull(), goal = V3(0, 0, TUNE.leg_m), wind = 0.9; let target = null, last = performance.now(), frames = 0, slow = 0, dpr = 1;
+  const S = { phase: 'title', t: 0, clock: 0, beat: 0, busy: false, wipe: 0, wipeTo: 0, mode: 'walk', orbit: 0.7, tilt: 0.2, called: null, trade: null, line: null, cook: null, counted: 0, idle: 0, calls: 0, tris: 0, ease: 0, lit: [0, 0, 0, 0], shore: 0, melt: -1, foot: 0, bottle: 'none', hush: false, used: { walk: 0, look: 0, helm: 0 }, still: 0 };
+  const me = { x: SPOT.fish[0] + 0.7, z: 0.9, yaw: -1.57, pitch: -0.05, eye: 1.5, bob: 0 }, hull = new Hull(), goal = V3(0, 0, TUNE.leg_m), wind = 0.9; let target = null, last = performance.now(), frames = 0, slow = 0, dpr = 1;
   const where = () => (S.phase === 'sail' || S.phase === 'title' || S.phase === 'sign' ? '往' : '') + V.place.name + (S.phase === 'day' || S.phase === 'eat' ? '外海，下錨' : S.phase === 'night' ? '外海，夜' : '外海');
   const wait = (sec) => new Promise((r) => timers.push([sec, r])), timers = [];
   const shipToWorld = (x, y, z) => ship.localToWorld(V3(x, y, z));
@@ -79,6 +81,21 @@ export function startShip(seed) {
   }
   addEventListener('resize', size); size();
 
+  // Which keys or drags to show. Each goes away once you have used it for a
+  // moment, and comes back if you stand still for a while with nothing held.
+  const NEED = 1.1; // s of use that count as learnt
+  function teach(dt, I) {
+    const u = S.used, go = Math.hypot(I.x, I.y) > 0.25, turn = Math.abs(I.dx) + Math.abs(I.dy) > 1 || I.turn;
+    if (S.mode === 'sail') { if (go) u.helm += dt; } else if (S.mode === 'walk') { if (go) u.walk += dt; if (turn) u.look += dt * 2; }
+    S.still = go || turn || I.hold ? 0 : S.still + dt; if (S.still > 16 && S.mode === 'walk') { S.still = 0; u.walk = u.look = Math.min(u.walk, NEED - 0.4); }
+  }
+  function prompt(paused) {
+    const u = S.used, L = S.line?.state; let k = null;
+    if (paused || S.phase === 'title') k = null; else if (S.mode === 'sail') k = S.phase === 'sail' && !S.hail && u.helm < NEED && S.clock < 24 ? 'sail' : null;
+    else if (S.mode === 'walk' && L2.visible) k = u.walk < NEED ? 'walk' : u.look < NEED ? 'look' : null; else if (S.mode === 'fish') k = { bite: 'bite', fight: 'fight', tired: 'reel' }[L] ?? null;
+    ui.hint(k, L === 'fight' ? -S.line.pull : 0);
+  }
+
   // --- scene changes ---
   function setVillage(level) {
     const id = V.place.id, key = id + level; if (shown === key) return; shown = key;
@@ -94,7 +111,7 @@ export function startShip(seed) {
   function level(n) { // 0 under way, 2 at anchor
     L0.visible = n === 0; L2.visible = n === 2; moored.visible = n === 2; isles.visible = true; setVillage(n); if (n === 2) buildDeck();
     if (n === 2) { hull.x = hull.z = hull.h = hull.v = 0; coast.position.set(-SHORE, 0, 4); coast.rotation.y = Math.PI / 2; isles.position.set(0, 0, 0); } else { coast.position.set(goal.x - SHORE, 0, goal.z + 4); coast.rotation.y = Math.PI / 2; }
-    coast.updateMatrixWorld(true); [-29, -11, 9, 28].forEach((x, i) => spotAt[i].copy(coast.localToWorld(V3(x, 5, V.place.id === 'sheko' ? -6 : 4))));
+    coast.updateMatrixWorld(true); const front = frontOf(shoreLine(V.place.id)); [-29, -11, 9, 28].forEach((x, i) => spotAt[i].copy(coast.localToWorld(V3(x, 5, front(x) + (V.place.id === 'sheko' ? -6 : 6)))));
     rod && (rod.visible = lamp.visible = false); wire.visible = bob.visible = meat.visible = bowl.visible = false; trader.visible = flask.visible = false; if (!flags) hoist(); S.trade = null; fx.list = []; ui.clearPins(); ui.leanOn(false); ui.gauge(null);
   }
   async function wipe(mid) { S.busy = true; snd.play('page'); S.wipeTo = 1; await wait(calm ? 0.12 : 0.55); await mid(); await wait(0.1); S.wipeTo = 0; await wait(calm ? 0.1 : 0.4); S.busy = false; }
@@ -116,17 +133,17 @@ export function startShip(seed) {
     far('helm', V.night === 1 ? '錨起了。舵你要就拿去，不拿我來。' : '錨起了。下一個地方，也不上岸。', 4); S.meet = V.register ? 9e9 : 95;
     if (V.night === 1) ui.call('chum', CALLS.sail, 5); else if (nextUp(V.night, heard) >= 0) ui.call('chum', CALLS.more, 5);
   }
-  const farAt = { stove: [1, 2.2, -1.2], helm: [0.1, 2.6, -6.5], net: [1.2, 2, 4.2], lamp: [-0.8, 2.1, 0.6], mute: [2, 2.3, 1.7] };
+  const farAt = Object.fromEntries(Object.entries({ stove: [1, 2.2, -1.2], helm: [0.1, 2.6, -6.5], net: [1.2, 2, 4.2], lamp: [-0.8, 2.1, 0.6], mute: [2, 2.3, 1.7] }).map(([k, [x, y, z]]) => [k, [x * BIG, y, z * BIG]]));
   function far(id, text, sec) { const i = CREW.findIndex((c) => c.id === id); ui.say('far', CREW[i].name, text, at(...farAt[id]), sec); snd.play('talk', i * 0.6); }
   function sailing(dt, I) {
     if (Math.abs(I.x) > 0.1) { if (S.idle > 5) ui.note('你掌舵。放手老舵就接回去。'); S.idle = 0; } else S.idle += dt;
     S.orbit -= I.dx * 0.005; S.tilt = clamp(S.tilt + I.dy * 0.003, 0.05, 0.9); if (S.idle > 2 && !I.dx) S.orbit *= 1 - dt * 0.5;
-    const off = Math.hypot(hull.x - goal.x, hull.z - goal.z); let helm = S.idle < 4 ? I.x : crewHelm(hull, goal.x, goal.z), cloth = 1;
+    const off = Math.hypot(hull.x - goal.x, hull.z - goal.z); let helm = S.idle < 4 ? I.x : crewHelm(hull, goal.x, goal.z), cloth = I.y > 0.4 ? 1.12 : I.y < -0.4 ? 0.3 : 1; // W a little more sail, S nearly none
     if (off > 520) helm = crewHelm(hull, goal.x, goal.z); const keep = keepOff(hull, goal, helm); helm = keep.helm; if (keep.turned && S.clock > S.turned) { S.turned = S.clock + 12; far('helm', '淺了。再過去就是岸。', 3.4); }
     if (S.phase === 'sign' || S.hail) cloth = 0.12; hull.update(dt, wind, helm, cloth);
     if (hull.z > S.meet && !S.hail) customs();
     if (off < 34 && !S.busy && S.phase === 'sail') arrive();
-    ui.goal(S.hail ? '關船靠過來了。' : V.night === 1 && S.clock < 14 ? (ui.touch ? '左下拖曳掌舵。不動手，老舵會開。' : 'A、D 掌舵。不動手，老舵會開。') : `離下錨處 ${Math.max(10, Math.round(off / 10) * 10)} 公尺`);
+    ui.goal(S.hail ? '關船靠過來了。' : V.night === 1 && S.clock < 14 ? (ui.touch ? '左下拖曳掌舵，往下拉會慢。不動手，老舵會開。' : 'A、D 掌舵，W、S 快慢。不動手，老舵會開。') : `離下錨處 ${Math.max(10, Math.round(off / 10) * 10)} 公尺`);
     ui.action(V.night > 1 && !S.hail && S.clock > 3 ? '睡到下錨' : null);
   }
   async function customs() {
@@ -136,23 +153,23 @@ export function startShip(seed) {
     await ui.card({ title: '出入境登記', text: ['甲板上看得見五個：灶姐、老舵、網仔、燈婆、阿默。'], body: form, buttons: [{ label: '簽名', value: 1, main: true }] });
     V.sign(n); snd.play('stamp'); ui.stamp('已登記'); await wait(1.1); ui.say('off', '關員', `${many(V.register)}。晚上自己數一次，對得上再睡。`, (v) => officer.bones.head.getWorldPosition(v).add(V3(0, 0.5, 0)), 3.6); S.phase = 'sail'; S.hail.leave = true; S.meet = 9e9; await wait(5); S.hail = null; await wait(4); launch.visible = false;
   }
-  function launchMove(dt) { if (!launch.visible) return; const side = V3(2.1 + 2.7, 0, 0.5), from = V3(34, 0, 46), h = S.hail; S.near = S.near ?? 0; S.near += ((h && !h.leave ? 1 : 0) - S.near) * Math.min(1, dt * (h && !h.leave ? 0.75 : 0.35)); const k = S.near, p = from.multiplyScalar(1 - k).add(side.multiplyScalar(k)); p.applyAxisAngle(V3(0, 1, 0), hull.h); launch.position.set(hull.x + p.x, 0, hull.z + p.z); launch.position.y = seaAt(launch.position.x, launch.position.z, S.t) * 0.7; launch.rotation.set(0, hull.h + Math.PI * (h && !h.leave ? 1 : 1) + (1 - k) * 0.5, seaAt(launch.position.x + 1, launch.position.z, S.t) * 0.12, 'YXZ'); }
+  function launchMove(dt) { if (!launch.visible) return; const side = V3(2.8 * BIG + 2.1, 0, 0.5), from = V3(34, 0, 46), h = S.hail; S.near = S.near ?? 0; S.near += ((h && !h.leave ? 1 : 0) - S.near) * Math.min(1, dt * (h && !h.leave ? 0.75 : 0.35)); const k = S.near, p = from.multiplyScalar(1 - k).add(side.multiplyScalar(k)); p.applyAxisAngle(V3(0, 1, 0), hull.h); launch.position.set(hull.x + p.x, 0, hull.z + p.z); launch.position.y = seaAt(launch.position.x, launch.position.z, S.t) * 0.7; launch.rotation.set(0, hull.h + Math.PI * (h && !h.leave ? 1 : 1) + (1 - k) * 0.5, seaAt(launch.position.x + 1, launch.position.z, S.t) * 0.12, 'YXZ'); }
 
   // --- at anchor, by day ---
   async function arrive() {
-    await wipe(() => { S.phase = 'day'; S.clock = 0; S.mode = 'walk'; S.called = null; level(2); crew.forEach((c) => { c.on = true; c.p.group.visible = true; stand(c, POSTS[c.i], DAY[c.i]); }); Object.assign(me, { x: -1.45, z: -0.95, yaw: -1.35, pitch: 0.02, eye: 1.5 }); S.lit = [0, 0, 0, 0]; S.fishEnd = 0; S.bottle = 'none'; S.hush = false; });
-    fx.splash(...shipToWorld(-2, M.WATER, 7).toArray(), 2.4); snd.play('splash'); ui.shout('噗通', 0.7, 0.55, '#8fd6d6'); ui.note(`${V.place.name}。${V.place.line}`, 5.5); if (V.night === 1) ui.call('chum', CALLS.day, 7);
+    await wipe(() => { S.phase = 'day'; S.clock = 0; S.mode = 'walk'; S.called = null; level(2); crew.forEach((c) => { c.on = true; c.p.group.visible = true; stand(c, POSTS[c.i], DAY[c.i]); }); Object.assign(me, { x: SPOT.fish[0] + 0.75, z: 0.5, yaw: -1.5, pitch: 0.02, eye: 1.5 }); S.lit = [0, 0, 0, 0]; S.fishEnd = 0; S.bottle = 'none'; S.hush = false; });
+    fx.splash(...shipToWorld(-2 * BIG, M.WATER, 7 * BIG).toArray(), 2.4); snd.play('splash'); ui.shout('噗通', 0.7, 0.55, '#8fd6d6'); ui.note(`${V.place.name}。${V.place.line}`, 5.5); if (V.night === 1) ui.call('chum', CALLS.day, 7);
   }
   const TO = { fish: '釣竿', stove: '灶', call: '喊話筒', bell: '鐘', table: '桌' };
   function wants() { // the next thing worth doing, never a must
     const d = V.day; if (d.dish) return ['bell', '找人說話，或敲鐘收一天。']; if (d.hold) return ['stove', `把${d.hold.name}拿去灶台。`]; if (S.called === null && S.fishEnd) return ['call', V.place.ask + '，岸上會送菜。']; return ['fish', '今天還沒有菜。去釣。'];
   }
   function targets() {
-    const list = [], d = V.day, P = SPOT, add = (id, x, z, r, label, run, h = 1) => list.push({ id, x, z, r, label, run, h });
+    const list = [], d = V.day, P = AIM, add = (id, x, z, r, label, run, h = 1) => list.push({ id, x, z, r, label, run, h });
     if (S.phase === 'day') {
-      if (!d.dish) { if (!d.hold) add('fish', -2.5, P.fish[1], 1.35, '下鉤', fishing); else add('stove', 1.78, -1.15, 1.5, '下鍋', cooking); }
-      if (S.called === null) add('call', -2.55, -1.75, 1.15, V.place.ask, calling); add('bell', 0, 1.65, 1.1, '敲鐘收工', () => dusk()); add('paper', -0.75, -2.37, 1, '看名冊', () => book());
-      if (S.bottle === 'float') add('jar', 2.35, 3.1, 1.25, '撈起瓶子', letter);
+      if (!d.dish) { if (!d.hold) add('fish', ...P.fish, 1.5, '下鉤', fishing); else add('stove', ...P.stove, 1.6, '下鍋', cooking); }
+      if (S.called === null) add('call', ...P.call, 1.25, V.place.ask, calling); add('bell', ...P.bell, 1.1, '敲鐘收工', () => dusk()); add('paper', ...P.paper, 1, '看名冊', () => book());
+      if (S.bottle === 'float') add('jar', ...P.jar, 1.4, '撈起瓶子', letter);
       for (const c of crew) { const h = due(c.i); add('c' + c.i, c.x, c.z, 1.55, !h ? `跟${who(c.i)}說話` : !V.errand.held ? `聽${who(c.i)}說` : h.kind === 'thing' ? `把${h.item}交給${who(c.i)}` : `替${who(h.from)}傳話`, () => (!h ? chat(c) : V.errand.held ? pass(c) : take(c)), 1.3); if (h) list.at(-1).due = true; }
     } else if (S.phase === 'night' && !S.end) {
       const all = guest ? [...crew, guest] : crew; for (const c of all) if (c.on && c.count) add('c' + c.i + (c.guest ? 'g' : ''), c.x, c.z, 2.3, S.pointing ? '多的是這個' : V.asks > 0 ? `問${CREW[c.i].name}一句` : null, () => (S.pointing ? verdict('more', c.guest ? 'guest' : c.i) : ask(c)), 1.3);
@@ -189,30 +206,31 @@ export function startShip(seed) {
     const b = pickBottle(mail.list, V.letters, V.night), box = make('div'), page_ = make('blockquote', 's-letter', b.text), a = make('a', '', '寫一封，放進海裡（到 GitHub，會公開）'); page_.append(make('cite', '', b.crew ? `${who(b.who)}，就在這艘船上` : b.from || '沒有署名')); a.href = WRITE_URL; a.target = '_blank'; a.rel = 'noopener noreferrer';
     box.append(page_, make('p', 'fine', b.crew ? (mail.ok ? '這封是船上的人寫的。海裡還沒有別人的信。' : '這封是船上的人寫的。外面的信這次沒漂到。') : '別的玩家寫的，層主看過才放進海裡。'), a, make('p', 'fine', '會開新分頁，要登入 GitHub。你的信和帳號會公開，看過才會漂進來。'));
     const r = await ui.card({ title: '漂流瓶', mid: true, body: box, buttons: [{ label: '唸給大家聽', value: 1, main: true }, { label: '放回海裡', value: 0 }], cancel: 0 }); V.read(b.n);
-    if (r) { V.feel(TUNE.bottle); ui.san(V.san); const [i, t] = HEARD[(V.night - 1) % HEARD.length]; crew[i].look = 6; ui.note(`${who(i)}：${t}`, 4.4); snd.play('talk', i * 0.6); } else { snd.play('splash'); fx.splash(...shipToWorld(3.6, M.WATER, 3.3).toArray(), 1.4); }
+    if (r) { V.feel(TUNE.bottle); ui.san(V.san); const [i, t] = HEARD[(V.night - 1) % HEARD.length]; crew[i].look = 6; ui.note(`${who(i)}：${t}`, 4.4); snd.play('talk', i * 0.6); } else { snd.play('splash'); fx.splash(...shipToWorld(3.6 + RAIL, M.WATER, 4.2).toArray(), 1.4); }
   }
   function drift(dt, real) { // it comes alongside once a day, to port, far enough out to be seen over the rail
     if (S.bottle === 'none' && S.clock > 16 && S.mode === 'walk' && !S.busy) { S.bottle = 'float'; S.adrift = 0; flask.visible = true; ui.note('靠外海那邊，漂來一個瓶子。', 3); }
     if (S.bottle === 'haul') { const k = Math.min(1, (S.haul += real) / 0.7); ui.unpin('jar'); flask.position.lerpVectors(S.from, cam.localToWorld(V3(0, -0.16, -0.8)), k * k * (3 - 2 * k)); flask.position.y += 1.1 * k * (1 - k) * 4 * 0.5; flask.rotation.set(0.4 * (1 - k), 1 + k * 2, 0.9 * (1 - k)); flask.scale.setScalar(1.7 - 1.1 * k); return; }
-    if (S.bottle !== 'float') { ui.unpin('jar'); return; } if (!ui.pins.some((p) => p.key === 'jar')) ui.pin('s-way mint', (v) => v.copy(flask.position).add(V3(0, 0.5, 0)), { text: '瓶子', key: 'jar' }); S.adrift += dt; const k = 1 - sm(S.adrift, 0, 7), x = 8.3 + k * 6, z = 3.5 + k * 11; flask.position.set(x, seaAt(x, z, S.t, 0.6) + 0.06, z); flask.rotation.set(0.5 + 0.2 * Math.sin(S.t * 1.1), S.t * 0.13, 0.9 + 0.16 * Math.sin(S.t * 1.7)); flask.scale.setScalar(1.7); if (S.tick && S.beat % 22 === 0) fx.put(2, x, 0.06, z, 1.1, 1.1, 0xe8f6f2); S.from = flask.position.clone();
+    if (S.bottle !== 'float') { ui.unpin('jar'); return; } if (!ui.pins.some((p) => p.key === 'jar')) ui.pin('s-way mint', (v) => v.copy(flask.position).add(V3(0, 0.5, 0)), { text: '瓶子', key: 'jar' }); S.adrift += dt; const k = 1 - sm(S.adrift, 0, 7), x = 8.3 + RAIL + k * 6, z = 4.3 + k * 11; flask.position.set(x, seaAt(x, z, S.t, 0.6) + 0.06, z); flask.rotation.set(0.5 + 0.2 * Math.sin(S.t * 1.1), S.t * 0.13, 0.9 + 0.16 * Math.sin(S.t * 1.7)); flask.scale.setScalar(1.7); if (S.tick && S.beat % 22 === 0) fx.put(2, x, 0.06, z, 1.1, 1.1, 0xe8f6f2); S.from = flask.position.clone();
   }
 
   // fishing
-  function fishing() { S.mode = 'fish'; Object.assign(me, { x: SPOT.fish[0], z: SPOT.fish[1] }); S.line = new Line(rand); S.line.cast(); S.cast = { x: -9, z: 0.6, pull: 0 }; snd.play('cast'); setTimeout(() => snd.play('splash'), 520); rod.visible = true; }
+  function fishing() { S.mode = 'fish'; Object.assign(me, { x: SPOT.fish[0], z: SPOT.fish[1] }); S.line = new Line(rand); S.line.cast(); S.cast = { x: -9 - RAIL, z: 0.6, pull: 0 }; snd.play('cast'); setTimeout(() => snd.play('splash'), 520); rod.visible = true; }
   function fishTick(dt, I) {
-    const L = S.line, ev = L.update(dt, L.state === 'fight' ? I.lean : 0, I.hold && L.state !== 'bite' && L.state !== 'wait'), c = S.cast; ui.leanOn(ui.touch && (L.state === 'fight' || L.state === 'tired'));
-    const fight = L.state === 'fight'; c.pull += ((fight ? L.pull : 0) - c.pull) * dt * 3; c.x = -5 - 4.6 * (L.left ?? 1) * (L.state === 'landed' ? 0.2 : 1) + (fight ? Math.sin(S.t * 3) * 0.3 : 0); c.z = 0.6 - c.pull * 2.6 + Math.sin(S.t * 0.7) * 0.2; // pulling right = towards +z seen from the starboard rail is left
+    const L = S.line, pull = I.y < -0.55, hold = I.hold || pull; if (L.state === 'bite' && pull && !S.pulled) press(); S.pulled = pull; // S, or the stick drawn back, is the same as the button
+    const ev = L.update(dt, L.state === 'fight' ? I.lean : 0, hold && L.state !== 'bite' && L.state !== 'wait'), c = S.cast; ui.leanOn(ui.touch && L.state === 'fight', -L.pull);
+    const fight = L.state === 'fight'; c.pull += ((fight ? L.pull : 0) - c.pull) * dt * 3; c.x = -5 - RAIL - 4.6 * (L.left ?? 1) * (L.state === 'landed' ? 0.2 : 1) + (fight ? Math.sin(S.t * 3) * 0.3 : 0); c.z = 0.6 - c.pull * 2.6 + Math.sin(S.t * 0.7) * 0.2; // pulling right = towards +z seen from the starboard rail is left
     const w = shipToWorld(c.x, 0, c.z), y = seaAt(w.x, w.z, S.t, 0.6) + (L.state === 'bite' ? -0.22 + 0.1 * Math.sin(S.t * 17) : 0.02); bob.visible = true; bob.position.set(w.x, y, w.z); bob.rotation.z = fight ? c.pull * 0.9 : 0.1 * Math.sin(S.t);
-    if ((fight || L.state === 'bite') && S.beat % 4 === 0 && S.tick) fx.put(2, w.x, 0.08, w.z, 1.5, 0.7, 0xe8f6f2); if (fight && S.beat % 7 === 0 && S.tick) fx.splash(w.x, 0, w.z, 0.9); if (L.state === 'tired' && I.hold && S.beat % 3 === 0 && S.tick) snd.play('reel');
-    if (ev === 'bite') { snd.play('bite'); ui.shout('咚', 0.5, 0.4, '#ffd25a'); fx.splash(w.x, 0, w.z, 1); } if (ev === 'tired') { ui.note('牠累了。按住收線。', 2.2); }
-    if (ev === 'again') ui.note('又醒了。頂住。', 1.8); if (ev === 'missed') { ui.note('跑了。餌還在，再等。', 2.2); L.cast(); } if (ev === 'snapped') { snd.play('snap'); ui.shout('繃', 0.5, 0.42, '#f2795a'); ui.note('線斷了。頂住，別同時收。', 2.8); endFish(); }
-    if (ev === 'landed') land(L.fish);
-    S.strain = L.strain; const side = L.pull > 0 ? '右' : '左', anti = L.pull > 0 ? '左' : '右';
-    ui.goal(L.state === 'wait' ? '等浮標沉下去。' : L.state === 'bite' ? '沉了。提竿。' : fight ? `魚往${side}跑。往${anti}頂。` : '按住收線。'); ui.action(L.state === 'tired' ? '收線' : L.state === 'fight' ? '收線' : '提竿', L.state === 'fight' ? '等牠累' : ''); ui.gauge(fight || L.state === 'tired' ? L.strain : null, L.strain > 0.7); ui.side([{ label: '收竿不釣', key: 'Q', run: endFish }]);
+    if ((fight || L.state === 'bite') && S.beat % 4 === 0 && S.tick) fx.put(2, w.x, 0.08, w.z, 1.5, 0.7, 0xe8f6f2); if (fight && S.beat % 7 === 0 && S.tick) fx.splash(w.x, 0, w.z, 0.9); if (L.state === 'tired' && hold && S.beat % 3 === 0 && S.tick) snd.play('reel');
+    if (ev === 'bite') { snd.play('bite'); ui.shout('咚', 0.5, 0.4, '#ffd25a'); fx.splash(w.x, 0, w.z, 1); } if (ev === 'tired') { snd.play('count', 3); ui.note('牠累了。按住收線。', 2.2); }
+    if (ev === 'again') ui.note('又醒了。再撐一下。', 1.8); if (ev === 'missed') { ui.note('跑了。餌還在，下一條會等久一點。', 2.4); L.cast(); } if (ev === 'slipped') { snd.play('snap'); ui.shout('溜', 0.5, 0.42, '#f2795a'); ui.note('線溜出去一段，魚還在。換邊頂。', 2.8); }
+    if (ev === 'landed') return land(L.fish);
+    S.strain = L.strain; const side = L.pull > 0 ? '右' : '左', anti = L.pull > 0 ? '左' : '右'; if (fight && !S.told) { S.told = true; ui.note('一直按住也釣得到。往反方向頂，比較快。', 4); }
+    ui.goal(L.state === 'wait' ? '等浮標沉下去。' : L.state === 'bite' ? (ui.touch ? '沉了。點一下畫面。' : '沉了。按 E。') : fight ? `魚往${side}跑，往${anti}頂。` : '按住收線。'); ui.action(fight ? '撐住' : L.state === 'tired' ? '收線' : '提竿', fight || L.state === 'tired' ? '按住' : ''); ui.gauge(fight || L.state === 'tired' ? L.strain : null, L.strain > 0.7); ui.side([{ label: '收竿不釣', key: 'Q', run: endFish }]);
   }
   function endFish() { S.mode = 'walk'; S.line = null; rod.visible = wire.visible = bob.visible = false; ui.leanOn(false); ui.gauge(null); S.fishEnd = 1; }
   async function land(f) {
-    V.caught(f); endFish(); S.busy = true; snd.play('land'); ui.shout('上船', 0.5, 0.36, '#ffd25a'); fx.splash(...shipToWorld(-3.4, M.WATER, 0.6).toArray(), 2); tint.uniforms.uTint.value.setRGB(...rgb(f.color)); meat.visible = true; S.leap = 0;
+    V.caught(f); endFish(); S.busy = true; snd.play('land'); ui.shout('上船', 0.5, 0.36, '#ffd25a'); fx.splash(...shipToWorld(-3.4 - RAIL, M.WATER, 0.6).toArray(), 2); tint.uniforms.uTint.value.setRGB(...rgb(f.color)); meat.visible = true; S.leap = 0;
     await wait(1.5); meat.visible = false; S.leap = null; S.busy = false; ui.note(`${f.name}。今晚有菜了。`, 2.8); const c = 4; say(c, '（他敲了兩下船舷。）', 2.6); snd.play('knock');
   }
 
@@ -222,7 +240,7 @@ export function startShip(seed) {
     S.peek = -1; if (i < 0) return; S.called = i; S.lit = [0, 1, 2, 3].map((k) => (k === i ? 1 : 0)); snd.play('call'); ui.shout(`${spots[i].name}——`, 0.5, 0.34, spots[i].color); await wait(1.3); ui.shout('喂——', 0.5, 0.3, '#f3e8cf', 5); ui.note('岸上有人應。舢舨出來了。', 3); const treat = V.treat(i); S.trade = { t: 0, i, step: 'come', treat }; if (treat && !sweet) sweet = put(M.bananaBoat(), trader); if (sweet) sweet.visible = treat; plain.visible = !treat; rower.group.position.y = treat ? 0.42 : 0.08; trader.visible = true;
   }
   function trading(dt) {
-    const T = S.trade; if (!T) return; T.t += dt; const a = V3(-SHORE + 21, 0, 4 + (T.i - 1.5) * 9), b = V3(T.treat ? -6.1 : -4.35, 0, T.treat ? -1.5 : -2.5), L = 15, k = T.step === 'come' ? Math.min(1, T.t / L) : T.step === 'wait' ? 1 : Math.max(0, 1 - T.t / L), e = k * k * (3 - 2 * k), z0 = a.z, p = a.lerp(b, e); p.z = z0 + (b.z - z0) * Math.min(1, sm(e, 0, 0.62)); /* round the fishing line */ trader.position.set(p.x, seaAt(p.x, p.z, S.t, 0.6) + 0.02, p.z);
+    const T = S.trade; if (!T) return; T.t += dt; const a = V3(-SHORE + 21, 0, 4 + (T.i - 1.5) * 9), b = V3((T.treat ? -6.1 : -4.35) - 2.8 * (BIG - 1), 0, T.treat ? -1.5 : -2.5), L = 15, k = T.step === 'come' ? Math.min(1, T.t / L) : T.step === 'wait' ? 1 : Math.max(0, 1 - T.t / L), e = k * k * (3 - 2 * k), z0 = a.z, p = a.lerp(b, e); p.z = z0 + (b.z - z0) * Math.min(1, sm(e, 0, 0.62)); /* round the fishing line */ trader.position.set(p.x, seaAt(p.x, p.z, S.t, 0.6) + 0.02, p.z);
     const turn = T.step === 'go' ? -1.5 + Math.min(1, T.t / 2) * 0 : 1.5 - sm(k, 0.86, 1) * 1.5; trader.rotation.set(0, turn, Math.sin(S.t * 1.3) * 0.05, 'YXZ'); if (S.tick && S.beat % 8 === 0 && T.step !== 'wait') fx.put(2, p.x, 0.07, p.z, 2.2, 0.9, 0xe8f6f2);
     if (T.step === 'come' && k >= 1) { Object.assign(T, { step: 'wait', t: 0 }); const s = V.place.spots[T.i], used = !V.day.dish; V.basket(T.i); ui.say('row', '划船的', T.treat ? `${s.gives}。你們那艘是巧克力，我就划香蕉來配。` : `${s.gives}，${s.name}叫我送來的。`, (v) => rower.bones.head.getWorldPosition(v).add(V3(0, 0.5, 0)), 4); snd.play('talk', 2); if (T.treat) { V.feel(TUNE.treat); ui.san(V.san); ui.shout('香蕉船', 0.5, 0.3, '#f7d552'); } if (used) ui.note(`收到${s.gives}。${V.day.hold ? V.dishName + '，可以下鍋了。' : '等一條魚。'}`, 3.4); }
     if (T.step === 'wait' && T.t > 5.5) Object.assign(T, { step: 'go', t: 0 }); if (T.step === 'go' && T.t > L) { S.trade = null; trader.visible = false; }
@@ -234,7 +252,7 @@ export function startShip(seed) {
   function cooking() { S.mode = 'cook'; Object.assign(me, { x: SPOT.stove[0], z: SPOT.stove[1] }); S.cook = { d: 0, name: V.dishName, raw: rgb(V.day.hold.color), said: 0 }; meat.visible = true; meat.position.set(...WOK); meat.rotation.set(0, 0.5, 0); ui.shout('滋——', 0.56, 0.42, '#ffd25a'); S.fire = fx.put(5, 0, 0, 0, 0.42, -0.9, 0xf06a22); }
   function cookTick(dt) {
     const C = S.cook; C.d += dt * TUNE.cook; const d = C.d; let a = STEPS[0], b = STEPS[1]; for (let i = 0; i < STEPS.length - 1; i++) if (d >= STEPS[i][0]) { a = STEPS[i]; b = STEPS[i + 1]; } const k = clamp((d - a[0]) / (b[0] - a[0]), 0, 1), ca = a[1] ?? C.raw; tint.uniforms.uTint.value.setRGB(...ca.map((v, i) => v + (b[1][i] - v) * k)); meat.position.y = WOK[1] + Math.abs(Math.sin(S.t * 9)) * 0.012;
-    const w = shipToWorld(1.34, 0.36, -1.15); S.fire.x = w.x; S.fire.y = w.y; S.fire.z = w.z; snd.fry = 0.35 + Math.min(1, d) * 0.6; const g = d < 0.8 ? 0xf4ead6 : d < 1.03 ? 0xe2c07a : 0x35313c; if (S.tick && S.beat % (d > 1 ? 3 : 6) === 0) { const s = shipToWorld(WOK[0] + (rand() - 0.5) * 0.3, 1.1, WOK[2] + (rand() - 0.5) * 0.25); fx.put(1, s.x, s.y, s.z, 0.26, 1.5, g, { v: [0.12, 0.55, 0.1], grow: 0.35, alpha: 0.9 }); }
+    const w = shipToWorld(WOK[0] - 0.44, 0.36, WOK[2]); S.fire.x = w.x; S.fire.y = w.y; S.fire.z = w.z; snd.fry = 0.35 + Math.min(1, d) * 0.6; const g = d < 0.8 ? 0xf4ead6 : d < 1.03 ? 0xe2c07a : 0x35313c; if (S.tick && S.beat % (d > 1 ? 3 : 6) === 0) { const s = shipToWorld(WOK[0] + (rand() - 0.5) * 0.3, 1.1, WOK[2] + (rand() - 0.5) * 0.25); fx.put(1, s.x, s.y, s.z, 0.26, 1.5, g, { v: [0.12, 0.55, 0.1], grow: 0.35, alpha: 0.9 }); }
     const hint = (n, at_, t) => { if (d > at_ && C.said < n) { C.said = n; say(0, t, 2.2); } }; if (V.night < 3) { hint(1, 0.3, '看顏色。聽聲音。'); hint(2, 0.84, '現在。'); } hint(3, 1.08, '你在等什麼？');
     ui.goal(`${C.name}。金黃就起鍋。`); ui.action('起鍋'); ui.side([]); if (d > 1.6) dishUp();
   }
@@ -242,19 +260,19 @@ export function startShip(seed) {
     const C = S.cook, taste = tasteOf(C.d); if (!C) return; S.mode = 'wait'; snd.fry = 0; fx.drop(S.fire); snd.play('bowl'); ui.shout(taste.q >= 1 ? '香' : taste.q > 0.3 ? '好了' : taste.id === 'raw' ? '生' : '焦', 0.55, 0.4, taste.q >= 0.6 ? '#ffd25a' : '#9fb0b4'); V.serve(C.d); ui.san(V.san); S.cook = null; meat.visible = false; ui.note(`${C.name}。${taste.text}。${V.day.fresh ? '食譜多了一頁。' : ''}`, V.day.fresh ? 3.6 : 2.6); ui.action(null); await wait(1.5); meal();
   }
   async function meal() {
-    await wipe(() => { S.phase = 'eat'; S.mode = 'eat'; ui.clearPins(); crew.forEach((c, i) => stand(c, SEATS[i], 'eat')); Object.assign(me, { x: SPOT.eat[0], z: SPOT.eat[1], yaw: 0.02, pitch: -0.2, eye: 1.04 }); meat.visible = true; meat.position.set(-0.92, 0.6, 3.02); S.lit = V.day.spot === null ? S.lit : S.lit; }); ui.goal('開飯。'); ui.action(null); ui.side([]); let skip = false; ui.side([{ label: '先吃完', key: 'Q', run: () => { skip = true; } }]);
+    await wipe(() => { S.phase = 'eat'; S.mode = 'eat'; ui.clearPins(); crew.forEach((c, i) => stand(c, SEATS[i], 'eat')); Object.assign(me, { x: SPOT.eat[0], z: SPOT.eat[1], yaw: 0.02, pitch: -0.2, eye: 1.04 }); meat.visible = true; meat.position.set(THING.table[0] * BIG, 0.6, THING.table[1] * BIG); S.lit = V.day.spot === null ? S.lit : S.lit; }); ui.goal('開飯。'); ui.action(null); ui.side([]); let skip = false; ui.side([{ label: '先吃完', key: 'Q', run: () => { skip = true; } }]);
     for (const [i, t] of mealTalk(V)) { if (skip) break; snd.play('bowl'); say(i, t, 3.4); await wait(1.9); } await wait(skip ? 0.1 : 1.9);
-    await wipe(() => { S.phase = 'day'; S.mode = 'walk'; ui.clearPins(); ui.side([]); meat.visible = false; crew.forEach((c) => stand(c, POSTS[c.i], DAY[c.i])); Object.assign(me, { x: -0.4, z: 1.9, yaw: -1.2, pitch: 0, eye: 1.5 }); S.clock = Math.max(S.clock, TUNE.day * 0.66); }); ui.san(V.san); ui.note('吃飽了，人就穩一點。', 2.6);
+    await wipe(() => { S.phase = 'day'; S.mode = 'walk'; ui.clearPins(); ui.side([]); meat.visible = false; crew.forEach((c) => stand(c, POSTS[c.i], DAY[c.i])); Object.assign(me, { x: -0.7, z: 2.7, yaw: -1.2, pitch: 0, eye: 1.5 }); S.clock = Math.max(S.clock, TUNE.day * 0.66); }); ui.san(V.san); ui.note('吃飽了，人就穩一點。', 2.6);
   }
 
   // --- night ---
-  const nightPose = (i, [x]) => (i === 2 && Math.abs(x) < 1.3 ? 'mend' : Math.abs(x) > 1.8 ? 'rail' : 'stand');
+  const nightPose = (i, [x]) => (i === 2 && Math.abs(x) < 1.3 * BIG ? 'mend' : Math.abs(x) > 1.8 * BIG ? 'rail' : 'stand');
   async function dusk() {
     if (S.busy || S.phase !== 'day') return; S.busy = true; if (S.mode === 'fish') endFish(); if (S.mode === 'cook') { snd.fry = 0; fx.drop(S.fire); S.cook = null; meat.visible = false; } S.mode = 'wait'; ui.action(null); ui.side([]); for (let i = 0; i < 3; i++) { snd.play('bell'); ui.shout('噹', 0.4 + i * 0.1, 0.34 + 0.05 * (i % 2), '#ffd25a', -12 + i * 10); await wait(0.62); }
     await wipe(() => {
       S.phase = 'night'; S.mode = 'walk'; S.clock = 0; S.counted = 0; S.pointing = false; S.end = false; level(2); hours.to('night', 1); const plan = V.startNight(), { crew: posts, extra } = deal(plan, rand); S.lit = V.place.id === 'sheko' ? [0.9, 0.9, 0.9, 0.9] : [1, 0, 0, 0];
       crew.forEach((c, i) => { c.on = V.present[i]; c.p.group.visible = c.on; stand(c, posts[i], nightPose(i, posts[i])); }); if (guest) { L2.remove(guest.p.group); guest = null; } melt.uniforms.uMelt.value = 0;
-      if (extra) { const p = body(CREW[plan.who].id, melt, null); L2.add(p.group); guest = { i: plan.who, p, guest: true, on: true, look: 0, k: 9 }; stand(guest, extra, 'stand'); } moored.visible = plan.kind !== 'ashore'; lamp.visible = true; Object.assign(me, { x: -0.55, z: 1.95, yaw: 0.15, pitch: -0.05, eye: 1.5 });
+      if (extra) { const p = body(CREW[plan.who].id, melt, null); L2.add(p.group); guest = { i: plan.who, p, guest: true, on: true, look: 0, k: 9 }; stand(guest, extra, 'stand'); } moored.visible = plan.kind !== 'ashore'; lamp.visible = true; Object.assign(me, { x: -0.65, z: 2.5, yaw: 0.15, pitch: -0.05, eye: 1.5 });
     });
     ui.san(V.san); ui.note(V.night === 1 ? `名冊上${many(V.register)}人。提燈，走近，照到臉才算。` : `第 ${V.night} 夜。點名。`, 4.6); if (V.night === 1) ui.call('chum', CALLS.night, 6);
   }
@@ -280,21 +298,21 @@ export function startShip(seed) {
     ui.note(r.text, 6); await wait(r.ok ? 5 : 5.4); dawn();
   }
   async function dawn() {
-    let e; await wipe(() => { S.phase = 'dawn'; S.mode = 'wait'; level(2); hours.to('dawn', 1); if (guest) { L2.remove(guest.p.group); guest = null; } S.back = null; crew.forEach((c) => { c.on = true; c.p.group.visible = true; stand(c, POSTS[c.i], DAY[c.i]); }); bowl.visible = V.plan?.kind === 'guest' && !V.done?.ok; Object.assign(me, { x: 0.35, z: 4.4, yaw: Math.PI + 0.12, pitch: 0, eye: 1.55 }); ui.place(`第${V.night}夜過了 ${V.place.name}外海`); e = V.dawn(); storageSet(V.save(), SHIP_SAVE_KEY); });
+    let e; await wipe(() => { S.phase = 'dawn'; S.mode = 'wait'; level(2); hours.to('dawn', 1); if (guest) { L2.remove(guest.p.group); guest = null; } S.back = null; crew.forEach((c) => { c.on = true; c.p.group.visible = true; stand(c, POSTS[c.i], DAY[c.i]); }); bowl.visible = V.plan?.kind === 'guest' && !V.done?.ok; Object.assign(me, { x: 0.35 * BIG, z: 4.4 * BIG, yaw: Math.PI + 0.12, pitch: 0, eye: 1.55 }); ui.place(`第${V.night}夜過了 ${V.place.name}外海`); e = V.dawn(); storageSet(V.save(), SHIP_SAVE_KEY); });
     snd.play('dawn'); ui.san(V.san); ui.goal(''); await wait(0.5); await ui.card({ title: `第 ${e.night} 夜，${e.place}`, text: [e.note + '。', `晚飯：${e.dish ?? '沒開飯'}。`, ...(e.ring ? ['託付：走完一圈。'] : V.errand.held ? [`託付：${V.errand.hop.kind === 'thing' ? V.errand.hop.item : who(V.errand.hop.from) + '的話'}還在你口袋裡，今天再送。`] : []), '·已經記進名冊。下次開船會從這裡接著走。'], buttons: [{ label: `起錨，往${placeOf(V.night).name}`, value: 1, main: true }] }); await wipe(() => { hours.to('day', 1); sail(); });
   }
   async function book() {
     if (S.busy || ui.veil) return; const ul = make('ul', 's-log'); for (const e of [...V.log].reverse().slice(0, 12)) { const li = make('li', e.ok ? '' : 'no'); li.append(make('b', '', `第 ${e.night} 夜，${e.place}：${e.note}`), e.dish ?? '沒開飯'); ul.append(li); } if (!V.log.length) ul.append(make('li', '', '還沒有寫過。'));
     const E = V.errand, all = E.tied === PAIRS.length, box = make('div'); box.append(knots(CREW.map((c) => c.name), PAIRS, E.ties, all ? '你' : null, `打了 ${E.tied} 個結，共 ${PAIRS.length} 個`), make('p', 'fine', all ? '十條線，中間那個人是你。' : `替人送到一次，兩個人之間就打一個結。現在 ${E.tied}／${PAIRS.length}。`), ul);
-    const r = await ui.card({ title: `名冊：在冊${V.register ? NUM[V.register] : '未登記'}${V.register ? '人' : ''}`, mid: true, text: [`今天：${V.day.fish ? '釣到' + V.day.fish.name : '沒釣到魚'}，${V.day.dish ? '吃' + V.day.dish : '還沒開飯'}。`, ui.touch ? '·左下拖曳走路，右邊拖曳看四周，紅色按鈕做事。' : '·WASD 走路，拖曳或左右鍵看四周，E 做事，Q 次要，M 靜音，L 名冊。'], body: box, buttons: [{ label: '闔上', value: 0, main: true }, { label: '看網仔', value: 2 }, { label: '複製診斷', value: 1 }], cancel: 0 }); if (r === 2) { const p = new URLSearchParams(location.search); p.delete('radio'); p.set('region', 'crew'); location.search = p; return; } if (r === 1) { const d = await copyDiagnostics(); ui.note(d.ok ? '診斷已複製。' : '這個瀏覽器不讓複製。', 2.4); }
+    const r = await ui.card({ title: `名冊：在冊${V.register ? NUM[V.register] : '未登記'}${V.register ? '人' : ''}`, mid: true, text: [`今天：${V.day.fish ? '釣到' + V.day.fish.name : '沒釣到魚'}，${V.day.dish ? '吃' + V.day.dish : '還沒開飯'}。`, ui.touch ? '·左下拖曳走路，右邊拖曳看四周，紅色按鈕做事。釣魚時點畫面提竿，按住紅色按鈕就會收上來。' : '·WASD 走路，拖曳或左右鍵看四周，E 做事，Q 次要，M 靜音，L 名冊。釣魚：E 提竿，按住 E 或 S 收線，A、D 頂魚。'], body: box, buttons: [{ label: '闔上', value: 0, main: true }, { label: '看網仔', value: 2 }, { label: '複製診斷', value: 1 }], cancel: 0 }); if (r === 2) { const p = new URLSearchParams(location.search); p.delete('radio'); p.set('region', 'crew'); location.search = p; return; } if (r === 1) { const d = await copyDiagnostics(); ui.note(d.ok ? '診斷已複製。' : '這個瀏覽器不讓複製。', 2.4); }
   }
 
   // --- walking ---
   function walk(dt, I) {
-    me.yaw -= I.dx * 0.0052 * (S.tall ? 1.25 : 1) + I.turn * dt * 1.9; me.pitch = clamp(me.pitch - I.dy * 0.0042, -1.1, 0.9); const s = Math.sin(me.yaw), c = Math.cos(me.yaw), l = Math.hypot(I.x, I.y), k = l > 1 ? 1 / l : 1, ox = me.x, oz = me.z; let x = me.x + (s * I.y - c * I.x) * k * 2.5 * dt, z = me.z + (c * I.y + s * I.x) * k * 2.5 * dt;
+    me.yaw -= I.dx * 0.0052 * (S.tall ? 1.25 : 1) + I.turn * dt * 1.9; me.pitch = clamp(me.pitch - I.dy * 0.0042, -1.1, 0.9); const s = Math.sin(me.yaw), c = Math.cos(me.yaw), l = Math.hypot(I.x, I.y), k = l > 1 ? 1 / l : 1, ox = me.x, oz = me.z; let x = me.x + (s * I.y - c * I.x) * k * WALK * dt, z = me.z + (c * I.y + s * I.x) * k * WALK * dt;
     const [nx, nz] = slide(x, z, (guest ? [...crew, guest] : crew).filter((p) => p.on).map((p) => [p.x, p.z]));
     const lim = Math.max(0.1, inner(nz) - 0.3); if (x < -lim && l > 0.5 && s < -0.6 && S.phase === 'day') { S.push = (S.push ?? 0) + dt; if (S.push > 1.3 && S.clock > (S.pushNext ?? 0)) { S.pushNext = S.clock + 30; ui.note('岸在那裡。我們不過去。', 3); } } else S.push = 0; me.x = nx; me.z = nz;
-    const v = Math.hypot(me.x - ox, me.z - oz) / Math.max(dt, 1e-3); S.foot += v * dt; if (S.foot > 0.85) { S.foot = 0; snd.play('step'); } me.bob += (Math.min(1, v / 2.4) - me.bob) * Math.min(1, dt * 8);
+    const v = Math.hypot(me.x - ox, me.z - oz) / Math.max(dt, 1e-3); S.foot += v * dt; if (S.foot > 0.95) { S.foot = 0; snd.play('step'); } me.bob += (Math.min(1, v / 2.4) - me.bob) * Math.min(1, dt * 8);
   }
   function face(x, z, y, k) { const dx = x - me.x, dz = z - me.z, yaw = Math.atan2(dx, dz), d = Math.atan2(Math.sin(yaw - me.yaw), Math.cos(yaw - me.yaw)); me.yaw += d * k; me.pitch += (Math.atan2(y - me.eye, Math.hypot(dx, dz)) - me.pitch) * k; }
 
@@ -306,26 +324,26 @@ export function startShip(seed) {
     const I = ui.read(), paused = !!ui.veil || S.busy, anchored = L2.visible; if (!paused || S.phase === 'title') S.clock += dt * (S.mode === 'fish' || S.mode === 'cook' ? 0.45 : 1);
     // hull on the water
     if (S.phase === 'title') { hull.update(dt, wind, 0, 1); if (hull.z > 260) hull.z -= 260; } else if (!anchored) { if (S.phase === 'sail') sailing(dt, I); else hull.update(dt, wind, 0, 0.05); launchMove(dt); }
-    const ca = anchored ? 0.6 : 1, h = (x, z) => seaAt(x, z, S.t, ca), sn = Math.sin(hull.h), cs = Math.cos(hull.h), f = h(hull.x + sn * 5, hull.z + cs * 5), a = h(hull.x - sn * 5, hull.z - cs * 5), l = h(hull.x + cs * 2.2, hull.z - sn * 2.2), r = h(hull.x - cs * 2.2, hull.z + sn * 2.2), soft = calm ? 0.25 : 1;
-    ship.position.set(hull.x, LIFT + (f + a + l + r) / 4 * 0.8 * soft, hull.z); ship.rotation.set(-(f - a) / 10 * 0.75 * soft, hull.h, ((l - r) / 4.4 * 0.5 - hull.rudder * hull.v * 0.008) * soft + (anchored ? Math.sin(S.t * 0.6) * 0.008 * soft : -0.03), 'YXZ'); ship.updateMatrixWorld(true); snd.speed = anchored ? 0 : hull.v / 11;
+    const ca = anchored ? 0.6 : 1, h = (x, z) => seaAt(x, z, S.t, ca), sn = Math.sin(hull.h), cs = Math.cos(hull.h), fa = 5 * BIG, ab = 2.2 * BIG, f = h(hull.x + sn * fa, hull.z + cs * fa), a = h(hull.x - sn * fa, hull.z - cs * fa), l = h(hull.x + cs * ab, hull.z - sn * ab), r = h(hull.x - cs * ab, hull.z + sn * ab), soft = calm ? 0.25 : 1;
+    ship.position.set(hull.x, LIFT + (f + a + l + r) / 4 * 0.8 * soft, hull.z); ship.rotation.set(-(f - a) / (fa * 2) * 0.75 * soft, hull.h, ((l - r) / (ab * 2) * 0.5 - hull.rudder * hull.v * 0.008) * soft + (anchored ? Math.sin(S.t * 0.6) * 0.008 * soft : -0.03), 'YXZ'); ship.updateMatrixWorld(true); snd.speed = anchored ? 0 : hull.v / 11;
     // people are drawn on twos
     if (S.tick && anchored) for (const c of guest ? [...crew, guest] : crew) { if (!c.on) continue; M.pose(c.p, c.guest ? 'stand' : c.look > 0 && S.phase === 'night' && c.look < 3.1 && c.count ? 'answer' : c.kind, b / 12, c.k); c.look -= 1 / 12; const want = c.look > 0 && S.phase !== 'eat' ? Math.atan2(me.x - c.x, me.z - c.z) : c.f, g = c.p.group.rotation; g.y += Math.atan2(Math.sin(want - g.y), Math.cos(want - g.y)) * 0.3; if (c.guest && b % 11 === 0) { const s = shipToWorld(c.x + 0.16, 0.95, c.z); fx.put(4, s.x, s.y, s.z, 0.05, 0.4, 0x9fe0e6, { g: 7 }); } }
     if (S.tick) { if (launch.visible) M.pose(officer, 'write', b / 12, 3); if (trader.visible) M.pose(rower, S.trade?.step === 'wait' ? 'stand' : 'row', b / 12, 4); }
     if (anchored) {
       if (S.phase === 'day' && !paused) { if (S.mode === 'walk') walk(dt, I); if (S.clock > TUNE.day && S.mode !== 'wait') dusk(); } if (S.phase === 'night' && !paused && S.mode === 'walk') { walk(dt, I); see(dt); } if (S.mode === 'eat') { me.yaw = clamp(me.yaw - I.dx * 0.004, -0.9, 0.9); me.pitch = clamp(me.pitch - I.dy * 0.003, -0.6, 0.3); }
       if (S.mode === 'fish') { face(-9, S.cast.z * 0.4, 0.15, Math.min(1, dt * 4)); if (!paused) fishTick(dt, I); } if (S.mode === 'cook') { face(WOK[0], WOK[2], WOK[1] + 0.12, Math.min(1, dt * 5)); if (!paused) cookTick(dt); } trading(dt);
-      if (S.back) { S.back.t += dt; const k = sm(S.back.t, 0, 4.4); moored.position.set(-3.75 - (1 - k) * 22, M.WATER, -4.6 + (1 - k) * 26); moored.rotation.y = 0.08 - (1 - k) * 2.4; } else moored.position.set(-3.75, M.WATER + h(-4, -4.6) * 0.3, -4.6);
-      if (S.melt >= 0 && guest) { S.melt += dt * 0.5; melt.uniforms.uMelt.value = Math.min(1, S.melt); if (S.melt > 1.1) { guest.on = false; guest.p.group.visible = false; S.melt = -1; } } if (S.leap != null) { S.leap += dt; const k = Math.min(1, S.leap / 0.9); meat.position.set(-3.3 + k * 2.1, 0.4 + Math.sin(k * 2.6) * 1.5, 0.5 + k * 0.1); meat.rotation.set(k * 5, 0.6, k * 7); meat.scale.setScalar(2.1); } else meat.scale.setScalar(S.mode === 'cook' ? 1.15 : 1);
+      if (S.back) { S.back.t += dt; const k = sm(S.back.t, 0, 4.4); moored.position.set(DINGHY[0] - (1 - k) * 22, M.WATER, DINGHY[2] + (1 - k) * 26); moored.rotation.y = 0.08 - (1 - k) * 2.4; } else moored.position.set(DINGHY[0], M.WATER + h(DINGHY[0], DINGHY[2]) * 0.3, DINGHY[2]);
+      if (S.melt >= 0 && guest) { S.melt += dt * 0.5; melt.uniforms.uMelt.value = Math.min(1, S.melt); if (S.melt > 1.1) { guest.on = false; guest.p.group.visible = false; S.melt = -1; } } if (S.leap != null) { S.leap += dt; const k = Math.min(1, S.leap / 0.9); meat.position.set(-3.3 - RAIL + k * 2.1, 0.4 + Math.sin(k * 2.6) * 1.5, 0.5 + k * 0.1); meat.rotation.set(k * 5, 0.6, k * 7); meat.scale.setScalar(2.1); } else meat.scale.setScalar(S.mode === 'cook' ? 1.15 : 1);
     } else { goalSea(); }
     if (anchored && S.phase === 'day') { if (!paused || S.bottle !== 'none') drift(paused ? 0 : dt, dt); } else flask.visible = false; holdUp(); if (parcel) parcel.visible = S.phase === 'day' && S.mode === 'walk'; task(anchored && S.phase === 'day' && S.mode === 'walk' && !paused); ui.errand(anchored ? wish() : null, V.errand.held ? (V.errand.hop?.kind === 'thing' ? '物' : '話') : '託');
-    camera(dt); light(dt); sea.position.set(cam.position.x, 0, cam.position.z); sea.material.uniforms.uT.value = S.t; sea.material.uniforms.uCalm.value = ca; sea.material.uniforms.uFlow.value = anchored ? 1 : 0; sea.material.uniforms.uShip.value.set(hull.x, hull.z, hull.h, clamp(hull.v / 8, 0, 1)); fx.update(dt);
+    if (!paused) teach(dt, I); prompt(paused); camera(dt); light(dt); sea.position.set(cam.position.x, 0, cam.position.z); sea.material.uniforms.uT.value = S.t; sea.material.uniforms.uCalm.value = ca; sea.material.uniforms.uFlow.value = anchored ? 1 : 0; sea.material.uniforms.uShip.value.set(hull.x, hull.z, hull.h, clamp(hull.v / 8, 0, 1)); fx.update(dt);
     if (S.mode === 'fish') wireUp(); else wire.visible = false; if (!calm && S.tick && b % 90 === 0) snd.play('creak', rand());
     // words
     if (S.phase !== 'title' && S.phase !== 'dawn') ui.place(`第${V.night}天 ${where()}`); if (anchored && !paused && S.mode === 'walk') { target = choose(); ui.action(target?.label ?? null); if (S.phase === 'day') { const [id, t] = wants(); ui.goal(t); ui.side([]); way(target?.id === id ? null : id); } else if (S.phase === 'night' && !S.end) { way(null); ui.goal(S.pointing ? '多的是哪一個？走過去指。' : `數到${many(S.counted)}。名冊${many(V.register)}。`); ui.side(S.pointing ? [{ label: '是我，我沒算自己', key: 'Q', run: () => verdict('more', SELF) }, { label: '再想想', run: () => { S.pointing = false; } }] : [{ label: '寫名冊', key: 'Q', run: write }]); } } else if (anchored) { target = null; way(null); if (S.phase !== 'day' || paused) ui.action(null); } else if (S.phase === 'sign') ui.action(null);
     snd.update(); ui.update(dt, cam);
   }
-  function goalSea() { isles.position.set(hull.x * 0.86, 0, hull.z * 0.86); const v = hull.v; if (S.tick && S.beat % 5 === 0 && v > 3) { const p = shipToWorld((S.beat % 2 ? 1 : -1) * 0.7, M.WATER, 7.8); fx.put(0, p.x, 0.35, p.z, 1 + v * 0.07, 0.6, 0xe8f6f2, { v: [Math.cos(hull.h) * (S.beat % 2 ? 1 : -1), 0, -Math.sin(hull.h) * (S.beat % 2 ? 1 : -1)] }); } if (S.tick && S.beat % 40 === 0 && fx.list.filter((e) => e.kind === 6).length < 4) fx.put(6, hull.x + rand() * 60 - 30, 12 + rand() * 8, hull.z + 30 + rand() * 40, 2, 9, 0xf3ead2, { v: [2 - rand() * 4, 0.1, 3 + rand() * 3] }); }
-  function way(id) { const key = id && S.phase === 'day' ? id : null; if (S.way === key) return; S.way = key; ui.unpin('way'); if (!key) return; const P = { fish: [-2.5, 1.5, 0.5], stove: [WOK[0], 1.45, WOK[2]], call: [-2.6, 1.5, -1.75], bell: [0, 2.15, 1.65] }[key]; ui.pin('s-way', at(...P), { text: TO[key], edge: true, key: 'way' }); }
+  function goalSea() { isles.position.set(hull.x * 0.86, 0, hull.z * 0.86); const v = hull.v; if (S.tick && S.beat % 5 === 0 && v > 3) { const p = shipToWorld((S.beat % 2 ? 1 : -1) * 0.7 * BIG, M.WATER, 7.8 * BIG); fx.put(0, p.x, 0.35, p.z, 1 + v * 0.07, 0.6, 0xe8f6f2, { v: [Math.cos(hull.h) * (S.beat % 2 ? 1 : -1), 0, -Math.sin(hull.h) * (S.beat % 2 ? 1 : -1)] }); } if (S.tick && S.beat % 40 === 0 && fx.list.filter((e) => e.kind === 6).length < 4) fx.put(6, hull.x + rand() * 60 - 30, 12 + rand() * 8, hull.z + 30 + rand() * 40, 2, 9, 0xf3ead2, { v: [2 - rand() * 4, 0.1, 3 + rand() * 3] }); }
+  function way(id) { const key = id && S.phase === 'day' ? id : null; if (S.way === key) return; S.way = key; ui.unpin('way'); if (!key) return; const [px, pz] = AIM[key], P = [px, { fish: 1.5, stove: 1.45, call: 1.5, bell: 2.15 }[key], pz]; ui.pin('s-way', at(...P), { text: TO[key], edge: true, key: 'way' }); }
   function task(on) { const h = on && !S.hush ? V.errand.hop : null, c = h && crew[V.errand.held ? h.to : h.from], key = c && target?.id !== 'c' + c.i ? c.i + (V.errand.held ? 'b' : 'a') : null; if (S.task === key) return; S.task = key; ui.unpin('task'); if (key) ui.pin('s-way rose', (v) => head(c.p)(v).add(V3(0, 0.14, 0)), { text: V.errand.held ? `給${who(c.i)}` : `${who(c.i)}找你`, edge: true, low: true, key: 'task' }); }
   function wireUp() { const tip = rod.localToWorld(V3(...M.ROD_TIP)), end = bob.position, p = wire.geometry.attributes.position, sag = (1 - (S.strain ?? 0)) * (S.line?.state === 'wait' ? 0.7 : 0.35); for (let i = 0; i <= 12; i++) { const k = i / 12; p.setXYZ(i, tip.x + (end.x - tip.x) * k, tip.y + (end.y + 0.2 - tip.y) * k - sag * 4 * k * (1 - k), tip.z + (end.z - tip.z) * k); } p.needsUpdate = true; wire.visible = true; }
   function camera(dt) {
@@ -335,8 +353,8 @@ export function startShip(seed) {
       if (lamp) lamp.position.set(S.tall ? -0.27 : 0, S.tall ? 0.16 : 0.13, 0); // left hand on a tall screen: the buttons are on the right
       hand.position.set(S.tall ? 0.15 : 0.34, -0.33 + Math.sin(S.t * 1.6) * 0.006 - me.bob * 0.014 * Math.abs(Math.sin(S.t * 7.2)), -0.62); if (rod) { const L = S.line, s = L ? L.strain : 0; rod.rotation.set(0.06 - s * 0.28 + (L?.state === 'bite' ? -0.07 * Math.sin(S.t * 20) : 0), 0.05, -(S.cast?.pull ?? 0) * 0.34 + 0.12); lamp.rotation.set(0.05, -0.12, Math.sin(S.t * 1.9) * 0.05 + me.bob * 0.06 * Math.sin(S.t * 7.2)); }
     } else {
-      const t = S.phase === 'title', ang = t ? 0.62 + Math.sin(S.t * 0.07) * 0.14 + (S.tall ? -0.1 : 0) : S.orbit + Math.PI - 0.3, d = t ? (S.tall ? 27 : 19) : S.tall ? 25 : 18, e = t ? 0.2 : S.tilt + 0.1, yaw = hull.h + ang, px = hull.x + Math.sin(yaw) * Math.cos(e) * d, pz = hull.z + Math.cos(yaw) * Math.cos(e) * d, py = 2.2 + Math.sin(e) * d; cam.position.set(px, Math.max(1.2, py), pz);
-      const side = t && !S.tall ? 5.4 : 0, aim = qa.set(hull.x - Math.cos(yaw) * side, t ? (S.tall ? 2.5 : 3.6) : 4.2, hull.z + Math.sin(yaw) * side); if (!t) { aim.x += sn(hull.h) * 7; aim.z += Math.cos(hull.h) * 7; } cam.lookAt(aim);
+      const t = S.phase === 'title', ang = t ? 0.62 + Math.sin(S.t * 0.07) * 0.14 + (S.tall ? -0.1 : 0) : S.orbit + Math.PI - 0.3, d = t ? (S.tall ? 27 : 23) : S.tall ? 26 : 18.5, e = t ? 0.2 : S.tilt + 0.1, yaw = hull.h + ang, px = hull.x + Math.sin(yaw) * Math.cos(e) * d, pz = hull.z + Math.cos(yaw) * Math.cos(e) * d, py = 2.6 + Math.sin(e) * d; cam.position.set(px, Math.max(1.2, py), pz);
+      const side = t && !S.tall ? 7 : 0, aim = qa.set(hull.x - Math.cos(yaw) * side, t ? (S.tall ? 2.9 : 5.6) : 5, hull.z + Math.sin(yaw) * side); if (!t) { aim.x += sn(hull.h) * 7; aim.z += Math.cos(hull.h) * 7; } cam.lookAt(aim);
     } cam.updateMatrixWorld(true);
   }
   const sn = Math.sin;

@@ -76,6 +76,5 @@ export function makeStreet(city, { boat = false, own = () => ({}), audio = () =>
   };
 }
 
-// What ../ebb/js/rules.js is given: the coupling, whoever was greeted, and
-// what the camp keeps. With nothing at the camp it is what it always was.
-export const tieFor = ({ earth = false, stone = false } = {}, own = {}) => { const p = perks(own); return { clock, pull: p.wear === 1 ? pull : (level, e) => { const v = pull(level, e); return v < 0 ? v * p.wear : v; }, earth, stone, gift: TIE.earth, hold: TIE.hold + p.hold, rope: p.rope, knows: p.knows, foot: ground(...GUARDS.stone.at) }; };
+// coupling, greeted, camp perks
+ export const tieFor = ({ earth = false, stone = false } = {}, own = {}) => { const p = perks(own); return { clock, pull: p.wear === 1 ? pull : (level, e) => { const v = pull(level, e); return v < 0 ? v * p.wear : v; }, earth, stone, gift: TIE.earth, hold: TIE.hold + p.hold, rope: p.rope, knows: p.knows, wade: TIE.wade, foot: ground(...GUARDS.stone.at) }; };

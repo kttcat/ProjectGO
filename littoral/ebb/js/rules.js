@@ -18,8 +18,8 @@ export class Day {
   get left() { return Math.max(0, TIDE.time - this.t) / this.pace + (this.tie && this.stone && this.t < TIDE.time ? Math.max(0, this.tie.hold - this.held) : 0); }
   has(id) { return this.where[id] === 'camp' || this.where[id] === 'rack'; }
   at(s) { return IDS.filter((k) => this.where[k] === s); }
-  get wade() { return this.has('boots') ? TIDE.boots : TIDE.wade; }
-  get knows() { return this.has('radio') || !!this.tie?.knows; }  // the radio says how long is left, or a table at the camp
+  get wade() { return (this.has('boots') ? TIDE.boots : TIDE.wade) + (this.tie?.wade ?? 0); }
+  get knows() { return this.has('radio') || !!this.tie?.knows; }
   sill(id) { const [, x, z] = this.city.sites[ITEMS[id].site]; return ground(x, z); }
 
   // '' if it can be taken now, or the reason it cannot.

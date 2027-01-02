@@ -15,7 +15,7 @@ import { SAID, both } from './lines.js';
 export const VERSION = '2027-01-02-littoral-trip-v0.2';
 const LEGS = { north: () => import('../north/js/main.js'), border: () => import('../border/js/main.js'), ebb: () => import('../ebb/js/main.js') };
 // Where the trip can be joined: [leg, place in it].
-export const PLACES = { north: ['north'], post: ['north', 'post'], border: ['border'], school: ['border', 'school'], watch: ['border', 'watch'], town: ['border', 'town'], dike: ['border', 'dike'], shore: ['border', 'shore'], ruins: ['ebb', 'jetty'], camp: ['ebb'] };
+export const PLACES = { north: ['north'], post: ['north', 'post'], border: ['border'], school: ['border', 'school'], watch: ['border', 'watch'], town: ['border', 'town'], dike: ['border', 'dike'], shore: ['border', 'shore'], ruins: ['ebb', 'jetty'], tide: ['ebb', 'tide'], camp: ['ebb'] };
 const NEXT = { north: 'border', border: 'ebb' }, VEIL = { fall: 1.1, lift: 1.9, hold: 0.7, tint: 0.3, hum: 0.4 }, KEY = 'littoral.san'; // s
 
 const memory = { get() { try { const v = sessionStorage.getItem(KEY); return v === null || !Number.isFinite(+v) ? null : clamp(+v, 0, 100); } catch { return null; } }, set(v) { try { sessionStorage.setItem(KEY, String(Math.round(v))); } catch { /* private window: nothing is carried over */ } } };
@@ -38,11 +38,11 @@ export async function mount(el, bridge) {
     const [id, at = null] = PLACES[place === 'ebb' ? 'ruins' : place], { mount: on } = await LEGS[id]();
     if (id === 'north') { T.road = T.cross = T.camp = null; return on(stage, ui, { san: T.san, at, context }); }
     if (id === 'border') return on(stage, ui, { san: T.san, at, context, tick: T.road ? 14 : 0 });
-    const { makeStreet, plan, tieFor } = await import('./street.js'), X = T.cross;
-    return on(stage, ui, { context, mem: { get: () => clamp((T.san ?? SAN.start * 0.7) + perks(T.book.own).tea, 0, 100), set: (v) => { T.san = v; } }, trip: { plan, tie: tieFor(X ?? {}, T.book.own), ruin: (city) => T.street = makeStreet(city, { boat: X?.end === 'sea', own: () => T.book.own, audio: () => (T.muted ? null : T.audio) }), hello: SAID.hello, from: at === 'jetty' ? [3.9, 313, Math.PI] : null } });
+    const [{ makeStreet, plan, tieFor }, { makeBelow }] = await Promise.all([import('./street.js'), import('./below.js')]), X = T.cross;
+    return on(stage, ui, { context, mem: { get: () => clamp((T.san ?? SAN.start * 0.7) + perks(T.book.own).tea, 0, 100), set: (v) => { T.san = v; } }, trip: { plan, tie: tieFor(X ?? {}, T.book.own), ruin: (city) => T.street = makeStreet(city, { boat: X?.end === 'sea', own: () => T.book.own, audio: () => (T.muted ? null : T.audio) }), deep: makeBelow, hello: SAID.hello, from: at === 'jetty' ? [3.9, 313, Math.PI] : at === 'tide' ? [3.5, 228, Math.PI] : null, late: at === 'tide' ? 205 : 0 } });
   }
   // Fetched while there is something else to look at.
-  const ahead = (id) => { const n = NEXT[id]; if (!n) return; LEGS[n]().catch(() => 0); import('../ebb/js/plan.js').then((m) => m.default()).catch(() => 0); if (n === 'ebb') import('./street.js').catch(() => 0); };
+  const ahead = (id) => { const n = NEXT[id]; if (!n) return; LEGS[n]().catch(() => 0); import('../ebb/js/plan.js').then((m) => m.default()).catch(() => 0); if (n === 'ebb') for (const f of [() => import('./street.js'), () => import('./below.js')]) f().catch(() => 0); };
   const reached = () => new Promise((ok) => { T.wait = ok; }), paint = () => new Promise((ok) => (DEBUG.still ? setTimeout(ok, 0) : requestAnimationFrame(() => setTimeout(ok, 0))));
 
   // From one leg to the next, behind the last picture of the one before, let
