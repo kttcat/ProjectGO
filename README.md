@@ -44,7 +44,7 @@ Papercraft village, slow pace, no harsh failure. Townplace is the demonstration 
 
 **Ocean line** ([`townplace/?region=ship`](https://kttcat.github.io/ProjectGO/townplace/?region=ship)) — a separate scene in the same surface. The ship never lands: fish, cook and talk by day, count heads against the register at night. Shek O and Ma Wan are seen from the water only; their layouts are invented, not surveyed. The crew hand each other things and words through you: three errands make a ring, and each new pair you connect hangs a flag on the ship. Own save, own renderer; the village is untouched.
 
-**Message bottles** — a letter drifts past the ship each day. Players write one on GitHub with the [bottle form](https://github.com/kttcat/ProjectGO/issues/new?template=bottle.yml) (public, GitHub sign-in required). The owner reads it and adds the label `bottle-ok`; `node tools/pull_bottles.mjs` then copies approved letters into [`townplace/bottles.json`](townplace/bottles.json), which goes through a PR like any other change. The game reads that file only and never calls GitHub.
+**Message bottles** — a letter drifts past the ship each day. Players write one on GitHub with the [bottle form](https://github.com/kttcat/ProjectGO/issues/new?template=bottle.yml) (public, GitHub sign-in required). The owner reads it and adds the label `bottle-ok`; the [`bottles` workflow](.github/workflows/bottles.yml) then copies approved letters into [`townplace/bottles.json`](townplace/bottles.json) and opens a Draft PR. A letter is in the game only after that PR is merged. `node tools/pull_bottles.mjs` does the same copy by hand. The game reads that file only and never calls GitHub.
 
 What is in the demonstration world so far:
 
@@ -124,7 +124,7 @@ Bug or idea: [Issues](https://github.com/kttcat/ProjectGO/issues) / [Discussions
 
 **海洋線**（[`townplace/?region=ship`](https://kttcat.github.io/ProjectGO/townplace/?region=ship)）——同一個 surface 裡的獨立場景。船不靠岸：白天釣魚、做飯、跟人說話，晚上提燈照名冊數人頭。石澳與馬灣只從海上看，佈局為虛構，非測繪。船員會託你送東西、帶話，三趟接成一圈；每接起一對新的人，船上多掛一面旗。存檔與繪製各自獨立，不動紙雕村。
 
-**漂流瓶**——每天有一封信漂過船邊。玩家用 GitHub 的[漂流瓶表單](https://github.com/kttcat/ProjectGO/issues/new?template=bottle.yml)寫（公開，須登入 GitHub）。層主讀過、貼上 `bottle-ok` 標籤後，用 `node tools/pull_bottles.mjs` 把通過的信抄進 [`townplace/bottles.json`](townplace/bottles.json)，再照一般改動走 PR。遊戲只讀這個檔，不連 GitHub。
+**漂流瓶**——每天有一封信漂過船邊。玩家用 GitHub 的[漂流瓶表單](https://github.com/kttcat/ProjectGO/issues/new?template=bottle.yml)寫（公開，須登入 GitHub）。層主讀過、貼上 `bottle-ok` 標籤後，[`bottles` workflow](.github/workflows/bottles.yml) 把通過的信抄進 [`townplace/bottles.json`](townplace/bottles.json)，自動開一支 Draft PR；合併後才會進遊戲。要手動抄，用 `node tools/pull_bottles.mjs`。遊戲只讀這個檔，不連 GitHub。
 
 示範世界目前包含：
 
