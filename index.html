@@ -31,28 +31,73 @@
 })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Jost:wght@200;300;400;500&family=Noto+Serif+TC:wght@300;500&family=Noto+Sans+TC:wght@300;400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,500&family=Jost:wght@300;400;500&family=Noto+Serif+TC:wght@300;500&family=Noto+Sans+TC:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
-*{box-sizing:border-box}html{background:#f8f5f1}html,body{margin:0;padding:0;overflow-x:clip}
-body{font-family:"Jost","Noto Sans TC",sans-serif;background:transparent;color:#333033;min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
-::selection{background:#dfaeb1;color:#333033}
-main{text-shadow:0 0 18px rgba(248,245,241,1),0 0 10px rgba(248,245,241,.98),0 0 3px rgba(248,245,241,.95);width:100%;max-width:880px;position:relative;z-index:1}#bg{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;filter:blur(2px) saturate(85%) opacity(.45);transform:scale(1.02)}
-header{text-align:left;margin:24px 0 28px;border:none;padding:clamp(36px,8vw,72px) 0;background:transparent}
-h1{font-family:"Jost",sans-serif;font-weight:600;font-size:clamp(36px,7vw,56px);line-height:1;margin:0 0 16px;letter-spacing:-.01em}
-.tag{font-weight:600;font-size:14px;letter-spacing:.22em;text-transform:uppercase;line-height:1.9;margin:0;color:#9a8f8b}
-.tag [lang="zh-Hant"]{display:block;margin-top:10px;font-family:"Noto Serif TC",serif;font-weight:700;font-size:17px;letter-spacing:.08em;text-transform:none;color:#5c555a}
-.cards{display:flex;flex-direction:column;gap:16px}
-.card{display:block;padding:26px;background:transparent;color:inherit;text-decoration:none;border:none;border-top:1px solid #c9bab0;border-radius:0}
-.card:hover{border-color:#c48287}
-.card .kicker{display:block;font-weight:700;font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:#93a7d8;margin-bottom:12px}
-.card .name{display:block;font-family:"Noto Serif TC",serif;font-weight:700;font-size:clamp(26px,6vw,34px);line-height:1.2;margin-bottom:10px}
-.card .desc{display:block;font-weight:500;font-size:16px;line-height:1.7;color:#4a4348}
-.card .desc-zh{display:block;font-family:"Noto Serif TC",serif;font-weight:600;font-size:15px;line-height:1.8;color:#6b6166;margin-top:6px}
-.card .go{display:inline-block;margin-top:18px;font-size:12px;letter-spacing:.22em;text-transform:uppercase;border:1px solid #333033;padding:10px 20px}
-.card:hover .go{background:#333033;color:#f8f5f1}
-footer{margin-top:28px;border-top:1px solid #c9bab0;padding-top:16px;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#9a8f8b}
-footer a{color:#333033;text-decoration:none;border-bottom:1px solid #c48287}
-@media(min-width:640px){.cards{flex-direction:row}.card{flex:1}header{margin-top:48px}}
+*{box-sizing:border-box}
+:root{--ink:#f6f1e8;--ink2:rgba(246,241,232,.72);--line:rgba(246,241,232,.28);--pad:clamp(16px,3.2vw,40px);--serif:"Cormorant Garamond","Noto Serif TC",serif;--sans:"Jost","Noto Sans TC",sans-serif}
+html,body{margin:0;height:100%;background:#0b1024;color:var(--ink);overflow:hidden;overscroll-behavior:none}
+body{font-family:var(--sans);-webkit-font-smoothing:antialiased;touch-action:pan-y}
+html[data-room="0"]{--tint:#0b1024}html[data-room="1"]{--tint:#e9bfd2}html[data-room="2"]{--tint:#062630}html[data-room="3"]{--tint:#8fb6e6}
+html.no-webgl body,html:not(.gl-ready) body{background:radial-gradient(120% 90% at 50% 30%,color-mix(in srgb,var(--tint,#0b1024) 70%,#fff 10%),var(--tint,#0b1024));transition:background .8s}
+#stage{position:fixed;inset:0;width:100vw;height:100dvh;display:block;cursor:grab}
+#stage:active{cursor:grabbing}
+.mat{position:fixed;inset:calc(var(--pad)*.55);border:1px solid var(--line);pointer-events:none;z-index:1}
+a{color:inherit}
+.top{position:fixed;left:0;right:0;top:0;z-index:5;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:calc(var(--pad) + env(safe-area-inset-top)) calc(var(--pad) + 8px) 0}
+.mark{text-decoration:none;display:flex;flex-direction:column;gap:4px}
+.mark-name{font-family:var(--serif);font-size:clamp(22px,2.4vw,30px);font-weight:500;letter-spacing:.04em}
+.mark-sub{font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink2)}
+.top-r{display:flex;gap:18px;align-items:center;font-size:11px;letter-spacing:.2em;text-transform:uppercase}
+.top-r a{text-decoration:none;color:var(--ink2);border-bottom:1px solid transparent;transition:color .2s,border-color .2s}
+.top-r a:hover{color:var(--ink);border-color:var(--ink)}
+.count{font-variant-numeric:tabular-nums;color:var(--ink2)}.count b{color:var(--ink);font-weight:500}
+main{position:fixed;left:calc(var(--pad) + 8px);bottom:calc(var(--pad) + 76px + env(safe-area-inset-bottom));z-index:4;width:min(440px,calc(100vw - 2*var(--pad) - 16px))}
+.plate{padding:22px 24px 22px;background:rgba(12,12,18,.34);-webkit-backdrop-filter:blur(14px) saturate(1.1);backdrop-filter:blur(14px) saturate(1.1);border:1px solid var(--line);text-shadow:0 1px 14px rgba(0,0,0,.25)}
+html[data-room="1"] .plate{background:rgba(70,40,70,.22)}
+.plate.in>*{animation:rise .9s cubic-bezier(.2,.7,.2,1) both}
+.plate.in>*:nth-child(2){animation-delay:.06s}.plate.in>*:nth-child(3){animation-delay:.12s}.plate.in>*:nth-child(4){animation-delay:.18s}.plate.in>*:nth-child(5){animation-delay:.24s}.plate.in>*:nth-child(6){animation-delay:.3s}.plate.in>*:nth-child(7){animation-delay:.36s}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.no{margin:0 0 10px;font-family:var(--serif);font-size:15px;letter-spacing:.1em;display:flex;gap:12px;align-items:baseline}
+.no span{font-family:var(--sans);font-size:10px;letter-spacing:.28em;text-transform:uppercase;color:var(--ink2)}
+h2{margin:0;font-family:var(--serif);font-weight:500;font-size:clamp(34px,4.4vw,52px);line-height:1.02;letter-spacing:.01em}
+h2 small{display:block;margin-top:8px;font-family:var(--sans);font-size:12px;font-weight:400;letter-spacing:.24em;text-transform:uppercase;color:var(--ink2)}
+.medium{margin:14px 0 0;font-size:12px;color:var(--ink2);letter-spacing:.04em;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.tag{font-style:normal;margin-left:8px;padding:1px 7px;border:1px solid var(--line);font-size:10px;letter-spacing:.14em}
+h3{margin:14px 0 6px;font-family:var(--serif);font-style:italic;font-weight:500;font-size:20px}
+.essay{margin:0;font-family:"Noto Serif TC",serif;font-weight:300;font-size:14.5px;line-height:1.85;color:rgba(246,241,232,.9)}
+.after{margin:10px 0 0;font-size:11px;letter-spacing:.06em;color:var(--ink2)}
+.enter{display:inline-flex;gap:12px;align-items:center;margin-top:18px;padding:11px 18px;border:1px solid var(--ink);text-decoration:none;font-size:13px;letter-spacing:.14em;transition:background .25s,color .25s}
+.enter span{transition:transform .25s}
+.enter:hover{background:var(--ink);color:#15131a;text-shadow:none}.enter:hover span{transform:translateX(4px)}
+.rail{position:fixed;left:calc(var(--pad) + 8px);right:calc(var(--pad) + 8px);bottom:calc(var(--pad) + 10px + env(safe-area-inset-bottom));z-index:5;display:flex;align-items:center;gap:14px;max-width:760px}
+.arrow{flex:none;width:44px;height:44px;border:1px solid var(--line);background:rgba(12,12,18,.25);color:var(--ink);font-size:18px;cursor:pointer;transition:border-color .2s,background .2s}
+.arrow:hover{border-color:var(--ink);background:rgba(12,12,18,.45)}
+.ticks{flex:1;display:flex;margin:0;padding:0 10px 8px;list-style:none;border-top:1px solid var(--line);background:rgba(12,12,18,.3);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.ticks li{flex:1}
+.ticks button{width:100%;padding:10px 4px 0;border:0;border-top:2px solid transparent;margin-top:-1px;background:none;color:var(--ink2);font:inherit;font-size:12px;letter-spacing:.08em;text-align:left;cursor:pointer;transition:color .2s,border-color .4s}
+.ticks button span{font-family:var(--serif);margin-right:8px}
+.ticks button[aria-current="true"]{color:var(--ink);border-top-color:var(--ink)}
+.ticks button:hover{color:var(--ink)}
+.hint{position:fixed;right:calc(var(--pad) + 220px);bottom:calc(var(--pad) + 24px);z-index:5;margin:0;font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:var(--ink2);animation:nudge 2.4s ease-in-out infinite;transition:opacity .6s}
+.hint.gone{opacity:0}
+@keyframes nudge{50%{transform:translateX(8px)}}
+.noscript{position:fixed;inset:auto 24px 24px;z-index:9}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+@media(max-width:1031px){.hint{display:none}}
+@media(max-width:720px){
+  .top-r a{display:none}
+  main{left:calc(var(--pad) + 4px);width:calc(100vw - 2*var(--pad) - 96px);bottom:calc(var(--pad) + 64px + env(safe-area-inset-bottom))}
+  .plate{padding:16px 16px 16px}
+  h2{font-size:32px}.essay{font-size:13px;line-height:1.7;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+  .medium{padding-bottom:10px;margin-top:10px}h3{font-size:17px;margin-top:10px}
+  .enter{margin-top:12px;padding:9px 14px;font-size:12px}
+  .rail{right:calc(var(--pad) + 88px);gap:8px;left:calc(var(--pad) + 4px)}
+  .arrow{width:38px;height:38px}
+  .ticks button{font-size:0;padding-top:12px}.ticks button span{font-size:13px;margin:0}
+}
+@media(max-height:620px) and (min-width:721px){.essay{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}}
+@media(prefers-reduced-motion:reduce){.plate.in>*,.hint{animation:none}}
+/* Live2D test area: kept from the previous entrance, restyled to the gallery */
 #live2d-toggle{position:fixed;right:16px;bottom:calc(16px + 228px);z-index:11;background:#fffefc;border:1px solid #c9bab0;color:#333033;font-family:"Jost",sans-serif;font-size:18px;padding:4px 8px;line-height:1;cursor:pointer}#live2d-box{position:fixed;right:16px;bottom:16px;width:180px;height:220px;border:1px solid #c9bab0;border-radius:0;background:#fffefc;cursor:pointer;overflow:hidden;touch-action:manipulation;z-index:10}
 #live2d-canvas{display:none;width:100%;height:100%}
 #live2d-placeholder{display:flex;align-items:center;justify-content:center;width:100%;height:100%;color:#9a8f8b;font-size:13px;text-align:center}
@@ -60,48 +105,77 @@ footer a{color:#333033;text-decoration:none;border-bottom:1px solid #c48287}
 #live2d-notice{position:fixed;right:16px;bottom:244px;width:180px;padding:6px;border:1px solid #e7ddd2;background:rgba(248,245,241,.92);color:#9a8f8b;font-size:9px;line-height:1.35;z-index:9}
 #live2d-bubble{position:fixed;right:16px;bottom:340px;max-width:180px;background:#fffefc;border:1px solid #c9bab0;padding:8px 12px;font-size:14px;color:#333033;z-index:10}
 @media(max-width:1031px){#live2d-toggle{right:8px;bottom:calc(104px + env(safe-area-inset-bottom))}#live2d-box{width:72px;height:88px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom))}#live2d-placeholder{font-size:11px}#live2d-placeholder .ph-full{display:none}#live2d-placeholder .ph-mini{display:block}#live2d-notice{right:8px;bottom:calc(104px + env(safe-area-inset-bottom));width:150px;font-size:8px}#live2d-bubble{right:8px;bottom:calc(196px + env(safe-area-inset-bottom));max-width:220px}}
-
-@media(max-width:640px){#bg{filter:blur(1.8px);opacity:.32}}
-@media (prefers-reduced-motion: reduce){#bg{opacity:.7}}
-.card:focus-visible,footer a:focus-visible,#live2d-toggle:focus-visible{outline:2px solid #c48287;outline-offset:3px}
-.card{position:relative;overflow:hidden;padding-top:38px;--block:#6b7280;--block-2:#9ca3af;transition:transform .55s cubic-bezier(.2,1.45,.3,1),border-color .25s ease,box-shadow .45s cubic-bezier(.2,1.2,.3,1);animation:card-in .7s cubic-bezier(.2,1.35,.3,1) both}.card::before{content:"";position:absolute;inset:0 0 auto;height:10px;background:linear-gradient(90deg,var(--block),var(--block-2));transform-origin:top;transition:transform .55s cubic-bezier(.2,1.45,.3,1)}.card:nth-child(2){animation-delay:.06s}.card:nth-child(3){animation-delay:.12s}.card:nth-child(4){animation-delay:.18s}.card:hover,.card:focus-visible{transform:translateY(-6px) scale(1.015);border-color:var(--block);box-shadow:0 18px 42px rgba(35,32,53,.16)}.card:hover::before,.card:focus-visible::before{transform:scaleY(1.9)}.card:active{transform:translateY(-1px) scale(.985);transition-duration:.16s}.card .status{display:inline-block;margin-bottom:14px;background:var(--block);color:#fff;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;letter-spacing:.18em}.card-townplace{--block:#178a4c;--block-2:#6fce8b;order:4}.card-f007{--block:#d92d20;--block-2:#ff7a59;order:2}.card-littoral{--block:#087ea4;--block-2:#38bdf8;order:3}.card-tst{--block:#6b7280;--block-2:#9ca3af;order:1}@keyframes card-in{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}@media (prefers-reduced-motion:reduce){.card,.card::before{animation:none!important;transition:none!important}.card:hover,.card:focus-visible,.card:active{transform:none}} body{background:#F4EFE6;color:#1D3557}main{text-shadow:none}h1{font-family:"Noto Serif TC",Georgia,serif;color:#1D3557}.card{background:#fffdf8;border:1px solid rgba(29,53,87,.14);border-radius:180px 180px 18px 18px;padding:118px 26px 28px;transition:transform .7s cubic-bezier(0.22,1,0.36,1),box-shadow .7s cubic-bezier(0.22,1,0.36,1),border-color .3s ease;animation-timing-function:cubic-bezier(0.22,1,0.36,1)}.card::before{inset:14px 14px auto;height:84px;border-radius:999px 999px 14px 14px;transition:transform .8s cubic-bezier(0.22,1,0.36,1)}.card:hover,.card:focus-visible{transform:translateY(-8px)}.card:hover::before,.card:focus-visible::before{transform:translateY(-4px) scale(1.03)}.card .kicker,.card .name,.card .desc,.card .go{transition:transform .7s cubic-bezier(0.22,1,0.36,1)}.card:hover .kicker{transform:translateX(5px)}.card:hover .name{transform:translateY(-3px)}.card:hover .desc{transform:translateY(2px)}.card:hover .go{transform:translateX(7px)}.card-townplace{--block:#6B7B61;--block-2:#2e9e5b}.card-f007{--block:#C85A32;--block-2:#d92d20}.card-littoral{--block:#1D3557;--block-2:#1b7fa6}.card-littoral,.card-townplace{display:none}body.expanded .card-littoral,body.expanded .card-townplace{display:block;animation:card-in .7s cubic-bezier(0.22,1,0.36,1) both}#voir-plus{display:block;margin:22px auto 0;background:transparent;color:#1D3557;border:1px solid #1D3557;border-radius:999px;padding:10px 26px;font:inherit;font-size:13px;letter-spacing:.22em;cursor:pointer;transition:transform .6s cubic-bezier(0.22,1,0.36,1),background .3s ease,color .3s ease}#voir-plus:hover,#voir-plus:focus-visible{background:#1D3557;color:#F4EFE6;transform:translateY(-2px)}@media (prefers-reduced-motion:reduce){.card,.card::before,.card .kicker,.card .name,.card .desc,.card .go,#voir-plus{animation:none!important;transition:none!important}.card:hover,.card:focus-visible,.card:hover::before,.card:hover .kicker,.card:hover .name,.card:hover .desc,.card:hover .go,#voir-plus:hover{transform:none}} </style>
+#live2d-box,#live2d-toggle,#live2d-notice,#live2d-bubble{z-index:20}#live2d-toggle{z-index:21}
+</style>
 </head>
 <body>
-<canvas id="bg" aria-hidden="true"></canvas>
-<main>
-  <header>
-    <h1>ProjectGO</h1>
-    <p class="tag">Interactive 3D city prototypes on Web + Three.js.
-      <span lang="zh-Hant">互動 3D 城市原型，瀏覽器即開。</span><span style="display:block;margin-top:10px;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#9a8f8b">by kttcat · open source builder · 開源創作者</span>
-    </p>
-  </header>
-  <nav class="cards" aria-label="Demos">
-    <a class="card card-tst" href="tst/"><span class="status">門面</span>
-      <span class="kicker">🏙 Tsim Sha Tsui &middot; 城市底圖</span>
-      <span class="name">TST 3D Demo</span>
-      <span class="desc">460 real buildings from Hong Kong 3D map data. 🚶 Walk, 🚗 drive, ✈️ fly.</span>
-      <span class="desc-zh" lang="zh-Hant">460 棟真實建築，步行、開車、飛行都可以。</span>
-      <span class="go">▶ Play 玩</span>
-    </a>
-    <a class="card card-townplace" href="townplace/"><span class="status">開發中</span>
-      <span class="kicker">🏡 Papercraft 示範世界 &middot; the-seed</span>
-      <span class="name">Townplace</span>
-      <span class="desc">🌾 Gather, 🪵 chop, 🔨 build in a papercraft town — the demonstration world and gathering place of the-seed, not a product for sale.</span>
-      <span class="desc-zh" lang="zh-Hant">在紙雕小鎮採糧、採木、建造。the-seed 的示範世界與連結場，不是賣的產品。</span>
-      <span class="go">▶ Play 玩</span>
-    </a>
-    <a class="card card-f007" href="https://waterdolphinkiller.github.io/sao-100-floors/demos/floor-007/"><span class="status">門面</span>
-      <span class="kicker">⚔ SAO Floor 007 &middot; 情報競技</span>
-      <span class="name">第 7 層 &gt; F007</span>
-      <span class="desc">☀️ An ever-summer arena city where information, not luck, decides the next move.</span>
-      <span class="desc-zh" lang="zh-Hant">常夏鬥技場城市，靠情報判讀下一步，不靠運氣。</span>
-      <span class="go">▶ Play 玩</span>
-    </a>
-  <a class="card card-littoral" href="littoral/"><span class="status">開發中</span> <span class="kicker">🌅 The Road Trip · 由海到陸</span> <span class="name">Littoral 岸川</span> <span class="desc">A Mari Usque Ad Mare. ⛵ Sail from the island, then 🚐 drive the red van.</span> <span class="desc-zh" lang="zh-Hant">先乘船離島，再開紅 Van 上路；船與車共用凌晨天空。</span> <span class="go">▶ Enter 入口</span> </a> </nav><button id="voir-plus" type="button" aria-expanded="false">Voir plus ↓</button><script>document.getElementById('voir-plus').addEventListener('click',function(){var e=document.body.classList.toggle('expanded');this.setAttribute('aria-expanded',e);this.textContent=e?'Voir moins ↑':'Voir plus ↓';});</script>
-  <footer>
-    <p>Built with Three.js &middot; <a href="townplace/guide.html">Townplace 攻略</a> &middot; <a href="https://kttcat.github.io/">kttcat 主頁</a> &middot; <a href="https://github.com/kttcat">github.com/kttcat</a></p>
-  </footer>
+<canvas id="stage" aria-hidden="true"></canvas>
+<div class="mat" aria-hidden="true"></div>
+
+<header class="top">
+  <a class="mark" href="./" aria-label="ProjectGO 首頁"><span class="mark-name">ProjectGO</span><span class="mark-sub">Galerie des quatre mondes · 四界藝廊</span></a>
+  <div class="top-r">
+    <span class="count"><b id="count-cur">01</b> / 04</span>
+    <a href="townplace/guide.html">Townplace 攻略</a>
+    <a href="https://kttcat.github.io/">kttcat</a>
+    <a href="https://github.com/kttcat/ProjectGO">GitHub</a>
+  </div>
+</header>
+
+<main id="gallery" aria-roledescription="carousel" aria-label="ProjectGO 四個世界">
+  <article class="plate" data-i="0" aria-roledescription="slide" aria-label="1 / 4">
+    <p class="no">I<span>Salle de la ville</span></p>
+    <h2>尖沙咀<small>Tsim Sha Tsui · 城市節律</small></h2>
+    <p class="medium">WebGL，程序生成夜景 · 真實城市底圖 Demo <em class="tag">門面</em></p>
+    <h3>Rhythmanalysis 節奏分析</h3>
+    <p class="essay">城市不是一張靜止的地圖，是疊在一起的節奏：窗燈一格一格亮、車流一條一條走、海面把整排天際線重播一次。這一室只畫節奏，不畫細節；真正的 460 棟建築在門後，用香港 3D 地圖資料搭成，可步行、開車、飛行。</p>
+    <p class="after">after Henri Lefebvre, <i>Éléments de rythmanalyse</i> (1992)</p>
+    <a class="enter" href="tst/">Entrer 進入尖沙咀<span aria-hidden="true">→</span></a>
+  </article>
+
+  <article class="plate" data-i="1" aria-roledescription="slide" aria-label="2 / 4" hidden>
+    <p class="no">II<span>Salle de la route</span></p>
+    <h2>岸川<small>Littoral · 夢核公路</small></h2>
+    <p class="medium">WebGL，低解析度渲染 · A Mari Usque Ad Mare <em class="tag">開發中</em></p>
+    <h3>Non-lieu 非地方</h3>
+    <p class="essay">公路是最標準的「非地方」：人只是路過，身分暫時懸空。夢核把這種懸空染成粉色，熟悉又不對勁，像一段沒發生過的童年夏天。燈柱永遠迎面而來，紅 Van 永遠在前面，田裡那道門開著，沒人說要不要走進去。</p>
+    <p class="after">after Marc Augé, <i>Non-lieux</i> (1992)；夢核與閾限空間研究</p>
+    <a class="enter" href="littoral/">Entrer 進入岸川<span aria-hidden="true">→</span></a>
+  </article>
+
+  <article class="plate" data-i="2" aria-roledescription="slide" aria-label="3 / 4" hidden>
+    <p class="no">III<span>Salle des courants</span></p>
+    <h2>Townplace<small>紙雕群島 · 大海洋流</small></h2>
+    <p class="medium">WebGL，GPU 洋流粒子 · the-seed 示範世界 <em class="tag">開發中</em></p>
+    <h3>Pensée archipélique 群島思維</h3>
+    <p class="essay">一座島不是孤立的點，是一個開口。洋流把紙雕小島接起來，光沿著線來回跑：沒有中心，只有關係。Townplace 是 the-seed 的示範世界與連結場，在這裡採糧、採木、建造，也在這裡相遇；它不是賣的產品。</p>
+    <p class="after">after Édouard Glissant, <i>Poétique de la Relation</i> (1990)</p>
+    <a class="enter" href="townplace/">Entrer 進入 Townplace<span aria-hidden="true">→</span></a>
+  </article>
+
+  <article class="plate" data-i="3" aria-roledescription="slide" aria-label="4 / 4" hidden>
+    <p class="no">IV<span>Salle du ciel</span></p>
+    <h2>第 7 層 F007<small>SAO 100 Floors · 天空城堡</small></h2>
+    <p class="medium">WebGL，法式庭園與浮島 · 開源共創樓層 <em class="tag">門面</em></p>
+    <h3>La règle des partis 賭注的幾何</h3>
+    <p class="essay">1654 年，帕斯卡與費馬用幾封信解決一個被中斷的賭局該怎麼分錢，機率從此把目光放在「還沒發生的局」上。天空城堡的每一條中軸線都對稱，只有未來不對稱。這一層的規則相同：賠率即情報，靠判讀下一步，不靠運氣。</p>
+    <p class="after">after Pascal &amp; Fermat, correspondance (1654)</p>
+    <a class="enter" href="https://waterdolphinkiller.github.io/sao-100-floors/demos/floor-007/">Entrer 進入第 7 層<span aria-hidden="true">→</span></a>
+  </article>
 </main>
+
+<nav class="rail" aria-label="切換世界">
+  <button class="arrow" id="prev" type="button" aria-label="上一個世界">←</button>
+  <ol class="ticks">
+    <li><button type="button" data-go="0" aria-current="true"><span>I</span>尖沙咀</button></li>
+    <li><button type="button" data-go="1"><span>II</span>岸川</button></li>
+    <li><button type="button" data-go="2"><span>III</span>Townplace</button></li>
+    <li><button type="button" data-go="3"><span>IV</span>F007</button></li>
+  </ol>
+  <button class="arrow" id="next" type="button" aria-label="下一個世界">→</button>
+</nav>
+<p class="hint" id="hint" aria-hidden="true">向右掃 · Glissez →</p>
+<noscript><p class="noscript">需要 JavaScript 才能看到 3D 藝廊。直接進入：<a href="tst/">尖沙咀</a> · <a href="littoral/">岸川</a> · <a href="townplace/">Townplace</a> · <a href="https://waterdolphinkiller.github.io/sao-100-floors/demos/floor-007/">F007</a></p></noscript>
 <!-- Live2D test area: Haru (receptionist version), a Live2D sample
      character. The Cubism runtime and model load only on click/idle. -->
 <button id="live2d-toggle" type="button" aria-expanded="false" aria-label="展開 Live2D">➕</button>
@@ -113,35 +187,10 @@ footer a{color:#333033;text-decoration:none;border-bottom:1px solid #c48287}
 <div id="live2d-notice">This content uses sample data owned and copyrighted by Live2D Inc. The sample data are utilized in accordance with terms and conditions set by Live2D Inc. This content itself is created at the author’s sole discretion.</div>
 <script type="module" src="./live2d-test/main.js"></script>
 <script>
-(()=>{const c=document.getElementById('bg'),x=c.getContext('2d');let w,h,pts=[],mx=-9999,my=-9999;
-function rs(){const d=Math.min(devicePixelRatio||1,2);w=c.width=innerWidth*d;h=c.height=innerHeight*d;c.dataset.d=d;
-const hubs=Array.from({length:14},()=>({x:w*(0.12+Math.random()*0.76),y:h*(0.12+Math.random()*0.62)}));
-pts=Array.from({length:innerWidth<640?500:900},(_,i)=>{const hb=hubs[i%hubs.length],a=Math.random()*6.283,r=Math.pow(Math.random(),0.6)*Math.min(w,h)*0.16;
-return{x:hb.x+Math.cos(a)*r,y:hb.y+Math.sin(a)*r*0.72,vx:0,vy:0,hx:hb.x+Math.cos(a)*r,hy:hb.y+Math.sin(a)*r*0.72,s:Math.random()*3.2+1.4,hub:i<14}})}
-/* Reduced motion: draw one static frame, never loop. The CSS media
-   query only raised #bg opacity; the canvas kept animating. Hidden
-   tab likewise stops scheduling (visibilitychange re-kicks). */
-const mq=matchMedia('(prefers-reduced-motion: reduce)');let raf=0;
-function kick(){if(!raf&&!mq.matches&&!document.hidden)raf=requestAnimationFrame(draw)}
-addEventListener('resize',()=>{rs();if(mq.matches)draw(0);else kick()});rs();
-mq.addEventListener?.('change',()=>{if(mq.matches){if(raf)cancelAnimationFrame(raf),raf=0;draw(0)}else kick()});
-document.addEventListener('visibilitychange',kick);
-addEventListener('pointermove',e=>{const d=+c.dataset.d;mx=e.clientX*d;my=e.clientY*d});
-addEventListener('pointerleave',()=>{mx=my=-9999});
-function draw(t){raf=0;x.clearRect(0,0,w,h);const d=+c.dataset.d;
-for(let s=0;s<6;s++){x.beginPath();for(let i=0;i<=80;i++){const u=i/80,px=w*(0.15+u*0.7),py=h*0.38+Math.sin(u*9+s*1.7+t*0.00045)+Math.sin(u*4-t*0.0003)*0.4*h*0.16+(s-2.5)*h*0.035;i?x.lineTo(px,py):x.moveTo(px,py)}x.strokeStyle=s===0?'rgba(196,130,135,.9)':'rgba(147,167,216,.75)';x.lineWidth=d*1.6;x.stroke()}
-for(const p of pts){const dx=p.x-mx,dy=p.y-my,dist=Math.hypot(dx,dy),R=140*d;
-if(dist<R&&dist>1){const f=(1-dist/R)*2.2;p.vx+=dx/dist*f;p.vy+=dy/dist*f}
-p.vx+=(p.hx-p.x)*0.012;p.vy+=(p.hy-p.y)*0.012;p.vx*=0.88;p.vy*=0.88;p.x+=p.vx*0.4+Math.sin(t*0.00015+p.hy)*0.08;p.y+=p.vy*0.4+Math.cos(t*0.00012+p.hx)*0.06}
-x.lineWidth=d*0.7;
-for(let i=0;i<pts.length;i+=3){for(let j=i+3;j<Math.min(i+40,pts.length);j+=3){const a=pts[i],b=pts[j],dx=a.x-b.x,dy=a.y-b.y,dd=dx*dx+dy*dy,L=70*d;
-if(dd<L*L){x.strokeStyle='rgba(147,167,216,'+(0.28*(1-Math.sqrt(dd)/L))+')';x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke()}}}
-for(const p of pts){x.fillStyle=p.hub?'rgba(196,130,135,.55)':'rgba(147,167,216,.45)';const sz=p.s*d*(p.hub?2.2:1);x.beginPath();x.arc(p.x,p.y,sz,0,6.283);x.fill()}
-kick()}draw(0)})();
-</script>
-<script>
 (()=>{const b=document.getElementById('live2d-toggle'),box=document.getElementById('live2d-box'),n=document.getElementById('live2d-notice'),bub=document.getElementById('live2d-bubble');let open=false;box.style.visibility='hidden';box.style.pointerEvents='none';if(n)n.style.visibility='hidden';if(bub)bub.style.setProperty('display','none','important');
 new MutationObserver(()=>{if(!open)bub.style.setProperty('display','none','important')}).observe(bub,{attributes:true,childList:true});b.onclick=()=>{open=!open;box.style.visibility=open?'visible':'hidden';box.style.pointerEvents=open?'':'none';if(n)n.style.visibility=open?'visible':'hidden';if(bub)bub.style.setProperty('display',open?'block':'none','important');b.textContent=open?'➖':'➕';b.setAttribute('aria-expanded',open);b.style.bottom=open?'':'calc(16px + env(safe-area-inset-bottom))'}})();
 </script>
+<script src="gallery/nav.js"></script>
+<script type="module" src="gallery/gallery.js"></script>
 </body>
 </html>
