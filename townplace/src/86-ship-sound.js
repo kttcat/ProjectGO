@@ -36,6 +36,10 @@ export class ShipSound {
       case 'knock': T(210, 0.07, 0.32, { to: 130 }); T(210, 0.07, 0.32, { to: 130, at: 0.19 }); P(900, 0.03, 0.3); P(900, 0.03, 0.3, { at: 0.19 }); break;
       case 'talk': for (let i = 0; i < 4; i++) T(150 + k * 42 + Math.random() * 40, 0.07, 0.06, { type: 'triangle', at: i * 0.085, to: 130 + k * 40 }); break;
       case 'call': T(330, 0.5, 0.12, { to: 440, type: 'triangle', attack: 0.06 }); T(300, 0.6, 0.035, { to: 410, type: 'triangle', at: 0.85, attack: 0.1 }); break;
+      case 'tap': T(k ? 236 : 198, 0.08, 0.34, { to: k ? 150 : 124 }); P(950, 0.03, 0.3); break;
+      case 'write': P(2100, 0.14, 0.05, { to: 3000, Q: 1.4 }); P(2600, 0.1, 0.04, { at: 0.17, Q: 1.4 }); break;
+      case 'static': P(2600, 0.2, 0.13 * (1 - k * 0.8), { to: 1900, Q: 0.5 }); if (k > 0.3) T(300 + k * 120, 0.1, 0.03 * k, { type: 'triangle' }); break;
+      case 'match': P(5200, 0.12, 0.3, { to: 2600, Q: 1.4 }); P(1500, 0.7, 0.13, { to: 700, at: 0.1 }); break;
       case 'bowl': T(1650, 0.14, 0.07); T(2470, 0.1, 0.04, { at: 0.01 }); break;
       case 'guest': for (const f of [98, 103.8, 146.8]) T(f, 3.2, 0.12, { attack: 0.5, type: 'triangle' }); P(300, 2.4, 0.1, { to: 2400, Q: 6 }); break;
       case 'right': [262, 330, 392, 523].forEach((f, i) => T(f, 0.7, 0.09, { at: i * 0.11, type: 'triangle' })); break;

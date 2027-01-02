@@ -10,7 +10,9 @@ import { PAIRS } from './88-ship-errand.js';
 import { WRITE_URL } from './89-ship-bottle.js';
 import { RECIPES, TASTE_WORD, TOTAL } from './91-ship-recipes.js';
 import { CHUM, EPISODES, inReach, nextUp } from './92-ship-radio.js';
-import { ICON, ROCAILLE, TONE, TONES, dishArt, fishArt, neat } from './93-ship-skin.js';
+import { ICON, LATE_ART, ROCAILLE, TONE, TONES, dishArt, fishArt, neat } from './93-ship-skin.js';
+import { TALES, habitOf, lateMeal, replyOf, ta, taleOf } from './97-ship-story.js';
+import { makeTale } from './98-ship-tale.js';
 
 const NUM = ['一', '二', '三', '四', '五', '六', '七', '八'];
 const FOLK = [...CREW, CHUM], HUE = { stove: TONE.butter, helm: TONE.sky, net: TONE.mint, lamp: TONE.lilac, mute: TONE.rose, chum: TONE.mint };
@@ -30,10 +32,13 @@ const sub = (t) => t && h('small', null, t);
 export function mountShell(box, ui) {
   const { store, hooks, slot } = ui;
   const use = () => useSyncExternalStore(store.hear, store.get);
-  function Pic({ id, kind, tone, side = '', at }) {
-    const src = useSyncExternalStore(ui.pics.hear, () => ui.pics.get(id, kind));
+  // While a new face is being taken the last one stays up.
+  function Pic({ id, kind, tone, side = '', at, mood }) {
+    const now = useSyncExternalStore(ui.pics.hear, () => ui.pics.get(id, kind, mood)), old = useRef(null), src = now ?? old.current; old.current = src;
     return h('span', { className: `${kind} ${side}`, style: { '--c': tone, left: at } }, src && h('img', { src, alt: '', draggable: false }));
   }
+
+  const say = (id, told) => (id in told ? taleOf(id).after : replyOf(id)); // what they answer at roll call these days
 
   // Focus goes in, stays in, and goes back where it was. `held`: the finger
   // that opened this is still down and rests right on a button; its release
@@ -42,7 +47,7 @@ export function mountShell(box, ui) {
   function useModal(held = false, quiet = false) {
     const ref = useRef(null);
     useLayoutEffect(() => {
-      const el = ref.current, back = document.activeElement, all = () => [...el.querySelectorAll('a[href], button:not([disabled])')].filter((e) => e.offsetParent !== null);
+      const el = ref.current, back = document.activeElement, all = () => [...el.querySelectorAll('a[href], button:not([disabled]), input')].filter((e) => e.offsetParent !== null);
       const tab = (e) => { if (e.code !== 'Tab') return; const a = all(), i = a.indexOf(document.activeElement); e.preventDefault(); e.stopPropagation(); a[(i + (e.shiftKey ? -1 : 1) + a.length) % a.length]?.focus(); };
       el.addEventListener('keydown', tab); (quiet ? el : el.querySelector('[data-first]') ?? el.querySelector('.main') ?? all()[0])?.focus({ preventScroll: true });
       if (held) { let armed = false; const arm = () => { armed = true; }; el.addEventListener('click', (e) => { if (!armed) { e.preventDefault(); e.stopPropagation(); } }, true); el.addEventListener('pointerdown', arm, true); el.addEventListener('keydown', arm, true); addEventListener('pointerup', () => setTimeout(arm, 60), { once: true }); addEventListener('pointercancel', arm, { once: true }); }
@@ -114,9 +119,9 @@ export function mountShell(box, ui) {
   }
   const Cell = ({ area, tone, name, note, children, ...more }) => h('button', { type: 'button', className: `s-cell ${area}`, style: { gridArea: area === 'recipes' ? 'book' : area, '--c': tone }, ...more }, children, h('span', { className: 'name' }, name, sub(note)));
   function Menu({ muted, home }) {
-    const { night, cards, register } = hooks.peek(), k = fresh(hooks.peek());
+    const { night, cards, register, tales } = hooks.peek(), k = fresh(hooks.peek()), n = Object.keys(tales.told).length;
     return h(Page, { title: '半日閒', count: `第 ${night} 夜`, tone: TONE.rose }, h('div', { className: 's-body' }, h('div', { className: 's-comic' },
-      h(Cell, { area: 'crew', tone: TONE.sky, name: '船員', onClick: () => ui.open('crew') }, ['helm', 'stove', 'lamp', 'net', 'mute'].map((id, i) => h(Pic, { key: id, id, kind: 'full', at: `${i * 17.2 - 2}%` }))),
+      h(Cell, { area: 'crew', tone: TONE.sky, name: '船員', note: n ? `故事 ${n}／${TALES.length}` : undefined, onClick: () => ui.open('crew') }, ['helm', 'stove', 'lamp', 'net', 'mute'].map((id, i) => h(Pic, { key: id, id, kind: 'full', at: `${i * 17.2 - 2}%` }))),
       h(Cell, { area: 'radio', tone: TONE.mint, name: '無線電', note: k >= 0 ? '有新的一段' : '第六頻道', onClick: () => ui.open('radio') }, h(Pic, { id: 'chum', kind: 'full' })),
       h(Cell, { area: 'recipes', tone: TONE.butter, name: '食譜', note: `${Object.keys(cards).length}／${TOTAL} 道`, onClick: () => ui.open('recipes') }, h(Art, { svg: dishArt('bream', 'mawan.3'), className: 'art' })),
       h(Cell, { area: 'log', tone: TONE.lilac, name: '名冊', note: register ? `在冊${NUM[register - 1]}人` : '還沒登記', onClick: () => { ui.close(); hooks.log(); } }, h(Art, { svg: ICON.log, className: 'art' })),
@@ -125,15 +130,16 @@ export function mountShell(box, ui) {
 
   const netPage = () => { const q = new URLSearchParams(location.search); q.delete('radio'); q.set('region', 'crew'); return location.pathname + '?' + q; }; // he has a page of his own (76)
   function Crew() {
-    const [id, set] = useState('helm'), p = folk(id), i = CREW.indexOf(p), { ties, night } = hooks.peek(), tied = i < 0 ? [] : PAIRS.flatMap(([a, b], k) => (ties[k] && (a === i || b === i) ? [CREW[a === i ? b : a].name] : []));
-    return h(Page, { title: '船員', tone: HUE[id] }, h('div', { className: 's-strip', role: 'group', 'aria-label': '選一個人' }, FOLK.map((q) => h('button', { key: q.id, type: 'button', className: 's-face', 'aria-pressed': q.id === id, 'data-first': q.id === id ? '' : undefined, onClick: () => { set(q.id); hooks.sound('talk', FOLK.indexOf(q) * 0.6); } }, h(Pic, { id: q.id, kind: 'bust', tone: HUE[q.id] }), h('i', null, q.id === 'chum' ? 'CHUM' : q.name)))),
-      h('div', { className: 's-crew' }, h('div', { className: 'stand' }, h('b', { 'aria-hidden': true }, SIGN[id]), h(Pic, { key: id, id, kind: 'full' })), h('article', { className: 'f who', 'aria-live': 'polite' }, h(Shells, { at: ['', 'tr', 'bl', 'br'] }), h('h2', null, p.name, h('small', null, p.job)), h('blockquote', { className: neat(p.reply, 9) }, p.reply), h('p', null, p.habit), h('p', null, i < 0 ? p.where : tied.length ? `你替他跟${tied.join('、')}打了結。` : night > 1 ? '你還沒替他送到過東西。' : '上船以後，多跟他說說話。'), id === 'net' && h('a', { className: 'b', href: netPage() }, '看網仔的故事'))));
+    const [id, set] = useState('helm'), p = folk(id), i = CREW.indexOf(p), { ties, night, tales } = hooks.peek(), tale = taleOf(id), told = id in tales.told, tied = i < 0 ? [] : PAIRS.flatMap(([a, b], k) => (ties[k] && (a === i || b === i) ? [CREW[a === i ? b : a].name] : []));
+    return h(Page, { title: '船員', count: `故事 ${Object.keys(tales.told).length}／${TALES.length}`, tone: HUE[id] }, h('div', { className: 's-strip', role: 'group', 'aria-label': '選一個人' }, FOLK.map((q) => h('button', { key: q.id, type: 'button', className: 's-face', 'aria-pressed': q.id === id, 'data-first': q.id === id ? '' : undefined, onClick: () => { set(q.id); hooks.sound('talk', FOLK.indexOf(q) * 0.6); } }, h(Pic, { id: q.id, kind: 'bust', tone: HUE[q.id] }), h('i', null, q.id === 'chum' ? 'CHUM' : q.name)))),
+      h('div', { className: 's-crew' }, h('div', { className: 'stand' }, h('b', { 'aria-hidden': true }, SIGN[id]), h(Pic, { key: id, id, kind: 'full' })), h('article', { className: 'f who', 'aria-live': 'polite' }, h(Shells, { at: ['', 'tr', 'bl', 'br'] }), h('h2', null, p.name, h('small', null, p.job)), h('blockquote', { className: neat(say(id, tales.told), 9) }, say(id, tales.told)), h('p', null, habitOf(p, tales.told)), h('p', null, i < 0 ? p.where : tied.length ? `你替${ta(id)}跟${tied.join('、')}打了結。` : night > 1 ? `你還沒替${ta(id)}送到過東西。` : `上船以後，多跟${ta(id)}說說話。`), h('div', { className: 'tale' }, h('p', null, h('b', null, told ? `「${tale.title}」` : '還沒說的事'), told ? tale.left : tale.how)), (told || id === 'net') && h('div', { className: 'do' }, told && h(B, { onClick: () => hooks.again(id) }, '再聽一次'), id === 'net' && h('a', { className: 'b', href: netPage() }, '看網仔')))));
   }
 
   function Recipes() {
-    const { cards } = hooks.peek(), have = Object.keys(cards), [f, setF] = useState(() => Math.max(0, RECIPES.findIndex((r) => r.cards.some((c) => cards[c.key])))), [open, setOpen] = useState(null), row = RECIPES[f];
+    const { cards, tales } = hooks.peek(), late = tales.card && lateMeal(tales.card), have = Object.keys(cards), [f, setF] = useState(() => Math.max(0, RECIPES.findIndex((r) => r.cards.some((c) => cards[c.key])))), [open, setOpen] = useState(null), row = RECIPES[f];
     return h(Page, { title: '食譜', count: `${have.length}／${TOTAL} 道`, tone: TONES[f] }, h('div', { className: 's-strip', role: 'group', 'aria-label': '選一種魚' }, RECIPES.map((r, i) => h(B, { key: r.fish.id, className: `s-fish ${i === f ? 'on' : ''}`, tone: i === f ? TONE.butter : undefined, 'aria-pressed': i === f, onClick: () => setF(i) }, h(Art, { svg: fishArt(r.fish.id), className: 'art' }), r.fish.name))),
-      h('div', { className: 's-body' }, h('div', { className: 's-grid' }, row.cards.map((c, i) => h('button', { key: c.key, type: 'button', className: `f s-dish ${cards[c.key] ? '' : 'no'}`, style: { '--c': cards[c.key] ? '#fffaf5' : undefined }, 'aria-label': cards[c.key] ? c.name : `還沒煮過：${c.name}`, onClick: () => setOpen(c) }, h(Art, { svg: dishArt(c.fish, c.way), className: 'art' }), h('span', null, cards[c.key] ? c.name : '？？？'))))),
+      h('div', { className: 's-body' }, h('div', { className: 's-grid' }, row.cards.map((c, i) => h('button', { key: c.key, type: 'button', className: `f s-dish ${cards[c.key] ? '' : 'no'}`, style: { '--c': cards[c.key] ? '#fffaf5' : undefined }, 'aria-label': cards[c.key] ? c.name : `還沒煮過：${c.name}`, onClick: () => setOpen(c) }, h(Art, { svg: dishArt(c.fish, c.way), className: 'art' }), h('span', null, cards[c.key] ? c.name : '？？？')))),
+        late && h('article', { className: 'f s-late' }, h(Art, { svg: LATE_ART, className: 'art' }), h('div', null, h('h2', null, `${late.name}，你寫的`), h('p', null, late.line)))),
       open && h(Recipe, { c: open, got: cards[open.key], tone: TONES[(f + 1) % 5], close: () => setOpen(null) }));
   }
   function Recipe({ c, got, tone, close }) {
@@ -159,12 +165,13 @@ export function mountShell(box, ui) {
         h('div', { className: 'row' }, h('p', null, `${i + 1}／${e.lines.length}`), last && e.letter && h('a', { className: 'b', href: WRITE_URL, target: '_blank', rel: 'noopener noreferrer', onClick: (ev) => ev.stopPropagation() }, h('span', null, '寫一封信', sub('到 GitHub，會公開'))), h(B, { className: 'main', onClick: (ev) => { ev.stopPropagation(); next(); } }, last ? '收線' : '下一句'))));
   }
 
+  const Tale = makeTale({ ui, B, Pic, Shells, useModal, folk, HUE });
   const PAGES = { menu: Menu, crew: Crew, recipes: Recipes, radio: Radio };
   function App() {
     const s = use(), P = s.page && PAGES[s.page];
     // what is underneath cannot be reached, by finger, key or screen reader
-    const top = s.air !== null ? 3 : s.card ? 2 : P ? 1 : 0, under = (level, key, ...kids) => h('div', { key, className: 's-level', inert: top > level }, ...kids);
-    return [under(0, 'game', s.show && h(Top, s), h('div', { hidden: !s.show }, h(Act, s)), s.show && s.keys && h(Keys, { ...s.keys, touch: s.touch }), s.show && s.lean && h(Lean, s.lean), h(Sub, { sub: s.sub }), s.cover && h(Cover, { c: s.cover })), P && under(1, 'page', h(P, { key: s.page, ...s })), s.card && under(2, 'card', h(Card, { key: s.card.id, c: s.card })), s.air !== null && h(Air, { key: 'air', n: s.air })];
+    const top = s.air !== null || s.tale ? 3 : s.card ? 2 : P ? 1 : 0, under = (level, key, ...kids) => h('div', { key, className: 's-level', inert: top > level }, ...kids);
+    return [under(0, 'game', s.show && h(Top, s), h('div', { hidden: !s.show }, h(Act, s)), s.show && s.keys && h(Keys, { ...s.keys, touch: s.touch }), s.show && s.lean && h(Lean, s.lean), h(Sub, { sub: s.sub }), s.cover && h(Cover, { c: s.cover })), P && under(1, 'page', h(P, { key: s.page, ...s })), s.card && under(2, 'card', h(Card, { key: s.card.id, c: s.card })), s.air !== null && h(Air, { key: 'air', n: s.air }), s.tale && h(Tale, { key: 'tale' + s.tale.key, t: s.tale })];
   }
   createRoot(box).render(h(App));
 }

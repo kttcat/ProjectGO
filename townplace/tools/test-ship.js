@@ -218,7 +218,7 @@ function testRecipes(check) {
 
 // Radio: one story in order, and it must not give away the count.
 function testRadio(check) {
-  const ids = ['chum', ...CREW.map((p) => p.id)]; check('he is nobody on deck', !CREW.some((p) => p.id === CHUM.id) && CREW.length + 1 === ABOARD);
+  const ids = ['chum', ...CREW.map((p) => p.id)]; check('she is nobody on deck', !CREW.some((p) => p.id === CHUM.id) && CREW.length + 1 === ABOARD);
   check('episodes open one after another', EPISODES[0].after === 0 && EPISODES.every((e, i) => i === 0 || e.after > EPISODES[i - 1].after));
   for (const e of EPISODES) { check(`${e.title} is short`, e.lines.length >= 5 && e.lines.length <= 9); for (const [who, t] of e.lines) check(`${e.title}: a known voice, one breath`, ids.includes(who) && t.length > 1 && t.length <= 48, t); }
   const early = [...EPISODES[0].lines.map((l) => l[1]), ...Object.values(CALLS)].join(''); check('night one is not spoiled', !/[五六5-6]個?人|沒算自己|少一個|多一個|自己不算/.test(early));
