@@ -9,13 +9,14 @@ import {
   texture, vec2, vec3, vec4,
 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
-import { LOOK, TIER } from './config.js';
+import { LOOK as HERE, TIER } from './config.js';
 import { astigmatism, veil } from './eyes.js';
 import { U } from './uniforms.js';
 
-export function makePost(renderer, scene, camera, noise, drops) {
+// LOOK: config.js's own, unless another leg on the same page brings its numbers.
+export function makePost(renderer, scene, camera, noise, drops, LOOK = HERE) {
   const pipeline = new THREE.RenderPipeline(renderer);
-  const view = pass(scene, camera).getTextureNode('output');
+  const shot = pass(scene, camera), view = shot.getTextureNode('output');
   const glow = bloom(view, LOOK.bloomStrength[0], LOOK.bloomRadius[0], LOOK.bloomThreshold);
   glow.setResolutionScale(TIER.bloom);
   const glowTex = glow.getTextureNode();
@@ -105,6 +106,7 @@ export function makePost(renderer, scene, camera, noise, drops) {
   pipeline.outputNode = lens();
   return {
     render: () => pipeline.render(),
+    dispose() { shot.dispose(); glow.dispose(); pipeline.dispose(); },
     update(dream, lift = 0) {
       glow.strength.value = LOOK.bloomStrength[0] + (LOOK.bloomStrength[1] - LOOK.bloomStrength[0]) * dream + lift;
       glow.radius.value = LOOK.bloomRadius[0] + (LOOK.bloomRadius[1] - LOOK.bloomRadius[0]) * dream;

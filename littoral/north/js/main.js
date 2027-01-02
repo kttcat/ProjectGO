@@ -2,12 +2,12 @@
 // sea, along a road that gets older the further north it goes. Three place
 // names ask three things of the driver; the last one is to stop driving.
 //
-// Trimmed from ../../js/main.js. Stepping, rebasing and the lens are the same
-// few lines twice; they want to move into a shared file once the first leg
-// has stopped changing under them.
+// The first part of the trip in ../../trip/. It draws on the stage it is given
+// and says everything else through `ui`; it knows no element of the page.
+// Stepping and rebasing are the same few lines as in ../../js/main.js.
 import * as THREE from 'three/webgpu';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { CALM, DEBUG, DRAGON, DRIVE, DRUM, HORSE, HOUR, LINE, LOOK, ROAD, SAN, START, TIER, VERSION, clamp, damp, hash, lerp, smooth } from './config.js';
+import { CALM, DEBUG, DRAGON, DRIVE, DRUM, HORSE, HOUR, LINE, LOOK, OUT, ROAD, SAN, START, TIER, VERSION, clamp, damp, hash, lerp, smooth } from './config.js';
 import { Sound } from '../../js/audio.js';
 import { Rig } from '../../js/camera.js';
 import { BRIDGES, Chunks, LampLights } from '../../js/chunks.js';
@@ -20,6 +20,7 @@ import { makePost } from '../../js/post.js';
 import { makeRain } from '../../js/rain.js';
 import { Route } from '../../js/route.js';
 import { makeSky } from '../../js/sky.js';
+import { clear } from '../../js/stage.js';
 import { makeGround, makeRoad } from '../../js/surface.js';
 import { makeAggregate, makeDrops, makeNoise, makeTrees } from '../../js/textures.js';
 import { U } from '../../js/uniforms.js';
@@ -29,35 +30,40 @@ import { Walker } from '../../js/walker.js';
 import { attribute, float, mix, step as cut, uniform } from 'three/tsl';
 import { Dragon } from './dragon.js';
 import { Passage, SKINS, dreamAt, lampsAt, mythAt, onDragon, underAt } from './legend.js';
-import { Drums, FLOORS, Hills, Horses, Post, SPOTS, Shuttle, WALLS } from './places.js';
+import { Door, Drums, FLOORS, Hills, Horses, Post, SPOTS, Shuttle, WALLS } from './places.js';
 import { SIGNS, loadSignFont, signText } from './signs.js';
-import { stampForm } from './form.js';
 
-const $ = (id) => document.getElementById(id);
 const ORIGIN = [22.3824, 114.188]; // Sha Tin Station, the zero of route.json
 
-// Said once, when the van gets there. Nobody says it; it is just so.
-const LINES = [
-  [420, '末班穿梭巴士在前面。跟著它往北。'], [5620, '右邊的山腰上，燈一盞一盞亮起來。'], [6560, '路燈都讓牠帶走了。'], [6960, '跟在牠底下，牠替你照路。'], [8240, '牠游回山裡去了。'],
-  [9440, '雨裡有鼓聲。鼓響的那一下，才看得見路。'], [9600, '穿過鼓皮，燈會多亮一會兒。'], [11260, '鼓聲停了，只剩下雨。'], [13720, '邊界以前在這裡，再前面也是。'], [15470, '前面有馬，背上沒有人。慢慢開，牠們會讓路。'], [16120, '在紅線前停車，下馬。'],
+// Said once, when the van gets there. Up here both lines still say the same
+// thing; the further north, the less the English one has to do with it.
+export const LINES = [
+  [420, '末班穿梭巴士在前面。跟著它往北。', 'Last shuttle is ahead. Follow it north.'], [5620, '右邊的山腰上，燈一盞一盞亮起來。', 'On the hill to the right, lamps come on one by one.'], [6560, '路燈都讓牠帶走了。', 'It took all the street lamps with it.'],
+  [6960, '跟在牠底下，牠替你照路。', 'Stay under it. It will light the road for you.'], [8240, '牠游回山裡去了。', 'It swims back into the hill.'], [9440, '雨裡有鼓聲。鼓響的那一下，才看得見路。', 'Drums in the rain. You see the road only on the beat.'], [9600, '穿過鼓皮，燈會多亮一會兒。', 'Go through the drum skin. The light stays longer.'],
+  [11260, '鼓聲停了，只剩下雨。', 'The drums stop. Only rain is left.'], [13720, '邊界以前在這裡，再前面也是。', 'The boundary used to be here.'], [15470, '前面有馬，背上沒有人。慢慢開，牠們會讓路。', 'Horses ahead. Riders: none on record. Drive slowly.'], [16120, '在紅線前停車，下馬。', 'Stop at the red line. Dismount.'],
 ];
+export const SAID = {
+  loop: ['又開回這裡了。過去的人，都是走過去的。', 'Vehicle returned. Persons cross on foot only.'],
+  shy: ['太快了，牠嚇跑了。', 'Too fast. It ran away.'],
+  foot: ['引擎停了。末班車也停在這裡，車上沒有人。', 'Engine off. The last bus is here too, nobody inside.'],
+  stamped: ['四點了。這一晚第一次走到四點。', "It is four o'clock, for the first time tonight."],
+  dawn: ['天快亮了。路中間多了一道門，裡面還是晚上。', 'Nearly morning. There is a door in the road. Inside, it is still night.'],
+};
 
-export async function boot() {
-  const renderer = new THREE.WebGPURenderer({ antialias: TIER.msaa, forceWebGL: DEBUG.webgl, powerPreference: 'high-performance' });
+// stage: ../../js/stage.js. ui: phase, say, set, text, style, done.
+// with: { san, at, sound } from whatever came before.
+export async function mount(stage, ui, { san = null, at = null, context = null } = {}) {
+  const { renderer, el } = stage, off = new AbortController();
   const [data] = await Promise.all([
     fetch(new URL('../data/route.json', import.meta.url)).then((r) => { if (!r.ok) throw new Error(`route.json ${r.status}`); return r.json(); }),
-    RAPIER.init(), loadSignFont(), renderer.init(),
+    RAPIER.init(), loadSignFont(),
   ]);
-  const backend = renderer.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL2';
-  let dpr = Math.min(devicePixelRatio || 1, TIER.dpr);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
-  $('view').append(renderer.domElement);
-  renderer.domElement.setAttribute('aria-hidden', 'true');
+  renderer.toneMappingExposure = 1.12; renderer.shadowMap.enabled = false;
 
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, 1, 0.06, 1300);
   scene.background = new THREE.Color(0x020306);
-  const noise = makeNoise(), stone = makeAggregate(), drops = makeDrops(), trees = makeTrees();
+  const noise = stage.keep('noise', makeNoise), stone = stage.keep('stone', makeAggregate), drops = stage.keep('drops', makeDrops), trees = makeTrees();
   scene.fogNode = makeFog(noise);
   const sky = makeSky(noise), rain = makeRain(), hemi = new THREE.HemisphereLight(0x8f93b8, 0x15120f, 0.1), gust = uniform(1).setName('uGust');
   rain.material.opacityNode = rain.material.opacityNode.mul(gust);
@@ -72,12 +78,12 @@ export async function boot() {
   // Street lamps can be taken away here; cat's eyes stay.
   const lampsLeft = uniform(1).setName('uLampsLeft');
   M.glow.colorNode = M.glow.colorNode.mul(mix(lampsLeft, float(1), cut(1.5, attribute('color', 'vec3').x)));
-  const lamps = new LampLights(scene, route), van = new Vehicle(RAPIER, world), body = makeVan(scene, noise, drops), rig = new Rig(camera), sound = new Sound(), dream = new DreamSound();
+  const lamps = new LampLights(scene, route), van = new Vehicle(RAPIER, world), body = makeVan(scene, noise, drops), rig = new Rig(camera), sound = new Sound(context), dream = new DreamSound();
   const halos = new Halos(scene), mist = new Mist(scene, route, noise), post = makePost(renderer, scene, camera, noise, drops);
-  const hills = new Hills(scene, route.peaks), dragon = new Dragon(scene, route), drums = new Drums(scene, route), horses = new Horses(scene, route), shuttle = new Shuttle(scene, route, M), gate = new Post(scene, route, M, noise), life = new Life(), pass = new Passage();
+  const hills = new Hills(scene, route.peaks), dragon = new Dragon(scene, route), drums = new Drums(scene, route), horses = new Horses(scene, route), shuttle = new Shuttle(scene, route, M), gate = new Post(scene, route, M, noise), life = new Life(), pass = new Passage(), door = new Door(gate.g);
   gate.seen(camera, sky, halos.mesh, body.shell); body.shell.traverse((o) => o.layers.enable(2));
 
-  const S = { phase: 'ready', s: START, u: 0, time: 0, dream: 0, glitch: 0, slipDate: 0, acc: 0, stuck: 0, hits: 0, joints: 0, frames: 0, ms: 16, flow: 0, stretch: 1, clock: 0, tube: 0, sea: 0, rush: 0, foot: false, morning: 0, drawnMorning: 0, tick: 0, say: 0, cap: 0, flare: 0 };
+  const S = { phase: 'ready', s: START, u: 0, time: 0, dream: 0, glitch: 0, slipDate: 0, acc: 0, stuck: 0, hits: 0, joints: 0, frames: 0, ms: 16, flow: 0, stretch: 1, clock: 0, tube: 0, sea: 0, rush: 0, foot: false, morning: 0, drawnMorning: 0, tick: 0, say: 0, cap: 0, flare: 0, out: false };
   let origin = { x: 0, y: 0, z: 0 };
   const pose = () => ({ p: new THREE.Vector3(), q: new THREE.Quaternion() }), now = pose(), old = pose(), shown = pose();
   const lampColor = new THREE.Color(), glowA = new THREE.Color(), fogA = new THREE.Color(LOOK.fog[0]), fogB = new THREE.Color(LOOK.fog[1]), fogC = new THREE.Color(LOOK.fogDawn), skyA = new THREE.Color(0x0f1220), skyB = new THREE.Color(0x5a5275), skyC = new THREE.Color(0xd9b6ae), dir = {}, axisX = new THREE.Vector3(), axisY = new THREE.Vector3(), axisZ = new THREE.Vector3(), tgt = new THREE.Vector3(), euler = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -127,7 +133,7 @@ export async function boot() {
       if (pass.struck >= 0) { drums.strike(pass.struck); S.flare = CALM ? 0.4 : 0.8; boom(1); rig.kick(0.18); }
       const g = pass.gate(S.s, van.speed);
       if (g === 'loop') { loop(); return; } // no joint and no crash in being put back
-      if (g === 'down') { setPhase('park'); show(''); S.lid = 0; }
+      if (g === 'down') { setPhase('park'); show(null); S.lid = 0; }
     }
 
     // Axles over the joints: front first, then rear.
@@ -150,7 +156,7 @@ export async function boot() {
   // Driven over the line: the road has not finished with you.
   function loop() {
     life.add(HORSE.loop); spawn(HORSE.again, clamp(S.u, -3.5, 3.5), Math.min(van.speed, 14)); horses.restart(); S.glitch = 1; S.slipDate = 1.7; sound.glitch(); S.say = LINES.findIndex((l) => l[0] > HORSE.again + 300);
-    show('又開回這裡了。過去的人，都是走過去的。', 5);
+    show(SAID.loop, 5);
   }
 
   // ?auto: under the dragon, over the skins, and slowly past the horses.
@@ -181,8 +187,8 @@ export async function boot() {
     hemi.intensity = 0.09 + dawn * 0.5 + smooth(0.55, 1, dawn) * 1.3 + D * 0.08;
   }
   function eyes() { camera.updateMatrixWorld(); camera.matrixWorld.extractBasis(axisX, axisY, axisZ); U.camRight.value.copy(axisX); U.camUp.value.copy(axisY); }
-  function fade(dt) { S.glitch = S.glitch < 0.01 ? 0 : S.glitch * Math.exp(-dt / 0.24); if (CALM) S.glitch = Math.min(S.glitch, 0.35); S.slipDate = Math.max(0, S.slipDate - dt); S.flare *= Math.exp(-dt / 0.55); U.glitch.value = S.glitch; if (S.cap > 0 && (S.cap -= dt) <= 0) show(''); }
-  const shy = (i) => { if (pass.startle(i)) { life.add(HORSE.bolt); S.glitch = Math.max(S.glitch, 0.3); if (!pass.told.has('shy')) { pass.told.add('shy'); show('太快了，牠嚇跑了。', 2.6); } } };
+  function fade(dt) { S.glitch = S.glitch < 0.01 ? 0 : S.glitch * Math.exp(-dt / 0.24); if (CALM) S.glitch = Math.min(S.glitch, 0.35); S.slipDate = Math.max(0, S.slipDate - dt); S.flare *= Math.exp(-dt / 0.55); U.glitch.value = S.glitch; if (S.cap > 0 && (S.cap -= dt) <= 0) show(null); }
+  const shy = (i) => { if (pass.startle(i)) { life.add(HORSE.bolt); S.glitch = Math.max(S.glitch, 0.3); if (!pass.told.has('shy')) { pass.told.add('shy'); show(SAID.shy, 2.6); } } };
 
   function simulate(dt) {
     if (S.phase === 'paused') return;
@@ -193,7 +199,7 @@ export async function boot() {
     rebase(); chunks.update(S.s); trim();
     const k = S.acc / DT;
     shown.p.lerpVectors(old.p, now.p, k); shown.q.slerpQuaternions(old.q, now.q, k);
-    if (S.phase === 'drive' && S.say < LINES.length && S.s > LINES[S.say][0]) { const [at, text] = LINES[S.say++]; if (S.s - at < 160) show(text, 4.2); }
+    if (S.phase === 'drive' && S.say < LINES.length && S.s > LINES[S.say][0]) { const [from, ...text] = LINES[S.say++]; if (S.s - from < 160) show(text, 4.2); }
 
     const myth = mythAt(route, S.s);
     S.dream = damp(S.dream, DEBUG.dream ?? dreamAt(route, S.s), 0.9, dt); fade(dt); halos.clear();
@@ -250,25 +256,27 @@ export async function boot() {
   // --- on foot ------------------------------------------------------------
   // The van stays where it was stopped. Local axes as in POST: x to its left,
   // z onwards from the line.
-  const walker = new Walker($('view'), { codes: new Set(), gamepad: () => null }), idle = { steer: 0, gas: 0, brake: 0, hand: 0 }, solid = { floors: FLOORS, boxes: [] };
+  const walker = new Walker(el, { codes: new Set(), gamepad: () => null }, off.signal), idle = { steer: 0, gas: 0, brake: 0, hand: 0 }, solid = { floors: FLOORS, boxes: [] };
   function dismount() {
     const x = -S.u, z = S.s - LINE, out = x > 0 ? -1 : 1; // the side with more road left
     S.foot = true; S.flow = 0; S.stretch = 1; S.glitch = 0; S.flare = 0; van.reset(van.body.translation(), dir.fx, dir.fz, 0); pull(now); old.p.copy(now.p); old.q.copy(now.q); van.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-    solid.boxes = [...WALLS, [x - 0.95, z - 2.1, x + 0.95, z + 2.1]]; body.view(false); rain.visible = false; body.beam.intensity = body.beamPower * 0.35; body.fill.intensity = 0;
+    solid.boxes = [...WALLS, ...Door.WALLS, [x - 0.95, z - 2.1, x + 0.95, z + 2.1]]; body.view(false); rain.visible = false; body.beam.intensity = body.beamPower * 0.35; body.fill.intensity = 0;
     gate.open(true); U.lens.value = 0.3; U.lensRain.value = 0; U.film.value.set(0, 0, 0); walker.place(x + out * 1.5, z + 0.2, 0, 0.02, 0); walker.on = true; S.busy = 0; S.plan = 0; S.spot = null; S.morning = S.drawnMorning = 0; S.tick = 0;
-    setPhase('camp'); show('引擎停了。末班車也停在這裡，車上沒有人。', 4.5);
+    setPhase('camp'); show(SAID.foot, 4.5);
   }
-  function remount() { S.foot = false; walker.on = false; walker.release(); gate.open(false); rain.visible = true; for (const l of lamps.lights) l.post = -1; setView(rig.mode); rig.fov = 0; $('hour').classList.remove('on'); }
+  function remount() { S.foot = false; walker.on = false; walker.release(); gate.open(false); rain.visible = true; for (const l of lamps.lights) l.post = -1; setView(rig.mode); rig.fov = 0; ui.set({ late: false }); }
 
-  const ACT = { form: ['蓋章', 2.4], wait: ['等天亮', 1.6] };
+  const ACT = { form: ['蓋章', 2.4] };
   function afoot(dt) {
     S.time += dt; input.read(idle); const live = S.phase === 'camp';
     if (live) {
-      const at = S.spot && SPOTS.find((q) => q.id === S.spot); let go = null;
-      if (DEBUG.auto && !S.busy) { const q = SPOTS[pass.stamped ? 1 : 0], near = Math.hypot(q.x - walker.x, q.z - walker.z); go = near < 0.5 ? null : walker.z < 9 || (q.id === 'wait' && walker.z < 30 && Math.abs(walker.x) > 0.6 && walker.z > 23) ? { x: 0, z: Math.max(walker.z + 3, 10), look: q.look } : { x: q.id === 'wait' ? 0 : q.x, z: q.z, look: q.look }; if (!go) act(); }
+      const spot = S.spot && SPOTS.find((q) => q.id === S.spot), ahead = { x: 0, z: Math.max(walker.z + 3, 10), look: [0, 1.5, walker.z + 12] }; let go = null;
+      if (S.out) go = ahead; else if (DEBUG.auto && !S.busy) { const q = SPOTS[0], near = Math.hypot(q.x - walker.x, q.z - walker.z); go = pass.stamped ? { ...ahead, x: walker.z < 23 ? q.x : 0, z: walker.z + (walker.z > 30 || Math.abs(walker.x) > 0.4 ? 2 : 3) } : near < 0.5 ? null : walker.z < 9 ? { ...ahead, look: q.look } : { x: q.x, z: q.z, look: q.look }; if (!go) act(); }
       walker.update(S.busy ? 0 : dt, solid, null, go);
-      if (S.busy && at) { walker.face(dt, at.look); if ((S.busy += dt) >= ACT[at.id][1]) finished(at.id); } else if (go) walker.face(dt, go.look, 0.5);
-      S.spot = S.busy ? S.spot : SPOTS.find((q) => Math.hypot(q.x - walker.x, q.z - walker.z) < q.r && (q.id !== 'form' || !pass.stamped))?.id ?? null;
+      if (S.busy && spot) { walker.face(dt, spot.look); if ((S.busy += dt) >= ACT[spot.id][1]) stamped(); } else if (go) walker.face(dt, go.look, 0.5);
+      S.spot = S.busy ? S.spot : pass.stamped ? null : SPOTS.find((q) => Math.hypot(q.x - walker.x, q.z - walker.z) < q.r)?.id ?? null;
+      if (pass.stamped && walker.z > OUT.say && !pass.told.has('dawn')) { pass.told.add('dawn'); show(SAID.dawn, 6); }
+      if (pass.stamped && walker.z > OUT.z && Math.abs(walker.x) < OUT.half && !S.out) leave();
     }
     // Once the form is stamped, time goes on.
     if (pass.stamped) { S.morning = Math.min(1, S.morning + dt / HOUR.take); S.tick += dt; }
@@ -277,120 +285,81 @@ export async function boot() {
     weather(dawn, S.dream); hemi.intensity *= 1.5; S.sea = damp(S.sea, 1, 0.5, dt); S.rush = 0; U.open.value = S.sea; U.rush.value = 0; U.parked.value = 1; U.flash.value.setRGB(0, 0, 0);
     U.fogGround.value = LOOK.fogGround[0] * lerp(0.45, 0.3, m); U.fogBanks.value = lerp(0.35, 0.2, m); route.at(LINE, dir); U.right.value.set(dir.fx, dir.fz); U.ground.value = gate.g.position.y;
     U.astig.value = damp(U.astig.value, life.astig, 0.9, dt) * (CALM ? 0.8 : 1);
-    halos.clear(); look(dt, live); sky.position.copy(camera.position); eyes(); mirror(); hills.update(camera.position.x + origin.x, camera.position.z + origin.z);
+    halos.clear(); look(); sky.position.copy(camera.position); eyes(); mirror(); hills.update(camera.position.x + origin.x, camera.position.z + origin.z);
     body.rig.position.copy(now.p); body.rig.quaternion.copy(now.q); body.update(van, 0, S.time, 0, false);
     shuttle.update(dt, S.s, origin, gate, halos); horses.update(dt, S.s, 0, origin, gate, true, shy); gate.update(S.s, halos, lamps.lights, m, true); S.hoof = 0; halos.flush(); mist.update(S.s, origin);
     sound.update(van, 0, 0, false, true, true); dream.update(dt, S); post.update(0.1, -0.1 - 0.12 * m);
   }
 
-  // Through the walker's eyes; at the end, from out on the water looking back.
-  function look(dt, live) {
-    const wide = camera.aspect > 1, still = CALM ? 0 : 1; let fov;
-    if (live || S.phase === 'paused') {
-      const q = gate.world([walker.x, walker.rise + walker.eye, walker.z]); camera.position.set(q.x, q.y, q.z);
-      euler.set(walker.pitch + Math.sin(S.time * 0.77) * 0.003 * still, walker.yaw + gate.yaw + Math.PI + Math.sin(S.time * 0.53) * 0.004 * still, 0); camera.quaternion.setFromEuler(euler);
-      fov = wide ? clamp(2 * Math.atan(Math.tan(0.79) / camera.aspect) * 180 / Math.PI, 46, 72) : 72;
-    } else {
-      S.orbit = (S.orbit ?? 0) + dt * (CALM ? 0.01 : 0.03); const a = Math.sin(S.orbit) * 0.2 - 0.1, p = gate.world([Math.sin(a) * 58 - 6, 1.1, 76 + Math.cos(a) * 44]), q = gate.world([wide ? 7 : 0, 3.2, 40], {});
-      camera.position.set(p.x, p.y, p.z); camera.up.set(0, 1, 0); camera.lookAt(tgt.set(q.x, q.y, q.z)); fov = wide ? 36 : 60;
-    }
+  // Through the walker's eyes.
+  function look() {
+    const wide = camera.aspect > 1, still = CALM ? 0 : 1, q = gate.world([walker.x, walker.rise + walker.eye, walker.z]), fov = wide ? clamp(2 * Math.atan(Math.tan(0.79) / camera.aspect) * 180 / Math.PI, 46, 72) : 72; camera.position.set(q.x, q.y, q.z);
+    euler.set(walker.pitch + Math.sin(S.time * 0.77) * 0.003 * still, walker.yaw + gate.yaw + Math.PI + Math.sin(S.time * 0.53) * 0.004 * still, 0); camera.quaternion.setFromEuler(euler);
     if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   }
 
-  function act() {
-    if (S.phase !== 'camp' || S.busy || !S.spot) return;
-    if (S.spot === 'wait' && !pass.stamped) { show('表格還在亭子裡，沒有蓋章。', 2.6); return; }
-    S.busy = 1e-4; if (S.spot === 'form') dream.cloth();
-  }
-  function finished(id) {
-    S.busy = 0; if (id === 'wait') { finish(); return; }
-    pass.stamped = true; life.add(HORSE.san); boom(0.5); dream.bell(0.6); S.glitch = 0.5; $('hour').classList.add('on'); show('四點了。這一晚第一次走到四點。', 4.5);
-  }
+  function act() { if (S.phase !== 'camp' || S.busy || !S.spot) return; S.busy = 1e-4; if (S.spot === 'form') dream.cloth(); }
+  function stamped() { S.busy = 0; pass.stamped = true; life.add(HORSE.san); boom(0.5); dream.bell(0.6); S.glitch = 0.5; door.open(true); ui.set({ late: true }); show(SAID.stamped, 4.5); }
+  // Out from under the roof. The walk goes on by itself; what is behind the
+  // next door is not ours.
+  function leave() { S.out = true; walker.release(); ui.done({ san: life.san, rows: pass.rows(), loops: pass.loops, clock: S.clock }); }
 
-  const mini = [$('m0'), $('m1'), $('m2')], stamp = $('stamp'), battery = $('battery'), level = $('level'), speedEl = $('speed'), gpsEl = $('gps'), hud = { act: $('act'), text: $('actText'), bar: $('actBar'), san: $('san'), num: $('sanNum'), mind: $('mind'), hour: $('hour') }, set = (e, t) => { if (e.textContent !== t) e.textContent = t; }, two = (v) => String(v).padStart(2, '0');
+  const two = (v) => String(v).padStart(2, '0');
   function overlay() {
-    const n = Math.round(life.san); set(hud.mind, `SAN ${String(n).padStart(3, '0')}`);
+    const n = Math.round(life.san);
     if (S.foot) {
-      const t = S.spot && S.phase === 'camp' ? ACT[S.spot][0] : ''; hud.act.hidden = !t; set(hud.text, t); hud.act.classList.toggle('busy', !!S.busy); hud.bar.style.transform = `scaleX(${S.busy ? clamp(S.busy / ACT[S.spot][1]) : 0})`;
-      hud.san.style.width = `${n}%`; set(hud.num, `${n}`); set(hud.hour, pass.stamped ? `04:${two(Math.floor(S.tick / 60))}:${two(Math.floor(S.tick) % 60)}` : '03:59:59');
-      return;
+      ui.set({ san: n, act: S.spot && S.phase === 'camp' ? ACT[S.spot][0] : '', busy: !!S.busy }); ui.style('actBar', 'transform', `scaleX(${S.busy ? clamp(S.busy / ACT[S.spot][1]).toFixed(3) : 0})`);
+      ui.text('hour', pass.stamped ? `04:${two(Math.floor(S.tick / 60))}:${two(Math.floor(S.tick) % 60)}` : '03:59:59');
+    } else {
+      ui.text('mind', `SAN ${String(n).padStart(3, '0')}`); ui.text('stamp', `${S.slipDate > 0 ? '2003/04/01' : '1997/07/01'} 03:59:59:${two(Math.floor(S.time * 25) % 25)}`);
+      ui.text('speed', S.glitch > 0.25 ? '?? KM/H' : `${String(Math.round(Math.abs(S.flow) * 3.6)).padStart(3, '0')} KM/H`);
+      if (stage.frames % 6 === 0) { const x = now.p.x + origin.x, z = now.p.z + origin.z; ui.text('gps', `${(ORIGIN[0] - z / 110880).toFixed(4)}°N ${(ORIGIN[1] + x / 102940).toFixed(4)}°E`); }
+      const seen = pass.under + pass.over > 0; ui.text('m0', seen ? `${Math.round(pass.share * 100)}%` : '--'); ui.text('m1', `${pass.heard.size}/${DRUM.count}`); ui.text('m2', pass.loops ? `折返 ${pass.loops}` : '--');
+      const b = Math.round(lerp(64, 39, clamp(S.s / LINE))); ui.text('battery', `${b}%`); ui.style('level', 'width', `${b}%`);
     }
-    set(stamp, `${S.slipDate > 0 ? '2003/04/01' : '1997/07/01'} 03:59:59:${two(Math.floor(S.time * 25) % 25)}`);
-    const odd = S.glitch > 0.25; set(speedEl, odd ? '?? KM/H' : `${String(Math.round(Math.abs(S.flow) * 3.6)).padStart(3, '0')} KM/H`);
-    if (S.frames % 6 === 0) { const x = now.p.x + origin.x, z = now.p.z + origin.z; set(gpsEl, `${(ORIGIN[0] - z / 110880).toFixed(4)}°N ${(ORIGIN[1] + x / 102940).toFixed(4)}°E`); }
-    const seen = pass.under + pass.over > 0; set(mini[0], seen ? `${Math.round(pass.share * 100)}%` : '--'); set(mini[1], `${pass.heard.size}/${DRUM.count}`); set(mini[2], pass.loops ? `折返 ${pass.loops}` : '--');
-    const b = Math.round(lerp(64, 1, clamp(S.s / LINE))); if (S.battery !== b) { S.battery = b; battery.textContent = `${b}%`; level.style.width = `${b}%`; }
-    if (DEBUG.on && S.frames % 15 === 0) $('debug').textContent = `${backend} ${TIER.name} dpr ${dpr.toFixed(2)} ${S.ms.toFixed(1)} ms\ndraws ${S.draws}  tris ${S.tris}\ns ${S.s.toFixed(0)}  u ${S.u.toFixed(2)}  ${(S.flow * 3.6).toFixed(0)} km/h (x${S.stretch.toFixed(2)})\ndream ${S.dream.toFixed(2)}  lamps ${(S.left ?? 1).toFixed(2)}`;
+    if (DEBUG.on && stage.frames % 15 === 0) ui.text('debug', `${stage.backend} ${TIER.name} dpr ${stage.dpr.toFixed(2)} ${stage.ms.toFixed(1)} ms\ndraws ${stage.draws}  tris ${stage.tris}\ns ${S.s.toFixed(0)}  u ${S.u.toFixed(2)}  ${(S.flow * 3.6).toFixed(0)} km/h (x${S.stretch.toFixed(2)})\ndream ${S.dream.toFixed(2)}  lamps ${(S.left ?? 1).toFixed(2)}`);
   }
 
   function setView(mode) { rig.mode = mode; rig.cut(); body.view(mode === 'bodycam'); U.lens.value = mode === 'bodycam' ? 1 : 0.62; U.lensRain.value = mode === 'bodycam' ? 0 : 0.75; aim(0); }
-  function setPhase(p) { S.phase = p; document.body.dataset.phase = p; }
-  function drive() {
-    sound.start(); dream.start(sound);
-    if (S.phase === 'done') { if (S.foot) remount(); life.next(); pass.restart(); horses.restart(); shuttle.restart(); spawn(START); S.clock = 0; S.say = 0; S.dream = 0.06; show(''); }
-    setPhase('drive'); $('go').blur(); $('again').blur();
-  }
+  function setPhase(p) { S.phase = p; ui.phase(p); }
+  function start() { sound.start(); dream.start(sound); if (at === 'post') dismount(); else setPhase('drive'); }
   function pause() {
-    if (S.phase === 'drive' || S.phase === 'camp') { S.back = S.phase; walker.release(); const on = S.phase === 'drive'; $('pauseTitle').textContent = on ? '停在路肩' : '停在線前'; $('resume').textContent = on ? '繼續開' : '繼續走'; $('cam').hidden = !on; setPhase('paused'); sound.master?.gain.setTargetAtTime(0, sound.x.currentTime, 0.05); $('resume').focus(); }
-    else if (S.phase === 'paused') { setPhase(S.back); $('resume').blur(); }
+    if (S.phase === 'drive' || S.phase === 'camp') { S.back = S.phase; walker.release(); ui.set({ halt: S.phase === 'drive' ? 'road' : 'line' }); setPhase('paused'); sound.master?.gain.setTargetAtTime(0, sound.x.currentTime, 0.05); }
+    else if (S.phase === 'paused') setPhase(S.back);
   }
-  function finish() {
-    setPhase('done'); show(''); walker.release(); stampForm($('final').getContext('2d'), 960, 600, pass.rows(), true);
-    $('endTitle').textContent = '天亮了，路還在'; $('tally').textContent = '從吐露港開到后海灣，從海到海。'; $('mended').textContent = `SAN ${Math.round(life.san)}。${pass.loops ? `在落馬洲折返 ${pass.loops} 次，才肯下馬。` : '第一次就停了下來。'}`;
-    try { sessionStorage.setItem('littoral.san', String(Math.round(life.san))); } catch { /* private window: the next leg starts fresh */ }
-    setTimeout(() => $('again').focus(), 2600);
-  }
-  function mute() { sound.muted = !sound.muted; $('mute').setAttribute('aria-pressed', sound.muted); $('mute').textContent = sound.muted ? '開聲音' : '關聲音'; }
-  const caption = $('caption');
-  function show(text, secs = 0) { caption.textContent = text; S.cap = secs; }
+  function show(line, secs = 0) { S.cap = secs; S.line = line; ui.say(line); }
   const swap = () => { if (S.phase === 'ready' || S.phase === 'drive' || (S.phase === 'paused' && S.back === 'drive')) setView(rig.mode === 'bodycam' ? 'chase' : 'bodycam'); };
-  const input = new Input({ KeyC: swap, KeyR: recover, KeyM: mute, KeyE: act, Escape: pause, KeyP: pause });
-  for (const [id, f] of [['go', drive], ['resume', pause], ['again', drive], ['mute', mute], ['cam', swap], ['stop', pause], ['cam2', swap], ['act', act]]) $(id).addEventListener('click', f);
+  const input = new Input({ KeyC: swap, KeyR: recover, KeyM: () => ui.ask('mute'), KeyE: act, Escape: pause, KeyP: pause }, off.signal);
   walker.input = input;
-  document.addEventListener('visibilitychange', () => { if (document.hidden && (S.phase === 'drive' || S.phase === 'camp')) pause(); });
 
-  function resize() {
-    const w = innerWidth, h = innerHeight;
-    renderer.setPixelRatio(dpr); renderer.setSize(w, h);
-    camera.aspect = w / h; U.aspect.value = w / h; rig.fov = 0; camera.updateProjectionMatrix();
-  }
-  addEventListener('resize', resize);
+  function resize(w, h) { camera.aspect = w / h; U.aspect.value = w / h; rig.fov = 0; camera.updateProjectionMatrix(); }
 
   // Whoever came up the first leg arrives with what it left them.
-  try { const v = sessionStorage.getItem('littoral.san'); if (v !== null && Number.isFinite(+v)) life.san = clamp(+v, SAN.floor, 100); } catch { /* fine, SAN.start */ }
+  if (san !== null) life.san = clamp(san, SAN.floor, 100);
 
   // Start somewhere else on the road, for tests and for looking around.
   function jump(s, speed = 0) { if (S.foot) remount(); spawn(s, 0, speed); S.prevS = S.s; S.dream = DEBUG.dream ?? dreamAt(route, S.s); pass.skipTo(s); S.say = LINES.findIndex((l) => l[0] > s); if (S.say < 0) S.say = LINES.length; if (s < HORSE.from) horses.restart(); }
-  jump(DEBUG.start ?? START);
-  setView('bodycam'); resize();
+  jump(at === 'post' ? LINE - 3 : DEBUG.start ?? START);
+  setView('bodycam'); resize(innerWidth, innerHeight);
 
-  function draw() { post.render(); S.draws = renderer.info.render.drawCalls; S.tris = renderer.info.render.triangles; S.frames++; overlay(); }
-  const timer = new THREE.Timer();
-  timer.connect(document);
-  let slow = 0;
-  function frame() {
-    timer.update();
-    const dt = Math.min(timer.getDelta(), 0.1);
-    S.ms = damp(S.ms, dt * 1000, 0.5, dt);
-    slow = S.ms > 23 ? slow + dt : 0; // trade sharpness for smoothness
-    if (slow > 1.5 && dpr > 0.6) { dpr = Math.max(0.6, dpr * 0.84); slow = 0; resize(); }
-    simulate(dt); draw();
-  }
+  function draw() { post.render(); overlay(); }
 
-  // Test hooks, as on the first leg.
-  window.render_game_to_text = () => JSON.stringify({
-    version: VERSION, backend, tier: TIER.name, phase: S.phase, view: rig.mode, axes: 's metres along road, u metres right of centre; on foot x metres left of the lane, z metres past the line',
+  // Rapier 0.21 never lets go of a collider set a wheel has been cast against
+  // with a filter, and throws when asked to free it. Empty it first; what is
+  // left is a few hundred bytes.
+  function letGo() { const all = []; world.removeVehicleController(van.ctl); world.forEachRigidBody((b) => all.push(b)); for (const b of all) world.removeRigidBody(b); try { world.free(); } catch { /* see above */ } }
+
+  // What a test can read without looking.
+  const text = () => ({
+    version: VERSION, phase: S.phase, view: rig.mode, axes: 's metres along road, u metres right of centre; on foot x metres left of the lane, z metres past the line',
     s: +S.s.toFixed(1), u: +S.u.toFixed(2), kmh: +(van.speed * 3.6).toFixed(1), stretch: +S.stretch.toFixed(2), flowKmh: +(S.flow * 3.6).toFixed(0), clock: +S.clock.toFixed(1), san: +life.san.toFixed(1), dream: +S.dream.toFixed(2), glitch: +S.glitch.toFixed(2), lamps: +(S.left ?? 1).toFixed(2), dawn: +U.dawn.value.toFixed(2),
     dragon: { want: +underAt(S.s).toFixed(2), share: +pass.share.toFixed(2) }, drums: { heard: pass.heard.size, missed: pass.missed.size, beat: +(drums.beat ?? 0).toFixed(2) }, horses: { bolted: pass.bolted.size, loops: pass.loops, at: horses.pack.map((h) => +(h.s - S.s).toFixed(0)) },
-    foot: { on: S.foot, x: +walker.x.toFixed(2), z: +walker.z.toFixed(2), spot: S.spot ?? '', stamped: pass.stamped, hour: hud.hour.textContent }, hits: S.hits, joints: S.joints, rebased: S.rebased ?? 0, chunks: chunks.live.size, built: chunks.built, freed: chunks.freed, halos: halos.n, hills: hills.shown,
-    draws: S.draws, tris: S.tris, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, ms: +S.ms.toFixed(1), caption: caption.textContent, sign: signText(SIGNS.find((g) => g.s > S.s) ?? SIGNS.at(-1)),
+    foot: { on: S.foot, x: +walker.x.toFixed(2), z: +walker.z.toFixed(2), spot: S.spot ?? '', stamped: pass.stamped, out: S.out }, hits: S.hits, joints: S.joints, rebased: S.rebased ?? 0, chunks: chunks.live.size, built: chunks.built, freed: chunks.freed, halos: halos.n, hills: hills.shown, line: S.line ?? null, sign: signText(SIGNS.find((g) => g.s > S.s) ?? SIGNS.at(-1)),
   });
-  window.advanceTime = (ms, render = true) => { for (let i = Math.max(1, Math.round(ms / (1000 / 60))); i--;) simulate(1 / 60); if (render) draw(); };
-  if (DEBUG.on || DEBUG.still) window.littoral = { S, van, post, sound, U, renderer, scene, chunks, camera, rig, spawn, jump, setView, drive, route, body, lamps, road, input, dragon, drums, horses, shuttle, gate, hills, halos, dream, life, pass, walker, dismount, act, finish, underAt };
-  if (DEBUG.on) $('debug').hidden = false;
+  function dispose() { off.abort(); sound.stop(); dream.x = null; letGo(); post.dispose(); clear(scene, [trees, road.mirror.reflector]); }
+
   // One frame with everything on stage, so nothing compiles on the road.
   simulate(1 / 60); const cast = [dragon.body, dragon.head, dragon.lights.mesh, drums.mesh, horses.mesh, shuttle.g, gate.g, body.shell], was = cast.map((o) => o.visible); for (const o of cast) o.visible = true; gate.open(true); gate.g.traverse((o) => { o.frustumCulled = false; }); draw();
-  gate.g.traverse((o) => { o.frustumCulled = o !== gate.water.mesh; }); gate.open(false); cast.forEach((o, i) => { o.visible = was[i]; }); body.view(true); simulate(1 / 60); draw();
-  if (!DEBUG.still) renderer.setAnimationLoop(frame);
-  setPhase('ready');
+  gate.g.traverse((o) => { o.frustumCulled = o !== gate.water.mesh; }); gate.open(false); cast.forEach((o, i) => { o.visible = was[i]; }); body.view(true); simulate(1 / 60); draw(); setPhase('ready');
+  return { id: 'north', tick: simulate, draw, resize, start, act, pause, swap, recover, text, dispose, mute: (v) => { sound.muted = v; }, get live() { return S.phase === 'drive' || S.phase === 'camp'; }, get san() { return life.san; }, debug: { S, van, post, sound, U, scene, chunks, camera, rig, spawn, jump, setView, route, body, lamps, road, input, dragon, drums, horses, shuttle, gate, hills, halos, dream, life, pass, walker, dismount, underAt } };
 }

@@ -1,16 +1,16 @@
 // Littoral, the crossing. The lens, the sky, the walker and the sound come
-// from ../../js and read their numbers from config.js; on this page the import
-// map in index.html points that name here, as the northern leg does.
+// from ../../js. The page they run on gives them the northern leg's numbers,
+// so what differs here is handed over by main.js and walk.js.
 export * from '../../js/config.js?first';
 import { CAMP as CAMP1, LOOK as LOOK1, SAN as SAN1 } from '../../js/config.js?first';
 
-export const VERSION = '2027-01-02-littoral-border-v0.1';
+export const VERSION = '2027-01-02-littoral-border-v0.2';
 
 // The street is the south avenue of Ebb (../ebb/), walked at night. Same
 // metres: x across it, z along it towards the sea, y up. Ebb's ground() falls
 // from 3.4 m under the hall to -0.5 m at the harbour wall.
 //
-// The sea IS the mind: nothing else on this page says how you are doing.
+// The sea IS the mind, and the mind is a little the sea: ../../trip/tie.js.
 export const SEA = {
   calm: -1.1,                     // SAN 100: Ebb's low water
   line: 4.4,                      // SAN 0: the mark Ebb's tide leaves on every wall
@@ -64,4 +64,3 @@ export const FLICK = 5;                       // times a second a bad lamp may c
 
 const q = new URLSearchParams(globalThis.location?.search ?? '');
 export const AUTO = q.has('auto') ? (q.get('auto') || 'zez') : null;   // z: believe the Chinese line, e: the English one
-export const AT = q.has('at') ? q.get('at') : null;                    // start at: school, watch, town, dike, shore

@@ -3,7 +3,7 @@
 // rules can be played in Node (tools/test_littoral_ebb.mjs).
 import { smooth } from '../../js/config.js';
 
-export const VERSION = '2027-01-02-littoral-ebb-v0.1';
+export const VERSION = '2027-01-02-littoral-ebb-v0.2';
 
 // The ground falls from the hill in the north to the harbour in the south.
 // Kept to sines so the water shader can work out its own depth.

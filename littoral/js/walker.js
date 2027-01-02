@@ -7,22 +7,23 @@ import { groundAt } from './corners.js';
 
 const R = 0.3;
 export class Walker {
-  constructor(el, input) {
+  constructor(el, input, signal) {
     this.input = input; this.x = this.y = this.z = this.rise = this.yaw = this.pitch = 0; this.eye = CAMP.eye; this.v = { x: 0, z: 0 }; this.step = 0; this.moved = 0; this.on = false;
     this.stick = null; this.look = null;
-    el.addEventListener('pointerdown', (e) => {
+    const on = (type, f) => el.addEventListener(type, f, { signal });
+    on('pointerdown', (e) => {
       if (!this.on) return;
       const left = e.pointerType !== 'mouse' && e.clientX < innerWidth * 0.42 && !this.stick;
       if (left) this.stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }; else if (!this.look) this.look = { id: e.pointerId, x: e.clientX, y: e.clientY }; else return;
       el.setPointerCapture?.(e.pointerId);
     });
-    el.addEventListener('pointermove', (e) => {
+    on('pointermove', (e) => {
       const s = this.stick, l = this.look;
       if (s?.id === e.pointerId) { s.dx = clamp((e.clientX - s.x) / 54, -1, 1); s.dy = clamp((e.clientY - s.y) / 54, -1, 1); }
       if (l?.id === e.pointerId) { const k = 0.0042 * Math.min(1.6, 900 / innerHeight); this.turn(-(e.clientX - l.x) * k, -(e.clientY - l.y) * k); l.x = e.clientX; l.y = e.clientY; }
     });
     const end = (e) => { if (this.stick?.id === e.pointerId) this.stick = null; if (this.look?.id === e.pointerId) this.look = null; };
-    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, end);
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) on(t, end);
   }
 
   turn(yaw, pitch) { this.yaw += yaw; this.pitch = clamp(this.pitch + pitch, -1.1, 1.5); }

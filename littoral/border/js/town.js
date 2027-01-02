@@ -28,6 +28,7 @@ export { cube, rod };
 export const print = (m, id, x, y, z, w, h, k = 1, turn = 0) => { const q = new Mesher(), c = [k, k, k]; q.quad([w / 2, -h / 2, 0], [-w / 2, -h / 2, 0], [-w / 2, h / 2, 0], [w / 2, h / 2, 0], c, rect(id)); into(m, q, [x, y, z, turn]); };
 export function tube(k, x, y, z, along, l = 1.2, flick = 0, i = 9) { const q = new Mesher(); block(q, 0, 0, 0, along === 'x' ? l : 0.06, 0.05, along === 'x' ? 0.06 : l, flick ? shade(TUBE, 0.7) : TUBE); for (let n = 0; n < q.t.length; n += 2) { q.t[n] = flick; q.t[n + 1] = 0; } into(k.glow, q, [x, y, z]); cube(k.wall, x, y + 0.06, z, along === 'x' ? l + 0.1 : 0.14, 0.06, along === 'x' ? 0.14 : l + 0.1, CONC); if (i) k.lamps.push({ p: [x, y - 0.25, z], c: [0.72, 1, 0.92], i, r: 15, flick, halo: 0.5 }); }
 
+const LANE_X = [174, 186];   // where the plan's side street comes out on the left
 const ARC = 3.5, STOREY = 3.1, X0 = 11.5, X1 = 15, X2 = 23;
 function shop(k, s, z0, w, seed, { open = 0 } = {}) {
   const r = (n) => hash(seed, n), z1 = z0 + w, zc = z0 + w / 2, base = ground(s * 12, zc), F = open ? 3 : 3 + (r(1) > 0.5 ? 1 : 0) + (r(2) > 0.86 ? 1 : 0), top = base + ARC + (F - 1) * STOREY, c = TILE[Math.floor(r(3) * TILE.length)], { wall: m, gleam, glass, glow } = k, x = s * X0, y1 = base + ARC;
@@ -62,8 +63,8 @@ function shop(k, s, z0, w, seed, { open = 0 } = {}) {
 
 // The school: two floors, and where the front of the upper one was, nothing.
 // Somebody has left the light on.
-function school(k) {
-  const { wall: m, gleam, dull } = k, z0 = 150, z1 = 182, x = -11.5, back = -20.7, base = ground(-12, 166), fl = base + 2.95, hi = fl + 3.3, C = rgb(0xb9b7a8), P = rgb(0x7f9a8c), n = 8, bay = (z1 - z0) / n;
+function school(k, z1 = 182) {
+  const { wall: m, gleam, dull } = k, z0 = 150, x = -11.5, back = -20.7, base = ground(-12, 166), fl = base + 2.95, hi = fl + 3.3, C = rgb(0xb9b7a8), P = rgb(0x7f9a8c), n = (z1 - z0) / 4, bay = (z1 - z0) / n;
   flat(gleam, fl, back, x, z0, z1, rgb(0x6d5f50), [32, 9]); flat(m, fl - 0.28, back, x, z0, z1, shade(C, 0.6), [0, 0], true); face(m, x, -1, z0, z1, fl - 0.28, fl, C); face(m, back, -1, z0, z1, base - 0.3, hi, shade(C, 0.8)); face(m, back + 0.02, -1, z0, z1, fl, fl + 1.1, P); flat(m, hi, back, x - 0.4, z0, z1, shade(C, 0.75), [0, 0], true); flat(m, hi + 0.3, back - 1, x + 0.3, z0 - 0.3, z1 + 0.3, CONC); face(m, x + 0.3, -1, z0 - 0.3, z1 + 0.3, hi, hi + 0.3, CONC);
   for (const [z, b] of [[z0, true], [z1, false]]) { wall(m, z, back, x, base - 0.3, hi, shade(C, 0.85), [0, 0], b); wall(m, z + (b ? -0.2 : 0.2), back, x, base - 0.3, hi, C, [0, 0], !b); }
   for (let i = 0; i <= n; i++) { const z = z0 + i * bay; cube(m, x - 0.25, base + 1.3, z, 0.45, 3.3, 0.45, C, 'td'); cube(m, x - 2.3, fl + 1.65, z, 0.3, 3.3, 0.3, C, 'td'); cube(m, x - 0.15, fl + 1.65, z, 0.16, 3.3, 0.16, shade(C, 0.8), 'td'); } for (const h of [0.45, 0.78, 1.05]) for (let i = 0; i < n; i++) if (hash(i, 71 + h * 100) < 0.8) rod(m, [x - 0.15, fl + h, z0 + i * bay], [x - 0.15, fl + h - (hash(i, 72) < 0.25 ? 0.4 : 0), z0 + (i + 1) * bay], 0.05, P);
@@ -97,11 +98,13 @@ export function stairs(k, [a, b]) {
   const X = -(STAIR + 0.5), Z = lerp(a, b, 0.5), q2 = new Mesher(), w = 0.34, hgt = 5.5; cube(m, X, -1.1 + hgt / 2, Z, w + 0.1, hgt + 0.1, 0.06, IRON); q2.quad([w / 2, -1.1, 0], [-w / 2, -1.1, 0], [-w / 2, 4.4, 0], [w / 2, 4.4, 0], [0.9, 0.9, 0.9], rect('gauge')); into(dull, q2, [X, 0, Z - 0.05]); into(dull, q2, [X, 0, Z + 0.05, Math.PI]);
 }
 
-export function makeTown() {
+// `ruin`: the same rows the morning after, for ../../trip/street.js. The same
+// shops in the same places; no stairs, and nothing across the lane at z = 180.
+export function makeTown(ruin = false) {
   const A = kit(), B = kit(), D = kit(); let n = 1;
-  const row = (k, s, z0, z1, skip = []) => { let z = z0; while (z < z1 - 3) { const gap = skip.find(([a, b]) => z >= a - 0.1 && z < b); if (gap) { z = gap[1]; continue; } const next = Math.min(z1, ...skip.map((v) => v[0]).filter((v) => v > z)), w = next - z < 9 ? (next - z > 6.4 ? (next - z) / 2 : next - z) : 4.5 + hash(n, 91) * 1.1; shop(k, s, z, w, n++); z += w; } };
-  row(A, 1, 128.5, 195); row(A, -1, 128.5, 195, [[150, 182]]); school(A); wires(A, 138, 193); stairs(A, STREETS[0].down); stairs(A, STREETS[0].up);
-  row(B, 1, 212.5, 262, [[235.4, 240.6]]); row(B, -1, 212.5, 262); shop(B, 1, 235.4, 5.2, 500, { open: 1 }); room(B, 235.4, 5.2); wires(B, 224, 262); stairs(B, STREETS[1].down); stairs(B, STREETS[1].up); stairs(D, STREETS[2].down);
+  const row = (k, s, z0, z1, skip = []) => { let z = z0; while (z < z1 - 3) { const gap = skip.find(([a, b]) => z >= a - 0.1 && z < b); if (gap) { z = gap[1]; continue; } const next = Math.min(z1, ...skip.map((v) => v[0]).filter((v) => v > z)), w = next - z < 9 ? (next - z > 6.4 ? (next - z) / 2 : next - z) : 4.5 + hash(n, 91) * 1.1; if (ruin && s < 0 && z < LANE_X[1] && z + w > LANE_X[0]) n++; else shop(k, s, z, w, n++); z += w; } };
+  row(A, 1, 128.5, 195); row(A, -1, 128.5, 195, [[150, 182]]); school(A, ruin ? LANE_X[0] : 182); wires(A, 138, 193); if (!ruin) for (const s of [STREETS[0].down, STREETS[0].up]) stairs(A, s);
+  row(B, 1, 212.5, 262, [[235.4, 240.6]]); row(B, -1, 212.5, 262); shop(B, 1, 235.4, 5.2, 500, { open: 1 }); room(B, 235.4, 5.2); wires(B, 224, 262); if (!ruin) { stairs(B, STREETS[1].down); stairs(B, STREETS[1].up); stairs(D, STREETS[2].down); }
 
   { // the telephone, in the arcade
     const [x, z] = FINDS.phone.at, y = ground(x, z), X = 14.72, R = rgb(0xa8382c); cube(A.wall, X, y + 1.45, z, 0.4, 0.95, 0.72, rgb(0x6f8f88)); cube(A.gleam, X - 0.22, y + 1.42, z, 0.2, 0.5, 0.36, R); cube(A.gleam, X - 0.34, y + 1.5, z - 0.11, 0.07, 0.3, 0.08, rgb(0x191919)); cube(A.glow, X - 0.33, y + 1.5, z + 0.07, 0.02, 0.12, 0.1, [0.5, 1.1, 0.8]); rod(A.wall, [X, y, z], [X, y + 1, z], 0.1, IRON); A.lamps.push({ p: [X - 0.9, y + 2.2, z], c: [0.7, 1, 0.9], i: 5, r: 8, halo: 0 }); tube(A, X - 0.7, y + 3.3, z, 'z', 0.8, 0, 0);
