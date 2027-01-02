@@ -13,7 +13,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='25' r='20' fill='%23e8564a'/%3E%3Cpath d='M32 46v16' stroke='%235d5a68' stroke-width='3'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Noto+Sans+HK:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Noto+Sans+TC:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="ebb.css">
 <script type="importmap">
 {
@@ -34,13 +34,14 @@
   <p id="rack" aria-label="後架"><span>空位</span><span>空位</span></p>
   <p id="tide" hidden></p>
 </div>
-<p id="say" role="status"></p>
+<p id="way" hidden><span id="wayArrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 20.5 21 12 16.6 3.5 21Z" fill="currentColor"/></svg></span><span id="wayTo"></span><span id="wayLeft"></span><b id="wayKey" hidden></b></p>
+<div id="say" role="status" hidden><p id="zh" lang="zh-Hant"></p><p id="en" lang="en"></p></div>
 <button id="act" type="button" hidden><span id="actText"></span><kbd>E</kbd></button>
 
 <main id="title" class="sheet">
   <h1>潮間 <span lang="en">Ebb</span></h1>
   <p class="lede">海退了一個早上，露出一座沒有人的城，燈都還亮著。潮水會回來，高到牆上那條線。</p>
-  <p>騎車下去，把用得到的東西載回斷橋上的營地。後架只放得下兩件。</p>
+  <p>潮水回來以前，騎車下去，把氣球下面的東西載回斷橋上的營地。後架只放得下兩件。</p>
   <button id="go" type="button"><span class="when-ready">發動</span><span class="when-loading">正在退潮</span></button>
   <p id="fault" role="alert" hidden></p>
   <dl class="keys">
@@ -85,7 +86,7 @@ const fail = (e) => {
   f.hidden = false;
   f.textContent = '載入失敗。請檢查網路後重新整理；瀏覽器需要支援 WebGPU 或 WebGL 2。';
 };
-import('./js/main.js?v=2027-01-02-littoral-ebb-v0.2').then((m) => m.boot()).catch(fail);
+import('./js/main.js?v=2027-01-02-littoral-ebb-v0.3').then((m) => m.boot()).catch(fail);
 </script>
 </body>
 </html>

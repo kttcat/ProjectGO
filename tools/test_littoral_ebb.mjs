@@ -50,7 +50,18 @@ function play(plan) {
 const tools = play([['peach', 'boots'], ['canvas', 'radio'], ['cake', 'stove'], ['lights', 'blanket']]), near = play([['stove', 'lights'], ['cake', 'blanket'], ['peach', 'canvas'], ['boots', 'radio']]);
 check('the order matters', tools.n > near.n, `low ground first ${tools.n}, nearest first ${near.n}`); within('a good day', tools.n, 5, 7, ' things'); check('not everything fits in one day', tools.n < IDS.length, `${tools.sea} left to the sea`); within('SAN after a good day', tools.san, 80, 97);
 
+// The first ten seconds, and whether somebody who only follows the arrow gets there.
+const { Guide, LEARNT, OPENING } = await import(new URL('js/guide.js', here)), two = (l) => /[\u4e00-\u9fff]/.test(l[0]) && /^[A-Z][^\u4e00-\u9fff]+[.]$/.test(l[1]);
+check('goal and direction are both out before ten seconds', Object.values(OPENING).every((o) => o.length >= 2 && o.every((l, i) => l[0] < 10 && (!i || l[0] >= o[i - 1][0] + o[i - 1][2] - 0.001))), Object.entries(OPENING).map(([k, o]) => `${k} ${o.at(-1)[0]} s`).join(', '));
+check('each in two languages', IDS.every((id) => Object.values(OPENING).every((o) => o.every((l) => !l[1] || two(l[1](id))))) && two(LEARNT), `${IDS.length} first stops`);
+for (const [name, x, z, y] of [['camp', 2.4, -119, undefined], ['jetty', 3.9, 313, C.ground(3.9, 313)]]) {
+  const d = new Day(city), b = new Bike(city), g = new Guide(city, Object.fromEntries(IDS.map((id) => [id, door(id)]))); b.reset(x, z, Math.PI, y); g.start(true); g.update(1, b, d); const first = g.to, far = g.left; let t = 0, cost = 0, looks = 0;
+  const follow = (done) => { const t0 = t; while (!done() && t - t0 < 150) { const q = performance.now(); g.update(DT, b, d); cost = Math.max(cost, performance.now() - q); looks++; const a = Math.atan2(Math.sin(g.bearing - b.yaw), Math.cos(g.bearing - b.yaw)), want = Math.abs(a) > 0.5 ? 4 : Math.min(11, 3 + g.left * 0.3); Object.assign(b.input, { steer: Math.max(-1, Math.min(1, a * 2.2)), gas: b.v < want ? 0.8 : 0, brake: b.v > want + 1.5 ? 0.6 : 0, hand: 0 }); b.update(DT, -9); t += DT; } return done(); };
+  const e = door(first), there = follow(() => Math.hypot(b.x - e[0], b.z - e[1]) < 5), out = t; b.v = 0; d.take(first); g.update(1, b, d); const back = there && g.to === 'camp' && follow(() => b.deck && b.z > C.DECK.camp - 8); if (back) d.unload(); g.update(1, b, d);
+  check(`following the arrow from the ${name}: there and back`, there && back, `${first}, ${far.toFixed(0)} m, ${out.toFixed(0)} s out, ${(t - out).toFixed(0)} s home`); check('and then it is gone', !g.on && g.to === '', `slowest look ${cost.toFixed(1)} ms`);
+}
+
 // Doors, and the promise that nothing jumps out.
 const sill = Math.max(...C.DOORS.map(([x, z]) => C.ground(x, z))); check('the two doors stand on different ground', Math.abs(C.ground(C.DOORS[0][0], C.DOORS[0][1]) - C.ground(C.DOORS[1][0], C.DOORS[1][1])) > 3, `${sill.toFixed(1)} m at the upper one`);
-const words = [page, ...['main', 'rules', 'sites', 'config'].map((f) => readFileSync(new URL(`js/${f}.js`, here), 'utf8'))].join('\n'); check('dream, not horror: no such words on screen', !/[血屍死鬼怪獸殺]/.test(words), 'main, rules, sites, config, index.html');
+const words = [page, ...['main', 'rules', 'sites', 'config', 'guide'].map((f) => readFileSync(new URL(`js/${f}.js`, here), 'utf8'))].join('\n'); check('dream, not horror: no such words on screen', !/[血屍死鬼怪獸殺]/.test(words), 'main, rules, sites, config, guide, index.html');
 console.log(bad ? `${bad} failed` : 'all passed'); process.exit(bad ? 1 : 0);
