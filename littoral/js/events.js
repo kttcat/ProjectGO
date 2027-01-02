@@ -29,30 +29,32 @@ export class Ghost {
   }
 }
 
-// [text, jyutping]. Spoken slowly by a synthesised voice, see dreamsound.js.
-const RADIO = [
+// [when, what is written, what is heard]. Written in Mandarin for readers in
+// Taiwan; heard in jyutping, slowly, from a synthesised voice (dreamsound.js).
+// The English line is in lines.js.
+export const RADIO = [
   [560, '各位乘客，本班車不設終點。', 'gok3 wai2 sing4 haak3 , bun2 baan1 ce1 bat1 cit3 zung1 dim2'],
-  [1850, '天文台話，今晚落微雨。聽日唔會嚟。', 'tin1 man4 toi4 waa6 , gam1 maan5 lok6 mei4 jyu5 . ting1 jat6 m4 wui5 lai4'],
-  [2720, '山上嗰個人，仲喺度等。', 'saan1 soeng6 go2 go3 jan4 , zung6 hai2 dou6 dang2'],
-  [3300, '而家係，三點五十九分。', 'ji4 gaa1 hai6 , saam1 dim2 ng5 sap6 gau2 fan1'],
-  [4260, '海底啲珠，仲未熄燈。', 'hoi2 dai2 di1 zyu1 , zung6 mei6 sik1 dang1'],
-  [5300, '對面嗰棟樓，一直都喺度。', 'deoi3 min6 go2 dung6 lau2 , jat1 zik6 dou1 hai2 dou6'],
-  [7860, '而家係，三點五十九分。', 'ji4 gaa1 hai6 , saam1 dim2 ng5 sap6 gau2 fan1'],
-  [9150, '天光喇。', 'tin1 gwong1 laa3'],
-  [9480, '八盞燈，行緊過嚟。', 'baat3 zaan2 dang1 , haang4 gan2 gwo3 lai4'],
+  [1850, '氣象台說，今晚有小雨。明天不會來。', 'tin1 man4 toi4 waa6 , gam1 maan5 lok6 mei4 jyu5 . ting1 jat6 m4 wui5 lai4'],
+  [2720, '山上那個人，還在那裡等。', 'saan1 soeng6 go2 go3 jan4 , zung6 hai2 dou6 dang2'],
+  [3300, '現在時間，三點五十九分。', 'ji4 gaa1 hai6 , saam1 dim2 ng5 sap6 gau2 fan1'],
+  [4260, '海底的珠子，還沒熄燈。', 'hoi2 dai2 di1 zyu1 , zung6 mei6 sik1 dang1'],
+  [5300, '對面那棟樓，一直都在。', 'deoi3 min6 go2 dung6 lau2 , jat1 zik6 dou1 hai2 dou6'],
+  [7860, '現在時間，三點五十九分。', 'ji4 gaa1 hai6 , saam1 dim2 ng5 sap6 gau2 fan1'],
+  [9150, '天亮了。', 'tin1 gwong1 laa3'],
+  [9480, '八盞燈，正往這邊走來。', 'baat3 zaan2 dang1 , haang4 gan2 gwo3 lai4'],
 ];
-const VOICE = [
+export const VOICE = [
   [0.5, '喂？', 'wai2'],
-  [2.6, '你去到邊呀？', 'nei5 heoi3 dou3 bin1 aa3'],
-  [6.0, '唔使急，慢慢揸。', 'm4 sai2 gap1 , maan6 maan1 zaa1'],
-  [10.0, '盞燈留咗俾你。', 'zaan2 dang1 lau4 zo2 bei2 nei5'],
+  [2.6, '你到哪裡了？', 'nei5 heoi3 dou3 bin1 aa3'],
+  [6.0, '不用急，慢慢開。', 'm4 sai2 gap1 , maan6 maan1 zaa1'],
+  [10.0, '燈幫你留著。', 'zaan2 dang1 lau4 zo2 bei2 nei5'],
 ];
 
 // The booth at the camp. Same voice, closer.
 export const BOOTH = [
-  [0.8, '食咗飯未？', 'sik6 zo2 faan6 mei6'],
-  [3.9, '早啲瞓。', 'zou2 di1 fan3'],
-  [6.8, '聽日見。', 'ting1 jat6 gin3'],
+  [0.8, '吃飯了嗎？', 'sik6 zo2 faan6 mei6'],
+  [3.9, '早點睡。', 'zou2 di1 fan3'],
+  [6.8, '明天見。', 'ting1 jat6 gin3'],
 ];
 
 export class Events {

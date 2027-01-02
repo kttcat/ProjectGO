@@ -3,12 +3,12 @@
 import { canvasTexture } from '../../js/textures.js';
 import { SEA } from './config.js';
 
-const W = 2048, H = 1536, SANS = '"Noto Sans HK", "Noto Sans TC", sans-serif', MONO = '"JetBrains Mono", monospace';
+const W = 2048, H = 1536, SANS = '"Noto Sans TC", sans-serif', MONO = '"JetBrains Mono", monospace';
 // name: [x, y, w, h] in pixels, top left.
 const AT = { depart: [0, 0, 1400, 170], closed: [1420, 0, 600, 170], ready: [0, 190, 1400, 150], pass: [1420, 190, 600, 150], flap: [0, 360, 1200, 560], board: [1220, 360, 820, 480], notice: [0, 940, 520, 590], film: [540, 940, 700, 480], gauge: [1260, 860, 130, 660], slip: [1410, 860, 420, 300], exit: [1410, 1180, 600, 150], earth: [1410, 1345, 520, 180], stele: [1850, 860, 190, 310], white: [1950, 1400, 60, 60] };
 export const rect = (id) => { const [x, y, w, h] = AT[id], p = 2, u0 = (x + p) / W, u1 = (x + w - p) / W, v1 = 1 - (y + p) / H, v0 = 1 - (y + h - p) / H; return [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]; };
 export const shape = (id) => AT[id][2] / AT[id][3];
-export const loadFonts = () => Promise.race([Promise.all([document.fonts.load(`700 40px "Noto Sans HK"`, '離境請準備好要留下的東西暫停服務憑證出入禁止觀望福德正神石敢當'), document.fonts.load('600 30px "JetBrains Mono"', '0123')]), new Promise((ok) => setTimeout(ok, 2500))]).catch(() => 0);
+export const loadFonts = () => Promise.race([Promise.all([document.fonts.load(`700 40px "Noto Sans TC"`, '離境請準備好要留下的東西暫停服務憑證出入禁止觀望福德正神石敢當'), document.fonts.load('600 30px "JetBrains Mono"', '0123')]), new Promise((ok) => setTimeout(ok, 2500))]).catch(() => 0);
 
 export function makeSigns() {
   return canvasTexture(W, H, (g) => {

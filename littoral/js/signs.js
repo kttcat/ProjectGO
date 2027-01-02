@@ -17,7 +17,7 @@ export const SIGNS = [
   { s: 8820, bg: BLUE, rows: [['大埔', 'Tai Po', TAIPO], ['元洲仔', 'Yuen Chau Tsai', TAIPO]], route: 9 },
 ];
 // The one that was cut up. What was picked up on the way hangs at the end.
-export const HOME = { s: 10170, bg: GREEN, rows: [['屋企', 'Home', '0.00 m']] };
+export const HOME = { s: 10170, bg: GREEN, rows: [['回家', 'Home', '0.00 m']] };
 const dist = (d, s) => {
   if (typeof d === 'string') return d;
   const m = d - s;
@@ -25,11 +25,11 @@ const dist = (d, s) => {
 };
 export const signText = (g) => g.rows.map((r) => `${r[0]} ${r[1]} ${dist(r[2], g.s)}`);
 
-const ZH = '"Noto Sans HK", "Noto Sans TC", sans-serif';
+const ZH = '"Noto Sans TC", sans-serif';
 export async function loadSignFont() {
   const all = [...SIGNS, HOME].flatMap((g) => g.rows.map((r) => r[0] + r[1])).join('') + '0123456789.-−∞km月台接聽來電沙田站';
   try {
-    await Promise.race([document.fonts.load(`700 90px "Noto Sans HK"`, all), new Promise((r) => setTimeout(r, 4000))]);
+    await Promise.race([document.fonts.load(`700 90px "Noto Sans TC"`, all), new Promise((r) => setTimeout(r, 4000))]);
   } catch { /* the system font stands in */ }
 }
 

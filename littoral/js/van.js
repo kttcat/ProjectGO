@@ -30,9 +30,9 @@ function gauges() {
         const a = Math.PI * (0.75 + 1.5 * i / (n * 2)), c = Math.cos(a), s = Math.sin(a), big = i % 2 === 0;
         g.strokeStyle = i / 2 >= red ? '#ff2a12' : '#ffb37a'; g.lineWidth = big ? 6 : 3;
         g.beginPath(); g.moveTo(x + c * r * 0.93, y + s * r * 0.93); g.lineTo(x + c * r * (big ? 0.78 : 0.85), y + s * r * (big ? 0.78 : 0.85)); g.stroke();
-        if (big && r > 90) { g.font = `600 ${r * 0.17}px "Noto Sans HK", sans-serif`; g.fillText(String(i / 2 * (label === 'km/h' ? 20 : 1)), x + c * r * 0.6, y + s * r * 0.6); }
+        if (big && r > 90) { g.font = `600 ${r * 0.17}px "Noto Sans TC", sans-serif`; g.fillText(String(i / 2 * (label === 'km/h' ? 20 : 1)), x + c * r * 0.6, y + s * r * 0.6); }
       }
-      g.font = `500 ${r * 0.14}px "Noto Sans HK", sans-serif`; g.fillText(label, x, y + r * 0.42);
+      g.font = `500 ${r * 0.14}px "Noto Sans TC", sans-serif`; g.fillText(label, x, y + r * 0.42);
     };
     dial(330, 190, 168, 8, 'km/h'); dial(694, 190, 168, 6, 'x1000', 5); dial(90, 250, 66, 2, ''); dial(934, 250, 66, 2, '', 2);
   });
@@ -128,7 +128,7 @@ export function makeVan(scene, noise, drops) {
     const g = pen, w = 256, h = 448, on = mode === 'ring' || mode === 'talk';
     g.fillStyle = on ? '#0e2a25' : '#020303'; g.fillRect(0, 0, w, h); g.textAlign = 'center'; g.fillStyle = on ? '#dffcf2' : '#2a3a38';
     g.font = '600 30px "JetBrains Mono", monospace'; g.fillText('3:59', w / 2, 52);
-    if (on) { g.font = '700 66px "Noto Sans HK", sans-serif'; g.fillText('屋企', w / 2, 178); g.font = '500 26px "Noto Sans HK", sans-serif'; g.fillText(mode === 'ring' ? '來電' : '接聽', w / 2, 226); g.fillStyle = mode === 'ring' ? '#35d07f' : '#d8452f'; g.beginPath(); g.arc(w / 2, 346, 46, 0, 7); g.fill(); }
+    if (on) { g.font = '700 66px "Noto Sans TC", sans-serif'; g.fillText('家裡', w / 2, 178); g.font = '500 26px "Noto Sans TC", sans-serif'; g.fillText(mode === 'ring' ? '來電' : '接聽', w / 2, 226); g.fillStyle = mode === 'ring' ? '#35d07f' : '#d8452f'; g.beginPath(); g.arc(w / 2, 346, 46, 0, 7); g.fill(); }
     glassText.needsUpdate = true;
   };
   dial('idle');

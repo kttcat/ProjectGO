@@ -21,7 +21,7 @@ export const signText = (g) => g.rows.map((r) => `${r[0]} ${r[1]} ${typeof r[2] 
 
 export async function loadSignFont() {
   const all = SIGNS.flatMap((g) => g.rows.map((r) => r[0] + r[1] + (typeof r[2] === 'string' ? r[2] : ''))).join('') + '0123456789.-−km本站已停止服務龍鼓馬';
-  try { await Promise.race([document.fonts.load('700 90px "Noto Sans HK"', all), new Promise((r) => setTimeout(r, 4000))]); } catch { /* the system font stands in */ }
+  try { await Promise.race([document.fonts.load('700 90px "Noto Sans TC"', all), new Promise((r) => setTimeout(r, 4000))]); } catch { /* the system font stands in */ }
 }
 
 const COLS = 2, W = 768, H = 384, ROWS = Math.ceil(SIGNS.length / COLS);

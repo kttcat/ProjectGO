@@ -75,6 +75,12 @@ check('nothing grows in front of the stone, and it gets taller', STONE.every(([s
   for (let i = 0; i < 24; i++) r.keep(i); r.keep(24); r.keep(-1); check('all 24 restores all four', r.lost === 0 && MEMORY.every((_, k) => r.share(k) === 1) && /全部記得/.test(r.seat()), r.tally());
   r.restart(); check('a second drive starts with nothing', r.lost === 24 && r.passing(2500) !== '', r.lost);
   for (const i of [0, 2, 5]) r.keep(i); check('the clearest one is named', r.got(0) === 2 && r.got(1) === 1 && r.tally().includes('天井') && r.tally().includes('二十一'), r.tally()); }
+// Subtitles: two lines each, and the upper one is written for Taiwan.
+{ const { english } = await import(new URL('js/lines.js', here)), { readdirSync } = await import('node:fs'), events = readFileSync(new URL('js/events.js', here), 'utf8'), main = readFileSync(new URL('js/main.js', here), 'utf8'), life = readFileSync(new URL('js/life.js', here), 'utf8'), lines = new Set();
+  for (const m of events.matchAll(/^  \[[\d.]+, '([^']+)', '[a-z]/gm)) lines.add(m[1]); const heard = lines.size; for (const m of (events + main).matchAll(/show\('([^']+)'/g)) lines.add(m[1]); for (const a of Object.values(ACTS)) if (a.say) lines.add(a.say); for (const m of life.slice(life.indexOf('why(id)'), life.indexOf('begin(id)')).matchAll(/'([\u4e00-\u9fff]+)'/g)) lines.add(`${m[1]}。`);
+  const r = new Recall(); for (let i = -1; i < TASK.count; i++) { if (i >= 0) r.keep(i); lines.add(r.seat()); MEMORY.forEach((_, k) => lines.add(r.line(k))); }
+  const bare = [...lines].filter((l) => !/^["A-Z][ -~–]+$/.test(english(l)) || /undefined/.test(english(l))); check('every subtitle has its English line', heard === 15 && lines.size > 60 && !bare.length, bare.join(' ') || `${lines.size} lines`);
+  const only = /[嘅咗唔喺嗰啲佢冇嚟揸瞓咁哋喇嘢攞俾乜咩]|而家|聽日|屋企|天光|去到邊|行緊/, root = new URL('../littoral/', import.meta.url), files = readdirSync(root, { recursive: true }).filter((f) => /\.(js|html|css)$/.test(f)), hit = files.filter((f) => only.test(readFileSync(new URL(f, root), 'utf8'))); check('nothing on screen is written in Cantonese', files.length > 50 && !hit.length, hit.join(' ') || `${files.length} files`); }
 check('page asks for this version', readFileSync(new URL('index.html', here), 'utf8').includes(`main.js?v=${VERSION}'`), VERSION);
 
 // Camp life, played by hand. Walking costs real time, so every step does too.
