@@ -92,6 +92,7 @@ export class City {
     };
     for (const { a, b, w } of this.segs) splat(road, ...a, ...b, w / 2);
     for (const { p, n } of this.houses) for (let i = 0; i < n; i++) { const j = (i + 1) % n; splat(wall, p[i * 2], p[i * 2 + 1], p[j * 2], p[j * 2 + 1], 0); }
+    for (const l of this.lines ?? []) splat(wall, ...l, 0);   // walls that are not houses of the plan
     return { N, half, road, wall, at: (F, x, z) => F[clamp(Math.floor((z + half) * k), 0, N - 1) * N + clamp(Math.floor((x + half) * k), 0, N - 1)] };
   }
 

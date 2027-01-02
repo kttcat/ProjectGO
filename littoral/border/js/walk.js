@@ -6,6 +6,7 @@ import { floorAt } from './rules.js';
 
 const R = 0.3;
 export class Stroll extends Walker {
+  place(...where) { super.place(...where); this.eye = CAMP.eye; }
   // slow: 0..1 of walking pace; boxes: [x0, z0, x1, z1][]. Returns true on a footfall.
   move(dt, slow, boxes, auto) {
     const k = this.input.codes; this.turn(((k.has('ArrowLeft') ? 1 : 0) - (k.has('ArrowRight') ? 1 : 0)) * 1.7 * dt, 0);

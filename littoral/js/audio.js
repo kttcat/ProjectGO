@@ -3,15 +3,17 @@
 import { clamp, hash, smooth } from './config.js';
 
 export class Sound {
-  constructor() { this.muted = false; }
+  // `shared`: a function that returns a running AudioContext, when several
+  // legs take turns on one page.
+  constructor(shared = null) { this.muted = false; this.shared = shared; this.live = []; }
 
   start() {
     if (this.x) { this.x.resume(); return; }
     const A = globalThis.AudioContext ?? globalThis.webkitAudioContext;
     if (!A) return;
-    const x = this.x = new A(), g = (v, to) => { const n = x.createGain(); n.gain.value = v; n.connect(to); return n; };
+    const x = this.x = this.shared?.() ?? new A(), keep = this.keep = (n) => { this.live.push(n); return n; }, g = (v, to) => { const n = x.createGain(); n.gain.value = v; n.connect(to); return n; };
     const f = (type, hz, q, to) => { const n = x.createBiquadFilter(); n.type = type; n.frequency.value = hz; n.Q.value = q; n.connect(to); return n; };
-    const comp = x.createDynamicsCompressor(); comp.connect(x.destination);
+    const comp = this.last = x.createDynamicsCompressor(); comp.connect(x.destination);
     this.master = g(0, comp);
     this.tone = f('lowpass', 15000, 0.4, this.master);
     // Room: dry cabin normally, concrete under a bridge, endless in the dream.
@@ -24,7 +26,7 @@ export class Sound {
     const nb = x.createBuffer(1, x.sampleRate * 3, x.sampleRate), nd = nb.getChannelData(0);
     for (let i = 0; i < nd.length; i++) nd[i] = hash(i, 77) * 2 - 1;
     this.noise = nb;
-    const hiss = (to, rate = 1) => { const s = x.createBufferSource(); s.buffer = nb; s.loop = true; s.playbackRate.value = rate; s.connect(to); s.start(); };
+    const hiss = (to, rate = 1) => { const s = keep(x.createBufferSource()); s.buffer = nb; s.loop = true; s.playbackRate.value = rate; s.connect(to); s.start(); };
     const layer = (type, hz, q, rate) => { const vol = g(0, this.bus), fl = f(type, hz, q, vol); hiss(fl, rate); return { vol, fl }; };
     this.tyre = layer('bandpass', 620, 0.5, 0.8);
     this.spray = layer('highpass', 2600, 0.3, 1.1);
@@ -34,12 +36,15 @@ export class Sound {
 
     this.engVol = g(0, this.bus); this.engTone = f('lowpass', 300, 1.1, this.engVol);
     this.osc = [['sawtooth', 1, 0.5], ['sawtooth', 0.5, 0.55], ['square', 0.251, 0.3], ['triangle', 2.01, 0.2]].map(([type, k, v]) => {
-      const o = x.createOscillator(); o.type = type; o.connect(g(v, this.engTone)); o.start(); return { o, k };
+      const o = keep(x.createOscillator()); o.type = type; o.connect(g(v, this.engTone)); o.start(); return { o, k };
     });
     this.padVol = g(0, this.bus);
-    for (const hz of [55, 55.4, 82.1, 110.7, 164.2]) { const o = x.createOscillator(); o.frequency.value = hz; o.connect(g(0.2, this.padVol)); o.start(); }
+    for (const hz of [55, 55.4, 82.1, 110.7, 164.2]) { const o = keep(x.createOscillator()); o.frequency.value = hz; o.connect(g(0.2, this.padVol)); o.start(); }
     this.g = g; this.f = f;
   }
+
+  // Off for good. A shared context goes on without us.
+  stop() { if (!this.x) return; for (const n of this.live.splice(0)) { try { n.stop(); } catch { /* never started */ } } this.last.disconnect(); if (!this.shared) this.x.close(); this.x = null; }
 
   burst(type, hz, q, vol, len, when = 0) {
     const x = this.x, t = x.currentTime + when, s = x.createBufferSource(), v = this.g(0, this.bus), fl = this.f(type, hz, q, v);

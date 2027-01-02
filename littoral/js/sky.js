@@ -2,10 +2,10 @@
 // -9 and -4 degrees: black at the station, mauve over the harbour at the end.
 import * as THREE from 'three/webgpu';
 import { abs, color, exp, float, max, mix, normalize, positionLocal, smoothstep, step, texture, vec2, vec3 } from 'three/tsl';
-import { LOOK } from './config.js';
+import { LOOK as HERE } from './config.js';
 import { U } from './uniforms.js';
 
-export function makeSky(noise) {
+export function makeSky(noise, LOOK = HERE) {
   const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
   const d = normalize(positionLocal), up = d.y, flat = normalize(vec2(d.x, d.z).add(1e-5));
   const east = flat.x.mul(0.5).add(0.5), high = max(up, 0);

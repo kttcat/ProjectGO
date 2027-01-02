@@ -5,7 +5,7 @@
 export * from '../../js/config.js?first';
 import { CAMP as CAMP1, LOOK as LOOK1, SAN as SAN1 } from '../../js/config.js?first';
 
-export const VERSION = '2027-01-02-littoral-north-v0.1';
+export const VERSION = '2027-01-02-littoral-north-v0.2';
 
 // Metres along the road. START is the Tolo Highway beside Yuen Chau Tsai;
 // LINE is the stop line of the old control point at Lok Ma Chau.
@@ -60,6 +60,11 @@ export const BUS = { from: 420, to: 5700, gap: 92, gone: 6500 }; // the last shu
 // from the stop line. Generic on purpose: nothing of the real one but its
 // place on the map and the water behind it.
 export const POST = { x: [-34, 34], z: [8, 32], roof: 6.4, lanes: 9, pitch: 7, water: 58, end: 86 };
+
+// Metres past the line, once the form is stamped: where first light is seen,
+// and where the night closes over the walker again.
+// The door stands in the middle lane, half as wide as `half`.
+export const OUT = { say: 25, z: 43.2, door: 43, half: 1.3, high: 3.1, deep: 7 };
 
 // 0 is Yuen Chau Tsai, 1 the boundary, by latitude.
 export const LATITUDE = { from: 0.05, full: 0.97, curve: 1.2 };

@@ -2,16 +2,17 @@
 // Littoral, the crossing: every way through, walked in Node.
 //   node tools/test_littoral_border.mjs
 // 8 ways to believe the three lines x 21 states of mind x 2 habits about what
-// is found on the way, at walking pace, with the sea answering. A regression
-// fence, not proof that it feels right.
-import { existsSync, readFileSync } from 'node:fs';
+// is found on the way x 4 about the two who keep the border, at walking pace,
+// with the sea answering both ways. A regression fence, not proof that it
+// feels right.
+import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
 
-// What the import map in littoral/border/index.html does, done for Node.
+// What the import map in littoral/north/index.html does, done for Node.
 register('data:text/javascript,' + encodeURIComponent(`export const resolve = async (n, c, next) => {
   if (n.startsWith('three')) return { url: 'data:text/javascript,export{}', shortCircuit: true };
   const r = await next(n, c);
-  return /\\/littoral\\/js\\/config\\.js$/.test(r.url) ? { ...r, url: r.url.replace('/littoral/js/', '/littoral/border/js/') } : r;
+  return /\\/littoral\\/js\\/config\\.js$/.test(r.url) ? { ...r, url: r.url.replace('/littoral/js/', '/littoral/north/js/') } : r;
 };`));
 const here = new URL('../littoral/', import.meta.url), page = new URL('border/', here);
 const C = await import(new URL('js/config.js', page)), R = await import(new URL('js/rules.js', page)), ebb = await import(new URL('ebb/js/config.js', here));
@@ -45,41 +46,37 @@ check('at the first line the two lines name different lamps', runs.every((k) => 
 { const c = new Crossing(); check('nothing brought along: starts in the middle', c.san === SAN.start); check('what the road left is brought along, within reason', new Crossing(3).san === SAN.from[0] && new Crossing(99).san === SAN.from[1] && new Crossing(60).san === 60); }
 
 // --- every way through ---
-function walk(plan, san, greedy, run) {
+const { GUARDS } = await import(new URL('trip/tie.js', here));
+function walk(plan, san, greedy, run, met = '') {
   const c = new Crossing(san); c.restart(run); let x = 0, z = 99, t = 0, boat = null, low = 100; const dt = 1 / 30, log = [];
   while (t < 600) {
-    t += dt; c.sea(dt); low = Math.min(low, c.san); const i = streetAt(z);
+    t += dt; c.sea(dt); c.feel(dt); for (const k of met ? met.split(' ') : []) if (!c[k] && !boat && z > GUARDS[k].stand[1] && c.believed.length > (k === 'stone' ? 2 : 0)) c.greet(k); low = Math.min(low, c.san); const i = streetAt(z);
     if (boat) { z += BOAT.speed * dt; const f = greedy && c.near(x, z, true); if (f) c.find(f); if (z >= boat[1]) { if (boat[2] === 2) return { c, t, low, log }; z = boat[1] + 2.3 + 0.4; boat = null; } continue; }
-    if (i >= 0 && c.way.length === i && afloat(i, c.level) && Math.abs(z - berths(i, c.level)[0]) < BOAT.near) { boat = [...berths(i, c.level), i]; c.took(i, 'boat'); z = boat[0]; x = 0; continue; }
+    if (i >= 0 && c.way.length === i && c.boat(i) && Math.abs(z - berths(i, c.level)[0]) < BOAT.near) { boat = [...berths(i, c.level), i]; c.took(i, 'boat'); z = boat[0]; x = 0; continue; }
     const g = greedy && i >= 0 && Object.entries(FINDS).find(([k, f]) => f.street === i && !f.high && !c.found.includes(k) && f.at[1] > z - 1), to = g ? { x: g[1].at[0], z: Math.max(z, g[1].at[1]) } : guide(c, plan, x, z), d = Math.hypot(to.x - x, to.z - z) || 1, slow = 1 / (1 + c.depth(x, z) * 0.7), v = CAMP.walk * slow * dt, nx = x + (to.x - x) / d * v, nz = z + (to.z - z) / d * v;
     const p = c.believed.length, line = POSTS[p]?.line; if (line && z < line && nz >= line) { if (Math.abs(Math.abs(nx) - LANE.x) > LANE.half) return { c, t, low, stuck: `missed lane ${p}` }; log.push(c.pass(p, nx)); }
     if (floorAt(nx, nz) === null) return { c, t, low, stuck: `wall ${nx.toFixed(1)}, ${nz.toFixed(1)}` }; const x0 = x, z0 = z; x = nx; z = nz;
     if (i >= 0 && z > STREETS[i].down[1] + 3) { const f = greedy && c.near(x, z, false); if (f) c.find(f); }
     const wet = i >= 0 ? c.wade(x, z, dt) : ''; if (wet === 'wait') { x = x0; z = z0; continue; }
-    if (wet === 'swept') { if (!afloat(i, c.level) && !afloat(i, c.want)) return { c, t, low, stuck: 'swept, and no boat' }; z = STREETS[i].down[0] + 0.6; x = 0; if (c.swept > 3) return { c, t, low, stuck: 'swept again and again' }; continue; }
+    if (wet === 'swept') { if (!c.boat(i) && !afloat(i, c.want)) return { c, t, low, stuck: 'swept, and no boat' }; z = STREETS[i].down[0] + 0.6; x = 0; if (c.swept > 3) return { c, t, low, stuck: 'swept again and again' }; continue; }
     if (i >= 0 && STREETS[i].up && z > STREETS[i].up[1] + 1) c.took(i, 'walk'); if (i === 2 && z > 312) { c.took(2, 'walk'); return { c, t, low, log }; }
   }
   return { c, t, low, stuck: 'time' };
 }
 const plans = Array.from({ length: 8 }, (_, k) => [0, 1, 2].map((b) => (k >> b & 1 ? 'e' : 'z')).join('')), all = []; let run = 0;
-for (const plan of plans) for (let san = 0; san <= 100; san += 5) for (const greedy of [false, true]) all.push({ plan, san, greedy, ...walk(plan, san, greedy, run++) });
-const stuck = all.filter((r) => r.stuck); check(`${all.length} crossings, nobody stuck`, !stuck.length, stuck.slice(0, 3).map((r) => `${r.plan} ${r.san}: ${r.stuck}`).join('; '));
+for (const plan of plans) for (let san = 0; san <= 100; san += 5) for (const greedy of [false, true]) for (const met of ['', 'earth', 'stone', 'earth stone']) all.push({ plan, san, greedy, met, ...walk(plan, san, greedy, run++, met) });
+const stuck = all.filter((r) => r.stuck); check(`${all.length} crossings, nobody stuck`, !stuck.length, stuck.slice(0, 3).map((r) => `${r.plan} ${r.san} ${r.met}: ${r.stuck}`).join('; '));
 const secs = all.map((r) => r.t); check('a crossing takes two to three minutes at walking pace', Math.min(...secs) > 75 && Math.max(...secs) < 200, `${Math.min(...secs).toFixed(0)}..${Math.max(...secs).toFixed(0)} s`);
 check('the guide goes where it is told', all.every((r) => r.stuck || r.log.every((v, i) => v[0] === r.plan[i])));
 const fresh = plans.map((plan) => ({ plan, ...walk(plan, undefined, false, 3) })); for (const r of fresh) console.log(`     ${r.plan}: ${r.c.way.join(', ').padEnd(18)} SAN ${r.c.san.toFixed(0).padStart(3)}, swept ${r.c.swept}, ${r.t.toFixed(0)} s -> ${r.c.end}`);
 check('both endings are reached from a fresh start', new Set(fresh.map((r) => r.c.end)).size === 2); check('the first line decides the first street', fresh.every((r) => r.c.way[0] === (r.plan[0] === 'z' ? 'walk' : 'boat')));
 check('believing what you hear ends on the sand, what is written ends at sea', fresh.find((r) => r.plan === 'zzz').c.end === 'sand' && fresh.find((r) => r.plan === 'eee').c.end === 'sea');
 const kinds = new Set(fresh.map((r) => r.c.way.join())); check('the eight ways are not one way', kinds.size >= 4, `${kinds.size} different`); const most = Math.max(...all.filter((r) => r.greedy).map((r) => r.c.found.length)); check('nobody can find all four', most === 2, most);
+check('with the stone upright the shore can always be walked', all.filter((r) => r.met.includes('stone')).every((r) => r.c.end === 'sand')); check('the stone is a choice: without it some nights still end at sea', all.some((r) => !r.met && r.c.end === 'sea'));
+const drift = all.map((r) => r.c.felt); check('what the sea takes or gives is smaller than one line', Math.max(...drift.map(Math.abs)) < SWING[2], `${Math.min(...drift).toFixed(1)}..${Math.max(...drift).toFixed(1)}`); { const mean = (f) => { const v = all.filter(f).map((r) => r.c.felt); return v.reduce((a, b) => a + b, 0) / v.length; }, wet = (r) => r.plan === 'eee' && r.san < 50 && !r.met.includes('stone'), a = mean((r) => wet(r) && !r.met), b = mean((r) => wet(r) && r.met === 'earth'); check('high water wears you down, and less so after the shrine', a < -2 && b > a * 0.75, `${a.toFixed(1)} -> ${b.toFixed(1)}`); }
 check('SAN stays in range', all.every((r) => r.low >= SAN.floor && r.c.san <= 100));
 
 // --- files: every import on this page is there, and no outside names leak in ---
 { const { parse } = await import(new URL('js/dreamsound.js', here)), src = readFileSync(new URL('js/sound.js', page), 'utf8'), said = [...src.slice(src.indexOf('SPOKEN = ['), src.indexOf('];')).matchAll(/'([a-z0-9 ,]+)'/g)].map((m) => m[1]); let n = 0; for (const t of said) { try { parse(t); n++; } catch { /* counted */ } } check('the loudspeaker can pronounce every call', said.length === 4 && n === 4, `${n}/${said.length}`); }
-const html = existsSync(new URL('index.html', page)) ? readFileSync(new URL('index.html', page), 'utf8') : '';
-if (html) {
-  check('page and config agree on the version', html.includes(C.VERSION), C.VERSION); check('OSM is credited on the page', (html.match(/OpenStreetMap contributors/g) ?? []).length >= 2);
-  const swap = (u) => u.replace(/\/littoral\/js\/config\.js$/, '/littoral/border/js/config.js'), text = (u) => readFileSync(new URL(u.split('?')[0]), 'utf8'), names = new Map(), seen = new Set(), lost = [];
-  const gives = (u) => { if (!names.has(u)) { const t = text(u), g = new Set([...t.matchAll(/^export (?:async )?(?:const|let|class|function\*?) (\w+)/gm)].map((m) => m[1])); names.set(u, g); for (const m of t.matchAll(/^export \{([^}]*)\}/gm)) for (const n of m[1].split(',')) g.add(n.trim().split(' as ').pop()); for (const m of t.matchAll(/^export const \{([^}]*)\}/gm)) for (const n of m[1].split(',')) g.add(n.trim()); for (const m of t.matchAll(/^export \* from '(\.[^']+)'/gm)) for (const n of gives(new URL(m[1], u).href)) g.add(n); } return names.get(u); };
-  const follow = (u) => { if (seen.has(u)) return; seen.add(u); for (const m of text(u).matchAll(/^(?:import (?:\{([^}]*)\} from )?|export \* from )'(\.[^']+)'/gm)) { const to = swap(new URL(m[2], u).href); if (!existsSync(new URL(to.split('?')[0]))) { lost.push(to); continue; } for (const n of (m[1] ?? '').split(',').map((v) => v.trim().split(' as ')[0]).filter(Boolean)) if (!gives(to).has(n)) lost.push(`${n} from ${m[2]}`); follow(to); } };
-  follow(new URL('js/main.js', page).href); check('every borrowed file finds what it imports', seen.size > 15 && !lost.length, lost.join(', ') || `${seen.size} files`);
-}
+{ const old = readFileSync(new URL('index.html', page), 'utf8'); check('its old page only leads into the trip', old.includes('../north/index.html?') && old.includes("'at', 'border'") && !old.includes('importmap')); }
 console.log(bad ? `${bad} failed` : 'all good'); process.exit(bad ? 1 : 0);

@@ -23,8 +23,8 @@ export class DreamSound {
     if (this.x || !base.x) return;
     const x = this.x = base.x, { g, f } = base; this.b = base;
     this.out = g(1, base.bus); this.far = g(0.9, base.echo);          // dry, and only the room
-    const hiss = (to, rate = 1) => { const s = x.createBufferSource(); s.buffer = base.noise; s.loop = true; s.playbackRate.value = rate; s.connect(to); s.start(); return s; };
-    const osc = (type, hz, to) => { const o = x.createOscillator(); o.type = type; o.frequency.value = hz; o.connect(to); o.start(); return o; };
+    const hiss = (to, rate = 1) => { const s = base.keep(x.createBufferSource()); s.buffer = base.noise; s.loop = true; s.playbackRate.value = rate; s.connect(to); s.start(); return s; };
+    const osc = (type, hz, to) => { const o = base.keep(x.createOscillator()); o.type = type; o.frequency.value = hz; o.connect(to); o.start(); return o; };
 
     // Voice: a buzz and some breath through three resonances...
     const set = x.createGain(); this.set = {};

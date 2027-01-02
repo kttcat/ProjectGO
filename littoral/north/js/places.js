@@ -3,8 +3,9 @@
 // last shuttle, and the old control point with the fish ponds behind it.
 import * as THREE from 'three/webgpu';
 import { abs, attribute, cameraPosition, color, cos, exp, float, fract, length, max, mix, normalGeometry, normalWorld, positionGeometry, positionWorld, pow, sin, smoothstep, transformNormalToView, uniform, uv, vec3 } from 'three/tsl';
-import { BUS, DRUM, HORSE, LINE, LOOK, POST, damp, hash, smooth } from './config.js';
+import { BUS, DRUM, HORSE, LINE, LOOK, OUT, POST, damp, hash, smooth } from './config.js';
 import { Mesher, bar, block, roadFrame } from '../../js/geo.js';
+import { canvasTexture } from '../../js/textures.js';
 import { gallop, horseGeometry } from '../../js/horse.js';
 import { U } from '../../js/uniforms.js';
 import { INSIDE, MIRROR } from '../../js/van.js';
@@ -169,7 +170,6 @@ export class Shuttle {
 // --- the control point --------------------------------------------------------
 export const SPOTS = [
   { id: 'form', x: 2.2, z: 20, r: 2.1, look: [3.4, 1.15, 20] },
-  { id: 'wait', x: 0, z: POST.end - 2, r: 3.2, look: [9, 2.2, POST.end + 30] },
 ];
 const BOOTHS = Array.from({ length: POST.lanes + 1 }, (_, i) => (i - POST.lanes / 2) * POST.pitch);
 export const FLOORS = [[-5.3, -60, 5.3, 0.6, 0], [POST.x[0], 0, POST.x[1], POST.water - 0.3, 0], [-3.3, POST.water - 1, 3.3, POST.end, 0]];
@@ -237,4 +237,21 @@ export class Post {
     const L = [[0, 5.9, 12.5, 150], [0, 5.9, 26, 130], [3.1, 2.3, 20, 9], [0, 5.6, 2, 70]];
     slots.forEach(({ l }, i) => { const v = L[i]; if (!v) { l.intensity = 0; return; } this.world(v, l.position); l.color.setRGB(0.82, 1, 0.92); l.intensity = v[3] * k * day; });
   }
+}
+
+// Once the form is stamped there is a door in the road, and night behind it.
+// Whoever walks in has black in front of the lens, and there the next leg
+// takes over (../../trip/trip.js), so the walk is never cut.
+export class Door {
+  static WALLS = [[-OUT.half - 0.42, OUT.door - 0.2, -OUT.half, OUT.door + OUT.deep], [OUT.half, OUT.door - 0.2, OUT.half + 0.42, OUT.door + OUT.deep]];
+  constructor(post) {
+    const g = this.g = new THREE.Group(), m = new Mesher(), lum = new Mesher(), dark = new Mesher(), { half: w, high: h, deep: d } = OUT, C = [0.36, 0.37, 0.35], G = [0.05, 0.2, 0.16];
+    for (const s of [1, -1]) { block(m, s * (w + 0.21), h / 2, 0, 0.42, h, 0.5, C); block(m, s * (w + 0.02), h / 2, -0.27, 0.07, h, 0.06, G); } block(m, 0, h + 0.3, 0, w * 2 + 0.84, 0.6, 0.5, C); block(m, 0, h + 0.28, -0.27, w * 2, 0.36, 0.05, G); block(m, 0, 0.04, -0.3, w * 2 + 0.84, 0.05, 0.5, C);
+    block(lum, 0, h + 0.03, -0.3, w * 1.5, 0.05, 0.07, [1.5, 2, 1.85]); block(dark, 0, h / 2 + 0.03, d / 2, w * 2, h - 0.02, d, [0, 0, 0]);
+    const mat = (o) => Object.assign(new THREE.MeshBasicNodeMaterial(o), { colorNode: attribute('color', 'vec3') }), solid = new THREE.MeshLambertNodeMaterial(); solid.colorNode = attribute('color', 'vec3'); solid.emissiveNode = attribute('color', 'vec3').mul(vec3(0.24, 0.34, 0.3)).mul(smoothstep(0, h, positionGeometry.y).mul(0.85).add(0.15)); // the tube's own light, without another lamp for every material to count
+    g.add(new THREE.Mesh(m.build(), solid), new THREE.Mesh(lum.build(), mat({ fog: false })), new THREE.Mesh(dark.build(), mat({ fog: false, side: THREE.DoubleSide })));
+    const over = new THREE.MeshBasicNodeMaterial({ fog: false, map: canvasTexture(1024, 144, (c) => { c.fillStyle = '#0b2f29'; c.fillRect(0, 0, 1024, 144); c.fillStyle = '#d9dccb'; c.textBaseline = 'middle'; c.font = '700 92px "Noto Sans HK", "Noto Sans TC", sans-serif'; c.fillText('離境', 60, 76); c.font = '500 66px "Noto Sans HK", sans-serif'; c.fillText('Departures', 300, 78); c.fillStyle = '#f2c14a'; c.font = '700 88px sans-serif'; c.fillText('↑', 890, 74); }) }), plate = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, 0.366), over); plate.position.set(0, h + 0.28, -0.3); plate.rotation.y = Math.PI; g.add(plate);
+    g.position.z = OUT.door; g.visible = false; post.add(g);
+  }
+  open(on) { this.g.visible = on; }
 }

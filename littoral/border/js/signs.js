@@ -5,10 +5,10 @@ import { SEA } from './config.js';
 
 const W = 2048, H = 1536, SANS = '"Noto Sans HK", "Noto Sans TC", sans-serif', MONO = '"JetBrains Mono", monospace';
 // name: [x, y, w, h] in pixels, top left.
-const AT = { depart: [0, 0, 1400, 170], closed: [1420, 0, 600, 170], ready: [0, 190, 1400, 150], pass: [1420, 190, 600, 150], flap: [0, 360, 1200, 560], board: [1220, 360, 820, 480], notice: [0, 940, 520, 590], film: [540, 940, 700, 480], gauge: [1260, 860, 130, 660], slip: [1410, 860, 420, 300], exit: [1410, 1180, 600, 150], white: [1950, 1400, 60, 60] };
+const AT = { depart: [0, 0, 1400, 170], closed: [1420, 0, 600, 170], ready: [0, 190, 1400, 150], pass: [1420, 190, 600, 150], flap: [0, 360, 1200, 560], board: [1220, 360, 820, 480], notice: [0, 940, 520, 590], film: [540, 940, 700, 480], gauge: [1260, 860, 130, 660], slip: [1410, 860, 420, 300], exit: [1410, 1180, 600, 150], earth: [1410, 1345, 520, 180], stele: [1850, 860, 190, 310], white: [1950, 1400, 60, 60] };
 export const rect = (id) => { const [x, y, w, h] = AT[id], p = 2, u0 = (x + p) / W, u1 = (x + w - p) / W, v1 = 1 - (y + p) / H, v0 = 1 - (y + h - p) / H; return [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]; };
 export const shape = (id) => AT[id][2] / AT[id][3];
-export const loadFonts = () => Promise.race([Promise.all([document.fonts.load(`700 40px "Noto Sans HK"`, '離境請準備好要留下的東西暫停服務憑證出入禁止觀望'), document.fonts.load('600 30px "JetBrains Mono"', '0123')]), new Promise((ok) => setTimeout(ok, 2500))]).catch(() => 0);
+export const loadFonts = () => Promise.race([Promise.all([document.fonts.load(`700 40px "Noto Sans HK"`, '離境請準備好要留下的東西暫停服務憑證出入禁止觀望福德正神石敢當'), document.fonts.load('600 30px "JetBrains Mono"', '0123')]), new Promise((ok) => setTimeout(ok, 2500))]).catch(() => 0);
 
 export function makeSigns() {
   return canvasTexture(W, H, (g) => {
@@ -40,6 +40,8 @@ export function makeSigns() {
     box('gauge', '#e9e6da', (w, h) => { for (let v = 0; v <= 100; v += 5) { const y = 10 + v / 100 * (h - 20), big = v % 20 === 0; g.fillStyle = '#b1332a'; g.fillRect(0, y - 3, big ? 62 : 34, 6); if (big) text(String(v), w - 10, Math.min(h - 18, Math.max(18, y)), 30, '#22211e', { font: MONO, align: 'right' }); } });
     box('slip', '#efe9d8', (w) => { text('姓名 Name', 34, 56, 36, '#2b2a28'); g.fillStyle = '#2b2a28'; for (const y of [140, 200, 260]) g.fillRect(34, y, w - 68, 3); });
     box('exit', '#123f2c', (w) => text('出口 Exit', w / 2, 78, 76, '#e8f4e4', { align: 'center' }));
+    box('earth', '#6e1f18', (w, h) => { g.strokeStyle = '#d3a548'; g.lineWidth = 8; g.strokeRect(12, 12, w - 24, h - 24); text('福德正神', w / 2 + 6, h / 2 + 4, 96, '#e6bd5e', { align: 'center', gap: 12 }); });
+    box('stele', '#8b867a', (w, h) => { ['石', '敢', '當'].forEach((s, i) => text(s, w / 2, 56 + i * 98, 88, '#8e2a20', { align: 'center' })); wear(w, h, 150, 'rgba(70,66,58,.35)'); });
     box('white', '#fff', () => 0);
   });
 }

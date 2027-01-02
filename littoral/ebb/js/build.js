@@ -93,7 +93,7 @@ export function furnish(city, field) {
 
   // Street lamps. They are on. It is morning.
   const lamp = (x, z, t, h = 6.4, y = ground(x, z)) => { const s = Math.sin(t), c = Math.cos(t), e = [x + s * 1.7, y + h, z + c * 1.7]; bar(m, [x, y - 0.3, z], [x, y + h - 0.5, z], 0.14, rgb(0x93aaa6)); bar(m, [x, y + h - 0.55, z], [e[0], e[1] + 0.06, e[2]], 0.09, rgb(0x93aaa6)); block(m, e[0], e[1] + 0.1, e[2], 0.5, 0.14, 0.5, rgb(0x93aaa6)); block(glow, e[0], e[1], e[2], 0.4, 0.1, 0.4, [1.5, 1.05, 0.62], ''); glows.push([e[0], e[1] - 0.1, e[2], 2.6, 0.5, 0.32, 0.16, 0]); };
-  for (let z = -288; z < 320; z += 32) for (const s of [1, -1]) if (Math.abs(z) > 14) lamp(s * 12.6, z + s * 8, -s * Math.PI / 2);
+  for (let z = -288; z < 320; z += 32) for (const s of [1, -1]) if (Math.abs(z) > 14 && !city.covered?.(s * 12.6, z + s * 8)) lamp(s * 12.6, z + s * 8, -s * Math.PI / 2);
   for (let x = -288; x < 320; x += 36) if (Math.abs(x) > 22) lamp(x, 9.2, Math.PI);
   for (let x = -300; x < 320; x += 50) lamp(x, 329.4, Math.PI, 5);
   for (const z of [-116, -97]) lamp(-6.6, z, Math.PI / 2, 4.4, top);

@@ -6,7 +6,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { E } from './air.js';
 
 export function makePost(renderer, scene, camera, noise, lite) {
-  const pipe = new THREE.RenderPipeline(renderer), view = pass(scene, camera).getTextureNode('output'), glow = bloom(view, 0.3, 0.85, 0.88); glow.setResolutionScale(lite ? 0.25 : 0.5); const halo = glow.getTextureNode();
+  const pipe = new THREE.RenderPipeline(renderer), shot = pass(scene, camera), view = shot.getTextureNode('output'), glow = bloom(view, 0.3, 0.85, 0.88); glow.setResolutionScale(lite ? 0.25 : 0.5); const halo = glow.getTextureNode();
   const lens = Fn(() => {
     const c = screenUV.sub(0.5).toVar(), sq = vec2(c.x.mul(E.aspect), c.y), r2 = dot(sq, sq), edge = E.aspect.mul(E.aspect).add(1).mul(0.25); c.mulAssign(r2.mul(0.1).add(1).div(edge.mul(0.1).add(1)));
     const q = c.add(0.5).toVar(), blur = smoothstep(0.1, 0.62, r2).mul(E.soft).add(E.white.mul(1.4)), a = c.mul(0.0035), rgb = vec3(view.sample(q.add(a)).r, view.sample(q).g, view.sample(q.sub(a)).b).toVar(); // 1 px of colour at the edge
@@ -18,5 +18,5 @@ export function makePost(renderer, scene, camera, noise, lite) {
     const seed = texture(noise, screenCoordinate.div(512).add(fract(vec2(E.time.mul(7.13), E.time.mul(5.71))))).level(0).b; out.addAssign(seed.sub(0.5).mul(0.045));
     out.mulAssign(mix(float(1), smoothstep(1.02, 0.34, length(vec2(c.x.mul(1.1), c.y.mul(1.05)))), 0.26)); return vec4(mix(max(out, 0), vec3(1, 0.975, 0.95), E.white), 1);
   });
-  pipe.outputColorTransform = false; pipe.outputNode = lens(); return { render: () => pipe.render(), glow };
+  pipe.outputColorTransform = false; pipe.outputNode = lens(); return { render: () => pipe.render(), glow, dispose() { shot.dispose(); glow.dispose(); pipe.dispose(); } };
 }

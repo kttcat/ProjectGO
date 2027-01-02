@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import { CALM, POSTS, STREETS, WORN, clamp, damp, hash, lerp } from './config.js';
 
-const $ = (id) => document.getElementById(id), two = (v) => String(Math.floor(v)).padStart(2, '0');
+const two = (v) => String(Math.floor(v)).padStart(2, '0');
 const clock = (s) => `${two(s / 3600 % 24)}:${two(s / 60 % 60)}:${two(s % 60)}`;
 
 // [what was said, what was written]. The English never agrees.
@@ -26,21 +26,27 @@ export const LINES = {
   zero: ['零時。擴音器停了，沒有人來關燈。', 'From zero hour, July 15, 1987.'],
   bike: ['機車停在突堤上，鑰匙還插著。', 'Vehicle unattended.'],
   ship: ['船不靠岸。是海來接你。', 'Vessel will not dock.'],
+  shrine: ['土地公坐在線的這一邊，坐得比線還久。', 'Unregistered occupant. Age not given.'],
+  earth: ['「土地公，借過。」水聲遠了一點。', 'No fee was paid at this counter.'],
+  stele: ['海堤上有一塊石敢當，歪了。', 'Obstruction on the dike. Remove by morning.'],
+  stone: ['扶正了。海就停在它前面。', 'Sea level: normal.'],
 };
 
 export class Subtitles {
-  constructor() { this.zh = $('zh'); this.en = $('en'); this.queue = []; this.left = 0; this.held = null; this.put(null); }
-  put(l) { const [a, b] = l ?? ['', '']; if (this.zh.textContent !== a) this.zh.textContent = a; if (this.en.textContent !== b) this.en.textContent = b; $('film').hidden = !a; this.now = l; }
+  constructor(ui) { this.ui = ui; this.queue = []; this.left = 0; this.held = null; this.put(null); }
+  put(l) { this.ui.say(l); this.now = l; }
   clear() { this.queue = []; this.left = 0; this.held = null; this.put(null); }
   say(line, secs = 3.6, soon = false) { const l = typeof line === 'string' ? LINES[line] : line; if (soon) { this.queue = []; this.left = 0; } this.queue.push([l, secs]); }
   hold(line) { this.held = line; }                                                   // stays until it is taken away
   update(dt) { this.left -= dt; if (this.left > 0) return; const n = this.queue.shift(); if (n) { this.put(n[0]); this.left = n[1]; } else if (this.now !== this.held) this.put(this.held); }
 }
 
+export const seaText = (level) => `SEA ${level < 0 ? '-' : '+'}${Math.abs(level).toFixed(2)} M`;
+
 // What the tape believes the date to be. `i`: the stretch or post last entered.
 export class Tape {
-  constructor() { this.at = {}; for (const id of ['stamp', 'sea', 'battery', 'level']) this.at[id] = $(id); this.restart(); }
-  restart() { this.t = 0; this.passed = 0; this.far = 0; }
+  constructor(ui) { this.ui = ui; this.restart(); }
+  restart(t = 0) { this.t = t; this.passed = 0; this.far = 0; }
   text(z) {
     if (!this.passed) return `1997/07/01 ${clock(4 * 3600 + this.t % 60)}`;
     if (this.passed === 1) return `${STREETS[0].tape} ${clock(STREETS[0].from + this.t)}`;
@@ -48,10 +54,9 @@ export class Tape {
     return '----/--/-- --:--:--';
   }
   pass() { this.passed++; this.t = 0; }
-  update(dt, z, level, odd) {
-    this.t += dt; const put = (e, v) => { if (e.textContent !== v) e.textContent = v; };
-    put(this.at.stamp, this.text(z)); put(this.at.sea, odd ? 'SEA ??.?? M' : `SEA ${level < 0 ? '-' : '+'}${Math.abs(level).toFixed(2)} M`);
-    const b = Math.round(lerp(38, 3, clamp((z - 96) / 236))); if (this.b !== b) { this.b = b; this.at.battery.textContent = `${b}%`; this.at.level.style.width = `${b}%`; }
+  update(dt, z, level, san, odd) {
+    this.t += dt; const { ui } = this, b = Math.round(lerp(38, 3, clamp((z - 96) / 236)));
+    ui.text('stamp', this.text(z)); ui.text('mind', odd ? 'SAN ???' : `SAN ${String(Math.round(san)).padStart(3, '0')}`); ui.text('sea', odd ? 'SEA ??.?? M' : seaText(level)); ui.text('battery', `${b}%`); ui.style('level', 'width', `${b}%`);
   }
 }
 

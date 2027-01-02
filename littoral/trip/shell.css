@@ -1,0 +1,41 @@
+/* What the trip adds to ../style.css: one subtitle style all the way, a tape
+   that goes on when you get out of the van, and daylight for the ruins. */
+.names { gap: 16px !important; } .names b { font-weight: 600; } .names span { white-space: nowrap; }
+#hour { font-family: var(--mono); font-weight: 600; transition: color 1.2s; } #hour.on { color: #ffb871; }
+[data-chapter="border"][data-phase="camp"] #tape { opacity: 1 !important; } #tape p[hidden] { display: none; }
+#veil, #blink { position: fixed; inset: 0; opacity: 0; pointer-events: none; background: #020203; } [data-shade="white"] #veil { background: #fff6ee; }
+[data-veiled="yes"] :is(#act, #pads, #hud, #tape, #camp) { opacity: 0 !important; transition: opacity .5s; } [data-veiled="yes"] #pads { visibility: hidden; }
+
+#film { position: fixed; left: 50%; bottom: max(9vh, 64px); transform: translateX(-50%); width: min(94vw, 62em); text-align: center; pointer-events: none; font-weight: 700; color: #fff; }
+#film p { -webkit-text-stroke: .2em #000; paint-order: stroke fill; stroke-linejoin: round; text-wrap: balance; }
+#zh { font-size: clamp(21px, 2.9vw, 32px); line-height: 1.35; letter-spacing: .04em; } #en { font-size: clamp(15px, 1.9vw, 21px); line-height: 1.35; margin-top: 2px; }
+#film[hidden], :is([data-phase="loading"], [data-phase="failed"], [data-phase="ready"], [data-phase="paused"], [data-phase="done"]):not([data-veiled="yes"]) #film { display: none; }
+body #act:not([hidden]) { bottom: max(25vh, 168px); } body:is([data-phase="ride"], [data-phase="foot"]) #act:not([hidden]) { display: inline-flex; align-items: center; }
+
+.from { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; color: var(--dim); } .from button { min-height: 40px; padding: 10px 14px; font-size: 14px; }
+.sheet > p { max-width: 34em; } #state { max-width: 30em; }
+.night { display: flex; flex-wrap: wrap; gap: 18px 34px; align-items: flex-start; } #final { width: min(300px, 72vw); aspect-ratio: 1.6; border-radius: 3px; } .night table + table { margin-top: 12px; }
+#end table { border-collapse: collapse; font-size: 15px; line-height: 1.4; } #end th, #end td { text-align: left; padding: 6px 24px 6px 0; border-bottom: 1px solid var(--rule); font-weight: 400; } #end th { color: var(--dim); }
+.source { font-size: 14px; max-width: 40em; } .source summary { cursor: pointer; min-height: 32px; } .source p { margin-top: 6px; } .source a { color: inherit; text-underline-offset: 3px; }
+body { --rule: rgba(243, 238, 232, .22); }
+
+/* Morning. The colours of ../ebb/ebb.css, for the same place. */
+body[data-chapter="ebb"] { --ink: #3d3352; --dim: #6b6080; --paper: #fff6ee; --coral: #d94f45; --rule: rgba(61, 51, 82, .2); background: #f3d9d3; }
+[data-chapter="ebb"] :is(.sheet, #end) { background: linear-gradient(90deg, rgba(255, 244, 235, .95), rgba(255, 244, 235, .86) 42%, rgba(255, 244, 235, 0) 78%); } [data-chapter="ebb"][data-phase="done"] #view { opacity: 1; } [data-chapter="ebb"][data-phase="done"] #end { transition-delay: 0s; }
+[data-chapter="ebb"] button { background: rgba(255, 246, 238, .78); border: 1.5px solid rgba(61, 51, 82, .34); border-radius: 10px; } [data-chapter="ebb"] button:hover { background: #fff; }
+[data-chapter="ebb"] :is(#resume, #again, #go) { background: var(--coral); border-color: var(--coral); color: #fff; } [data-chapter="ebb"] :is(#resume, #again, #go):hover { background: #c4433a; } [data-chapter="ebb"] :focus-visible { outline: 3px solid var(--ink); }
+[data-chapter="ebb"] #film { bottom: max(15.5vh, 108px); } body[data-chapter="ebb"] #act:not([hidden]) { bottom: max(5.5vh, 34px); } [data-chapter="ebb"] #act { background: var(--paper); font-weight: 700; } [data-chapter="ebb"] #act.no { color: var(--dim); font-weight: 500; } [data-chapter="ebb"] #endLines { display: grid; gap: 2px; font-size: 17px; } [data-chapter="ebb"] #endSan { color: var(--dim); }
+#hud { position: fixed; left: max(24px, env(safe-area-inset-left)); top: max(20px, env(safe-area-inset-top)); display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; pointer-events: none; opacity: 0; transition: opacity .6s; line-height: 1.2; } :is([data-phase="ride"], [data-phase="foot"]) #hud { opacity: 1; }
+#rack { display: flex; gap: 8px; } #rack span { min-width: 84px; padding: 9px 14px; border-radius: 8px; border: 1.5px dashed rgba(61, 51, 82, .5); background: rgba(255, 246, 238, .5); color: var(--dim); font-size: 14px; text-align: center; } #rack .full { border-style: solid; border-color: var(--coral); background: var(--paper); color: var(--ink); font-weight: 700; }
+#pair, #tide { padding: 10px 14px; border-radius: 8px; background: rgba(61, 51, 82, .84); color: var(--paper); font: 600 14px/1.2 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; } #pair { display: flex; gap: 14px; } #tide[hidden] { display: none; }
+
+@media (pointer: coarse) {
+  :is([data-phase="ride"], [data-phase="foot"]) #pads { display: block; } [data-phase="foot"] #pads > div:not(.top) { display: none; } [data-chapter="border"] #cam2, [data-phase="camp"] #cam2 { display: none; }
+  #film { bottom: max(13vh, 96px); } :is([data-phase="drive"], [data-phase="ride"]) #film { bottom: max(24vh, 196px); } body #act:not([hidden]) { bottom: max(28vh, 200px); } body[data-chapter="ebb"][data-phase="ride"] #act:not([hidden]) { bottom: max(19vh, 160px); } [data-chapter="ebb"][data-phase="ride"] #film { bottom: max(30vh, 236px); }
+  [data-chapter="ebb"] #pads button { background: rgba(255, 246, 238, .62); color: var(--ink); } .names { flex-wrap: wrap; max-width: 46vw; } #speed { top: 104px; }
+}
+@media (max-width: 480px) { [data-chapter="north"] .names { flex-direction: column; align-items: flex-start !important; gap: 7px !important; } #speed { top: 122px; } #hud { max-width: 62vw; } #rack span { min-width: 68px; padding-inline: 10px; } }
+@media (max-aspect-ratio: 1) { [data-chapter="ebb"] :is(.sheet, #end) { background: linear-gradient(0deg, rgba(255, 244, 235, .96), rgba(255, 244, 235, .9) 60%, rgba(255, 244, 235, .6)); } }
+[data-chapter="ebb"] .sheet > nav { max-width: 36em; } [data-chapter="ebb"] .tagline { color: #b03a32; }
+/* Upright phone on the bike: the words go under the rider, the button to the right of him. */
+@media (pointer: coarse) and (max-aspect-ratio: 1) { [data-chapter="ebb"][data-phase="ride"] #film { bottom: 148px; } body[data-chapter="ebb"][data-phase="ride"] #act:not([hidden]) { left: auto; right: 18px; bottom: 262px; transform: none; } }
