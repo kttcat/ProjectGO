@@ -15,12 +15,13 @@
 // camera-following fix below, so rollback is the old sky minus
 // its far-plane semicircle).
 import * as THREE from 'three';
+import { PBR, SKY_STOPS } from './77-pbr-look.js';
 
 const STOPS = ['-0.08', '0.02', '0.18', '0.45', '1.0']; // GLSL floats, not ints
 // Palettes anchored to existing roles so the dome never fights the
 // fog: day horizon = PALETTE sky/fog cream, dusk = golden sky/fog
 // roles, night = 48-night zenith/horizon + night fog role.
-const PALETTES = {
+const PALETTES = PBR ? SKY_STOPS : {
   day: [0xfdf3e3, 0xeaf3f2, 0xbfe0ee, 0x8fc3e4, 0x6aa8d8],
   dusk: [0xf7c489, 0xffd9a3, 0xf2b183, 0xc98a9a, 0x6d7fb0],
   night: [0x1b3049, 0x2a4a66, 0x1d3550, 0x14263f, 0x0d1d33],

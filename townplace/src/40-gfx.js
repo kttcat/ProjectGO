@@ -11,6 +11,7 @@ import { stepEcon, contentBuildings, facilities, MAX_HOUSES, hasBridge } from '.
 import { SAVE_KEY, SHRINE_SAVE_KEY, storageGet, healthGet, healthSet } from './55-save.js';
 import { setupProof } from './42-proof.js';
 import { buildBuildings, weldPosColor } from './41-buildings.js';
+import { mergeGeos as mergeParts, foamRing } from './51-geo.js';
 import { createDoves } from './43-doves.js';
 import { createWfcDecor } from './44-wfc.js';
 import { createReefCloud } from './46-reef-cloud.js';
@@ -30,6 +31,7 @@ import { stepWorld } from './30-ai.js';
 import { defaultSave, resolveDoll } from './35-doll.js';
 import { applyPost, createDynamicResolution } from './45-post.js';
 import { sharedMaterial } from './80-shared-materials.js';
+import { PBR, SUN_SHADOW, GLOW, LIGHT, GRADE_GLSL, pbrMaterial, patchFlatNormal, patchLeaves, waterSurface, createSkyLight, hdrType, setupSunShadow, markShadows } from './77-pbr-look.js';
 import { hudParts, setupConsole, createFeedback } from './60-ui.js';
 import { setupHotkeys } from './50-input.js';
 import { setupEventBanner } from './65-event-banner.js';
@@ -260,6 +262,7 @@ export function start(seedInput, regionId = 'main') {
   function applyPlanetBend(material) {
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uPlanetBend = planetUniform;
+      if (material.isMeshStandardMaterial) { patchFlatNormal(shader); patchLeaves(shader); }
       shader.vertexShader = 'uniform float uPlanetBend;\n' + shader.vertexShader.replace(
         '#include <project_vertex>',
         `vec4 mvPosition = vec4( transformed, 1.0 );
@@ -283,6 +286,7 @@ export function start(seedInput, regionId = 'main') {
     return material;
   }
   const paper = (color) => {
+    if (PBR) return applyPlanetBend(pbrMaterial(THREE, color)); // 77-pbr-look; ?pbr=0 = toon below
     const m = new THREE.MeshToonMaterial({ color, gradientMap: toonMap });
     // MeshToonMaterial has no flatShading constructor property in
     // r160 (setValues warns and drops it, shading stayed smooth);
@@ -327,11 +331,13 @@ export function start(seedInput, regionId = 'main') {
   // colours are driven by applySeason(p), never edited per-mesh.
   const seasonVegMats = [];
   scene.fog = new THREE.Fog(PALETTE.fog, 45, 180);
-  const hemi = new THREE.HemisphereLight(0xfff4dc, 0x6f859c, 1.05);
+  const hemi = new THREE.HemisphereLight(0xfff4dc, 0x6f859c, 1.05 * LIGHT.hemi);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffe8c0, 1.4);
+  const sun = new THREE.DirectionalLight(0xffe8c0, 1.4 * LIGHT.sun);
   sun.position.set(12, 20, 8);
   scene.add(sun);
+  const skyLight = PBR ? createSkyLight(THREE, renderer, scene) : null;
+  const sunShadow = SUN_SHADOW ? setupSunShadow(THREE, renderer, sun, BIG_ISLAND ? 27 : 19, { small: Math.min(innerWidth, innerHeight) < 600 }) : null;
 
   // heightAt single source (baker/heightAt teaching, shrine-island
   // ticket): ONE function owns the island surface height. Terrain
@@ -454,13 +460,36 @@ export function start(seedInput, regionId = 'main') {
   // band starts at r=topR-3.6=14.6, beyond the gameplay square
   // (|x|,|z| <= 11), so plots never move. Max ~4.3. ?norange=1.
   const noRange = urlParams.get('norange') === '1';
+  // The river leaves through a gap in the range. Its two ends run on in a
+  // straight line to the waterline; the old 4.2 m was measured on the small
+  // island, so on the big one the river stopped dead in the grass.
+  const RIVER_ENDS = (() => {
+    const r = island.river;
+    if (!BIG_ISLAND || !Array.isArray(r) || r.length < 2) return [];
+    return [[r[0], r[1]], [r[r.length - 1], r[r.length - 2]]].map(([a, b]) => {
+      const l = Math.hypot(a.x - b.x, a.z - b.z), dx = (a.x - b.x) / l, dz = (a.z - b.z) / l;
+      const along = a.x * dx + a.z * dz, out = TERRAIN.baseR + 1.1;
+      return { x: a.x, z: a.z, dx, dz, run: -along + Math.sqrt(along * along - a.x * a.x - a.z * a.z + out * out) };
+    });
+  })();
+  function riverMouth(x, z) {
+    let open = 1;
+    for (const e of RIVER_ENDS) {
+      const s = (x - e.x) * e.dx + (z - e.z) * e.dz;
+      if (s < -3) continue;
+      open = Math.min(open, smooth01((Math.abs((x - e.x) * e.dz - (z - e.z) * e.dx) - 1.1) / 2.6));
+    }
+    return open;
+  }
   function rangeH(x, z) {
     if (!BIG_ISLAND || noRange) return 0;
     const r = Math.hypot(x, z), th = Math.atan2(z, x);
     const band = smooth01((r - (TERRAIN.topR - 3.6)) / 2.0)
       * (1 - smooth01((r - (TERRAIN.topR - 0.2)) / 1.4));
     if (band <= 0) return 0;
-    const flank = Math.pow(Math.abs(Math.cos(th)), 1.6);
+    const gap = riverMouth(x, z);
+    if (gap <= 0) return 0;
+    const flank = Math.pow(Math.abs(Math.cos(th)), 1.6) * gap;
     const jag = 0.72 + 0.28 * Math.sin(th * 9 + 1.3) * Math.sin(th * 23 + 4.0);
     return 4.8 * band * flank * jag;
   }
@@ -500,6 +529,7 @@ export function start(seedInput, regionId = 'main') {
     return g > y ? g : y;
   }
   const groundY = (x, z, lift = 0) => heightAt(x, z) + lift;
+  const water = (mat, opts) => waterSurface(THREE, mat, { time: seaTime, ...opts }); // lake, streams, pools
   // Microclimate field (49-habitat): generation-time bake for ground
   // tint below + habitat scatter. Always built (scatter needs c.h
   // even under ?noclimate=1); tint/scatter zoning gate on the flag.
@@ -534,7 +564,9 @@ export function start(seedInput, regionId = 'main') {
     for (let i = 0; i < sp.count; i++) {
       const x = sp.getX(i), z = sp.getZ(i);
       const y = heightAt(x, z);
-      sp.setY(i, y - 0.02);
+      // Under the top disc the skirt steps down a little further: both follow
+      // heightAt with different triangles and used to poke through each other.
+      sp.setY(i, y - 0.02 - 0.22 * smooth01((TERRAIN.topR - 0.1 - Math.hypot(x, z)) / 0.3));
       let c;
       if (y > 0.5) {
         c = gCol.clone().lerp(dryCol, smooth01((y - 0.5) / 1.0))
@@ -732,7 +764,7 @@ export function start(seedInput, regionId = 'main') {
   // #2bb8b0 lives in the inland lake instead, 49-habitat; the sea
   // keeps this Beer banding unmodified.)
   const seaMat = paper(PALETTE.sea);
-  if (urlParams.get('nobeer') !== '1') {
+  if (!PBR && urlParams.get('nobeer') !== '1') { // PBR water has its own depth colour
     const prevBeer = seaMat.onBeforeCompile;
     seaMat.onBeforeCompile = (shader) => {
       prevBeer(shader);
@@ -783,10 +815,12 @@ export function start(seedInput, regionId = 'main') {
       shader.fragmentShader = 'varying float vCrest;\n' + shader.fragmentShader.replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.99, 1.0), smoothstep(0.55, 1.0, vCrest) * 0.35);`);
+         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.99, 1.0), smoothstep(0.55, 1.0, vCrest) * ${PBR ? '0.06' : '0.35'});`); // one triangle is 2 m wide out here: a strong tint shows as a grey shard
     };
     seaMat.customProgramCacheKey = () => 'planet-bend-beer-gerstner';
   }
+  waterSurface(THREE, seaMat, { time: seaTime, scale: 1.25, lean: 0.34, rough: 0.2, key: 'sea',
+    sea: { from: TERRAIN.baseR - 0.5, over: 15, tint: PALETTE.sea } });
   const sea = new THREE.Mesh(
     gerstnerOn ? new THREE.RingGeometry(0.01, 60, 96, 30) /* coast-opt 128x36->96x30 */
                : new THREE.RingGeometry(0.01, 60, 48, 20),
@@ -794,36 +828,40 @@ export function start(seedInput, regionId = 'main') {
   );
   sea.rotation.x = -Math.PI / 2;
   sea.position.y = TERRAIN.seaY;
+  sea.userData.flat = true; // water takes shadows, throws none
   scene.add(sea);
   // Gentle shore ripples: two thin flat rings so the near sea reads as
   // water, not empty background. Far water stays calm (遠水無波).
   const ripple1 = new THREE.Mesh(new THREE.RingGeometry(TERRAIN.baseR + 1.8, TERRAIN.baseR + 2.8, 48), paper(PALETTE.ripple));
   ripple1.rotation.x = -Math.PI / 2;
   ripple1.position.y = TERRAIN.seaY + 0.05;
-  scene.add(ripple1);
+  if (!PBR) scene.add(ripple1); // the brush marks do this now
   const ripple2 = new THREE.Mesh(new THREE.RingGeometry(TERRAIN.baseR + 5.5, TERRAIN.baseR + 6.3, 48), paper(0x9fd2e8));
   ripple2.rotation.x = -Math.PI / 2;
   ripple2.position.y = TERRAIN.seaY + 0.05;
-  scene.add(ripple2);
+  if (!PBR) scene.add(ripple2);
+  const causticsDay = { value: 1 }; // sunlight through water: it goes out with the sun
   // Sine-interference caustics on the shallow ring (2026-12-18):
   // subtle light web, planet bend replicated, one shared time
   // uniform. Voronoi variant rejected (read as ice). ?nocaustics=1.
   if (new URLSearchParams(location.search).get('nocaustics') !== '1') {
     const causticsMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false,
-      uniforms: { uTime: seaTime, uPlanetBend: planetUniform },
+      uniforms: { uTime: seaTime, uPlanetBend: planetUniform, uDay: causticsDay },
       vertexShader: `
         uniform float uPlanetBend;
         varying vec3 vW;
         void main() {
           vec4 wp = modelMatrix * vec4(position, 1.0);
           float d2 = dot(wp.xz, wp.xz);
+          // Ride at crest height, or every wave cuts a dark hole in the web.
+          wp.y += ${(gerstnerOn ? 0.142 * waveAmp : 0).toFixed(3)} * smoothstep(${(TERRAIN.baseR + 0.8).toFixed(2)}, ${(TERRAIN.baseR + 6).toFixed(2)}, sqrt(d2));
           wp.y -= uPlanetBend * 9.0 * (1.0 - exp(-d2 / 512.0));
           vW = wp.xyz;
           gl_Position = projectionMatrix * viewMatrix * wp;
         }`,
       fragmentShader: `
-        uniform float uTime;
+        uniform float uTime, uDay;
         varying vec3 vW;
         float web(vec2 p, float t) {
           float n = sin(p.x * 3.1 + t * 0.9) * sin(p.y * 2.7 - t * 0.7)
@@ -837,7 +875,7 @@ export function start(seedInput, regionId = 'main') {
           vec2 p = vW.xz * 0.55;
           vec2 warp = vec2(sin(p.y * 1.8 + uTime * 0.5), cos(p.x * 1.6 - uTime * 0.4)) * 0.35;
           float c = web(p + warp, uTime) * 0.75 + web(p * 1.9 - warp, uTime * 1.3) * 0.45;
-          gl_FragColor = vec4(vec3(1.0, 0.97, 0.88), clamp(c, 0.0, 1.0) * fade * 0.45);
+          gl_FragColor = vec4(vec3(1.0, 0.97, 0.88), clamp(c, 0.0, 1.0) * fade * 0.45 * uDay);
         }`,
     });
     const caustics = new THREE.Mesh(new THREE.RingGeometry(TERRAIN.baseR + 0.1, TERRAIN.baseR + 9, 64, 10) /* coast-opt */, causticsMat);
@@ -917,7 +955,7 @@ export function start(seedInput, regionId = 'main') {
         dummy.scale.set(1.45 + crand() * 0.7, hgt / layers + 0.04, 1.15 - f * 0.35); // varied segment width
         dummy.updateMatrix();
         cliff.setMatrixAt(ci, dummy.matrix);
-        col.setHSL(0.75, 0.1, 0.34 + f * 0.1 + crand() * 0.04); // lifted one step from near-black
+        col.setHSL(0.75, 0.1, (PBR ? 0.26 : 0.34) + f * 0.1 + crand() * 0.04); // lifted one step from near-black; the sky light lifts it again
         cliff.setColorAt(ci, col);
         ci++;
       }
@@ -1058,7 +1096,7 @@ export function start(seedInput, regionId = 'main') {
     const capGeo = new THREE.CylinderGeometry(0.72, 0.8, 0.3, 6);
     const capMesh = new THREE.InstancedMesh(capGeo, paper(0x7fae5f), STACKS.length);
     capMesh.name = 'sea-stack-caps';
-    const foamPos = [], foamCol = [];
+    const foamRings = [];
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
     STACKS.forEach(([x, z, h, r], i) => {
       stackTops.push({ x, y: TERRAIN.seaY + h + 0.2, z }); // cap top
@@ -1075,20 +1113,12 @@ export function start(seedInput, regionId = 'main') {
         new THREE.Vector3(x + top.x, TERRAIN.seaY + h - totalH / 2 + top.y, z + top.z),
         q, new THREE.Vector3(r, 1, r));
       capMesh.setMatrixAt(i, m4);
-      const ring = new THREE.RingGeometry(r * 0.92, r * 1.3, 28);
-      ring.rotateX(-Math.PI / 2);
-      ring.translate(x, TERRAIN.seaY + 0.04, z);
-      const rp = ring.index ? ring.toNonIndexed() : ring;
-      const rpp = rp.attributes.position;
-      for (let k = 0; k < rpp.count; k++) {
-        foamPos.push(rpp.getX(k), rpp.getY(k), rpp.getZ(k));
-        foamCol.push(1, 1, 1);
-      }
+      foamRings.push(foamRing(x, TERRAIN.seaY + 0.04, z, r * 0.9, r * 1.42));
     });
     const foamMesh = new THREE.Mesh(
-      weldPosColor(foamPos, foamCol),
+      mergeParts(foamRings),
       applyPlanetBend(new THREE.MeshBasicMaterial({
-        color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false,
+        color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false,
       })));
     foamMesh.name = 'sea-stack-foam';
     seaStacks = new THREE.Group();
@@ -1165,8 +1195,8 @@ export function start(seedInput, regionId = 'main') {
       const GAP = 0.66; // half-angle of the north bay opening (rad)
       const layers = [
         // radius, step, baseH, varH, coneR, colors
-        { r: 58, step: 0.235, h: 10.5, vh: 4.5, cr: 14, cols: [0x7fa38f, 0x8cae97, 0x74957f] },
-        { r: 88, step: 0.30, h: 18, vh: 7, cr: 23, cols: [0xb9cdd2, 0xc7d6da, 0xaec4cc] },
+        { r: 58, step: 0.235, h: 10.5, vh: 4.5, cr: 14, cols: PBR ? [0xa9b6cc, 0xb6bdd2, 0x9dafc6] : [0x7fa38f, 0x8cae97, 0x74957f] }, // PBR: 潮間's blue-mauve distance
+        { r: 88, step: 0.30, h: 18, vh: 7, cr: 23, cols: PBR ? [0xd3cfe0, 0xdcd6e4, 0xc8c8dc] : [0xb9cdd2, 0xc7d6da, 0xaec4cc] },
       ];
       for (const [li, L] of layers.entries()) {
         let i = 0;
@@ -1977,7 +2007,7 @@ export function start(seedInput, regionId = 'main') {
   let habitat = null;
   if (!isIsland) {
     habitat = createHabitat({
-      paper, heightAt, terrain: TERRAIN, climate: climateField,
+      paper, water, riverMouth, heightAt, terrain: TERRAIN, climate: climateField,
       seed: effectiveSeed, stackTops, island, flags: habitatFlags,
     });
     scene.add(habitat.group);
@@ -1992,7 +2022,7 @@ export function start(seedInput, regionId = 'main') {
   if (BIG_ISLAND) {
     const big6 = {};
     if (landFlags.hydro) {
-      hydro = createHydro({ paper, heightAt, seedMgr, seaY: TERRAIN.seaY,
+      hydro = createHydro({ paper, water, riverMouth, heightAt, seedMgr, seaY: TERRAIN.seaY,
         tidePin: urlParams.has('tide') ? Math.min(1, Math.max(-1, parseFloat(urlParams.get('tide')) || 0)) : null,
         floodOn: urlParams.get('flood') === '1' });
       scene.add(hydro.group); big6.hydro = hydro.stats;
@@ -2001,7 +2031,7 @@ export function start(seedInput, regionId = 'main') {
       mangroveSet = createMangrove({ paper, heightAt, seedMgr, seaY: TERRAIN.seaY });
       scene.add(mangroveSet.group); big6.mangrove = mangroveSet.stats;
     }
-    const landforms = createLandforms({ paper, heightAt, seedMgr, flags: landFlags, seaY: TERRAIN.seaY });
+    const landforms = createLandforms({ paper, water, heightAt, seedMgr, flags: landFlags, seaY: TERRAIN.seaY });
     scene.add(landforms.group); big6.landforms = landforms.stats;
     if (landFlags.mist || landFlags.valley || landFlags.leading) {
       valleySet = createValley({ paper, heightAt, seedMgr, seaY: TERRAIN.seaY, flags: landFlags,
@@ -2105,18 +2135,22 @@ export function start(seedInput, regionId = 'main') {
         }
       }
     }
-    hemi.intensity = 1.05 - 0.45 * n + 0.08 * g * (1 - n);
+    hemi.intensity = (1.05 - 0.45 * n + 0.08 * g * (1 - n)) * LIGHT.hemi;
     hemi.color.copy(LIGHT_DAY.hemiSky).lerp(LIGHT_GOLDEN.hemiSky, g).lerp(LIGHT_NIGHT.hemiSky, n);
     hemi.groundColor.copy(LIGHT_DAY.hemiGround).lerp(LIGHT_GOLDEN.hemiGround, g).lerp(LIGHT_NIGHT.hemiGround, n);
     sun.color.copy(LIGHT_DAY.sun).lerp(LIGHT_GOLDEN.sun, g).lerp(LIGHT_NIGHT.sun, n);
     // Low sun toward the bay (-z): longer shading falloff at golden.
     sun.position.set(12 - 24 * g, 20 - 11 * g, 8 - 2 * g);
+    if (PBR) sun.position.multiplyScalar(1.9); // direction unchanged; the shadow camera needs to stand outside the island
     const weatherSun = econ.weather === 1 ? 1.0 : econ.weather === 2 ? 1.2 : 1.4;
-    sun.intensity = weatherSun * (1 - 0.45 * n) * (1 + 0.22 * g * (1 - n));
+    sun.intensity = weatherSun * (1 - 0.45 * n) * (1 + 0.22 * g * (1 - n)) * LIGHT.sun * (1 - LIGHT.moon * n);
     if (night) night.setFactor(n, econ.houses ?? 1, g);
     if (sky) sky.setPhase(n, g);
+    if (skyLight) skyLight.set(Math.min(2, Math.max(0, g * (1 - n) + 2 * n)), sun.position);
     if (bridgeTraffic) bridgeTraffic.setNight(n);
     if (diamond) diamond.setNight(n);
+    if (wind) wind.setLight(n, g);
+    if (PBR) causticsDay.value = 1 - 0.82 * n;
   }
   // Season transition (assembly-timeline shape, teaching #11 applied
   // to colour): ONE 0..1 progress drives every channel; each channel
@@ -2248,6 +2282,7 @@ export function start(seedInput, regionId = 'main') {
     seasonFrom = snapshotSeason();
     applySeason(1);
   }
+  if (PBR) applyNight(0, 0); // a day start never crossed a night value, so nothing had baked the sky light
   if (window.__townplace) {
     window.__townplace.season = {
       get progress() { return seasonProgress; },
@@ -2298,8 +2333,8 @@ export function start(seedInput, regionId = 'main') {
     }
   } else {
     const pts = island.river.map((q) => ({ x: q.x, z: q.z }));
-    const ext = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z, l = Math.hypot(dx, dz); return { x: a.x + dx / l * 4.2, z: a.z + dz / l * 4.2 }; };
-    const path = [ext(pts[0], pts[1]), ...pts, ext(pts[pts.length - 1], pts[pts.length - 2])];
+    const ext = (a, b, run = 4.2) => { const dx = a.x - b.x, dz = a.z - b.z, l = Math.hypot(dx, dz); return { x: a.x + dx / l * run, z: a.z + dz / l * run }; };
+    const path = [ext(pts[0], pts[1], RIVER_ENDS[0]?.run), ...pts, ext(pts[pts.length - 1], pts[pts.length - 2], RIVER_ENDS[1]?.run)];
     const cum = [0];
     for (let i = 1; i < path.length; i++) cum.push(cum[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z));
     const total = cum[cum.length - 1];
@@ -2319,7 +2354,14 @@ export function start(seedInput, regionId = 'main') {
         const q = at(total * k / steps);
         offs.forEach((o, j) => {
           const x = q.x - q.tz * o, z = q.z + q.tx * o;
-          pos.push(x, groundY(x, z, lift), z); col.push(c[j].r, c[j].g, c[j].b);
+          // Down the beach the ground is made of bigger triangles than the
+          // river and came through it in slivers: ride a little higher there.
+          // Out at sea the bank goes under and only the water runs on.
+          const gy = heightAt(x, z), sunk = code === 'sand' && gy < TERRAIN.seaY + 0.01;
+          const slope = BIG_ISLAND ? 0.09 * smooth01((Math.hypot(x, z) - TERRAIN.topR) / 0.8) : 0;
+          const bed = code === 'sand' && o === 0 ? 0.1 : 0; // the bank spans the river: in a dip its flat middle showed through
+          pos.push(x, sunk ? TERRAIN.seaY - 0.12 : Math.max(gy + lift + slope - bed, TERRAIN.seaY + 0.03 - bed), z);
+          col.push(c[j].r, c[j].g, c[j].b);
         });
         if (k < steps) for (let j = 0; j + 1 < offs.length; j++) {
           const a0 = k * offs.length + j, b0 = a0 + offs.length;
@@ -2333,8 +2375,10 @@ export function start(seedInput, regionId = 'main') {
       const m = sharedMaterial(paper(0xffffff), code); m.vertexColors = true; m.side = THREE.DoubleSide;
       return new THREE.Mesh(g, m);
     };
-    scene.add(ribbon(0.85, LIFT.river - 0.012, [0xd6bd92, 0xd6bd92], 'sand')); // wet bank
-    scene.add(ribbon(0.55, LIFT.river + 0.008, [0x6fb9dd, 0x9fd8f2, 0x6fb9dd])); // water
+    scene.add(ribbon(0.85, LIFT.river - 0.012, [0xd6bd92, 0xd6bd92, 0xd6bd92], 'sand')); // wet bank
+    const riverWater = ribbon(0.55, LIFT.river + 0.008, PBR ? [0x5fb3ae, 0x3f93a0, 0x5fb3ae] : [0x6fb9dd, 0x9fd8f2, 0x6fb9dd]); // water
+    waterSurface(THREE, riverWater.material, { time: seaTime, scale: 0.34, lean: 0.3, rough: 0.16, key: 'river' });
+    scene.add(riverWater);
     const DASHES = 16;
     const flow = new THREE.InstancedMesh(new THREE.BoxGeometry(0.55, 0.02, 0.09), paper(0xffffff), DASHES);
     flow.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -2437,7 +2481,7 @@ export function start(seedInput, regionId = 'main') {
       shadowDummy.updateMatrix();
       shadowMesh.setMatrixAt(i, shadowDummy.matrix);
     });
-    if (dirty) shadowMesh.instanceMatrix.needsUpdate = true;
+    if (dirty) { shadowMesh.instanceMatrix.needsUpdate = true; if (sunShadow) sunShadow.touch(); }
   }
   if (!noShadow) {
     const discGeo = new THREE.CircleGeometry(1, 16);
@@ -2650,7 +2694,10 @@ export function start(seedInput, regionId = 'main') {
     }
   }
   function frameBody(now) {
-    let dt = Math.min((now - last) / 1000, 0.1);
+    // Never negative: after a slow start the first frame's timestamp can lie
+    // before `last`. exp(+) then threw every tree to fall = -5.9, which blew
+    // their shadow discs up to seven times the size until they eased back.
+    let dt = Math.max(0, Math.min((now - last) / 1000, 0.1));
     last = now;
     if (!paused) {
       if (!econ.outcome) stepWorld(island, econ, villagers, dt * speed);
@@ -2723,7 +2770,7 @@ export function start(seedInput, regionId = 'main') {
     if (Math.abs(nTarget - nightFactor) > 0.0005 || Math.abs(gTarget - goldenFactor) > 0.0005 || !dayColors) applyNight(nTarget, gTarget);
     else { // weather can change under a steady night factor
       const weatherSun = econ.weather === 1 ? 1.0 : econ.weather === 2 ? 1.2 : 1.4;
-      sun.intensity = weatherSun * (1 - 0.45 * nightFactor) * (1 + 0.22 * goldenFactor * (1 - nightFactor));
+      sun.intensity = weatherSun * (1 - 0.45 * nightFactor) * (1 + 0.22 * goldenFactor * (1 - nightFactor)) * LIGHT.sun * (1 - LIGHT.moon * nightFactor);
     }
     houseMeshes.forEach((hm, i) => { hm.visible = !isIsland && i < (econ.houses ?? 1); });
     bridgeMesh.visible = hasBridge(econ);
@@ -2875,6 +2922,7 @@ export function start(seedInput, regionId = 'main') {
     processGeoJobs();
     if (!proof) dynRes.frame(now);
     noteFrame(now);
+    if (sunShadow) sunShadow.frame();
     renderFrame();
     markMilestone('firstFrame');
     proofFrame(now);
@@ -2897,13 +2945,19 @@ export function start(seedInput, regionId = 'main') {
   // ?nodof=1 renders straight to canvas as before.
   const noDof = new URLSearchParams(location.search).get('nodof') === '1';
   let dof = null;
-  if (!noDof) {
+  if (!noDof || PBR) { // PBR always needs the last pass (tone curve); ?nodof=1 then only drops the blur
+    const hdr = hdrType(THREE, renderer);
     const dbSize = renderer.getDrawingBufferSize(new THREE.Vector2());
-    const colorRT = new THREE.WebGLRenderTarget(dbSize.x, dbSize.y, { samples: dynRes.stats.dofEco ? 2 : 4 });
+    const colorRT = new THREE.WebGLRenderTarget(dbSize.x, dbSize.y, { samples: dynRes.stats.dofEco ? 2 : 4, type: hdr });
     colorRT.depthTexture = new THREE.DepthTexture(dbSize.x, dbSize.y);
     const blurRT = new THREE.WebGLRenderTarget(
       Math.max(1, dbSize.x >> 1), Math.max(1, dbSize.y >> 1),
-      { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+      { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: hdr });
+    // Glow: what is brighter than white, at a quarter size, spread by the
+    // target's own mip chain. +1 draw call, no blur passes.
+    const glowRT = GLOW && hdr === THREE.HalfFloatType ? new THREE.WebGLRenderTarget(
+      Math.max(1, dbSize.x >> 2), Math.max(1, dbSize.y >> 2),
+      { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, type: hdr, depthBuffer: false }) : null;
     const quadScene = new THREE.Scene();
     const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const dofMat = new THREE.ShaderMaterial({
@@ -2915,13 +2969,15 @@ export function start(seedInput, regionId = 'main') {
         uFocus: { value: 34 }, uAperture: { value: 0.35 },
         uMaxBlur: { value: 0.006 }, uTaps: { value: dynRes.stats.dofEco ? 16 : 32 }, uNear: { value: camera.near },
         uFar: { value: camera.far }, uAspect: { value: dbSize.x / dbSize.y },
-        uMode: { value: 0 },
+        uMode: { value: 0 }, tGlow: { value: glowRT ? glowRT.texture : null }, uGlow: { value: glowRT ? 1 : 0 }, uExposure: { value: 1 },
       },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: `
         varying vec2 vUv;
         uniform sampler2D tColor, tBlur, tDepth;
-        uniform float uFocus, uAperture, uMaxBlur, uTaps, uNear, uFar, uAspect, uMode;
+        uniform float uFocus, uAperture, uMaxBlur, uTaps, uNear, uFar, uAspect, uMode, uGlow, uExposure;
+        uniform sampler2D tGlow;
+        ${PBR ? GRADE_GLSL : ''}
         float viewZ(float d){ return (uNear * uFar) / ((uFar - uNear) * d - uFar); }
         float cocAt(vec2 uv){
           float dist = -viewZ(texture2D(tDepth, uv).x);
@@ -2947,11 +3003,18 @@ export function start(seedInput, regionId = 'main') {
               col = acc / (uTaps + 1.0);
             }
             gl_FragColor = vec4(col, 1.0);
+          } else if (uMode > 1.5) {
+            vec3 c = min(texture2D(tColor, vUv).rgb, 8.0);
+            gl_FragColor = vec4(c * smoothstep(0.95, 1.8, max(c.r, max(c.g, c.b))), 1.0);
           } else {
             // Full-res composite: sharp where in focus.
             vec3 sharp = texture2D(tColor, vUv).rgb;
             vec3 blurred = texture2D(tBlur, vUv).rgb;
-            gl_FragColor = vec4(mix(sharp, blurred, smoothstep(0.05, 0.85, coc)), 1.0);
+            vec3 seen = mix(sharp, blurred, smoothstep(0.05, 0.85, coc));
+            ${PBR ? `vec3 glow = vec3(0.0);
+            if (uGlow > 0.0) glow = (textureLod(tGlow, vUv, 1.0).rgb * 0.5 + textureLod(tGlow, vUv, 2.5).rgb * 0.3 + textureLod(tGlow, vUv, 4.0).rgb * 0.2) * 0.35 * uGlow;
+            seen = grade(seen, glow, uExposure);` : ''}
+            gl_FragColor = vec4(seen, 1.0);
             #include <colorspace_fragment>
           }
         }`,
@@ -2972,13 +3035,14 @@ export function start(seedInput, regionId = 'main') {
         const sz = renderer.getDrawingBufferSize(new THREE.Vector2());
         colorRT.setSize(sz.x, sz.y);
         blurRT.setSize(Math.max(1, sz.x >> 1), Math.max(1, sz.y >> 1));
+        if (glowRT) glowRT.setSize(Math.max(1, sz.x >> 2), Math.max(1, sz.y >> 2));
         dofMat.uniforms.uAspect.value = sz.x / sz.y;
       },
       render() {
         const focus = camera.position.distanceTo(controls.target);
         const polar = controls.getPolarAngle();
         const lowT = smooth01((polar - 0.8) / 0.45); // overview -> low cam
-        const aperture = 0.35 + 0.2 * lowT;
+        const aperture = noDof ? 0 : 0.35 + 0.2 * lowT;
         const maxblur = 0.006 + 0.002 * lowT;
         dofMat.uniforms.uFocus.value = focus;
         dofMat.uniforms.uAperture.value = aperture;
@@ -2996,6 +3060,14 @@ export function start(seedInput, regionId = 'main') {
         dofMat.uniforms.tBlur.value = colorRT.texture;
         renderer.setRenderTarget(blurRT);
         renderer.render(quadScene, quadCam);
+        if (glowRT) {
+          dofMat.uniforms.tGlow.value = null; // same feedback rule as tBlur
+          dofMat.uniforms.uMode.value = 2;
+          renderer.setRenderTarget(glowRT);
+          renderer.render(quadScene, quadCam);
+          dofMat.uniforms.tGlow.value = glowRT.texture;
+        }
+        dofMat.uniforms.uExposure.value = 1.04 + 0.26 * goldenFactor + 0.5 * nightFactor;
         dofMat.uniforms.tBlur.value = blurRT.texture;
         dofMat.uniforms.uMode.value = 1;
         renderer.setRenderTarget(null);
@@ -3004,6 +3076,8 @@ export function start(seedInput, regionId = 'main') {
     };
     if (window.__townplace) { window.__townplace.dof = dof.stats; window.__townplace.dynRes = dynRes.stats; }
   }
+  if (sunShadow) markShadows(scene, new Set([distantGroup, sky && sky.group, night && night.group].filter(Boolean)));
+  if (PBR && window.__townplace) window.__townplace.pbr = { sky: skyLight.stats, shadow: sunShadow ? sunShadow.stats : null, glow: GLOW };
   // info.autoReset off + manual reset per frame: with the DOF passes
   // the default per-render reset would leave diagnostics/proof
   // reading only the final composite quad (1 call).

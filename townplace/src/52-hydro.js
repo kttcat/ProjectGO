@@ -12,12 +12,17 @@
 // clusters and the lake are masked out — streams never cross
 // gameplay). ?tide=-1..1 pins water level, ?flood=1 shows the
 // pre-baked wide-ribbon response (same field, width x1.85).
+// Streams, springs, cascades and wetlands are draped: every vertex
+// stands on its own ground height and the rims fade (51-geo). Only the
+// estuary pools at sea level are flat and move with the tide; when the
+// tide moved all of them, the inland ones sank into the grass twice a
+// cycle and came back as scraps.
 // Rollback: ?nohydro=1 (40-gfx flag). Calls: streams 1 + tide
 // discs 1 + foam/stones/reeds 1 (+1 flood ribbon when shown).
 import * as THREE from 'three';
-import { mergeColored, mergeGeos, ribbonGeo, vcMat, M4, smooth01, clamp01 } from './51-geo.js';
+import { mergeColored, mergeGeos, drapedDisc, drapedRibbon, vcMat, M4, smooth01, clamp01 } from './51-geo.js';
 
-export function bakeHydroField(heightAt, seaY) {
+export function bakeHydroField(heightAt, seaY, riverMouth = () => 1) {
   const t0 = performance.now();
   const N = 51, EXT = 19, step = (EXT * 2) / (N - 1);
   const idx = (i, j) => j * N + i;
@@ -30,6 +35,7 @@ export function bakeHydroField(heightAt, seaY) {
     if (Math.hypot(x + 10.5, z + 9.5) < 4.4) m = false; // lake
     if (Math.hypot(x - 12.2, z + 9.8) < 2.8) m = false; // temple terrace (57)
     if (Math.abs(z - 7.2) < 1.7 && Math.abs(x) < 13.5) m = false; // river
+    if (riverMouth(x, z) < 0.3) m = false; // the river's last stretch to the sea
     if (Math.abs(x - 3.5) < 1.2 && z > 3.5) m = false; // approach
     if (Math.abs(z) < 1.1 && Math.abs(x) < 10) m = false; // road arms
     if (Math.abs(Math.abs(x) - 9.5) < 3.2 && Math.abs(z) < 6.0) m = false; // expansion
@@ -116,11 +122,11 @@ export function bakeHydroField(heightAt, seaY) {
   };
 }
 
-export function createHydro({ paper, heightAt, seedMgr, seaY, tidePin = null, floodOn = false }) {
+export function createHydro({ paper, water = (m) => m, riverMouth, heightAt, seedMgr, seaY, tidePin = null, floodOn = false }) {
   const group = new THREE.Group();
   group.name = 'hydro';
   const rand = seedMgr.stream('hydro');
-  const F = bakeHydroField(heightAt, seaY);
+  const F = bakeHydroField(heightAt, seaY, riverMouth);
   const { N, mask, recv, acc, H } = F;
   // Stream threshold: adaptive so every seed gets a readable network
   // without flooding the ring (prototype acc>=42 on a 97x97 grid).
@@ -149,15 +155,8 @@ export function createHydro({ paper, heightAt, seedMgr, seaY, tidePin = null, fl
   const visited = new Uint8Array(N * N);
   const streamGeos = [], floodGeos = [], tideGeos = [], foamParts = [];
   let springs = 0, cascades = 0, riffles = 0;
-  const disc = (x, y, z, r, color, list) => {
-    const g = new THREE.CircleGeometry(r, 10);
-    g.rotateX(-Math.PI / 2);
-    g.translate(x, y, z);
-    const c = [];
-    for (let i = 0; i < g.attributes.position.count; i++) c.push(color.r, color.g, color.b);
-    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
-    list.push(g);
-  };
+  const onGround = (lift) => (x, z) => Math.max(heightAt(x, z), seaY) + lift;
+  const disc = (x, z, r, color, lift = 0.075) => streamGeos.push(drapedDisc(x, z, r, color, onGround(lift), { phase: x * 1.7 + z }));
   for (const head of heads) {
     if (visited[head]) continue;
     const cells = [];
@@ -171,7 +170,7 @@ export function createHydro({ paper, heightAt, seedMgr, seaY, tidePin = null, fl
     if (cells.length < 3) continue;
     springs++;
     const [sx, sz] = F.xy(cells[0]);
-    disc(sx, Math.max(H[cells[0]], seaY) + 0.09, sz, 0.42, spring, tideGeos);
+    disc(sx, sz, 0.5, spring, 0.085);
     const pts = cells.map((cc) => {
       const [x, z] = F.xy(cc);
       return { x, y: Math.max(H[cc], seaY + 0.02) + 0.07, z, w: widthOf(cc, false), c: cc };
@@ -185,8 +184,9 @@ export function createHydro({ paper, heightAt, seedMgr, seaY, tidePin = null, fl
       sm.push({ x: a.x * 0.28 + b.x * 0.72, y: a.y * 0.28 + b.y * 0.72, z: a.z * 0.28 + b.z * 0.72, w: b.w, c: b.c });
     }
     sm.push(pts[pts.length - 1]);
-    streamGeos.push(ribbonGeo(sm, (t, i) => colorOf(sm[i].c)));
-    floodGeos.push(ribbonGeo(sm.map((p) => ({ ...p, y: p.y + 0.05, w: p.w * 1.85 })), (t, i) => colorOf(sm[i].c)));
+    sm.forEach((p, i) => { p.w *= smooth01(0.25 + i / 4); }); // a stream starts thin
+    streamGeos.push(drapedRibbon(sm, (t, i) => colorOf(sm[i].c), onGround(0.07)));
+    floodGeos.push(drapedRibbon(sm.map((p) => ({ ...p, w: p.w * 1.85 })), (t, i) => colorOf(sm[i].c), onGround(0.11)));
     // Cascades / riffles from cell-to-cell drop.
     for (let i = 0; i + 1 < cells.length; i++) {
       const drop = H[cells[i]] - H[cells[i + 1]];
@@ -194,7 +194,7 @@ export function createHydro({ paper, heightAt, seedMgr, seaY, tidePin = null, fl
       const y = Math.max(H[cells[i + 1]], seaY) + 0.1;
       if (drop > 0.35) {
         cascades++;
-        disc(x, y, z, 0.5, new THREE.Color(0xffffff), tideGeos);
+        disc(x, z, 0.55, new THREE.Color(0xffffff), 0.09);
       } else if (drop > 0.10 && riffles < 90) {
         riffles++;
         for (let s = 0; s < 3; s++) {
@@ -209,7 +209,7 @@ export function createHydro({ paper, heightAt, seedMgr, seaY, tidePin = null, fl
     const last = cells[cells.length - 1];
     if (H[last] < 0.35) {
       const [x, z] = F.xy(last);
-      disc(x, seaY + 0.16, z, 0.85, lag, tideGeos);
+      tideGeos.push(drapedDisc(x, z, 1.0, lag, () => seaY + 0.16, { phase: x + z * 1.3 }));
     }
   }
   // Wetland discs + reeds: low cells with moderate accumulation.
@@ -219,7 +219,7 @@ export function createHydro({ paper, heightAt, seedMgr, seaY, tidePin = null, fl
     if (acc[c] < thresh * 0.35 || acc[c] > thresh * 2.2) continue;
     if ((c * 2654435761 >>> 0) % 7 !== 0) continue; // deterministic thinning
     const [x, z] = F.xy(c);
-    disc(x, H[c] + 0.05, z, 0.85 + rand() * 0.5, lag.clone().lerp(new THREE.Color(0x4a6b4a), 0.45), tideGeos);
+    disc(x, z, 0.85 + rand() * 0.5, lag.clone().lerp(new THREE.Color(0x4a6b4a), 0.45), 0.06);
     for (let s = 0; s < 6; s++) {
       const a = rand() * Math.PI * 2, rr = 0.3 + rand() * 0.6;
       foamParts.push([new THREE.ConeGeometry(0.06, 0.85, 4), s % 2 ? 0x5d9a4a : 0x9db86a,
@@ -228,7 +228,13 @@ export function createHydro({ paper, heightAt, seedMgr, seaY, tidePin = null, fl
     wetlands++;
   }
 
-  const waterMat = vcMat(paper, { double: true });
+  const wet = (opacity) => {
+    const m = vcMat(paper, { double: true, opacity });
+    m.depthWrite = false; // layers of thin water, no fighting over depth
+    m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2;
+    return water(m, { scale: 0.3, lean: 0.28, rough: 0.16, key: 'stream' });
+  };
+  const waterMat = wet(0.94);
   if (streamGeos.length) {
     const m = new THREE.Mesh(mergeGeos(streamGeos), waterMat);
     m.name = 'hydro-streams'; m.frustumCulled = false;
@@ -244,7 +250,7 @@ export function createHydro({ paper, heightAt, seedMgr, seaY, tidePin = null, fl
   }
   let tideMesh = null;
   if (tideGeos.length) {
-    tideMesh = new THREE.Mesh(mergeGeos(tideGeos), vcMat(paper, { double: true, opacity: 0.88 }));
+    tideMesh = new THREE.Mesh(mergeGeos(tideGeos), wet(0.88));
     tideMesh.name = 'hydro-tide';
     tideMesh.frustumCulled = false;
     group.add(tideMesh);

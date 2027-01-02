@@ -250,7 +250,7 @@ function egretLegsGeo() {
   ]);
 }
 
-export function createHabitat({ paper, heightAt, terrain, climate, seed, stackTops, island, flags }) {
+export function createHabitat({ paper, water: wet = (m) => m, riverMouth = () => 1, heightAt, terrain, climate, seed, stackTops, island, flags }) {
   const { topR, baseR, seaY } = terrain;
   const group = new THREE.Group();
   group.name = 'habitat';
@@ -266,6 +266,7 @@ export function createHabitat({ paper, heightAt, terrain, climate, seed, stackTo
   const plotSpots = island ? [...island.trees, ...island.bushes] : [];
   const blocked = (x, z, tall) => {
     if (Math.abs(z - 7.2) < 1.5 && Math.abs(x) < 13) return true; // river
+    if (riverMouth(x, z) < 0.1) return true; // and its last stretch to the sea
     if (Math.abs(x - 3.5) < 1.0 && z > 3.5) return true; // approach
     if (tall && Math.abs(x - 3.5) < 2.2 && z > 10) return true; // shrine corridor
     if (Math.abs(z) < 0.9 && Math.abs(x) < 10) return true; // road arms
@@ -288,7 +289,7 @@ export function createHabitat({ paper, heightAt, terrain, climate, seed, stackTo
   function scatter(geo, mat, n, test, sMin, sMax, opts = {}) {
     const im = new THREE.InstancedMesh(geo, mat, n);
     im.frustumCulled = false;
-    const dummy = new THREE.Object3D();
+    const dummy = new THREE.Object3D(), UP = new THREE.Vector3(0, 1, 0), up = new THREE.Vector3(), tilt = new THREE.Quaternion();
     const col = new THREE.Color();
     let placed = 0, guard = 0;
     const rIn = opts.rIn ?? 10.5, rOut = opts.rOut ?? (topR - 0.6);
@@ -304,6 +305,12 @@ export function createHabitat({ paper, heightAt, terrain, climate, seed, stackTo
       dummy.position.set(x, (opts.y ? opts.y(c, x, z) : c.h) + (opts.yOff || 0), z);
       dummy.rotation.set(0, rand() * Math.PI * 2, 0);
       dummy.scale.set(s, s * (0.9 + rand() * 0.25), s);
+      if (opts.lie) { // flat things lie on the slope instead of cutting into it
+        const e = 0.6 * s;
+        up.set(heightAt(x - e, z) - heightAt(x + e, z), 2 * e, heightAt(x, z - e) - heightAt(x, z + e)).normalize();
+        if (up.y < 0.955) continue; // water does not stand on a slope
+        dummy.quaternion.premultiply(tilt.setFromUnitVectors(UP, up));
+      }
       dummy.updateMatrix();
       im.setMatrixAt(placed, dummy.matrix);
       if (opts.color) { opts.color(col, c); im.setColorAt(placed, col); }
@@ -362,11 +369,12 @@ export function createHabitat({ paper, heightAt, terrain, climate, seed, stackTo
       0.6, 1.2, { rIn: topR - 0.4, rOut: baseR + 0.3, hard: (c, x, z) => !onCliffArc(x, z) });
     const poolMat = paper(0x7fc4c9);
     poolMat.transparent = true; poolMat.opacity = 0.85;
+    wet(poolMat, { scale: 0.3, lean: 0.2, rough: 0.14, key: 'pool' });
     const poolGeo = new THREE.CircleGeometry(0.85, 9);
     poolGeo.rotateX(-Math.PI / 2);
     stats.placed.pools = scatter(poolGeo, poolMat, N(28),
       (c, x, z) => c.h > seaY + 0.75 && c.h < seaY + 1.35 && !onCliffArc(x, z),
-      0.6, 1.4, { rIn: topR - 0.4, rOut: baseR + 0.2, yOff: 0.05, hard: (c, x, z) => !onCliffArc(x, z) });
+      0.6, 1.4, { rIn: topR - 0.4, rOut: baseR + 0.2, yOff: 0.05, lie: true, hard: (c, x, z) => !onCliffArc(x, z) });
     // Shallow reef SE offshore: coral heads awash + seagrass tips.
     const reefTest = (c, x, z) => x > 2 && z > 2 && !onCliffArc(x, z);
     stats.placed.coral = scatter(coralGeo(rand), vegMat, N(48), reefTest, 0.6, 1.0,
@@ -404,6 +412,7 @@ export function createHabitat({ paper, heightAt, terrain, climate, seed, stackTo
     }
     const waterMat = paper(0xffffff);
     waterMat.vertexColors = true;
+    wet(waterMat, { scale: 0.45, lean: 0.24, rough: 0.14, key: 'lake' });
     const water = new THREE.Mesh(waterGeo, waterMat);
     water.position.set(LAKE.x, waterY, LAKE.z);
     water.name = 'lake-water';

@@ -71,6 +71,56 @@ export function ribbonGeo(pts, colorAt) {
   g.computeVertexNormals();
   return g;
 }
+// Water that lies on uneven ground. A flat disc or a ribbon with one height
+// per point cuts through every rise, and what was left above ground read as
+// torn blue-green scraps. Here every vertex asks the ground for its own
+// height, and the rim fades out (RGBA vertex colour) instead of ending.
+// Use with a transparent, vertex-coloured material.
+export function drapedDisc(x, z, r, color, lie, { rings = 4, sides = 18, uneven = 0.16, phase = 0 } = {}) {
+  const P = [], C = [], idx = [];
+  for (let k = 0; k <= rings; k++) for (let i = 0; i < sides; i++) {
+    const a = (i / sides) * Math.PI * 2, t = k / rings;
+    const rr = r * t * (1 + uneven * (Math.sin(a * 2 + phase) * 0.6 + Math.sin(a * 3 + phase * 1.7) * 0.4));
+    const px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr;
+    P.push(px, lie(px, pz), pz);
+    C.push(color.r, color.g, color.b, 1 - smooth01((t - 0.55) / 0.45));
+    if (k < rings) { const j = (i + 1) % sides, n = k * sides; idx.push(n + i, n + j, n + sides + i, n + j, n + sides + j, n + sides + i); }
+  }
+  return rgbaGeo(P, C, idx);
+}
+export function drapedRibbon(pts, colorAt, lie) {
+  const P = [], C = [], idx = [], across = [-1, -0.62, 0, 0.62, 1], W = across.length;
+  pts.forEach((p, i) => {
+    const q = pts[Math.min(i + 1, pts.length - 1)], o = pts[Math.max(i - 1, 0)], l = Math.hypot(q.x - o.x, q.z - o.z) || 1;
+    const nx = -(q.z - o.z) / l, nz = (q.x - o.x) / l, c = colorAt(i / (pts.length - 1), i);
+    across.forEach((a, j) => {
+      const x = p.x + nx * a * p.w * 0.62, z = p.z + nz * a * p.w * 0.62;
+      P.push(x, lie(x, z), z); C.push(c.r, c.g, c.b, j === 0 || j === W - 1 ? 0 : 1);
+      if (i > 0 && j > 0) { const n = i * W + j; idx.push(n - W - 1, n - W, n - 1, n - W, n, n - 1); }
+    });
+  });
+  return rgbaGeo(P, C, idx);
+}
+// Foam round a rock: thickest just off the stone, gone at the outside. The
+// plain rings it replaces ended in a hard edge, like a plate under the rock.
+export function foamRing(x, y, z, r0, r1, { sides = 22, color = { r: 1, g: 1, b: 1 } } = {}) {
+  const P = [], C = [], idx = [], at = [0, 0.3, 0.62, 1], alpha = [0.25, 1, 0.45, 0];
+  at.forEach((t, k) => { for (let i = 0; i < sides; i++) {
+    const a = (i / sides) * Math.PI * 2;
+    const r = r0 + (r1 - r0) * t * (1 + 0.45 * Math.sin(a * 3 + x) * Math.sin(a * 5 + z));
+    P.push(x + Math.cos(a) * r, y, z + Math.sin(a) * r);
+    C.push(color.r, color.g, color.b, alpha[k]);
+    if (k < at.length - 1) { const j = (i + 1) % sides, n = k * sides; idx.push(n + i, n + j, n + sides + i, n + j, n + sides + j, n + sides + i); }
+  } });
+  return rgbaGeo(P, C, idx);
+}
+function rgbaGeo(P, C, idx) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
 // Merge already-coloured geometries (position+color, indexed or not)
 // into one non-indexed geometry.
 export function mergeGeos(geos) {
@@ -80,18 +130,19 @@ export function mergeGeos(geos) {
     total += n.attributes.position.count;
     return n;
   });
-  const P = new Float32Array(total * 3), C = new Float32Array(total * 3), N = new Float32Array(total * 3);
+  const cs = prep[0]?.attributes.color?.itemSize ?? 3; // 4 = with alpha; one list, one size
+  const P = new Float32Array(total * 3), C = new Float32Array(total * cs), N = new Float32Array(total * 3);
   let o = 0;
   for (const g of prep) {
     const n = g.attributes.position.count;
     P.set(g.attributes.position.array, o * 3);
-    if (g.attributes.color) C.set(g.attributes.color.array, o * 3);
+    if (g.attributes.color) C.set(g.attributes.color.array, o * cs);
     if (g.attributes.normal) N.set(g.attributes.normal.array, o * 3);
     o += n;
   }
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  out.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(C, cs));
   out.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   return out;
 }

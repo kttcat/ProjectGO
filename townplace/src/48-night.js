@@ -8,6 +8,7 @@
 // night factor n (0 day .. 1 night) owned by 40-gfx; at n=0 every
 // layer is invisible so the day scene is unchanged.
 import * as THREE from 'three';
+import { PBR } from './77-pbr-look.js';
 
 export function createNight({ houseMeshes = [], applyPlanetBend = null, villageLights = false, externalSky = false } = {}) {
   const group = new THREE.Group();
@@ -114,6 +115,7 @@ export function createNight({ houseMeshes = [], applyPlanetBend = null, villageL
   const winMat = new THREE.MeshBasicMaterial({
     color: 0xffc46b, transparent: true, opacity: 0, fog: false,
   });
+  if (PBR) winMat.color.multiplyScalar(2.6); // brighter than white, so the glow pass picks the windows up
   if (applyPlanetBend) applyPlanetBend(winMat);
   const per = 4; // front pair + side pair, readable any angle
   const windows = new THREE.InstancedMesh(

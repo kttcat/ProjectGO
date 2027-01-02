@@ -3,15 +3,14 @@
 // is drawn, so the look can change without touching the geometry.
 // Codes are the names mapmoor uses (src/materials.ts, only ever
 // added, never renamed); the looks belong to Townplace and are plain
-// arithmetic on the paper colour: no textures, no extra draw calls,
+// arithmetic on the paper colour (and, since 77, its roughness): no textures, no extra draw calls,
 // season colours still show through.
 // Palette by default: no flag needed. ?materials=0 turns it off;
 // then sharedMaterial() returns the material untouched, so shaders and
 // pixels stay as they were. Rollback: ?materials=0, or drop this file and
 // the sharedMaterial() calls in 40-gfx.
 // The palette looks use the colours of
-// 79-material-colors. Townplace's toon material has no roughness, so
-// colour is all a code can set here.
+// 79-material-colors.
 // Node-safe at eval (tools/test.js pulls in modules).
 import { MATERIAL_COLORS } from './79-material-colors.js';
 
@@ -59,6 +58,10 @@ float smNoise(vec2 p) {
     mix(smHash(i + vec2(0, 1)), smHash(i + vec2(1, 1)), f.x), f.y);
 }
 `;
+
+// How rough each code is under ?pbr (77-pbr-look): [smooth spots, rough
+// spots], drifting with the same noise as the colour. Toon ignores it.
+export const ROUGH = { grass: [0.86, 0.97], sand: [0.72, 0.94], wood: [0.58, 0.82], rock: [0.62, 0.9], paving_stones: [0.5, 0.78] };
 
 // Each look multiplies the colour `c` at the world position `w`.
 // `near` is 1 close up and 0 once a pixel covers too much ground to
@@ -118,7 +121,9 @@ export function sharedMaterial(material, code) {
       `#include <color_fragment>\n  { vec3 c = diffuseColor.rgb, w = vSmWorld;
     float near = 1.0 - smoothstep(0.009, 0.026, length(fwidth(w)) * 0.7);
     ${paletteTint(code)}
-    ${LOOKS[code]}\n  diffuseColor.rgb = c; }`);
+    ${LOOKS[code]}\n  diffuseColor.rgb = c; }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+    roughnessFactor = mix(${ROUGH[code][0].toFixed(2)}, ${ROUGH[code][1].toFixed(2)}, smNoise(vSmWorld.xz * 2.3 + vSmWorld.y));`);
   };
   material.customProgramCacheKey = () => `${prevKey}|sm-${code}`; // MODE is fixed for the page
   return material;
