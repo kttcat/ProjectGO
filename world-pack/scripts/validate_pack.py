@@ -18,7 +18,9 @@ REQUIRED = [
     "zones/zone-01-townplace/README.md",
     "zones/zone-01-townplace/environment.yaml",
     "systems/settlement-seasons.md",
-    "npcs/npc-01-villager-persona.md",
+    "zones/zone-01-townplace/npcs/npc-01-villager-persona.md",
+    "zones/zone-01-townplace/npcs/npc-02-stove-keeper.md",
+    "zones/zone-01-townplace/quests/quest-01-meal-before-boarding.md",
 ]
 for rel in REQUIRED:
     if not (ROOT / rel).exists():

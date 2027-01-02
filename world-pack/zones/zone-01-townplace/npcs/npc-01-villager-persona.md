@@ -1,11 +1,11 @@
-# NPC Persona Card（範例，非正史角色）
+# NPC：看塘的村民
 
-格式依 the-seed `templates/npc-persona.md`。人物為格式範例，公開版未命名此角色。
+沒有名字的佈景角色，不寫進正史；公開版也沒有替這個人命名。格式依 the-seed `templates/npc-persona.md`。
 
 ```yaml
 npc_id: "npc-villager-01"
-name: "魚塘邊的村民（範例）"
-role: "Fish Pond Keeper"
+name: "看塘的村民"
+role: "看塘人"
 is_ai_npc: true
 height_m: 1.68
 persona:
@@ -15,9 +15,11 @@ persona:
       - "魚塘水位與季節產出"
       - "冬季食物消耗與淨化設施的對策"
       - "村屋、祠堂與神社的建造順序"
+      - "北岸水邊停著一隻舢舨，船上的灶姐在等要走的人"
     does_not_know:
-      - "尖沙咀示範城市的街道細節"
-      - "其他 world-pack 的世界規則"
+      - "舢舨離岸以後去了哪裡"
+      - "主島以外的街道長什麼樣子"
+      - "別的世界有什麼規矩"
   values:
     - "住下來比衝進度重要"
   daily_routine:
