@@ -3,7 +3,7 @@
 // the ruins. Played in Node, without a picture.
 //   node tools/test_littoral_trip.mjs
 // A regression fence, not proof that it feels right.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { register } from 'node:module';
 
 // The import map of littoral/north/index.html, done for Node; and a three.js
@@ -48,6 +48,14 @@ check('both stand in the same place as in the night', street.guards.every((g) =>
 const src = text('ebb/js/main.js'), said = new Set([...src.matchAll(/(?:say|once)\((?:`\w+\$\{[^`]*`, |'\w+', )?(?:[^'"`()]*\? )?'([^']+)'(?: : '([^']+)')?/g)].flatMap((m) => [m[1], m[2]]).filter((t) => /[\u4e00-\u9fff]/.test(t ?? ''))), where = [...src.matchAll(/(\w+): '([^']+)'/g)].filter((m) => IDS.includes(m[1])).map((m) => `「${m[2]}，${E.ITEMS[m[1]].name}還在。」`);
 for (const t of src.match(/const LINES = \[(.*?)\];/)[1].matchAll(/'([^']+)'/g)) said.add(t[1]); for (const t of where) said.add(t); for (const id of IDS) { const i = E.ITEMS[id]; said.add(`${i.name}。${i.got}`); said.add(i.put); said.add(`潮水把你送回營地，留下了${i.name}和${E.ITEMS.stove.name}。`); } said.add(E.ITEMS.stove.put + E.ITEMS.peach.put); for (const t of ['天晚了', '不在這裡了', '架上滿了，先回營地']) said.add(`${t}。`);
 const mute = [...said].filter((t) => !L.translate(t)); check('everything the ruins say has a second line', said.size > 40 && !mute.length, mute.join(' / ') || `${said.size} lines`); const road = text('north/js/main.js'); check('so has everything on the road', [...road.matchAll(/^ {2}(?:\w+: )?\[(?:\d+, )?'[^']*[\u4e00-\u9fff][^']*'(, ['"])?/gm)].every((m) => m[1])); check('and what the trip adds', Object.values(L.SAID).every((l) => l.length === 2 && /[\u4e00-\u9fff]/.test(l[0]) && /^["A-Z]/.test(l[1])));
+
+// --- nothing asks for an endless number of copies ---
+// three gives a new InstancedBufferGeometry an instanceCount of Infinity. WebGL 2
+// draws it anyway; WebGPU throws, and the north leg did not open at all. So:
+// wherever one is made, the count is set before it goes into a mesh.
+const files = (d) => readdirSync(at(d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${d}${e.name}/`) : e.name.endsWith('.js') ? [`${d}${e.name}`] : []));
+const endless = (t) => t.split('new THREE.InstancedBufferGeometry()').slice(1).filter((part) => !/\.instanceCount = /.test(part.split(/new THREE\.Mesh\(/)[0])).length;
+{ const all = files(''), made = all.filter((f) => text(f).includes('new THREE.InstancedBufferGeometry()')), bare = made.filter((f) => endless(text(f))); check('every instanced geometry says how many, before it is drawn', made.length >= 6 && !bare.length, bare.join(', ') || `${made.length} files`); check('and the check can tell', endless(text('js/fog.js').replace(/g\.instanceCount = 0;/, '')) === 1); }
 
 // --- the door between the picture and the shell ---
 { const b = makeBridge({ a: 1, list: [] }); let n = 0; const off = b.hear(() => n++); b.set({ a: 1 }); b.set({ list: [] }); check('the shell hears only what is different', n === 0); b.set({ a: 2 }); off(); b.set({ a: 3 }); check('and can stop listening', n === 1 && b.get().a === 3); b.text('t', '04:00'); const el = { textContent: '', style: {} }; b.slot('t')(el); check('a late element gets what was said before it came', el.textContent === '04:00'); b.slot('t')(null); b.text('t', '04:01'); check('a slot is the same function every time', b.slot('t') === b.slot('t') && el.textContent === '04:00'); }

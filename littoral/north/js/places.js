@@ -25,7 +25,7 @@ export class Hills {
     const g = this.g = new THREE.InstancedBufferGeometry(), N = 22, P = [], I = [];
     for (let i = 0; i <= N; i++) P.push(i / N * 2 - 1, 0, 0, i / N * 2 - 1, 1, 0);
     for (let i = 0; i < N; i++) { const a = i * 2; I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.instanceCount = 0; // until update(); see Halos in ../../js/fog.js
     this.at = new THREE.InstancedBufferAttribute(new Float32Array(peaks.length * 4), 4); this.at.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aPeak', this.at);
     const at = attribute('aPeak', 'vec4'), m = new THREE.MeshBasicNodeMaterial({ fog: false, depthWrite: false, side: THREE.DoubleSide });
     const rel = at.xy.sub(cameraPosition.xz.add(U.shift)), far = max(length(rel), 1), dir = rel.div(far), x = positionGeometry.x, h = at.z.mul(smoothstep(280, 800, far));
