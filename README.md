@@ -42,6 +42,8 @@ Map data: building geometry from the Hong Kong Lands Department Open3Dhk 3D map 
 
 Papercraft village, slow pace, no harsh failure. Townplace is the demonstration world of the-seed: an urban-fantasy, healing papercraft setting (Yuen Long farmland — fish ponds, fields, village houses, ancestral hall — with the Shenzhen Bay skyline across the water) that shows the world-pack system in a real place. Cities and systems are split into claimable, verifiable modules declared in a manifest and checked by validation before they enter the world.
 
+**Ocean line** ([`townplace/?region=ship`](https://kttcat.github.io/ProjectGO/townplace/?region=ship)) — a separate scene in the same surface. The ship never lands: fish, cook and talk by day, count heads against the register at night. Shek O and Ma Wan are seen from the water only; their layouts are invented, not surveyed. Own save, own renderer; the village is untouched.
+
 What is in the demonstration world so far:
 
 - 🌾 **Village loop**: gather, build, seasons. ❄️ Winter eats more food; purification halves that penalty.
@@ -117,6 +119,8 @@ Bug or idea: [Issues](https://github.com/kttcat/ProjectGO/issues) / [Discussions
 ## Townplace
 
 紙雕村落，節奏慢，失敗不會受到重罰。Townplace 是 the-seed 的示範世界：都市奇幻、紙雕、治療系的場景（元朗農村——魚塘、田、村屋、祠堂——隔水望深圳灣），用一個真實地方展示 world-pack 系統。城市與系統拆成可認領、可驗證的模組，以 manifest 宣告、經 validate 檢查後才進入世界。
+
+**海洋線**（[`townplace/?region=ship`](https://kttcat.github.io/ProjectGO/townplace/?region=ship)）——同一個 surface 裡的獨立場景。船不靠岸：白天釣魚、做飯、跟人說話，晚上提燈照名冊數人頭。石澳與馬灣只從海上看，佈局為虛構，非測繪。存檔與繪製各自獨立，不動紙雕村。
 
 示範世界目前包含：
 
