@@ -73,7 +73,7 @@ export class Halos {
     g.index = plane.index; g.setAttribute('position', plane.attributes.position);
     this.at = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4); this.at.setUsage(THREE.DynamicDrawUsage);
     this.tint = new THREE.InstancedBufferAttribute(new Float32Array(this.max * 4), 4); this.tint.setUsage(THREE.DynamicDrawUsage);
-    g.setAttribute('aAt', this.at); g.setAttribute('aTint', this.tint); this.g = g;
+    g.setAttribute('aAt', this.at); g.setAttribute('aTint', this.tint); this.g = g; g.instanceCount = 0; // until flush(). three's own default is Infinity, which WebGPU refuses to draw: the dragon's lights are on stage for one frame before they are ever flushed
     const at = attribute('aAt', 'vec4'), tint = attribute('aTint', 'vec4'), m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
     const pull = cameraPosition.sub(at.xyz), far = length(pull), near = at.xyz.add(pull.div(max(far, 0.01)).mul(min(far.mul(0.2), 1.6)));
     m.positionNode = near.add(U.camRight.mul(positionGeometry.x.mul(at.w))).add(U.camUp.mul(positionGeometry.y.mul(at.w)));

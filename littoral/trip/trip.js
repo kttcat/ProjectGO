@@ -9,7 +9,7 @@ import { DEBUG, SAN, TIER, clamp, smooth } from '../js/config.js';
 import { makeStage } from '../js/stage.js';
 import { SAID, both } from './lines.js';
 
-export const VERSION = '2027-01-02-littoral-trip-v0.1';
+export const VERSION = '2027-01-02-littoral-trip-v0.1.1';
 const LEGS = { north: () => import('../north/js/main.js'), border: () => import('../border/js/main.js'), ebb: () => import('../ebb/js/main.js') };
 // Where the trip can be joined: [leg, place in it].
 export const PLACES = { north: ['north'], post: ['north', 'post'], border: ['border'], school: ['border', 'school'], watch: ['border', 'watch'], town: ['border', 'town'], dike: ['border', 'dike'], shore: ['border', 'shore'], ruins: ['ebb', 'jetty'], camp: ['ebb'] };
