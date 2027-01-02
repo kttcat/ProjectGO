@@ -14,12 +14,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { scene, outdoor, renderer, params, isMobile, lightHooks, setDaySun, getSunDir } from './engine.js';
 import { groundData, rawOf, sceneOf } from './tile-ground.js';
 import { dawnLook } from './dawn.js';
+import { scanUniforms, loadSurfaces } from './surfaces.js';
 
 export const LOOK_ON = params.get('look') !== '0';
 const U = { // shared by every patched material
   uShade: { value: null }, uGroundY: { value: null }, uNoise: { value: null }, uPave: { value: null },
   uOrg: { value: new THREE.Vector4() }, uNight: { value: 0 }, uTime: { value: 0 },
   uFar: { value: null }, uFarM: { value: new THREE.Matrix4() }, uFarC: { value: new THREE.Vector4() }, // tile-sun.js
+  ...scanUniforms, // surfaces.js
 };
 export const lookUniforms = U;
 
@@ -104,6 +106,14 @@ vec3 tlSober(vec3 c){ float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g,
   float earth = smoothstep(0.06, 0.20, (c.g - c.b) / max(mx, 0.04)) * step(c.g, c.r); // brick and clay tile keep their own colour
   return mix(l * vec3(1.035, 1.0, 0.945), c, mix(0.60 - 0.26 * smoothstep(0.35, 0.75, sa), 0.82, earth) * (1.0 - 0.45 * smoothstep(0.03, 0.12, (min(c.r, c.b) - c.g) / max(mx, 0.04)))) * 1.05 + 0.010; }
 float tlHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// Scanned surfaces (surfaces.js). tlScan is asked once per pixel, in the
+// colour step; roughness and normal read the same sample further down.
+uniform highp sampler2DArray uScan; uniform float uScanOn;
+vec4 tlSc = vec4(0.5); float tlSk = 0.0;
+const float SC_ROUGH[7] = float[7](0.52, 0.61, 0.03, 0.79, 0.45, 0.47, 0.63); // mean of each layer
+void tlScan(vec2 p, float layer, float k){ tlSk = k * uScanOn; if (tlSk > 0.004) tlSc = texture(uScan, vec3(p, layer)); else tlSk = 0.0; }
+float tlScanTone(float amount){ return mix(1.0, tlSc.a * 2.0, tlSk * amount); }
+float tlScanRough(float layer, float amount){ return (tlSc.b - SC_ROUGH[int(layer)]) * amount * tlSk; }
 `;
 const SETUP = `
   tlRaw = vTW.xz + uOrg.xy; vec2 tlUv = (tlRaw - vec2(-375.0, -900.0)) / vec2(3000.0, 1800.0);
@@ -234,7 +244,8 @@ const CITY = {
     vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
     vec3 g = sign(det) * (dH.x * r1 + dH.y * r2); normal = normalize(abs(det) * normal - g * faceDirection);
   }
-  #endif`,
+  #endif
+  if (tlSk > 0.0) { vec3 wn = normalize(vTN), wt = normalize(vec3(-wn.z, 0.0, wn.x) + 1e-6); vec2 dn = (tlSc.rg * 2.0 - 1.0) * 0.55 * tlSk; normal = normalize(normal + (viewMatrix * vec4(wt * dn.x + vec3(0.0, dn.y, 0.0), 0.0)).xyz * faceDirection); }`,
   color: `
   vec3 N0 = normalize(vTN); float up = abs(N0.y);
   vec2 tlQ = vec2(dot(tlRaw, normalize(vec2(-N0.z, N0.x) + 1e-6)), tlH), tlQx = dFdx(tlQ), tlQy = dFdy(tlQ);
@@ -270,9 +281,11 @@ const CITY = {
     tlFacade(N0, tlQ, tlQx, tlQy, tlUx, tlUy, diffuseColor.rgb);
     #endif
     diffuseColor.rgb = tlSober(diffuseColor.rgb);
+    tlScan(tlQ * 0.42, tlH < 4.5 ? 1.0 : 3.0, (1.0 - smoothstep(10.0, 44.0, tlD)) * (1.0 - tlGls)); // render above, bare concrete at the foot
+    diffuseColor.rgb *= tlScanTone(0.60);
   } else diffuseColor.rgb = tlSober(diffuseColor.rgb);`,
   rough: `if (abs(vTN.y) < 0.6) { // dark glassy photo texels answer the sky a little
-    float l = dot(tlPhoto, vec3(0.3333)); roughnessFactor = mix(mix(0.34, 0.9, smoothstep(0.03, 0.22, l)), 0.86, tlSyn); roughnessFactor = mix(roughnessFactor, 0.07, tlGls); }`,
+    float l = dot(tlPhoto, vec3(0.3333)); roughnessFactor = mix(mix(0.34, 0.9, smoothstep(0.03, 0.22, l)), 0.86, tlSyn); roughnessFactor = clamp(mix(roughnessFactor, 0.07, tlGls) + tlScanRough(3.0, 0.7), 0.05, 1.0); }`,
   glow: `totalEmissiveRadiance += tlRoom;
   #ifdef USE_MAP
   float tlUpright = vWall;
@@ -363,16 +376,20 @@ const STREET = {
     st *= mix(1.0, smoothstep(0.0, 0.07, min(min(f, 1.0 - f), fract(w.y))), 0.5 * tlNear);
     c = mix(c, mix(st, lawn * 1.1, smoothstep(0.72, 0.82, ny)), steep);
   }
+  tlScan(tlRaw * mix(0.62, 0.55, on), on > 0.5 ? 0.0 : 2.0, (1.0 - smoothstep(9.0, 46.0, tlD)) * (1.0 - smoothstep(-0.15, 0.15, green) * (1.0 - on))); // bitumen is stone chips in tar, paving is granite
+  tar *= tlScanTone(0.85); c *= tlScanTone(0.34); // kept under the tile joints
   c = mix(c, tar, on);
   diffuseColor.rgb = c;`,
   rough: `float road = (tlS.r * 2.0 - 1.0) * 12.0; float w = texture2D(uNoise, tlRaw * 0.061).a;
   vec2 wet = tlWet(tlRaw, road) * step((tlS.g * 2.0 - 1.0) * 12.0, -0.2);
-  roughnessFactor = vRoad > 0.5 ? mix(0.90, 0.48, smoothstep(0.45, 0.8, w)) : mix(mix(0.93, 0.52, wet.y), 0.07, wet.x);`,
+  roughnessFactor = vRoad > 0.5 ? mix(0.90, 0.48, smoothstep(0.45, 0.8, w)) : mix(mix(0.93, 0.52, wet.y), 0.07, wet.x);
+  roughnessFactor = clamp(roughnessFactor + (vRoad > 0.5 ? tlScanRough(0.0, 0.55) : tlScanRough(2.0, 1.6) * (1.0 - wet.x)), 0.05, 1.0);`,
   spec: `float pw = tlWet(tlRaw, (tlS.r * 2.0 - 1.0) * 12.0).x * step((tlS.g * 2.0 - 1.0) * 12.0, -0.2) * step(vRoad, 0.5); // a puddle mirrors trees and walls more than sky
   reflectedLight.indirectSpecular *= mix(1.0, 0.30 + 0.45 * smoothstep(0.35, 0.65, texture2D(uNoise, tlRaw * 0.05 + 0.4).g), pw);`,
   normal: `float k = 1.0 - smoothstep(4.0, 30.0, tlD);
   float h0 = texture2D(uNoise, tlRaw * 0.83).r, hx = texture2D(uNoise, tlRaw * 0.83 + vec2(0.004, 0.0)).r, hz = texture2D(uNoise, tlRaw * 0.83 + vec2(0.0, 0.004)).r;
-  normal = normalize(normal + (viewMatrix * vec4(h0 - hx, 0.0, h0 - hz, 0.0)).xyz * 0.55 * k * (1.0 - 0.97 * tlWet(tlRaw, (tlS.r * 2.0 - 1.0) * 12.0).x));`,
+  vec2 dn = mix(vec2(h0 - hx, h0 - hz) * 0.55 * k, (tlSc.rg * 2.0 - 1.0) * (vRoad > 0.5 ? 0.85 : 0.30), tlSk); // the scanned relief takes over from the noise where there is a scan
+  normal = normalize(normal + (viewMatrix * vec4(dn.x, 0.0, dn.y, 0.0)).xyz * (1.0 - 0.97 * tlWet(tlRaw, (tlS.r * 2.0 - 1.0) * 12.0).x * step(vRoad, 0.5)));`,
   glow: `if (uNight > 0.01) { float e = 1.0 - smoothstep(0.0, 9.0, abs((tlS.r * 2.0 - 1.0) * 12.0) ); // lamplight pools hug the kerb
     totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.70, 0.40) * uNight * (0.35 + 1.1 * e) * (1.0 - 0.55 * tlS.b); }`,
 };
@@ -409,7 +426,22 @@ export function patchBark(m) {
     diffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.0, 0.7, tlH));` });
   return m;
 }
-export function patchProp(m) { if (LOOK_ON) patch(m, 'prop', { color: '' }); return m; }
+// The scan is laid on along the axis the face looks down. Colour tells what
+// it is: paint is colourful and chips, stone and galvanised steel are grey.
+// Dust settles on what faces up, splashed dirt clings to the foot.
+const PROP = {
+  color: `
+  vec3 pn = abs(normalize(vTN + 1e-5)); vec3 pc = diffuseColor.rgb; float sat = (max(pc.r, max(pc.g, pc.b)) - min(pc.r, min(pc.g, pc.b))) / max(max(pc.r, max(pc.g, pc.b)), 0.03);
+  vec2 pq = pn.y > 0.6 ? tlRaw : vec2(pn.x > pn.z ? tlRaw.y : tlRaw.x, vTW.y); tlLay = sat > 0.42 ? 4.0 : metalness > 0.3 ? 5.0 : 1.0;
+  tlScan(pq * (tlLay > 3.5 ? 0.9 : 0.6), tlLay, 1.0 - smoothstep(7.0, 30.0, tlD));
+  diffuseColor.rgb *= tlScanTone(tlLay > 3.5 ? 0.45 : 0.7);
+  float dust = smoothstep(0.75, 0.95, normalize(vTN + 1e-5).y) * smoothstep(0.30, 0.62, texture2D(uNoise, tlRaw * 0.7).g) * uScanOn, foot = (1.0 - smoothstep(0.0, 0.45, tlH + 0.2 * tlSc.a)) * step(-0.3, tlH) * step(pn.y, 0.6) * uScanOn;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.33, 0.28) * (0.5 + 0.5 * dot(pc, vec3(0.3333))), dust * 0.22); diffuseColor.rgb *= 1.0 - 0.34 * foot; tlDust = max(dust * 0.5, foot * 0.6);`,
+  rough: 'roughnessFactor = clamp(mix(roughnessFactor, 0.95, tlDust) + tlScanRough(tlLay, 0.6), 0.08, 1.0);',
+  normal: `if (tlSk > 0.0) { vec3 wn = normalize(vTN), an = abs(wn); vec2 dn = (tlSc.rg * 2.0 - 1.0) * 0.5 * tlSk;
+    normal = normalize(normal + (viewMatrix * vec4(an.y > 0.6 ? vec3(dn.x, 0.0, dn.y) : an.x > an.z ? vec3(0.0, dn.y, dn.x) : vec3(dn.x, dn.y, 0.0), 0.0)).xyz * faceDirection); }`,
+};
+export function patchProp(m, living = false) { if (LOOK_ON) { if (living) patch(m, 'living', { color: '' }); else patch(m, 'prop', PROP, 'float tlLay = 1.0, tlDust = 0.0;'); } return m; } // living: fur neither chips nor gathers dust
 
 // Leaves let light through: lit from behind they turn yellow-green, they
 // do not go black. Scaled by how much sky the spot can see.
@@ -423,7 +455,9 @@ export function patchDeck(m) {
     vec3 N0 = normalize(vTN); float top = smoothstep(0.75, 0.9, N0.y) * step(2.0, tlH); vec2 w = vec2(tlRaw.x + tlRaw.y, vTW.y);
     vec3 cc = vec3(0.34, 0.335, 0.32) * (0.72 + 0.4 * texture2D(uNoise, w * 0.11).g) * (0.88 + 0.24 * texture2D(uNoise, w * vec2(0.9, 0.06)).g) * (0.9 + 0.2 * texture2D(uNoise, w * 1.7).r);
     vec3 tar = vec3(0.085, 0.087, 0.09) * (0.8 + 0.4 * texture2D(uNoise, tlRaw * 0.06).a) * (0.8 + 0.4 * texture2D(uNoise, tlRaw * 0.83).r);
-    diffuseColor.rgb = mix(cc, tar, top);` });
+    vec2 dq = abs(N0.y) > 0.6 ? tlRaw : vec2(abs(N0.x) > abs(N0.z) ? tlRaw.y : tlRaw.x, vTW.y); tlScan(dq * 0.5, top > 0.5 ? 0.0 : 1.0, 1.0 - smoothstep(9.0, 46.0, tlD));
+    diffuseColor.rgb = mix(cc * mix(1.0, 0.62 + 0.38 * smoothstep(0.0, 0.5, tlH + 0.25 * tlSc.a), uScanOn * step(-0.3, tlH)), tar, top) * tlScanTone(0.9);`, // tyre spray at the foot
+    rough: 'roughnessFactor = clamp(roughnessFactor + tlScanRough(1.0, 0.6), 0.08, 1.0);', normal: PROP.normal });
   return m;
 }
 
@@ -610,6 +644,7 @@ export function initLook() {
   shadeTextures();
   U.uNoise.value = makeNoise(); U.uPave.value = makePave();
   if (!LOOK_ON) return;
+  loadSurfaces(); // not awaited: the street is drawn plain until the scans are in
   installHaze(sceneOf(0, groundData().seaY, 0)[1]);
   sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), skyMat);
   sky.frustumCulled = false; sky.renderOrder = -1000; sky.name = 'sky-dome';

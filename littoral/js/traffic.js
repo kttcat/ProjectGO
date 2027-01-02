@@ -1,6 +1,7 @@
 // A few cars, slow lane only. The fast lane stays empty.
 import * as THREE from 'three/webgpu';
 import { ROAD, hash } from './config.js';
+import { stand } from './finish.js';
 import { Mesher, block } from './geo.js';
 import { profile } from './vanshell.js';
 
@@ -57,6 +58,7 @@ export class Traffic {
       c.b.setNextKinematicTranslation({ x, y, z }); c.b.setNextKinematicRotation(this.q);
       this.m.compose(this.at.set(x, y, z), this.q, this.one);
       for (const o of this.meshes) o.setMatrixAt(i, this.m);
+      stand(i + 1, x, z, p.fx, p.fz);
     });
     for (const o of this.meshes) o.instanceMatrix.needsUpdate = true;
   }

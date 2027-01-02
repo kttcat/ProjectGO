@@ -12,6 +12,7 @@ import { Camp, PLAN, SOLID, SPOTS } from './camp.js';
 import { BRIDGES, Chunks, LampLights } from './chunks.js';
 import { DreamSound } from './dreamsound.js';
 import { BOOTH, Events, Ghost } from './events.js';
+import { Air, SkyLight, corners, loadScans, stand, stats as scanStats } from './finish.js';
 import { Halos, Mist, makeFog } from './fog.js';
 import { Input } from './input.js';
 import { Landmarks } from './landmarks.js';
@@ -69,7 +70,9 @@ export async function boot() {
   const traffic = new Traffic(scene, route, RAPIER, world), rig = new Rig(camera), sound = new Sound(), passing = new Passing();
   const sign = homeSign(TASK.cols, TASK.rows), halos = new Halos(scene), mist = new Mist(scene, route, noise);
   const places = new Landmarks(scene, route, chunks, noise, sign), task = new Task(scene, route, chunks.mats.sheet, sign), ghost = new Ghost(scene, route), dream = new DreamSound();
-  const post = makePost(renderer, scene, camera, noise, drops);
+  const air = DEBUG.finish ? new Air(camera) : null, light = DEBUG.finish ? new SkyLight(renderer, scene, sky) : null, bulbs = lamps.lights.map((v) => v.l);
+  const post = makePost(renderer, scene, camera, noise, drops, LOOK, air && ((shot) => corners(shot, camera, air)));
+  loadScans(renderer);
   const camp = new Camp(scene, route, chunks.mats, noise, [...lamps.lights.map((v) => v.l), places.light]), life = new Life();
   camp.mirrored(camera, sky, places.ridge, halos.mesh); body.pack(camp.luggage());
 
@@ -165,7 +168,7 @@ export async function boot() {
     U.time.value = S.time % 3600; U.dream.value = D; U.dawn.value = dawn; U.fx.value = CALM ? 0.25 : 1;
     U.fogColor.value.copy(fogA).lerp(fogB, D).lerp(fogC, smooth(0.45, 1, dawn) * 0.62);
     U.sky.value.copy(skyA).lerp(skyB, smooth(0, 0.62, dawn)).lerp(skyC, smooth(0.55, 1, dawn)).lerp(fogB, D * 0.3);
-    hemi.intensity = 0.09 + dawn * 0.5 + smooth(0.55, 1, dawn) * 1.3 + D * 0.08;
+    hemi.intensity = (0.09 + dawn * 0.5 + smooth(0.55, 1, dawn) * 1.3 + D * 0.08) * (light ? 0.5 : 1); // the baked sky brings the other half, from the right side
   }
 
   function simulate(dt) {
@@ -205,11 +208,13 @@ export async function boot() {
     U.cabin.value.setRGB(0.035 + lampColor.r + fl.r * 0.9 + tb * 0.7, 0.032 + lampColor.g + fl.g * 0.9 + tb, 0.03 + lampColor.b + fl.b * 0.9 + tb * 0.92).lerp(U.sky.value, 0.15 + dawn * 0.25 * lid);
 
     body.rig.position.copy(shown.p); body.rig.quaternion.copy(shown.q);
+    axisZ.set(0, 0, 1).applyQuaternion(shown.q).setY(0).normalize(); stand(0, shown.p.x, shown.p.z, axisZ.x, axisZ.z);
     for (const g of [body.shell, body.cabin]) g.position.y = -BODY.ride;
     body.update(van, dt, S.time, S.flow, S.s > SCRAPE[0][0] - 60 && S.s < SCRAPE.at(-1)[0] + 300);
     if (body.wiperHit) sound.wiper(body.wiperHit);
     aim(dt);
     camera.matrixWorld.extractBasis(axisX, axisY, axisZ); U.camRight.value.copy(axisX); U.camUp.value.copy(axisY);
+    light?.update(dt, 0.9); air?.update(bulbs, dawn);
     places.update(dt, S, camera.position, halos); camp.beacon(S.s, halos); ghost.update(dt, S, van, origin, halos);
     lost.drive(dt, S.s, origin, recall, halos); eight.drive(S.s, S.time, U.myth.value, origin, camera.position, camp, dawn, S.phase === 'drive' ? chime : null);
     lamps.halos(S.s, origin, D, S.glitch, dawn, halos);
@@ -273,6 +278,7 @@ export async function boot() {
     camp.update(dt, S, life, walker, halos); halos.flush(); mist.update(S.s, origin);
     sound.update(van, 0, 0, false, true, true); dream.update(dt, S); passing.update(S.s, 0, S.u, -ROAD.lane, traffic.cars, null, 0); post.update(0.12, -0.12);
     camp.spot = live && !life.busy && !life.rest && !camp.postcard ? camp.seek(walker, life) : null;
+    light?.update(dt, 0.9); air?.update(bulbs, dawn);
   }
 
   function act() {
@@ -391,7 +397,7 @@ export async function boot() {
     stretch: +S.stretch.toFixed(2), flowKmh: +(S.flow * 3.6).toFixed(0), clock: +S.clock.toFixed(1), pieces: task.got.size, call: events.call, answered: events.answered, sea: +(S.sea ?? 0).toFixed(2), halos: halos.n,
     dream: +S.dream.toFixed(2), glitch: +S.glitch.toFixed(2), chunks: chunks.live.size, built: chunks.built, freed: chunks.freed, rebased: S.rebased ?? 0, joints: S.joints, hits: S.hits,
     myth: +U.myth.value.toFixed(3), recall: MEMORY.map((_, k) => recall.got(k)), lost: lost.mesh.visible, eight: eight.mesh.visible, san: +life.san.toFixed(1), astig: +U.astig.value.toFixed(3), camp: { level: camp.level, van: camp.vanLevel, loaded: camp.models.got.size, failed: camp.models.failed.length, lights: (camp.all ?? []).length, left: +life.left.toFixed(1), cosy: life.cosy, done: life.done, cans: life.cans, busy: life.busy?.id ?? '', rest: life.rest ?? '', spot: camp.spot?.id ?? '', x: +walker.x.toFixed(2), z: +walker.z.toFixed(2), yaw: +walker.yaw.toFixed(2), over: life.over },
-    draws: S.draws, tris: S.tris, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, ms: +S.ms.toFixed(1), wheels: van.grounded(),
+    scan: scanStats.scan, bakes: scanStats.bakes, draws: S.draws, tris: S.tris, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, ms: +S.ms.toFixed(1), wheels: van.grounded(),
     cars: traffic.cars.map((c) => +(c.s - S.s).toFixed(0)).sort((a, b) => a - b), sign: signText(SIGNS.find((g) => g.s > S.s) ?? SIGNS.at(-1)),
   });
   window.advanceTime = (ms, render = true) => { for (let i = Math.max(1, Math.round(ms / (1000 / 60))); i--;) simulate(1 / 60); if (render) draw(); };

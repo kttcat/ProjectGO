@@ -16,6 +16,7 @@ import { Halos, Mist, makeFog } from '../../js/fog.js';
 import { Input } from '../../js/input.js';
 import { Life } from '../../js/life.js';
 import { autopilot, carry, stretchAt } from '../../js/pace.js';
+import { Air, SkyLight, corners, loadScans, stand, stats as scanStats } from '../../js/finish.js';
 import { makePost } from '../../js/post.js';
 import { makeRain } from '../../js/rain.js';
 import { Route } from '../../js/route.js';
@@ -79,7 +80,9 @@ export async function mount(stage, ui, { san = null, at = null, context = null }
   const lampsLeft = uniform(1).setName('uLampsLeft');
   M.glow.colorNode = M.glow.colorNode.mul(mix(lampsLeft, float(1), cut(1.5, attribute('color', 'vec3').x)));
   const lamps = new LampLights(scene, route), van = new Vehicle(RAPIER, world), body = makeVan(scene, noise, drops), rig = new Rig(camera), sound = new Sound(context), dream = new DreamSound();
-  const halos = new Halos(scene), mist = new Mist(scene, route, noise), post = makePost(renderer, scene, camera, noise, drops);
+  const halos = new Halos(scene), mist = new Mist(scene, route, noise), air = DEBUG.finish ? new Air(camera) : null, light = DEBUG.finish ? new SkyLight(renderer, scene, sky) : null, bulbs = lamps.lights.map((v) => v.l);
+  const post = makePost(renderer, scene, camera, noise, drops, LOOK, air && ((shot) => corners(shot, camera, air)));
+  loadScans(renderer);
   const hills = new Hills(scene, route.peaks), dragon = new Dragon(scene, route), drums = new Drums(scene, route), horses = new Horses(scene, route), shuttle = new Shuttle(scene, route, M), gate = new Post(scene, route, M, noise), life = new Life(), pass = new Passage(), door = new Door(gate.g);
   gate.seen(camera, sky, halos.mesh, body.shell); body.shell.traverse((o) => o.layers.enable(2));
 
@@ -184,9 +187,9 @@ export async function mount(stage, ui, { san = null, at = null, context = null }
     U.time.value = S.time % 3600; U.dream.value = D; U.dawn.value = dawn; U.fx.value = CALM ? 0.25 : 1;
     U.fogColor.value.copy(fogA).lerp(fogB, D).lerp(fogC, smooth(0.45, 1, dawn) * 0.62);
     U.sky.value.copy(skyA).lerp(skyB, smooth(0, 0.62, dawn)).lerp(skyC, smooth(0.55, 1, dawn)).lerp(fogB, D * 0.3);
-    hemi.intensity = 0.09 + dawn * 0.5 + smooth(0.55, 1, dawn) * 1.3 + D * 0.08;
+    hemi.intensity = (0.09 + dawn * 0.5 + smooth(0.55, 1, dawn) * 1.3 + D * 0.08) * (light ? 0.5 : 1);
   }
-  function eyes() { camera.updateMatrixWorld(); camera.matrixWorld.extractBasis(axisX, axisY, axisZ); U.camRight.value.copy(axisX); U.camUp.value.copy(axisY); }
+  function eyes() { camera.updateMatrixWorld(); camera.matrixWorld.extractBasis(axisX, axisY, axisZ); U.camRight.value.copy(axisX); U.camUp.value.copy(axisY); air?.update(bulbs, U.dawn.value); }
   function fade(dt) { S.glitch = S.glitch < 0.01 ? 0 : S.glitch * Math.exp(-dt / 0.24); if (CALM) S.glitch = Math.min(S.glitch, 0.35); S.slipDate = Math.max(0, S.slipDate - dt); S.flare *= Math.exp(-dt / 0.55); U.glitch.value = S.glitch; if (S.cap > 0 && (S.cap -= dt) <= 0) show(null); }
   const shy = (i) => { if (pass.startle(i)) { life.add(HORSE.bolt); S.glitch = Math.max(S.glitch, 0.3); if (!pass.told.has('shy')) { pass.told.add('shy'); show(SAID.shy, 2.6); } } };
 
@@ -224,7 +227,8 @@ export async function mount(stage, ui, { san = null, at = null, context = null }
     lamps.color(post0, D, lampColor).multiplyScalar(0.34 * Math.exp(-((d / 11) ** 2)) * (1 - S.glitch * 0.6) * left);
     if (wet > 0) fl.setRGB(0.3, 0.28, 0.22).multiplyScalar(beat * wet);
 
-    body.rig.position.copy(shown.p); body.rig.quaternion.copy(shown.q);
+    body.rig.position.copy(shown.p); body.rig.quaternion.copy(shown.q); light?.update(dt, 0.9);
+    axisZ.set(0, 0, 1).applyQuaternion(shown.q).setY(0).normalize(); stand(0, shown.p.x, shown.p.z, axisZ.x, axisZ.z);
     for (const g of [body.shell, body.cabin]) g.position.y = -BODY.ride;
     body.update(van, dt, S.time, S.flow, wet > 0.5);
     if (body.wiperHit) sound.wiper(body.wiperHit);
@@ -282,7 +286,7 @@ export async function mount(stage, ui, { san = null, at = null, context = null }
     if (pass.stamped) { S.morning = Math.min(1, S.morning + dt / HOUR.take); S.tick += dt; }
     fade(dt); S.dream = damp(S.dream, 0.04, 2, dt);
     const m = smooth(0, 1, S.morning), dawn = lerp(HOUR.road[1], HOUR.open, m);
-    weather(dawn, S.dream); hemi.intensity *= 1.5; S.sea = damp(S.sea, 1, 0.5, dt); S.rush = 0; U.open.value = S.sea; U.rush.value = 0; U.parked.value = 1; U.flash.value.setRGB(0, 0, 0);
+    weather(dawn, S.dream); light?.update(dt, 0.9); hemi.intensity *= 1.5; S.sea = damp(S.sea, 1, 0.5, dt); S.rush = 0; U.open.value = S.sea; U.rush.value = 0; U.parked.value = 1; U.flash.value.setRGB(0, 0, 0);
     U.fogGround.value = LOOK.fogGround[0] * lerp(0.45, 0.3, m); U.fogBanks.value = lerp(0.35, 0.2, m); route.at(LINE, dir); U.right.value.set(dir.fx, dir.fz); U.ground.value = gate.g.position.y;
     U.astig.value = damp(U.astig.value, life.astig, 0.9, dt) * (CALM ? 0.8 : 1);
     halos.clear(); look(); sky.position.copy(camera.position); eyes(); mirror(); hills.update(camera.position.x + origin.x, camera.position.z + origin.z);
@@ -351,12 +355,12 @@ export async function mount(stage, ui, { san = null, at = null, context = null }
 
   // What a test can read without looking.
   const text = () => ({
-    version: VERSION, phase: S.phase, view: rig.mode, axes: 's metres along road, u metres right of centre; on foot x metres left of the lane, z metres past the line',
+    version: VERSION, scan: scanStats.scan, phase: S.phase, view: rig.mode, axes: 's metres along road, u metres right of centre; on foot x metres left of the lane, z metres past the line',
     s: +S.s.toFixed(1), u: +S.u.toFixed(2), kmh: +(van.speed * 3.6).toFixed(1), stretch: +S.stretch.toFixed(2), flowKmh: +(S.flow * 3.6).toFixed(0), clock: +S.clock.toFixed(1), san: +life.san.toFixed(1), dream: +S.dream.toFixed(2), glitch: +S.glitch.toFixed(2), lamps: +(S.left ?? 1).toFixed(2), dawn: +U.dawn.value.toFixed(2),
     dragon: { want: +underAt(S.s).toFixed(2), share: +pass.share.toFixed(2) }, drums: { heard: pass.heard.size, missed: pass.missed.size, beat: +(drums.beat ?? 0).toFixed(2) }, horses: { bolted: pass.bolted.size, loops: pass.loops, at: horses.pack.map((h) => +(h.s - S.s).toFixed(0)) },
     foot: { on: S.foot, x: +walker.x.toFixed(2), z: +walker.z.toFixed(2), spot: S.spot ?? '', stamped: pass.stamped, out: S.out }, hits: S.hits, joints: S.joints, rebased: S.rebased ?? 0, chunks: chunks.live.size, built: chunks.built, freed: chunks.freed, halos: halos.n, hills: hills.shown, line: S.line ?? null, sign: signText(SIGNS.find((g) => g.s > S.s) ?? SIGNS.at(-1)),
   });
-  function dispose() { off.abort(); sound.stop(); dream.x = null; letGo(); post.dispose(); clear(scene, [trees, road.mirror.reflector]); }
+  function dispose() { off.abort(); sound.stop(); dream.x = null; letGo(); post.dispose(); light?.dispose(); clear(scene, [trees, road.mirror.reflector]); }
 
   // One frame with everything on stage, so nothing compiles on the road.
   simulate(1 / 60); const cast = [dragon.body, dragon.head, dragon.lights.mesh, drums.mesh, horses.mesh, shuttle.g, gate.g, body.shell], was = cast.map((o) => o.visible); for (const o of cast) o.visible = true; gate.open(true); gate.g.traverse((o) => { o.frustumCulled = false; }); draw();

@@ -32,6 +32,7 @@ import { defaultSave, resolveDoll } from './35-doll.js';
 import { applyPost, createDynamicResolution } from './45-post.js';
 import { sharedMaterial } from './80-shared-materials.js';
 import { PBR, SUN_SHADOW, GLOW, LIGHT, GRADE_GLSL, pbrMaterial, patchFlatNormal, patchLeaves, waterSurface, createSkyLight, hdrType, setupSunShadow, markShadows } from './77-pbr-look.js';
+import { FINISH, CORNER_HEAD, CORNER_HALF, CORNER_FULL, aimCorners, corners, pace, patchGrain, setupGrain, stats as finishStats } from './77-finish.js';
 import { hudParts, setupConsole, createFeedback } from './60-ui.js';
 import { setupHotkeys } from './50-input.js';
 import { setupEventBanner } from './65-event-banner.js';
@@ -274,6 +275,7 @@ export function start(seedInput, regionId = 'main') {
         planetWorld.y -= uPlanetBend * 9.0 * ( 1.0 - exp( -planetD2 / 512.0 ) );
         mvPosition = viewMatrix * planetWorld;
         gl_Position = projectionMatrix * mvPosition;`);
+      patchGrain(THREE, material, shader);
       // Tinted ramp: only toon materials have the gradientMap line;
       // basic materials patched for the bend simply do not match.
       if (!noRamp && shader.fragmentShader.includes('gradientMap')) {
@@ -336,6 +338,7 @@ export function start(seedInput, regionId = 'main') {
   const sun = new THREE.DirectionalLight(0xffe8c0, 1.4 * LIGHT.sun);
   sun.position.set(12, 20, 8);
   scene.add(sun);
+  setupGrain(THREE, renderer);
   const skyLight = PBR ? createSkyLight(THREE, renderer, scene) : null;
   const sunShadow = SUN_SHADOW ? setupSunShadow(THREE, renderer, sun, BIG_ISLAND ? 27 : 19, { small: Math.min(innerWidth, innerHeight) < 600 }) : null;
 
@@ -2923,6 +2926,7 @@ export function start(seedInput, regionId = 'main') {
     if (!proof) dynRes.frame(now);
     noteFrame(now);
     if (sunShadow) sunShadow.frame();
+    pace(dynRes.stats, dof);
     renderFrame();
     markMilestone('firstFrame');
     proofFrame(now);
@@ -2969,7 +2973,7 @@ export function start(seedInput, regionId = 'main') {
         uFocus: { value: 34 }, uAperture: { value: 0.35 },
         uMaxBlur: { value: 0.006 }, uTaps: { value: dynRes.stats.dofEco ? 16 : 32 }, uNear: { value: camera.near },
         uFar: { value: camera.far }, uAspect: { value: dbSize.x / dbSize.y },
-        uMode: { value: 0 }, tGlow: { value: glowRT ? glowRT.texture : null }, uGlow: { value: glowRT ? 1 : 0 }, uExposure: { value: 1 },
+        uMode: { value: 0 }, tGlow: { value: glowRT ? glowRT.texture : null }, uGlow: { value: glowRT ? 1 : 0 }, uExposure: { value: 1 }, ...(FINISH ? corners : {}),
       },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: `
@@ -2982,7 +2986,7 @@ export function start(seedInput, regionId = 'main') {
         float cocAt(vec2 uv){
           float dist = -viewZ(texture2D(tDepth, uv).x);
           return clamp(abs(dist - uFocus) / uFocus * uAperture, 0.0, 1.0);
-        }
+        }${CORNER_HEAD}
         void main(){
           float coc = cocAt(vUv);
           if (uMode < 0.5) {
@@ -3002,7 +3006,7 @@ export function start(seedInput, regionId = 'main') {
               }
               col = acc / (uTaps + 1.0);
             }
-            gl_FragColor = vec4(col, 1.0);
+            gl_FragColor = vec4(col, 1.0);${CORNER_HALF}
           } else if (uMode > 1.5) {
             vec3 c = min(texture2D(tColor, vUv).rgb, 8.0);
             gl_FragColor = vec4(c * smoothstep(0.95, 1.8, max(c.r, max(c.g, c.b))), 1.0);
@@ -3011,6 +3015,7 @@ export function start(seedInput, regionId = 'main') {
             vec3 sharp = texture2D(tColor, vUv).rgb;
             vec3 blurred = texture2D(tBlur, vUv).rgb;
             vec3 seen = mix(sharp, blurred, smoothstep(0.05, 0.85, coc));
+            ${CORNER_FULL}
             ${PBR ? `vec3 glow = vec3(0.0);
             if (uGlow > 0.0) glow = (textureLod(tGlow, vUv, 1.0).rgb * 0.5 + textureLod(tGlow, vUv, 2.5).rgb * 0.3 + textureLod(tGlow, vUv, 4.0).rgb * 0.2) * 0.35 * uGlow;
             seen = grade(seen, glow, uExposure);` : ''}
@@ -3050,6 +3055,7 @@ export function start(seedInput, regionId = 'main') {
         dof.stats.focus = focus;
         dof.stats.aperture = aperture;
         dof.stats.maxblur = maxblur;
+        if (FINISH) aimCorners(THREE, camera, blurRT);
         renderer.setRenderTarget(colorRT);
         renderer.render(scene, camera);
         dofMat.uniforms.uMode.value = 0;
@@ -3077,7 +3083,7 @@ export function start(seedInput, regionId = 'main') {
     if (window.__townplace) { window.__townplace.dof = dof.stats; window.__townplace.dynRes = dynRes.stats; }
   }
   if (sunShadow) markShadows(scene, new Set([distantGroup, sky && sky.group, night && night.group].filter(Boolean)));
-  if (PBR && window.__townplace) window.__townplace.pbr = { sky: skyLight.stats, shadow: sunShadow ? sunShadow.stats : null, glow: GLOW };
+  if (PBR && window.__townplace) window.__townplace.pbr = { finish: finishStats, sky: skyLight.stats, shadow: sunShadow ? sunShadow.stats : null, glow: GLOW };
   // info.autoReset off + manual reset per frame: with the DOF passes
   // the default per-render reset would leave diagnostics/proof
   // reading only the final composite quad (1 call).

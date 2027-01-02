@@ -9,6 +9,7 @@ import { LOOK, ROAD, SITES, TIER, hash, smooth } from './config.js';
 import { HILL, Terrain } from './foot.js';
 import { Mesher, roadFrame } from './geo.js';
 import { pearls } from './myth.js';
+import { plastered, weathered } from './finish.js';
 import { SIGNS, signRect, signSheet } from './signs.js';
 import { U } from './uniforms.js';
 import { INSIDE, MIRROR } from './van.js';
@@ -47,7 +48,7 @@ export class Chunks {
     const M = this.mats, grit = texture(noise, uv().mul(0.23));
     M.solid = new THREE.MeshStandardNodeMaterial({ vertexColors: true, metalness: 0.05 });
     M.solid.colorNode = vec3(grit.g.mul(0.7).add(0.5)).mul(float(1).sub(grit.a.mul(0.35)));
-    M.solid.roughnessNode = grit.r.mul(0.4).add(0.45);
+    M.solid.roughnessNode = grit.r.mul(0.4).add(0.45); weathered(M.solid, noise);
 
     // Lamp heads and cat's eyes. color = (kind, rnd, gain); kind 2+ = stud.
     M.glow = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
@@ -69,7 +70,7 @@ export class Chunks {
     const pane = mix(frame, float(0.35), smoothstep(0.35, 1.1, soft)).mul(seed.z);
     const lit = step(float(0.9).sub(U.dream.mul(0.16)), look.b);
     const tone = mix(mix(color(0xffb765), color(0xd9ecff), step(0.55, fract(look.b.mul(91)))), color(LOOK.mint), smoothstep(0.55, 0.9, U.dream).mul(0.75));
-    M.wall.colorNode = mix(vec3(0.17, 0.165, 0.155), vec3(0.13, 0.15, 0.155), seed.x).mul(texture(noise, uv().mul(0.05)).g.mul(0.5).add(0.6)).mul(float(1).sub(pane.mul(0.75)));
+    M.wall.colorNode = plastered(M.wall, mix(vec3(0.17, 0.165, 0.155), vec3(0.13, 0.15, 0.155), seed.x), noise).mul(texture(noise, uv().mul(0.05)).g.mul(0.5).add(0.6)).mul(float(1).sub(pane.mul(0.75)));
     M.wall.emissiveNode = tone.mul(pane).mul(lit).mul(look.g.mul(0.7).add(0.3)).mul(0.85);
 
     // Anything that shines and is not a street lamp: colour is radiance.
@@ -240,7 +241,7 @@ export class Chunks {
 
     for (const [m, mat] of [[road, M.road], [land, M.ground], [solid, M.solid], [glow, M.glow], [wall, M.wall], [tree, M.tree], [sea, M.sea], [plate, M.sign]]) {
       if (m.empty) continue;
-      const mesh = new THREE.Mesh(m.build(), mat);
+      const mesh = new THREE.Mesh(m.build(mat === M.solid), mat);
       mesh.matrixAutoUpdate = false;
       mesh.layers.enable(INSIDE);
       if (m === wall || m === glow) mesh.layers.enable(MIRROR);

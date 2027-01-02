@@ -268,6 +268,7 @@ const ktx2 = new KTX2Loader();
 ktx2.setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/basis/');
 ktx2.detectSupport(renderer);
 loader.setKTX2Loader(ktx2);
+export const ktx2Loader = ktx2; // surfaces.js
 
 // Debug only (?debug=1): which compressed-texture formats this GPU
 // reports, and the actual THREE format of loaded map textures, so a

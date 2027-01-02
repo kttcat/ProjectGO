@@ -3,12 +3,13 @@
 import * as THREE from 'three/webgpu';
 
 export class Mesher {
-  constructor() { this.p = []; this.n = []; this.t = []; this.c = []; this.i = []; }
+  constructor() { this.p = []; this.n = []; this.t = []; this.c = []; this.i = []; this.e = []; }
   get empty() { return !this.i.length; }
-  take(m) { const k = this.p.length / 3; for (const a of 'pntc') for (const v of m[a]) this[a].push(v); for (const v of m.i) this.i.push(k + v); return this; }
+  take(m) { const k = this.p.length / 3; for (const a of 'pntce') for (const v of m[a]) this[a].push(v); for (const v of m.i) this.i.push(k + v); return this; }
 
-  vert(p, n, t, c) {
-    this.p.push(p[0], p[1], p[2]); this.n.push(n[0], n[1], n[2]); this.t.push(t[0], t[1]); this.c.push(c[0], c[1], c[2]);
+  // e: size of the face in metres, [0, 0] where there is no edge to wear.
+  vert(p, n, t, c, e = [0, 0]) {
+    this.p.push(p[0], p[1], p[2]); this.n.push(n[0], n[1], n[2]); this.t.push(t[0], t[1]); this.c.push(c[0], c[1], c[2]); this.e.push(e[0], e[1]);
     return this.p.length / 3 - 1;
   }
 
@@ -18,8 +19,8 @@ export class Mesher {
     const n = [y1 * z2 - z1 * y2, z1 * x2 - x1 * z2, x1 * y2 - y1 * x2], l = Math.hypot(...n) || 1;
     for (let k = 0; k < 3; k++) n[k] /= l;
     const T = uv.length === 4 ? uv : [[0, 0], [uv[0], 0], [uv[0], uv[1]], [0, uv[1]]];
-    const q = this.vert(a, n, T[0], col);
-    this.vert(b, n, T[1], col); this.vert(c, n, T[2], col); this.vert(d, n, T[3], col);
+    const e = uv.length === 4 ? undefined : uv, q = this.vert(a, n, T[0], col, e);
+    this.vert(b, n, T[1], col, e); this.vert(c, n, T[2], col, e); this.vert(d, n, T[3], col, e);
     this.i.push(q, q + 1, q + 2, q, q + 2, q + 3);
   }
 
@@ -35,12 +36,14 @@ export class Mesher {
     if (!skip.includes('d')) this.quad(P(-1, -1, 1), P(1, -1, 1), P(1, -1, -1), P(-1, -1, -1), col, [R, F]);
   }
 
-  build() {
+  // wear: also hand over the face sizes, for finish.js.
+  build(wear = false) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.t, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    if (wear) g.setAttribute('face', new THREE.Float32BufferAttribute(this.e, 2));
     g.setIndex(this.i);
     g.computeBoundingSphere();
     return g;

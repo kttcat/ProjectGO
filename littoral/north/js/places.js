@@ -149,7 +149,7 @@ function coach() {
   }
   for (let i = 0; i < 9; i++) for (const s of [-1, 1]) block(m, s * 0.68, 1.62, -4.3 + i * 1.05, 0.86, 0.62, 0.16, [0.06, 0.09, 0.16]); // empty seats
   block(m, 0, 1.1, 0, W - 0.3, 0.04, L - 0.3, DARK);
-  return [m.build(), lum.build()];
+  return [m.build(true), lum.build()];
 }
 
 export class Shuttle {
@@ -203,7 +203,7 @@ export class Post {
       if (mine) { bar(lum, P(0, 0.42), P(0, -0.42), 0.11, [0.25, 2.1, 0.9]); for (const k of [-1, 1]) bar(lum, P(0, -0.44), P(k * 0.34, -0.08), 0.11, [0.25, 2.1, 0.9]); } else for (const k of [-1, 1]) bar(lum, P(-0.38, 0.38 * k), P(0.38, -0.38 * k), 0.1, mul(RED, 0.55));
       if (!mine) { put(solid, c, 1.0, 15.4, 5, 0.1, 0.09, [0.5, 0.48, 0.45]); put(solid, c + 2.5, 0.55, 15.4, 0.24, 1.1, 0.3, STEEL); } else { put(solid, x + 1.2, 0.55, 15.4, 0.24, 1.1, 0.3, STEEL); bar(solid, [x + 1.2, 1.05, 15.4], [x + 1.6, 5.7, 15.4], 0.1, [0.5, 0.48, 0.45]); } // barrier: down, up
     });
-    const add = (m, mat) => { const o = new THREE.Mesh(m.build(), mat); o.layers.enable(INSIDE); o.layers.enable(MIRROR); g.add(o); return o; };
+    const add = (m, mat) => { const o = new THREE.Mesh(m.build(mat === M.solid), mat); o.layers.enable(INSIDE); o.layers.enable(MIRROR); g.add(o); return o; };
     add(ground, M.ground); add(solid, M.solid); this.lum = add(lum, M.lum);
 
     // What was the far side of the line is fish ponds. Painted, like the water
