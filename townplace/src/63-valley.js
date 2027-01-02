@@ -144,11 +144,12 @@ export function createValley({ paper, heightAt, seedMgr, seaY, flags, timeUnifor
     const merged = (() => {
       let total = 0;
       for (const g of geos) total += g.attributes.position.count;
-      const P = new Float32Array(total * 3);
+      const P = new Float32Array(total * 3), U = new Float32Array(total * 2);
       let o = 0;
-      for (const g of geos) { P.set(g.attributes.position.array, o * 3); o += g.attributes.position.count; }
+      for (const g of geos) { P.set(g.attributes.position.array, o * 3); U.set(g.attributes.uv.array, o * 2); o += g.attributes.position.count; }
       const out = new THREE.BufferGeometry();
       out.setAttribute('position', new THREE.BufferAttribute(P, 3));
+      out.setAttribute('uv', new THREE.BufferAttribute(U, 2));
       return out;
     })();
     mistMat = new THREE.ShaderMaterial({
@@ -157,17 +158,19 @@ export function createValley({ paper, heightAt, seedMgr, seaY, flags, timeUnifor
       vertexShader: `
         uniform float uPlanetBend;
         varying vec3 vW;
+        varying vec2 vRim; // 0 in the middle of a band, 1 on its edge
         void main() {
           vec4 wp = modelMatrix * vec4(position, 1.0);
           float d2 = dot(wp.xz, wp.xz);
           wp.y -= uPlanetBend * 9.0 * (1.0 - exp(-d2 / 512.0));
-          vW = wp.xyz;
+          vW = wp.xyz; vRim = uv * 2.0 - 1.0;
           gl_Position = projectionMatrix * viewMatrix * wp;
         }`,
       fragmentShader: `
         uniform float uTime;
         uniform float uMist;
         varying vec3 vW;
+        varying vec2 vRim;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float noise(vec2 p) {
           vec2 i = floor(p), f = fract(p);
@@ -179,6 +182,7 @@ export function createValley({ paper, heightAt, seedMgr, seaY, flags, timeUnifor
           vec2 p = vW.xz * 0.16 + vec2(uTime * 0.016, uTime * 0.007);
           float n = noise(p) * 0.62 + noise(p * 2.3 - uTime * 0.01) * 0.38;
           float a = smoothstep(0.38, 0.85, n) * 0.30 * uMist;
+          a *= smoothstep(1.0, 0.35, length(vRim)); // without this the band ends in a hard ellipse
           gl_FragColor = vec4(vec3(0.98, 0.97, 0.94), a);
         }`,
     });

@@ -9,7 +9,7 @@
 // with dorsal fins breaking the surface. Night: schools sink and
 // slow. Rollback: ?nofish=1. Calls: 3 schools + 1 disc mesh = 4.
 import * as THREE from 'three';
-import { mergeColored, mergeGeos, vcMat, M4, smooth01 } from './51-geo.js';
+import { mergeColored, mergeGeos, drapedDisc, vcMat, M4, smooth01 } from './51-geo.js';
 
 function fishGeo() {
   // Diamond body + fork tail + dorsal fin, forward +z, 11 tris-ish.
@@ -27,14 +27,8 @@ export function createFish({ paper, seedMgr, seaY, timeUniform }) {
   // Shallow lagoon / deep discs (one merged translucent mesh).
   const discGeos = [];
   const disc = (x, z, r, color, y) => {
-    const g = new THREE.CircleGeometry(r, 26);
-    g.rotateX(-Math.PI / 2);
-    g.translate(x, y, z);
-    const c = [];
-    const col = new THREE.Color(color);
-    for (let i = 0; i < g.attributes.position.count; i++) c.push(col.r, col.g, col.b);
-    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
-    discGeos.push(g);
+    // Fades out at the rim: as a plain circle it lay on the beach like glass.
+    discGeos.push(drapedDisc(x, z, r, new THREE.Color(color), () => y, { sides: 26, uneven: 0.08, phase: x }));
   };
   disc(15.5, -18, 4.6, 0x2bb8b0, seaY + 0.17);   // tombolo shallows
   disc(20.5, 18, 4.4, 0x2bb8b0, seaY + 0.17);      // SE reef shallows

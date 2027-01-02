@@ -24,6 +24,7 @@
 // (no field/trails, consumers unbent), ?nodapple=1 (no dapple
 // or glitter). Main island only, like sky/habitat.
 import * as THREE from 'three';
+import { PBR } from './77-pbr-look.js';
 
 const GS = 128;
 const DIR = new THREE.Vector2(-0.83, -0.55).normalize(); // SE -> NW
@@ -185,8 +186,9 @@ float gustSample(vec2 wp) {
   const TRAILS = 180;
   const trailGeo = new THREE.PlaneGeometry(1.6, 0.05);
   trailGeo.rotateX(-Math.PI / 2);
+  const TRAIL = PBR ? 0.2 : 0.45; // quieter now that the water itself moves
   const trailMat = applyPlanetBend(new THREE.MeshBasicMaterial({
-    color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false,
+    color: 0xffffff, transparent: true, opacity: TRAIL, depthWrite: false,
   }));
   const trails = new THREE.InstancedMesh(trailGeo, trailMat, TRAILS);
   trails.name = 'wind-trails';
@@ -286,10 +288,10 @@ float gustSample(vec2 wp) {
       transparent: true, depthWrite: false,
       uniforms: { uTime: uniforms.uWindTime, uFade: { value: 1 }, uPlanetBend: planetUniform },
       vertexShader: `
-        attribute float aPhase; varying float vP;
+        attribute float aPhase; varying float vP; varying vec2 vAt;
         uniform float uTime, uPlanetBend;
         void main() {
-          vP = aPhase; vec3 p = position;
+          vP = aPhase; vec3 p = position; vAt = position.xy;
           p.x += sin(uTime * 0.9 + aPhase * 6.28) * 0.05;
           p.y += cos(uTime * 0.7 + aPhase * 6.28) * 0.04;
           vec4 wp = modelMatrix * instanceMatrix * vec4(p, 1.0);
@@ -298,10 +300,13 @@ float gustSample(vec2 wp) {
           gl_Position = projectionMatrix * viewMatrix * wp;
         }`,
       fragmentShader: `
-        varying float vP; uniform float uTime, uFade;
+        varying float vP; varying vec2 vAt; uniform float uTime, uFade;
         void main() {
           float tw = 0.82 + 0.18 * sin(uTime * 1.3 + vP * 12.56);
-          gl_FragColor = vec4(vec3(1.0, 0.90, 0.60), 0.34 * tw * uFade);
+          // Hard-edged and stacked five deep these read as torn paper round
+          // every trunk. Light through leaves has no edge.
+          float soft = ${PBR ? 'smoothstep(0.42, 0.05, length(vAt)) * 0.75' : '1.0'};
+          gl_FragColor = vec4(vec3(1.0, 0.90, 0.60), 0.34 * tw * uFade * soft);
         }`,
     });
     const dap = new THREE.InstancedMesh(blobGeo, dappleMat, N);
@@ -330,6 +335,13 @@ float gustSample(vec2 wp) {
   }
 
   let lastTrailAt = -1e9;
+  // Follows the day, not the clock: a paused night kept its sun flecks.
+  function setLight(night = 0, golden = 0) {
+    const dayFade = Math.max(0, 1 - night * 1.4);
+    if (dappleMat) dappleMat.uniforms.uFade.value = dayFade;
+    if (glitterMat) glitterMat.uniforms.uFade.value = dayFade * (0.75 + 0.6 * golden);
+    trailMat.opacity = TRAIL * (1 - night * (PBR ? 0.8 : 0.55));
+  }
   function update(now, night = 0, golden = 0) {
     const t = now / 1000;
     uniforms.uWindTime.value = t;
@@ -337,10 +349,7 @@ float gustSample(vec2 wp) {
       lastTrailAt = now;
       updateTrails(t);
     }
-    const dayFade = Math.max(0, 1 - night * 1.4);
-    if (dappleMat) dappleMat.uniforms.uFade.value = dayFade;
-    if (glitterMat) glitterMat.uniforms.uFade.value = dayFade * (0.75 + 0.6 * golden);
-    trailMat.opacity = 0.45 * (1 - night * 0.55);
+    setLight(night, golden);
   }
 
   // Shelter/gust stats for the measure harness (generation-time).
@@ -357,5 +366,5 @@ float gustSample(vec2 wp) {
     shelter: { min: +sMin.toFixed(2), max: +sMax.toFixed(2), mean: +(sSum / Math.max(1, sN)).toFixed(2) },
     dir: [+DIR.x.toFixed(2), +DIR.y.toFixed(2)], frontSpeed: SPEED,
   };
-  return { group, uniforms, inject, bakeShelter, buildDapple, update, gustAt, shelterAt, stats };
+  return { group, uniforms, inject, bakeShelter, buildDapple, setLight, update, gustAt, shelterAt, stats };
 }

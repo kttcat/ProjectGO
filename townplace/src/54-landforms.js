@@ -21,7 +21,7 @@
 // ?noplatform=1 ?nowaterfall=1. Draw calls: static merged 1 +
 // falls water 1 + foam 1 = 3.
 import * as THREE from 'three';
-import { mergeColored, mergeGeos, ribbonGeo, vcMat, M4, smooth01, clamp01 } from './51-geo.js';
+import { mergeColored, mergeGeos, ribbonGeo, vcMat, M4, smooth01, clamp01, foamRing } from './51-geo.js';
 import { hashString, combineSeed, makeNoise3d } from './00-util.js';
 
 // --- geomorph spec (pure; heightAt reads this) ---
@@ -145,7 +145,9 @@ function surfaceNets(sdf, colorAt, min, max, cell) {
   const idx = [];
   const quad = (a, b, c, d, flip) => {
     if (a < 0 || b < 0 || c < 0 || d < 0) return;
-    if (flip) idx.push(a, c, b, a, d, c); else idx.push(a, b, c, a, c, d);
+    // Outward faces. This was the other way round: the arch and the cave were
+    // inside out, and what showed was the far wall seen from within.
+    if (flip) idx.push(a, b, c, a, c, d); else idx.push(a, c, b, a, d, c);
   };
   const cv = (i, j, k) => (i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz) ? -1 : cellVert[(k * ny + j) * nx + i];
   for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
@@ -166,12 +168,13 @@ function surfaceNets(sdf, colorAt, min, max, cell) {
   return out;
 }
 
-export function createLandforms({ paper, heightAt, seedMgr, flags, seaY }) {
+export function createLandforms({ paper, water: wet = (m) => m, heightAt, seedMgr, flags, seaY }) {
   const group = new THREE.Group();
   group.name = 'landforms';
   const rand = seedMgr.stream('landforms');
   const noise = makeNoise3d(combineSeed(seedMgr.root, hashString('arches')));
   const staticGeos = [];
+  const foamC = new THREE.Color(0xfdf6e9);
   const stats = {};
 
   // Terrain patches for tombolo/spit/platform (offshore of skirt).
@@ -182,8 +185,16 @@ export function createLandforms({ paper, heightAt, seedMgr, flags, seaY }) {
     const cols = Math.round((x1 - x0) / step) + 1, rows = Math.round((z1 - z0) / step) + 1;
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       const x = x0 + i * step, z = z0 + j * step;
-      const y = Math.max(heightAt(x, z), seaY - 0.55);
-      P.push(x, y - 0.02, z);
+      // heightAt stops at the sea's own level, so a submerged corner used to
+      // sit 2 cm under it: the cull below never fired and every wave trough
+      // showed sand. Follow the landform down instead.
+      let y = heightAt(x, z);
+      if (y < seaY + 0.002) y = Math.max(seaY - (seaY - geomorphH(x, z, flags)) * 3, seaY - 0.55);
+      // Inside the waterline the island's own skirt already has this ground
+      // (same heightAt). Two meshes at one height tore into each other, so
+      // the patch dives under there and only surfaces offshore.
+      const inside = 1 - smooth01((Math.hypot(x, z) - 20.3) / 0.6);
+      P.push(x, y - 0.02 - 0.3 * inside, z);
       let c = wet.clone().lerp(dry, smooth01((y + 0.75) / 0.8));
       const di = Math.hypot(x - TOMBOLO.islet[0], z - TOMBOLO.islet[1]);
       if (flags.platform && di > 2.4 && di < 6.4 && y < seaY + 0.45) c = rock.clone().lerp(algae, smooth01((seaY + 0.1 - y) / 0.4) * 0.6);
@@ -194,7 +205,8 @@ export function createLandforms({ paper, heightAt, seedMgr, flags, seaY }) {
         // as a sand square over the sea (first-shot defect).
         const a = (j - 1) * cols + i - 1;
         const ys = [P[a * 3 + 1], P[(a + 1) * 3 + 1], P[(a + cols) * 3 + 1], P[(a + cols + 1) * 3 + 1]];
-        if (Math.max(...ys) > seaY - 0.28) idx.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1);
+        const deepIn = [a, a + 1, a + cols, a + cols + 1].every((v) => Math.hypot(P[v * 3], P[v * 3 + 2]) < 19.6);
+        if (!deepIn && Math.max(...ys) > seaY - 0.28) idx.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1);
       }
     }
     const g = new THREE.BufferGeometry();
@@ -205,8 +217,8 @@ export function createLandforms({ paper, heightAt, seedMgr, flags, seaY }) {
     out.computeVertexNormals();
     return out;
   };
-  if (flags.tombolo || flags.platform) staticGeos.push(patch(7, 26, -28.5, -9, 0.7));
-  if (flags.sandspit) staticGeos.push(patch(9, 24, 6, 19.5, 0.7));
+  if (flags.tombolo || flags.platform) staticGeos.push(patch(7, 28, -31, -9, 0.5));
+  if (flags.sandspit) staticGeos.push(patch(9, 28, 5, 22, 0.45));
 
   // Marram grass tufts along tombolo + spit ridges, stones on platform.
   {
@@ -334,12 +346,9 @@ export function createLandforms({ paper, heightAt, seedMgr, flags, seaY }) {
       for (let i = 0; i < pool.attributes.position.count; i++) pc.push(c.r, c.g, c.b);
       pool.setAttribute('color', new THREE.Float32BufferAttribute(pc, 3));
       waterGeos.push(pool);
-      const ring = new THREE.RingGeometry(0.62 + tier * 0.16, 0.92 + tier * 0.16, 14);
-      ring.rotateX(-Math.PI / 2);
-      ring.translate(p.x, p.y + 0.03, p.z);
-      foamGeos.push(ring);
+      foamGeos.push(foamRing(p.x, p.y + 0.03, p.z, 0.58 + tier * 0.16, 0.98 + tier * 0.16, { sides: 14, color: foamC }));
     }
-    const water = new THREE.Mesh(mergeGeos(waterGeos), vcMat(paper, { double: true }));
+    const water = new THREE.Mesh(mergeGeos(waterGeos), wet(vcMat(paper, { double: true }), { scale: 0.3, lean: 0.3, rough: 0.16, key: 'fall' }));
     water.name = 'waterfall';
     water.frustumCulled = false;
     group.add(water);
@@ -348,10 +357,7 @@ export function createLandforms({ paper, heightAt, seedMgr, flags, seaY }) {
   // Foam flecks: tombolo saddle waterline + arch/cave bases + platform rim.
   {
     const fleck = (x, z, r) => {
-      const ring = new THREE.RingGeometry(r * 0.78, r, 16);
-      ring.rotateX(-Math.PI / 2);
-      ring.translate(x, seaY + 0.05, z);
-      foamGeos.push(ring);
+      foamGeos.push(foamRing(x, seaY + 0.05, z, r * 0.72, r * 1.06, { color: foamC }));
     };
     if (flags.tombolo) for (let i = 0; i < 9; i++) {
       const [bx, bz] = bez(TOMBOLO, 0.25 + i * 0.07);
@@ -360,15 +366,9 @@ export function createLandforms({ paper, heightAt, seedMgr, flags, seaY }) {
     if (flags.arches) { fleck(ARCH.c[0], ARCH.c[2], 5.6); fleck(CAVE.c[0] - 1, CAVE.c[2], 5.2); }
     if (flags.platform) fleck(TOMBOLO.islet[0], TOMBOLO.islet[1], 5.9);
     if (foamGeos.length) {
-      const foamMat = paper(0xfdf6e9);
-      foamMat.transparent = true; foamMat.opacity = 0.5; foamMat.depthWrite = false;
-      const foam = new THREE.Mesh(mergeGeos(foamGeos.map((g) => {
-        const n = g.index ? g.toNonIndexed() : g;
-        const c = [];
-        for (let i = 0; i < n.attributes.position.count; i++) c.push(1, 1, 1);
-        n.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
-        return n;
-      })), foamMat);
+      const foamMat = vcMat(paper, { opacity: 0.62, double: true });
+      foamMat.depthWrite = false;
+      const foam = new THREE.Mesh(mergeGeos(foamGeos), foamMat);
       foam.name = 'landforms-foam';
       foam.renderOrder = 3;
       foam.frustumCulled = false;
