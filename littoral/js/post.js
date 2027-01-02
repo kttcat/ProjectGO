@@ -1,7 +1,8 @@
 // B. The lens. One TSL graph: swell, barrel, torn tape, speed smear split by
 // colour, bloom, film halation, ghosts, dirt and rain on the glass, then
-// grain and vignette in display space. U.fx scales everything that could
-// make somebody ill; it drops when the system asks for reduced motion.
+// soft-filter grading, grain and vignette in display space. U.fx scales
+// everything that could make somebody ill; it drops when the system asks for
+// reduced motion.
 import * as THREE from 'three/webgpu';
 import {
   Fn, color, dot, float, floor, fract, length, max, min, mix, pass, renderOutput, screenCoordinate, screenUV, sin, smoothstep, step,
@@ -78,6 +79,15 @@ export function makePost(renderer, scene, camera, noise, drops) {
     const lum = dot(out, vec3(0.2126, 0.7152, 0.0722));
     const shade = mix(color(LOOK.shadowTint[0]), color(LOOK.shadowTint[1]), U.dream);
     out.addAssign(shade.mul(smoothstep(0.35, 0, lum)).mul(U.dream.mul(0.22).add(0.1)));
+    // Soft filter: desaturate while keeping red van / tail-light accents alive,
+    // soften contrast, lift blacks slightly, and roll off bright highlights.
+    const redness = smoothstep(0.12, 0.42, out.r.sub(max(out.g, out.b)));
+    const sat = mix(mix(float(0.85), float(0.72), U.dream), float(1.0), redness.mul(0.85));
+    out.assign(mix(vec3(lum), out, sat));
+    out.assign(mix(vec3(0.5), out, float(0.95)));
+    out.addAssign(vec3(0.02, 0.025, 0.032).mul(U.dream.mul(0.6).add(0.4)));
+    out.assign(out.div(max(out.sub(0.92), 0).mul(0.35).add(1)));
+
     const seed = texture(noise, screenCoordinate.div(512).add(fract(vec2(U.time.mul(7.13), U.time.mul(5.71))))).level(0).b;
     const grain = span(LOOK.grain).mul(U.lens.mul(0.4).add(0.6));
     out.addAssign(seed.sub(0.5).mul(grain).mul(smoothstep(1.1, 0.1, lum).mul(0.9).add(0.35)));

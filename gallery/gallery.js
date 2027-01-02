@@ -1,7 +1,7 @@
 // ProjectGO entrance gallery: four procedural rooms on one WebGL canvas.
-// Each room renders into its own render target; a composite pass blends
-// the outgoing and incoming room with a noise wipe, then adds grain and
-// vignette so the four rooms read as one hung exhibition.
+// Each room renders into its own render target; a 256x256 ping-pong heightfield
+// simulates water ripples, and a single composite pass blends rooms with a
+// noise wipe, mirror-water reflection, soft-focus veil, and per-room accents.
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js';
 
 const canvas = document.getElementById('stage');
@@ -105,7 +105,6 @@ function roomTST() {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 200), new THREE.MeshBasicMaterial({ color: 0x07091a }));
   ground.rotation.x = -Math.PI / 2; ground.position.z = -50; scene.add(ground);
 
-  // harbour: light columns reflected from the skyline
   const water = new THREE.Mesh(new THREE.PlaneGeometry(400, 120), new THREE.ShaderMaterial({
     uniforms: { time: { value: 0 } }, fog: false,
     vertexShader: 'varying vec2 vU; varying vec3 vW; void main(){ vU=uv; vW=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }',
@@ -119,7 +118,6 @@ function roomTST() {
   }));
   water.rotation.x = -Math.PI / 2; water.position.set(0, 0.05, 66); scene.add(water);
 
-  // traffic: light streaks along the avenues
   const N = 260;
   const car = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: true }), N);
   const cars = [];
@@ -130,7 +128,6 @@ function roomTST() {
     car.setColorAt(i, col.set(dirn > 0 ? 0xff5a4a : 0xfff1d6));
   }
   scene.add(car);
-  // neon blades
   const neonColors = [0xff3d9a, 0x38e1ff, 0xffb347, 0xb56bff];
   const neons = [];
   for (let i = 0; i < 18; i++) {
@@ -140,7 +137,7 @@ function roomTST() {
     scene.add(m); neons.push(m);
   }
   return {
-    scene, camera,
+    scene, camera, accent: new THREE.Vector3(1.0, 0.72, 0.38),
     update(t, dt, px, py) {
       mat.uniforms.time.value = t; water.material.uniforms.time.value = t;
       cars.forEach((c, i) => { c.x += c.v * dt; if (c.x > 75) c.x -= 150; if (c.x < -75) c.x += 150; m4.makeTranslation(c.x, 0.5, c.z); car.setMatrixAt(i, m4); });
@@ -192,7 +189,6 @@ function roomLittoral() {
     const l = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), glow); l.position.set(-1.5, 5.85, 0); g.add(l);
     g.position.set(5.6, 0, -i * 22); scene.add(g); lamps.push(g);
   }
-  // a door standing alone in the field: the dreamcore threshold
   const door = new THREE.Group();
   const frameM = new THREE.MeshBasicMaterial({ color: 0xffffff });
   [[-0.75, 1.3, 0.14, 2.6], [0.75, 1.3, 0.14, 2.6], [0, 2.6, 1.64, 0.14]].forEach(([x, y, w, h]) => {
@@ -201,7 +197,6 @@ function roomLittoral() {
   const light = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 2.5), new THREE.MeshBasicMaterial({ color: 0xfff8e0, fog: false }));
   light.position.set(0, 1.25, 0.01); door.add(light);
   door.position.set(-16, 0, -46); door.rotation.y = 0.5; scene.add(door);
-  // red van silhouette, far ahead, never reached
   const van = new THREE.Group();
   const vb = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.6, 4.2), new THREE.MeshBasicMaterial({ color: 0xd2464f }));
   vb.position.y = 1.1; van.add(vb);
@@ -211,7 +206,7 @@ function roomLittoral() {
   const clouds = [];
   for (let i = 0; i < 22; i++) clouds.push(cloud(scene, rand() * 500 - 250, 28 + rand() * 60, -100 - rand() * 280, 60 + rand() * 90, i % 3 ? 0xffffff : 0xffe4f0, 0.9));
   return {
-    scene, camera, lowres: 0.38,
+    scene, camera, lowres: 0.38, accent: new THREE.Vector3(0.85, 0.28, 0.32),
     update(t, dt, px, py) {
       road.material.uniforms.time.value = t;
       lamps.forEach(g => { g.position.z += 9 * dt; if (g.position.z > 8) g.position.z -= 16 * 22; });
@@ -271,7 +266,6 @@ function roomTownplace() {
     }
     g.position.set(x, 0, z); g.rotation.y = rand() * 6; scene.add(g); islands.push(g);
   });
-  // threads of relation: arcs with travelling light
   const thread = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { time: { value: 0 } },
     vertexShader: 'attribute float off; varying vec2 vU; varying float vO; void main(){ vU=uv; vO=off; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -288,7 +282,7 @@ function roomTownplace() {
     scene.add(new THREE.Mesh(tg, thread));
   });
   return {
-    scene, camera,
+    scene, camera, accent: new THREE.Vector3(0.95, 0.85, 0.65),
     update(t, dt, px, py) {
       pm.uniforms.time.value = t; thread.uniforms.time.value = t;
       islands.forEach((g, i) => { g.position.y = Math.sin(t * 0.5 + i) * 0.15; });
@@ -314,7 +308,6 @@ function roomF007() {
   const top = new THREE.Mesh(new THREE.CylinderGeometry(22, 22, 1.4, 11), grass); top.position.y = 0.7; world.add(top);
   const axis = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.1, 26), path); axis.position.set(0, 1.45, 6); world.add(axis);
   const cross = new THREE.Mesh(new THREE.BoxGeometry(24, 0.1, 1.6), path); cross.position.set(0, 1.45, 10); world.add(cross);
-  // parterre: mirror-symmetric hedge beds, Le Notre's order in miniature
   const bedGeo = new THREE.BoxGeometry(1, 0.6, 1);
   const beds = new THREE.InstancedMesh(bedGeo, hedge, 64); let bi = 0; const m4 = new THREE.Matrix4();
   for (let sx of [-1, 1]) for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
@@ -324,13 +317,11 @@ function roomF007() {
   beds.count = bi; world.add(beds);
   const basin = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 0.4, 16), M(0x9ccbe6, 0.2)); basin.position.set(0, 1.6, 10); world.add(basin);
   const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.2, 2.6, 6), M(0xe9f6ff, 0.1)); jet.position.set(0, 2.9, 10); world.add(jet);
-  // château: corps de logis, pavilions, mansard roofs, towers
   function pavilion(w, h, d, x, z, roofH) {
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stone); b.position.set(x, 1.4 + h / 2, z); world.add(b);
     const rg = new THREE.CylinderGeometry(0.62, 1, roofH, 4, 1); rg.rotateY(Math.PI / 4);
     const roof = new THREE.Mesh(rg, slate); roof.scale.set(w * 0.72, 1, d * 0.72); roof.position.set(x, 1.4 + h + roofH / 2, z); world.add(roof);
     const f = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), gold); f.position.set(x, 1.4 + h + roofH + 0.25, z); world.add(f);
-    // window rhythm
     const n = Math.max(2, Math.floor(w / 1.3));
     for (let i = 0; i < n; i++) for (let fl = 0; fl < Math.floor(h / 2.2); fl++) {
       const wdw = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.1, 0.05), slate);
@@ -347,7 +338,6 @@ function roomF007() {
     const f = new THREE.Mesh(new THREE.OctahedronGeometry(0.25), gold); f.position.set(x, 16.3, z); world.add(f);
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1.6, 16, 8, 0, 6.29, 0, 1.57), gold); dome.position.set(0, 12.9, -7.6); world.add(dome);
-  // satellite rocks, each its own small wager
   const sats = [];
   for (let i = 0; i < 7; i++) {
     const s = new THREE.Mesh(new THREE.DodecahedronGeometry(1.5 + rand() * 2.5, 0), rock);
@@ -360,7 +350,7 @@ function roomF007() {
     clouds.push(cloud(scene, Math.cos(a) * r, -26 + rand() * 18, Math.sin(a) * r, 40 + rand() * 60, 0xffffff, 0.95));
   }
   return {
-    scene, camera,
+    scene, camera, accent: new THREE.Vector3(0.25, 0.55, 0.85),
     update(t, dt, px, py) {
       world.rotation.y = t * 0.03 + px * 0.25;
       world.position.y = Math.sin(t * 0.4) * 0.6;
@@ -377,29 +367,144 @@ const rooms = [roomTST(), roomLittoral(), roomTownplace(), roomF007()];
 const rts = rooms.map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
 rooms.forEach((r, i) => { if (r.lowres) { rts[i].texture.minFilter = rts[i].texture.magFilter = THREE.NearestFilter; } });
 
-const post = new THREE.Scene();
-const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-const postMat = new THREE.ShaderMaterial({
-  uniforms: { tA: { value: null }, tB: { value: null }, p: { value: 0 }, dir: { value: 1 }, time: { value: 0 }, res: { value: new THREE.Vector2() }, lofiA: { value: 0 }, lofiB: { value: 0 } },
+/* ---------- 256x256 ping-pong heightfield wave solver ---------- */
+const WAVE_SIZE = 256;
+const waveOpts = {
+  type: THREE.HalfFloatType,
+  minFilter: THREE.LinearFilter,
+  magFilter: THREE.LinearFilter,
+  wrapS: THREE.ClampToEdgeWrapping,
+  wrapT: THREE.ClampToEdgeWrapping,
+  depthBuffer: false,
+  stencilBuffer: false,
+};
+const waveRTs = [new THREE.WebGLRenderTarget(WAVE_SIZE, WAVE_SIZE, waveOpts), new THREE.WebGLRenderTarget(WAVE_SIZE, WAVE_SIZE, waveOpts)];
+let waveIdx = 0;
+
+const MAX_DROPS = 8;
+const dropUniforms = Array.from({ length: MAX_DROPS }, () => new THREE.Vector4(0, 0, 0.02, 0));
+const pendingDrops = [];
+function queueDrop(u, v, radius, strength) {
+  if (reduced) return;
+  if (pendingDrops.length >= MAX_DROPS) pendingDrops.shift();
+  pendingDrops.push([u, v, radius, strength]);
+}
+
+const waveScene = new THREE.Scene();
+const orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const waveMat = new THREE.ShaderMaterial({
+  uniforms: {
+    tWave: { value: null },
+    texel: { value: new THREE.Vector2(1 / WAVE_SIZE, 1 / WAVE_SIZE) },
+    damping: { value: 0.985 },
+    drops: { value: dropUniforms },
+    dropCount: { value: 0 },
+  },
   vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=vec4(position.xy,0.,1.); }',
-  fragmentShader: `uniform sampler2D tA,tB; uniform float p,dir,time,lofiA,lofiB; uniform vec2 res; varying vec2 vU;
+  fragmentShader: `uniform sampler2D tWave; uniform vec2 texel; uniform float damping;
+    uniform vec4 drops[8]; uniform int dropCount; varying vec2 vU;
+    void main(){
+      vec2 cur = texture2D(tWave, vU).rg;
+      float h = cur.r;
+      float v = cur.g;
+      float avg = (
+        texture2D(tWave, vU + vec2(texel.x, 0.)).r +
+        texture2D(tWave, vU - vec2(texel.x, 0.)).r +
+        texture2D(tWave, vU + vec2(0., texel.y)).r +
+        texture2D(tWave, vU - vec2(0., texel.y)).r
+      ) * 0.25;
+      v += (avg - h) * 1.45;
+      v *= damping;
+      h += v;
+      for (int i = 0; i < 8; i++) {
+        if (i >= dropCount) break;
+        vec2 dp = vU - drops[i].xy;
+        float r = max(drops[i].z, 0.004);
+        h += exp(-dot(dp, dp) / (r * r)) * drops[i].w;
+      }
+      gl_FragColor = vec4(clamp(h, -1.5, 1.5), clamp(v, -1.5, 1.5), 0., 1.);
+    }`
+});
+waveScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), waveMat));
+
+/* ---------- composite pass: soft-focus veil + mirror water + accents ---------- */
+const post = new THREE.Scene();
+const postMat = new THREE.ShaderMaterial({
+  uniforms: {
+    tA: { value: null }, tB: { value: null }, tWave: { value: waveRTs[0].texture },
+    p: { value: 0 }, dir: { value: 1 }, time: { value: 0 }, res: { value: new THREE.Vector2() },
+    lofiA: { value: 0 }, lofiB: { value: 0 },
+    accentA: { value: rooms[0].accent }, accentB: { value: rooms[0].accent },
+    uFade: { value: 1.0 },
+    waveTexel: { value: new THREE.Vector2(1 / WAVE_SIZE, 1 / WAVE_SIZE) },
+  },
+  vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=vec4(position.xy,0.,1.); }',
+  fragmentShader: `uniform sampler2D tA,tB,tWave; uniform float p,dir,time,lofiA,lofiB,uFade;
+    uniform vec2 res, waveTexel; uniform vec3 accentA, accentB; varying vec2 vU;
     float h(vec2 q){ return fract(sin(dot(q,vec2(12.9898,78.233)))*43758.5453); }
     float n(vec2 q){ vec2 i=floor(q), f=fract(q); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
-    vec3 samp(sampler2D t, vec2 uv, float lofi){ if(lofi<.5) return texture2D(t,uv).rgb;
-      float ab = .0025; vec3 c = vec3(texture2D(t,uv+vec2(ab,0)).r, texture2D(t,uv).g, texture2D(t,uv-vec2(ab,0)).b);
-      c *= .94+.06*sin(uv.y*res.y*1.4); c = mix(c, vec3(dot(c,vec3(.33))), .08); return c; }
+    vec3 sampRaw(sampler2D t, vec2 uv, float lofi){
+      vec2 u = clamp(uv, vec2(0.001), vec2(0.999));
+      if(lofi<.5) return texture2D(t,u).rgb;
+      float ab = .0025;
+      vec3 c = vec3(texture2D(t,u+vec2(ab,0)).r, texture2D(t,u).g, texture2D(t,u-vec2(ab,0)).b);
+      c *= .94+.06*sin(u.y*res.y*1.4);
+      c = mix(c, vec3(dot(c,vec3(.33))), .08);
+      return c;
+    }
+    vec3 sampSoft(sampler2D t, vec2 uv, float lofi){
+      vec3 core = sampRaw(t, uv, lofi);
+      vec2 off = vec2(0.0024, 0.0024 * (res.x / max(res.y, 1.)));
+      vec3 blur = (
+        sampRaw(t, uv + off, lofi) +
+        sampRaw(t, uv - off, lofi) +
+        sampRaw(t, uv + vec2(off.x, -off.y), lofi) +
+        sampRaw(t, uv + vec2(-off.x, off.y), lofi)
+      ) * 0.25;
+      float hi = smoothstep(0.62, 1.0, dot(blur, vec3(0.2126, 0.7152, 0.0722)));
+      return mix(core, blur, 0.24 * uFade) + blur * hi * (0.14 * uFade);
+    }
+    vec3 roomMix(vec2 uv, float e){
+      vec3 a = sampSoft(tA, uv + vec2(-dir*p*.06,0.), lofiA);
+      vec3 b = sampSoft(tB, uv + vec2(dir*(1.-p)*.06,0.), lofiB);
+      return p>0. ? mix(b, a, e) : a;
+    }
     void main(){
       float sweep = dir>0. ? vU.x : 1.-vU.x;
       float m = sweep*.62 + n(vU*vec2(6.,9.))*.38;
       float e = smoothstep(p*1.3-.15, p*1.3, m);
-      vec2 shift = vec2(dir*(1.-e)*(1.-p)*.04*step(.001,p)*step(p,.999),0.);
-      vec3 a = samp(tA, vU + vec2(-dir*p*.06,0.), lofiA);
-      vec3 b = samp(tB, vU + vec2(dir*(1.-p)*.06,0.) , lofiB);
-      vec3 c = p>0. ? mix(b, a, e) : a;
-      float edge = (1.-abs(e-.5)*2.)*step(.001,p)*step(p,.999); c += vec3(1.,.95,.85)*edge*.35;
-      vec2 v = vU-.5; c *= 1.-dot(v,v)*.9;
-      c += (h(vU*res+fract(time)*91.)-.5)*.035;
-      gl_FragColor = vec4(c,1.);
+
+      float hL = texture2D(tWave, vU - vec2(waveTexel.x, 0.)).r;
+      float hR = texture2D(tWave, vU + vec2(waveTexel.x, 0.)).r;
+      float hD = texture2D(tWave, vU - vec2(0., waveTexel.y)).r;
+      float hU = texture2D(tWave, vU + vec2(0., waveTexel.y)).r;
+      vec2 nrm = vec2(hR - hL, hU - hD);
+
+      float waterLine = 0.34;
+      float waterMask = smoothstep(waterLine + 0.025, waterLine - 0.02, vU.y);
+      vec3 upper = roomMix(vU + nrm * 0.012, e);
+      vec2 refUv = vec2(vU.x, clamp(waterLine * 2.0 - vU.y, 0.002, 0.998)) + nrm * 0.068;
+      vec3 refl = roomMix(refUv, e) * vec3(0.84, 0.89, 0.95);
+      vec3 wNorm = normalize(vec3(nrm * 4.2, 1.0));
+      float glint = pow(clamp(dot(wNorm, normalize(vec3(0.25, 0.6, 0.75))), 0.0, 1.0), 18.0) * 0.14;
+      float seam = exp(-abs(vU.y - waterLine) * 85.0) * 0.08;
+      vec3 c = mix(upper, refl + vec3(0.88, 0.93, 1.0) * glint, waterMask) + vec3(0.9, 0.93, 0.98) * seam;
+
+      float edge = (1.-abs(e-.5)*2.)*step(.001,p)*step(p,.999);
+      c += vec3(1.,.95,.85)*edge*.35;
+
+      vec3 accent = p>0. ? mix(accentB, accentA, e) : accentA;
+      float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      float accKeep = smoothstep(0.55, 0.95, dot(normalize(c + 0.001), normalize(accent)));
+      float sat = mix(mix(1.0, 0.78, uFade), 1.0, accKeep * 0.8);
+      c = mix(vec3(lum), c, sat);
+      c = mix(vec3(0.5), c, mix(1.0, 0.95, uFade));
+      c += vec3(0.022, 0.028, 0.036) * uFade;
+      c = c / (1.0 + max(c - 0.92, 0.0) * 0.35);
+
+      vec2 v = vU-.5; c *= 1.-dot(v,v)*.82;
+      c += (h(vU*res+fract(time)*91.)-.5)*.03;
+      gl_FragColor = vec4(max(c, 0.),1.);
       #include <colorspace_fragment>
     }`
 });
@@ -420,23 +525,76 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
-/* ---------- navigation state, shared with the DOM layer ---------- */
+/* ---------- navigation & multi-touch water interaction ---------- */
 const state = { cur: +(document.documentElement.dataset.room || 0), next: -1, p: 0, dir: 1 };
 let px = 0, py = 0, tpx = 0, tpy = 0;
-addEventListener('pointermove', e => { tpx = e.clientX / innerWidth * 2 - 1; tpy = -(e.clientY / innerHeight * 2 - 1); });
+const activePointers = new Map();
+
+addEventListener('pointerdown', e => {
+  if (e.target.closest && e.target.closest('a,button,#live2d-box')) return;
+  const u = e.clientX / innerWidth, v = 1 - e.clientY / innerHeight;
+  activePointers.set(e.pointerId, { u, v });
+  queueDrop(u, v, 0.024, -0.26);
+  kick();
+});
+addEventListener('pointermove', e => {
+  const u = e.clientX / innerWidth, v = 1 - e.clientY / innerHeight;
+  tpx = u * 2 - 1; tpy = v * 2 - 1;
+  const prev = activePointers.get(e.pointerId);
+  if (prev) {
+    const dist = Math.hypot(u - prev.u, v - prev.v);
+    if (dist > 0.004) {
+      queueDrop(u, v, 0.020, -Math.min(0.30, Math.max(0.06, dist * 3.2)));
+      prev.u = u; prev.v = v;
+      kick();
+    }
+  }
+});
+function endPointer(e) { activePointers.delete(e.pointerId); }
+addEventListener('pointerup', endPointer);
+addEventListener('pointercancel', endPointer);
 
 window.__gallery = {
   go(target, dir) {
     if (state.next !== -1) { state.cur = state.next; state.next = -1; state.p = 0; }
     if (target === state.cur) return;
     state.next = target; state.dir = dir; state.p = reduced ? 1 : 0.0001;
+    for (let i = 0; i < 3; i++) queueDrop(0.25 + i * 0.25, 0.16 + (i % 2) * 0.1, 0.032, -0.22);
     kick();
   },
   get index() { return state.next !== -1 ? state.next : state.cur; }
 };
 
 const clock = new THREE.Clock();
-let t = 0, raf = 0;
+let t = 0, raf = 0, waveAcc = 0, nextRain = 3.5;
+const WAVE_STEP = 1 / 60;
+
+function stepWave(dt) {
+  if (reduced) return;
+  nextRain -= dt;
+  if (nextRain <= 0) {
+    nextRain = 4.5 + Math.random() * 4.5;
+    queueDrop(0.15 + Math.random() * 0.7, 0.08 + Math.random() * 0.24, 0.017, -0.15);
+  }
+  waveAcc = Math.min(waveAcc + dt, WAVE_STEP * 3);
+  let injected = false;
+  while (waveAcc >= WAVE_STEP) {
+    waveAcc -= WAVE_STEP;
+    const count = injected ? 0 : Math.min(pendingDrops.length, MAX_DROPS);
+    for (let i = 0; i < count; i++) {
+      const d = pendingDrops[i];
+      dropUniforms[i].set(d[0], d[1], d[2], d[3]);
+    }
+    if (!injected) { pendingDrops.length = 0; injected = true; }
+    waveMat.uniforms.dropCount.value = count;
+    waveMat.uniforms.tWave.value = waveRTs[waveIdx].texture;
+    const dst = 1 - waveIdx;
+    renderer.setRenderTarget(waveRTs[dst]);
+    renderer.render(waveScene, orthoCam);
+    waveIdx = dst;
+  }
+}
+
 function frame() {
   raf = 0;
   const dt = Math.min(clock.getDelta(), 0.05);
@@ -446,18 +604,22 @@ function frame() {
     state.p += dt / 1.35;
     if (state.p >= 1) { state.cur = state.next; state.next = -1; state.p = 0; }
   }
+  stepWave(dt);
   const draw = [state.cur]; if (state.next !== -1) draw.push(state.next);
   draw.forEach(i => { rooms[i].update(t, reduced ? 0 : dt, px, py); renderer.setRenderTarget(rts[i]); renderer.render(rooms[i].scene, rooms[i].camera); });
   renderer.setRenderTarget(null);
   const ease = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
   postMat.uniforms.tA.value = rts[state.cur].texture;
   postMat.uniforms.lofiA.value = rooms[state.cur].lowres ? 1 : 0;
+  postMat.uniforms.accentA.value = rooms[state.cur].accent;
   postMat.uniforms.tB.value = state.next !== -1 ? rts[state.next].texture : rts[state.cur].texture;
   postMat.uniforms.lofiB.value = state.next !== -1 && rooms[state.next].lowres ? 1 : 0;
+  postMat.uniforms.accentB.value = state.next !== -1 ? rooms[state.next].accent : rooms[state.cur].accent;
+  postMat.uniforms.tWave.value = waveRTs[waveIdx].texture;
   postMat.uniforms.p.value = state.next !== -1 ? ease(state.p) : 0;
   postMat.uniforms.dir.value = state.dir;
   postMat.uniforms.time.value = t;
-  renderer.render(post, postCam);
+  renderer.render(post, orthoCam);
   if (!document.hidden && (!reduced || state.next !== -1)) kick();
 }
 function kick() { if (!raf) raf = requestAnimationFrame(frame); }
