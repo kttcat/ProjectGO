@@ -14,7 +14,7 @@ body { background: var(--night); color: var(--ink); font: 400 16px/1.7 var(--san
 #speed { left: 0; bottom: 22px; } #gps { right: 0; bottom: 22px; opacity: .78; }
 #stamp { left: 0; bottom: 0; } .unit { right: 0; bottom: 0; opacity: .72; }
 .rec i { width: 10px; height: 10px; border-radius: 50%; background: #ff3526; animation: rec 1.6s steps(1) infinite; }
-.job { left: 0; top: 30px; } #tape .job { gap: 12px; } .job canvas { width: 92px; height: 46px; border-radius: 4px; opacity: .88; } .job b { font-weight: 600; }
+.job { left: 0; top: 30px; } #tape .job { gap: 12px; } .job canvas { width: 92px; height: 46px; border-radius: 4px; opacity: .88; } .job b { font-weight: 600; } .job span { line-height: 1.24; }
 #caption { position: fixed; left: 50%; bottom: max(13vh, 84px); transform: translateX(-50%); max-width: min(88vw, 30em); text-align: center; font: 500 clamp(18px, 2.3vw, 25px)/1.5 var(--sans); text-shadow: 0 0 14px #000, 0 1px 4px #000, 0 0 2px #000; pointer-events: none; }
 #caption:empty, body:not([data-phase="drive"], [data-phase="camp"]) #caption { display: none; }
 #caption[data-who="radio"] { color: #ffd9ae; } #caption[data-who="phone"] { color: #d6fff2; }

@@ -7,6 +7,7 @@
 import * as THREE from 'three/webgpu';
 import { abs, cameraPosition, dot, exp2, float, floor, fract, log2, max, min, mix, positionWorld, reflector, smoothstep, texture, vec2, vec3 } from 'three/tsl';
 import { CALM, TIER } from './config.js';
+import { pearls } from './myth.js';
 import { U } from './uniforms.js';
 import { INSIDE } from './van.js';
 
@@ -34,7 +35,7 @@ export function makeWater(noise) {
   c = c.add(c.mul(A.bristle.sub(B.bristle)).mul(loose.mul(0.26)));
   const f = float(1).sub(abs(look.y)).pow(4).mul(0.72).add(0.24), deep = vec3(0.006, 0.014, 0.022).add(U.sky.mul(0.05));
   const m = new THREE.MeshBasicNodeMaterial(); m.name = 'painted-water';
-  m.colorNode = mix(deep, c, f);
+  m.colorNode = mix(deep, c, f).add(pearls(noise, w0.add(A.shift.mul(6)), far).mul(0.36));
   const o = new THREE.Mesh(new THREE.PlaneGeometry(640, 620).rotateX(-Math.PI / 2).translate(0, 0, 316), m);
   o.visible = false; o.layers.set(INSIDE); o.frustumCulled = false; o.renderOrder = -1;
   return { mesh: o, mirror };

@@ -69,6 +69,8 @@ export class DreamSound {
   hangUp() { for (let i = 0; i < 4; i++) this.tone(425, 0.3, 0.06, { when: i * 0.6, attack: 0.02 }); }
   warn(side, n) { const hz = 660 * 2 ** ((n % 5) / 12); this.tone(hz, 0.16, 0.06); this.tone(hz * 1.5, 0.3, 0.045, { when: 0.12 }); this.tone(hz * 1.5, 0.4, 0.06, { when: 0.16, to: this.far }); }
   catch(n) { const hz = 392 * 2 ** ([0, 2, 4, 7, 9, 12][n % 6] / 12); this.strike(hz, 1.6, 0.11); this.strike(hz * 1.5, 1.4, 0.07, 0.07); }
+  // One of eight, setting off. Mostly heard from across the water.
+  setOff(i) { const hz = 294 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16][i % 8] / 12); this.tone(hz, 3.2, 0.035, { attack: 0.02 }); this.tone(hz * 2.005, 2.6, 0.05, { to: this.far, when: 0.12, attack: 0.02 }); this.tone(hz * 3.01, 1.4, 0.02, { to: this.far, when: 0.12 }); }
   miss() { this.tone(210, 0.5, 0.05, { type: 'triangle', bend: 0.7 }); }
   scrape() { if (!this.x) return; this.b.burst('bandpass', 1450, 3, 0.16, 0.55); this.tone(620, 0.5, 0.05, { type: 'sawtooth', bend: 1.7, attack: 0.05 }); this.strike(784, 4, 0.05, 0.45); }
 
