@@ -68,4 +68,4 @@ export function makeStreet(city, { boat = false } = {}) {
 }
 
 // What ../ebb/js/rules.js is given: the coupling, and whoever was greeted.
-export const tieFor = ({ earth = false, stone = false } = {}) => ({ clock, pull, earth, stone, gift: TIE.earth, hold: TIE.hold, foot: ground(...GUARDS.stone.at) });
+export const tieFor = ({ earth = false, stone = false } = {}) => ({ clock, pull, earth, stone, gift: TIE.earth, hold: TIE.hold, wade: TIE.wade, foot: ground(...GUARDS.stone.at) });
