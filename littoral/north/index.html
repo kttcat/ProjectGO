@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Littoral 岸川，北段 — A Mari Usque Ad Mare</title>
+<meta name="description" content="Littoral 岸川，北段：凌晨的公路從吐露港開到落馬洲舊口岸，16.4 公里。越往北，地名越像傳說：龍躍頭有龍，打鼓嶺聞鼓，落馬洲下馬。">
+<meta name="theme-color" content="#07090e">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Littoral 岸川，北段">
+<meta property="og:description" content="The Road Trip — A Mari Usque Ad Mare">
+<meta property="og:url" content="https://kttcat.github.io/ProjectGO/littoral/north/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='48' font-size='44'%3E🌅%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Noto+Sans+HK:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="../style.css">
+<style>
+/* Only what the northern leg adds to ../style.css. */
+.names { gap: 16px !important; } .names b { font-weight: 600; } .names span { white-space: nowrap; }
+#hour { font-family: var(--mono); font-weight: 600; transition: color 1.2s; } #hour.on { color: #ffb871; }
+#final { width: min(400px, 78vw); aspect-ratio: 1.6; border-radius: 3px; }
+.source { color: #dcd9d0; font-size: 14px; max-width: 29em; } .source a { color: inherit; text-underline-offset: 3px; } #end nav a { color: #dcd9d0; }
+/* It is light outside by then, and the sources have to stay readable. */
+@media (min-aspect-ratio: 1) { #end { background: linear-gradient(90deg, rgba(7, 9, 14, .84), rgba(7, 9, 14, .6) 38%, transparent 68%); } }
+@media (pointer: coarse) { .names { flex-wrap: wrap; max-width: 46vw; } #speed { top: 104px; } }
+@media (max-width: 480px) { .names { flex-direction: column; align-items: flex-start !important; gap: 7px !important; } #speed { top: 122px; } }
+</style>
+<!-- The shared modules ask for config.js and signs.js; on this page they get the northern ones. -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+    "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+    "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+    "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.21.0/dist/rapier.mjs",
+    "../js/config.js": "./js/config.js",
+    "../js/signs.js": "./js/signs.js"
+  }
+}
+</script>
+</head>
+<body data-phase="loading">
+<div id="view"></div>
+
+<div id="tape" aria-hidden="true">
+  <p class="rec"><i></i>REC</p>
+  <p class="power"><span id="battery">64%</span><span class="cell"><i id="level"></i></span></p>
+  <p id="speed">000 KM/H</p>
+  <p id="gps">22.4449°N 114.1751°E</p>
+  <p class="job names"><span>龍 <b id="m0">--</b></span><span>鼓 <b id="m1">0/8</b></span><span>馬 <b id="m2">--</b></span><span id="mind">SAN 080</span></p>
+  <p id="stamp">1997/07/01 03:59:59:00</p>
+  <p class="unit">LITTORAL CAM 02 · © OpenStreetMap contributors</p>
+</div>
+
+<div id="camp">
+  <p class="zone"><b>落馬洲</b><span id="hour">03:59:59</span></p>
+  <p class="mend"><span>SAN</span><span class="track"><i id="san"></i></span><b id="sanNum">80</b></p>
+</div>
+<button id="act" type="button" hidden><i id="actBar"></i><span id="actText"></span><kbd>E</kbd></button>
+<div id="lid" aria-hidden="true"></div>
+
+<p id="caption" role="status"></p>
+
+<main id="title" class="sheet">
+  <h1>岸川 <span>北段</span></h1>
+  <p class="tagline" lang="la">A Mari Usque Ad Mare</p>
+  <p>夜又回到三點五十九分。公路從吐露港往北，開到落馬洲的舊口岸。越往北，地名越像傳說，每個名字要你做一件事：跟著龍，穿過鼓，下馬。</p>
+  <button id="go" type="button"><span class="when-ready">上路</span><span class="when-loading">正在鋪路</span></button>
+  <p id="fault" role="alert" hidden></p>
+  <dl class="keys">
+    <div><dt>W S</dt><dd>油門、煞車</dd></div>
+    <div><dt>A D</dt><dd>轉向</dd></div>
+    <div><dt>Space</dt><dd>手煞車</dd></div>
+    <div><dt>E</dt><dd>下車後動手</dd></div>
+    <div><dt>C</dt><dd>換鏡頭</dd></div>
+    <div><dt>R</dt><dd>回到車道</dd></div>
+    <div><dt>Esc</dt><dd>暫停</dd></div>
+  </dl>
+  <p class="touch-only">開車：左手轉向，右手油門和煞車。下車後：左邊拖曳走路，右邊拖曳轉頭。</p>
+  <nav aria-label="連結"><a href="../">第一段：沙田到元洲仔</a><a href="../../">ProjectGO 首頁</a><a href="https://github.com/kttcat/ProjectGO/issues/383">項目規格 #383</a><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></nav>
+</main>
+
+<section id="pause" class="sheet" aria-label="暫停">
+  <h2 id="pauseTitle">停在路肩</h2>
+  <div class="row"><button id="resume" type="button">繼續開</button><button id="mute" type="button" aria-pressed="false">關聲音</button><button id="cam" type="button">換鏡頭</button></div>
+  <nav aria-label="離開"><a href="../">第一段：沙田到元洲仔</a><a href="../../">ProjectGO 首頁</a><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></nav>
+</section>
+
+<section id="end" class="sheet" aria-label="終點">
+  <h2 id="endTitle">天亮了，路還在</h2>
+  <canvas id="final" width="960" height="600" role="img" aria-label="蓋了章的北行表"></canvas>
+  <p id="tally"></p>
+  <p id="mended"></p>
+  <p class="source">地名由來是地方傳說，說法不只一種。龍躍頭見<a href="https://www.amo.gov.hk/filemanager/amo/common/download-area/pamphlet/LYTHT_pamphlet.pdf">古物古蹟辦事處小冊</a>，打鼓嶺見<a href="https://www.jointpublishing.com/wp-content/uploads/2024/10/9789620452833_sample.pdf">《新安縣志》引文</a>，落馬洲見<a href="https://epaper.tkww.hk/a/202603/02/AP69a4a0b6e4b04773b069da6e.html">報章整理的兩種說法</a>。</p>
+  <div class="row"><button id="again" type="button">再開一次</button></div>
+  <nav aria-label="下一段"><a href="../">回沙田，從頭開</a><a href="../ebb/">換騎機車，進潮間</a></nav>
+</section>
+
+<div id="pads">
+  <div><button type="button" data-hold="left" aria-label="左轉">◀</button><button type="button" data-hold="right" aria-label="右轉">▶</button></div>
+  <div><button type="button" data-hold="brake" aria-label="煞車">煞</button><button type="button" data-hold="gas" aria-label="油門" class="gas">油</button></div>
+  <div class="top"><button type="button" id="cam2">鏡頭</button><button type="button" id="stop">暫停</button></div>
+</div>
+<pre id="debug" hidden></pre>
+
+<script type="module">
+const fail = (e) => {
+  console.error(e);
+  document.body.dataset.phase = 'failed';
+  const f = document.getElementById('fault');
+  f.hidden = false;
+  f.textContent = '載入失敗。請檢查網路後重新整理；瀏覽器需要支援 WebGPU 或 WebGL 2。';
+};
+import('./js/main.js?v=2027-01-02-littoral-north-v0.1').then((m) => m.boot()).catch(fail);
+</script>
+</body>
+</html>

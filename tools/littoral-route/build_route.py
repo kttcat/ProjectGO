@@ -43,7 +43,7 @@ def dist(a, b):
     return math.hypot(a[0] - b[0], a[1] - b[1])
 
 
-def shortest(elements):
+def shortest(elements, start=START, end=END):
     graph, where = {}, {}
     for w in elements:
         if "highway" not in w.get("tags", {}):
@@ -53,10 +53,10 @@ def shortest(elements):
             where[a], where[b] = xy(*a), xy(*b)
             graph.setdefault(a, []).append((b, dist(where[a], where[b]), w))
             graph.setdefault(b, [])
-    best, prev, heap = {START: 0.0}, {}, [(0.0, START)]
+    best, prev, heap = {start: 0.0}, {}, [(0.0, start)]
     while heap:
         d, u = heapq.heappop(heap)
-        if u == END:
+        if u == end:
             break
         if d > best[u]:
             continue
@@ -65,12 +65,12 @@ def shortest(elements):
                 best[v] = d + length
                 prev[v] = (u, w)
                 heapq.heappush(heap, (d + length, v))
-    path, tags, n = [END], [], END
-    while n != START:
+    path, tags, n = [end], [], end
+    while n != start:
         n, w = prev[n]
         path.append(n)
         tags.append(w)
-    return [where[p] for p in reversed(path)], list(reversed(tags)), best[END]
+    return [where[p] for p in reversed(path)], list(reversed(tags)), best[end]
 
 
 def resample(line, step, total):
@@ -106,11 +106,16 @@ def levels(tags):
             "industrial": 30.0, "university": 18.0, "dormitory": 24.0}.get(tags.get("building"), 9.0), 0
 
 
-def main():
-    roads, out, extras = sys.argv[1], sys.argv[2], sys.argv[3:]
-    line, tags, full = shortest(json.load(open(roads))["elements"])
-    pts, seg = resample(line, STEP, TARGET)
-    pts = smooth(smooth(pts, SMOOTH), SMOOTH)
+def lanes(tags, seg, i):
+    try:
+        return int(tags[seg[i]]["tags"].get("lanes", 0))
+    except ValueError:
+        return 0
+
+
+def survey(pts, sources):
+    """What stands beside the road: distance to the shore, and oriented boxes.
+    `sources` is a list of Overpass-style element lists."""
     n = len(pts)
     fwd = []
     for i in range(n):
@@ -119,8 +124,8 @@ def main():
         fwd.append(((b[0] - a[0]) / d, (b[1] - a[1]) / d))
 
     shore, builds, seen = [], [], set()
-    for f in extras:
-        for e in json.load(open(f))["elements"]:
+    for elements in sources:
+        for e in elements:
             if (e["type"], e["id"]) in seen:
                 continue
             seen.add((e["type"], e["id"]))
@@ -177,23 +182,27 @@ def main():
         tagged += known
         boxes.append([i, round(bx, 1), round(bz, 1), round(w, 1), round(d, 1), round(h, 1), round(ang, 3)])
     boxes.sort()
+    return coast, boxes, tagged, len(shore)
 
-    def lanes(i):
-        try:
-            return int(tags[seg[i]]["tags"].get("lanes", 0))
-        except ValueError:
-            return 0
+
+def main():
+    roads, out, extras = sys.argv[1], sys.argv[2], sys.argv[3:]
+    line, tags, full = shortest(json.load(open(roads))["elements"])
+    pts, seg = resample(line, STEP, TARGET)
+    pts = smooth(smooth(pts, SMOOTH), SMOOTH)
+    n = len(pts)
+    coast, boxes, tagged, shores = survey(pts, [json.load(open(f))["elements"] for f in extras])
     data = {
         "attribution": "(c) OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright",
         "frame": "local metres from Sha Tin Station; x east, z south; no height data",
         "step": STEP, "length": TARGET, "osm_path_m": round(full, 1),
         "pts": [[round(a, 2), round(b, 2)] for a, b in pts],
-        "lanes": [lanes(i) for i in range(n)], "coast": coast, "blds": boxes,
+        "lanes": [lanes(tags, seg, i) for i in range(n)], "coast": coast, "blds": boxes,
     }
     json.dump(data, open(out, "w"), separators=(",", ":"))
     real = sum(dist(a, b) for a, b in zip(pts, pts[1:]))
     print(f"path {full:.1f} m, cut {TARGET:.0f} m, smoothed {real:.1f} m, {n} pts, "
-          f"{len(boxes)} boxes ({tagged} with tagged height), shore lines {len(shore)}")
+          f"{len(boxes)} boxes ({tagged} with tagged height), shore lines {shores}")
 
 
 if __name__ == "__main__":
