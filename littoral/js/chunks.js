@@ -9,7 +9,7 @@ import { LOOK, ROAD, SITES, TIER, clamp, hash, smooth } from './config.js';
 import { Mesher, roadFrame } from './geo.js';
 import { SIGNS, signRect, signSheet } from './signs.js';
 import { U } from './uniforms.js';
-import { INSIDE } from './van.js';
+import { INSIDE, MIRROR } from './van.js';
 
 const HALF = ROAD.width / 2, PLOTS = Object.values(SITES);
 // True where a landmark stands, so nothing generic is built through it.
@@ -120,7 +120,7 @@ export class Chunks {
     }
   }
 
-  reflect(k, v) { const near = k - this.at < 3; for (const o of v.group.children) if (!o.userData.flat) { if (near || o.material === this.mats.glow) o.layers.enable(0); else o.layers.set(INSIDE); } }
+  reflect(k, v) { const near = k - this.at < 3; for (const o of v.group.children) if (!o.userData.flat) { if (near || o.material === this.mats.glow) o.layers.enable(0); else o.layers.disable(0); } }
 
   drop(k, c) {
     this.scene.remove(c.group);
@@ -250,6 +250,7 @@ export class Chunks {
       const mesh = new THREE.Mesh(m.build(), mat);
       mesh.matrixAutoUpdate = false;
       mesh.layers.enable(INSIDE);
+      if (m === wall || m === glow) mesh.layers.enable(MIRROR);
       if (m === road || m === sea) { mesh.layers.set(INSIDE); mesh.userData.flat = true; } // the mirror would never show it
       group.add(mesh);
     }

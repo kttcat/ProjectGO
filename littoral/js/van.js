@@ -12,6 +12,7 @@ import { BODY } from './vehicle.js';
 import { U } from './uniforms.js';
 
 export const INSIDE = 1; // camera layer the road mirror never sees
+export const MIRROR = 2; // the only one the painted water at the camp does see
 const DRIVER_X = -0.4;   // right-hand drive
 
 const GLASS = { a: [0.76, 1.0, 1.44], top: 1.9, back: 0.86 };
@@ -205,8 +206,7 @@ export function makeVan(scene, noise, drops) {
     rig, shell, cabin, beam: beamL, beamPower: beamL.intensity, fill, fillPower: fill.intensity,
     wiperStart: false, dial,
     wiperHit: 0, // +1 / -1 on the frame a blade turns round
-    // A modelled skin over the same hard points; lamps and turning wheels stay.
-    dress(skin) { if (!skin) return; shell.add(skin); for (const o of [...stock, plate, driver]) o.visible = false; },
+    pack(load) { shell.add(load); }, // what is on the roof goes down the road too
     view(bodycam) { shell.visible = !bodycam; cabin.visible = bodycam; },
     update(v, dt, time, flow, hurry) {
       const turn = v.steer * 6.5;

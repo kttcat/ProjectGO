@@ -2,7 +2,8 @@
 // upside down, and the surface lays it back down in brush marks: short dabs
 // across the view, each one holding a single slightly wrong place to look.
 // It costs a second render of the scene, so the mesh is only ever visible
-// while the van is parked; an unseen mirror is never rendered.
+// while the van is parked (an unseen mirror is never rendered), and it only
+// sees what has been put on its own layer: brush marks forgive a lot.
 import * as THREE from 'three/webgpu';
 import { abs, cameraPosition, dot, exp2, float, floor, fract, log2, max, min, mix, positionWorld, reflector, smoothstep, texture, vec2, vec3 } from 'three/tsl';
 import { CALM, TIER } from './config.js';

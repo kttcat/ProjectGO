@@ -1,8 +1,8 @@
-// Littoral V0.3 tuning table. Everything that changes the feel or the look
+// Littoral V0.4 tuning table. Everything that changes the feel or the look
 // of the drive lives here, so a value can be argued about without reading
 // the systems that use it. Ranges are [low, high]: low = calm / slow,
 // high = full dream / full speed.
-export const VERSION = '2027-01-02-littoral-v0.3';
+export const VERSION = '2027-01-02-littoral-v0.4';
 
 export const DRIVE = {
   steerSmooth: [0.12, 0.2],   // s, lag of the wheel behind the hands, by speed
@@ -63,14 +63,14 @@ export const SCRAPE = [[8930, 0.55], [9120, 0.2], [9310, 0]]; // s, night left o
 
 // V0.3. Yuen Chau Tsai: a slab on the water at the end of the road where the
 // night is held back for a while. x runs along the road, z out to sea, both
-// from one corner stone.
+// from one corner stone. V0.4 makes it longer: see corners.js.
 export const CAMP = {
   s: 10386, u: 30, lift: 0.34,   // the stone: metres along the road, right of it, above it
-  x: [-30, 31], z: [-3, 24],    // the slab
+  x: [-45, 56], z: [-3, 24],    // the slab
   pier: [-17.2, -14.4, 39],      // x from, x to, how far out
   water: -0.08,                  // against the road: high tide
   van: [-3, 12.6],
-  box: 1400, far: 450,           // m before it: stand-in boxes (L0), _far models (L1); near models (L2) only once parked
+  box: 1400,                     // m before it: stand-in boxes (L0); the models (L2) only once parked
   hold: 150, warn: 25,           // s of safety, s of notice
   dawn: [0.4, 1],                // morning let in on arrival, when time is up
   walk: 2.5, eye: 1.6, seat: 1.12,

@@ -15,7 +15,7 @@ const tub = (m, x, y, z, r, h, c, n = 12, top = r) => { loft(m, [[x, y + h, z, 0
 const roll = (m, x, y, z0, z1, r, c, n = 12) => loft(m, [[x, y, z0, 0.001, 0.001], [x, y, z0, r, r], [x, y, z1, r, r], [x, y, z1, 0.001, 0.001]], c, n, 'z');
 
 // Dials of the camp, 0..1 unless noted.
-export const K = { lamp: uniform(0).setName('uCabinLamp'), hung: uniform(0).setName('uHung'), steam: uniform(0).setName('uSteam'), fire: uniform(0).setName('uFire'), bulbs: uniform(0).setName('uBulbs'), stand: uniform(0).setName('uFloorLamp'), hold: uniform(1).setName('uHold') };
+export const K = { lamp: uniform(0).setName('uCabinLamp'), hung: uniform(0).setName('uHung'), steam: uniform(0).setName('uSteam'), fire: uniform(0).setName('uFire'), bulbs: uniform(0).setName('uBulbs'), stand: uniform(0).setName('uFloorLamp'), hold: uniform(1).setName('uHold'), paint: uniform(0).setName('uRedLine'), home: uniform(0).setName('uBell') };
 
 export function roofLoad() {
   const m = new Mesher();

@@ -5,6 +5,7 @@ import * as THREE from 'three/webgpu';
 export class Mesher {
   constructor() { this.p = []; this.n = []; this.t = []; this.c = []; this.i = []; }
   get empty() { return !this.i.length; }
+  take(m) { const k = this.p.length / 3; for (const a of 'pntc') for (const v of m[a]) this[a].push(v); for (const v of m.i) this.i.push(k + v); return this; }
 
   vert(p, n, t, c) {
     this.p.push(p[0], p[1], p[2]); this.n.push(n[0], n[1], n[2]); this.t.push(t[0], t[1]); this.c.push(c[0], c[1], c[2]);
