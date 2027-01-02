@@ -150,6 +150,17 @@ function patch(m, key, frag, extra = '', vert = null) {
   m.customProgramCacheKey = () => 'tl-' + key;
   m.needsUpdate = true;
 }
+// For a material that already has its own onBeforeCompile (the player's body
+// and hair): adds only the city's light, i.e. the shadow of the buildings
+// and the sky a street leaves open. Without it he stands sunlit in the shade.
+export function litByCity(sh) {
+  if (!LOOK_ON) return;
+  Object.assign(sh.uniforms, U);
+  sh.vertexShader = 'varying vec3 vTW; varying vec3 vTN;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vTW = (modelMatrix * vec4(transformed, 1.0)).xyz; vTN = mat3(modelMatrix) * objectNormal;');
+  sh.fragmentShader = HEAD + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{' + SETUP + '}').replace('#include <aomap_fragment>', '#include <aomap_fragment>\n{' + FAR + AO + '}');
+}
+// How sunlit a world point is, for shaders that are not three's own.
+export const citySun = LOOK_ON ? { uniforms: { uFar: U.uFar, uFarM: U.uFarM, uFarC: U.uFarC }, head: HEAD.slice(HEAD.indexOf('uniform highp sampler2D uFar'), HEAD.indexOf('// Standing water')), expr: 'tlFar(vW, vec3(0.0, 1.0, 0.0))' } : null;
 
 // Facades. The photo holds one texel per 10-20 cm, so up close it can
 // only blur. Within 120 m each storey is redrawn from it: the affine map

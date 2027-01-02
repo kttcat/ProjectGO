@@ -13,7 +13,7 @@ import * as THREE from 'three';
 
 // Build label, shown on the main menu + the HUD stats line.
 // Bump on every push.
-export const BUILD_VERSION = '2027-01-02-six-pillars';
+export const BUILD_VERSION = '2027-01-02-hk-manhua';
 
 // Single source for the asset host (GLBs live on R2, not in the
 // repo); switch domain here.
@@ -39,3 +39,12 @@ export const DUAL_MAP_CENTER = new THREE.Vector3(-35.882, 0, 279.256);
 
 // Camera yaw of the first view (radians; the camera looks along -sin, -cos).
 export const SPAWN_YAW = 0.66;
+
+// Survey models that came out broken and stand in the first view: each box
+// [x0, z0, x1, z1] (raw frame, metres) is emptied and becomes a building site
+// (tile-site.js). top: height of the scaffold in metres; face: which side
+// carries the banner, 0 +z, 1 +x, 2 -z, 3 -x. Leave the list empty for none.
+export const OPENING_SITES = [
+  { name: 'glass pavilion in front of the start', rect: [199.4, 419.2, 218.6, 441.4], top: 7.2, face: 0 },
+  { name: 'folded pavilion behind the start', rect: [216.4, 481.8, 231.0, 509.6], top: 10.6, face: 2 },
+];

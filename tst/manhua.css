@@ -1,0 +1,217 @@
+/* Hong Kong manhua page for TST. Every rule sits under body.manhua, so
+   ?manhua=0 leaves style.css exactly as it was.
+   Ink, paper, one accent (yellow); red belongs to the seal alone.
+   Spacing on a 4px grid. Corners 4px, lines 3px, no blur, no glow. */
+@font-face { font-family: "TST Kai"; src: url("./fonts/tst-kai.woff2?v=1") format("woff2"); font-display: swap; }
+body.manhua {
+  --ink: #101820; --paper: #f4ead2; --pop: #f2b705; --seal: #c8102e; --dim: #574f40;
+  --line: 3px solid var(--ink); --kai: "TST Kai", "Kaiti TC", "DFKai-SB", "BiauKai", serif;
+  --side: max(16px, env(safe-area-inset-right)); --foot: max(16px, env(safe-area-inset-bottom));
+}
+
+/* ---------- buttons ---------- */
+body.manhua button {
+  min-height: 56px; min-width: 56px; padding: 8px 20px; border: var(--line); border-radius: 4px;
+  background: var(--paper); color: var(--ink); font-size: 18px; font-weight: 700; line-height: 1.2;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: background-color .12s, transform .08s;
+}
+body.manhua button:active { background: var(--pop); filter: none; transform: translate(2px, 2px); }
+@media (hover: hover) { body.manhua button:hover { background: var(--pop); filter: none; } }
+body.manhua :focus-visible { outline: 3px solid var(--pop); outline-offset: 2px; box-shadow: 0 0 0 2px var(--ink); }
+body.manhua #interactBtn, body.manhua .menu-primary { background: var(--pop); font-size: 20px; }
+body.manhua #interactBtn { min-height: 64px; padding: 8px 32px; }
+
+/* ---------- top left: where am I ---------- */
+body.manhua #hud { top: max(16px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left)); max-width: 320px; padding: 12px 16px 16px; background: var(--paper); border: var(--line); border-radius: 4px; color: var(--ink); backdrop-filter: none; }
+body.manhua #hud h1 { font: 400 32px/1.1 var(--kai); letter-spacing: .04em; }
+body.manhua #hud p, body.manhua #hud #status { font-size: 14px; color: var(--ink); }
+body.manhua #hud #meta { display: none; }
+body.manhua #hud #status { clear: both; }
+body.manhua.mh-moved #hud #status:not(.is-error) { display: none; }
+body.manhua #hud #stats { font-size: 12px; font-variant-numeric: tabular-nums; max-height: 40vh; overflow: auto; }
+body.manhua #hud #statsToggle, body.manhua #hud #combatToggle { min-height: 48px; padding: 4px 16px; font-size: 16px; }
+body.manhua #hud #statsToggle { float: right; margin: -44px 0 0 16px; }
+body.manhua #combat-group { margin-top: 8px; padding-top: 0; border: 0; }
+body.manhua #combatToggle { width: 100%; }
+body.manhua #bar-wrap { height: 8px; border-radius: 0; background: rgba(16,24,32,.2); }
+body.manhua #bar { background: var(--pop); }
+body.manhua #err, body.manhua #hud #status.is-error { color: #a80c24; font-weight: 700; }
+
+/* ---------- top: heading and credits (credits never hide) ---------- */
+body.manhua #compass-bar { border-radius: 4px !important; background: rgba(16,24,32,.86) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; font-size: 14px !important; }
+body.manhua #credit { top: 12px; right: 12px; max-width: clamp(280px, calc(50vw - 194px), 560px); background: rgba(16,24,32,.78); border-radius: 4px; text-shadow: none; color: #fff; }
+body.manhua #minimap { top: auto !important; bottom: 16px; left: 16px !important; background: var(--paper) !important; border: var(--line) !important; border-radius: 4px !important; }
+body.manhua #minimap canvas { background: var(--ink); border-radius: 2px; }
+body.manhua #minimap > div { color: var(--ink) !important; font-size: 10px !important; }
+body.manhua #osm-road-hud { left: 16px !important; bottom: 208px !important; background: var(--paper) !important; color: var(--ink) !important; border: var(--line) !important; border-radius: 4px !important; padding: 10px 16px !important; font: 700 16px/1.25 system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif !important; }
+
+/* ---------- right column, bottom up: fold, phone, camera, travel ---------- */
+body.manhua #uiToggle, body.manhua #menuBtn, body.manhua #photoBtn, body.manhua #fastTravelBtn { right: var(--side) !important; left: auto !important; width: auto; min-width: 56px; height: 56px !important; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; border: var(--line) !important; border-radius: 4px !important; background: var(--paper) !important; color: var(--ink) !important; font-size: 18px !important; z-index: 15 !important; }
+body.manhua #photoBtn, body.manhua #fastTravelBtn, body.manhua #uiToggle { width: 56px !important; padding: 0; font-size: 20px !important; }
+body.manhua #uiToggle { bottom: var(--foot); }
+body.manhua #menuBtn { bottom: calc(var(--foot) + 64px); background: var(--pop) !important; }
+body.manhua #photoBtn { bottom: calc(var(--foot) + 128px) !important; }
+body.manhua #fastTravelBtn { bottom: calc(var(--foot) + 192px) !important; }
+body.manhua #fastTravelPanel { right: calc(var(--side) + 72px) !important; bottom: var(--foot) !important; width: min(320px, calc(100vw - 112px)) !important; max-height: calc(100dvh - 32px); overflow: auto; box-sizing: border-box; padding: 16px !important; background: var(--paper) !important; color: var(--ink) !important; border: var(--line) !important; border-radius: 4px !important; font-size: 18px !important; }
+body.manhua #fastTravelPanel button { margin: 8px 0 !important; padding: 8px 12px !important; align-items: center; color: var(--ink) !important; background: #fffaf0 !important; border: 2px solid var(--ink) !important; border-radius: 4px !important; font-size: 18px !important; }
+body.manhua #fastTravelPanel button span:last-child { opacity: 1 !important; font-variant-numeric: tabular-nums; }
+body.manhua #fastTravelPanel > div:last-child { opacity: 1 !important; font-size: 14px !important; }
+
+/* ---------- words on the page ---------- */
+/* toast = the spoken line: big, white, inked round */
+body.manhua #toast { bottom: 96px; left: 0; right: 0; margin: 0 auto; width: fit-content; max-width: min(880px, 92vw); transform: translateY(8px); padding: 0 8px; background: none; border: 0; border-radius: 0; white-space: normal; text-align: center; text-wrap: balance; font-size: 28px; font-weight: 800; line-height: 1.35; letter-spacing: .02em; color: #fff; -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; }
+body.manhua #toast.show { transform: none; }
+/* prompt and message = narration boxes with a second frame behind */
+body.manhua #prompt-bar, body.manhua #event-card, body.manhua .mh-box { background: var(--paper); color: var(--ink); border: var(--line); border-radius: 4px; box-shadow: 6px 6px 0 -1px var(--pop), 6px 6px 0 2px var(--ink); }
+body.manhua #prompt-bar { bottom: auto; top: 104px; padding: 12px 20px; font-size: 20px; font-weight: 700; gap: 16px; white-space: normal; max-width: min(560px, 92vw); box-sizing: border-box; }
+body.manhua #prompt-skip { min-height: 48px; padding: 0 16px; margin: -4px -12px -4px 0; border: 2px solid var(--ink); border-radius: 4px; background: #fffaf0; color: var(--ink); font-size: 16px; flex: none; }
+body.manhua #interact-row { bottom: 176px; }
+body.manhua #event-card { bottom: 184px; width: min(92vw, 440px); padding: 20px; }
+body.manhua .event-head { font-size: 14px; font-weight: 700; color: var(--dim); }
+body.manhua .event-body { font-size: 20px; line-height: 1.5; }
+body.manhua .event-btns { gap: 12px; margin-top: 16px; }
+body.manhua #help { bottom: 16px; max-width: min(720px, calc(100vw - 480px)); padding: 8px 16px; background: rgba(16,24,32,.86); border: 0; border-radius: 4px; color: #fff; font-size: 15px; line-height: 1.5; backdrop-filter: none; transition: opacity .3s, visibility .3s; }
+body.manhua.mh-moved #help { opacity: 0; visibility: hidden; }
+body.manhua #nav-hud { top: 96px; right: 16px; padding: 12px 20px; background: var(--paper); border: var(--line); border-radius: 4px; color: var(--ink); text-shadow: none; }
+body.manhua #nav-speed { font-size: 64px; font-weight: 800; font-variant-numeric: tabular-nums; }
+body.manhua #nav-unit, body.manhua #nav-nav { color: var(--ink); font-size: 16px; font-weight: 700; }
+body.manhua #tiles-preheat { right: var(--side); bottom: auto; top: 128px; border: var(--line); border-radius: 4px; background: var(--paper); color: var(--ink); font: 700 16px/1.4 system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif; box-shadow: none; padding: 12px 16px; }
+body.manhua #tiles-preheat #tiles-minimap, body.manhua #tiles-preheat #tiles-silk { display: none; }
+body.manhua #tiles-preheat .title { margin: 0 0 12px; letter-spacing: 0; display: flex; align-items: center; justify-content: space-between; }
+body.manhua #tiles-preheat #tiles-skip { float: none; min-height: 48px; padding: 0 16px; border: 2px solid var(--ink); color: var(--ink); background: #fffaf0; font: inherit; }
+body.manhua #tiles-barwrap { height: 8px; background: rgba(16,24,32,.2); }
+body.manhua #tiles-bar { background: var(--ink); }
+
+/* ---------- phone, settings, dress-up ---------- */
+body.manhua #pause-menu, body.manhua #settings-menu, body.manhua #dressup-menu { background: rgba(16,24,32,.9); backdrop-filter: none; -webkit-backdrop-filter: none; }
+body.manhua .panel { width: min(480px, 100vw) !important; }
+body.manhua .panel h1 { font-size: 32px !important; font-weight: 800 !important; letter-spacing: 0 !important; color: var(--paper) !important; }
+body.manhua .panel .sub, body.manhua .menu-section, body.manhua .panel .note { color: #d9cfb8 !important; font-size: 15px !important; margin-left: 0 !important; }
+body.manhua .panel .menu-section { font-size: 18px !important; font-weight: 700; color: var(--paper) !important; }
+body.manhua .ios-group { background: var(--paper); border: var(--line); border-radius: 4px; outline: 2px solid var(--paper); }
+body.manhua .menu-primary { border-radius: 4px; outline: 2px solid var(--pop); min-height: 64px; font-weight: 800; }
+body.manhua .ios-group .ios-row, body.manhua .ios-static-row { min-height: 56px; border: 0; background: transparent; color: var(--ink); font-size: 18px; font-weight: 700; }
+body.manhua .ios-static-row { font-weight: 500; font-size: 17px; }
+body.manhua .ios-group .ios-row:active { background: var(--pop); }
+@media (hover: hover) { body.manhua .ios-group .ios-row:hover { background: var(--pop); } }
+body.manhua .ios-group .ios-row::after, body.manhua .ios-static-row::after, body.manhua .train-row::after { height: 1px; background: rgba(16,24,32,.28); }
+body.manhua .ios-value, body.manhua .ios-row .set-val, body.manhua .ios-chevron, body.manhua .set-soon, body.manhua .train-station, body.manhua .train-dest-sub, body.manhua #train-credit, body.manhua .set-swatch-label { color: var(--dim); }
+body.manhua .ios-value, body.manhua .ios-row .set-val { font-size: 16px; }
+body.manhua .train-dest-main, body.manhua .train-mins, body.manhua .train-status { color: var(--ink); font-size: 18px; }
+body.manhua .ios-group .ios-destructive { color: #a80c24; }
+body.manhua .ios-toggle-row .set-val { background: #b9ae97; color: transparent; font-size: 0; border-radius: 4px; }
+body.manhua .ios-toggle-row .set-val::after { border-radius: 2px; box-shadow: none; }
+body.manhua .ios-toggle-row .set-val.on { background: var(--ink); }
+body.manhua .ios-toggle-row .set-val.on::after { background: var(--pop); }
+body.manhua .swatch { min-width: 48px; min-height: 48px; padding: 0; border-radius: 4px; }
+body.manhua .swatch.active { box-shadow: 0 0 0 3px var(--ink); }
+body.manhua .ios-group a { color: inherit; }
+body.manhua #diag-fallback { background: #fffaf0; color: var(--ink); border-radius: 4px; }
+
+/* ---------- touch: same size buttons, thumbs first ---------- */
+body.manhua #joy { border: var(--line); background: rgba(244,234,210,.5); }
+body.manhua #joy-knob { width: 56px; height: 56px; background: var(--paper); border: var(--line); box-sizing: border-box; }
+body.manhua .touch-btn { width: 60px; height: 60px; min-width: 0; padding: 0; border-radius: 4px; background: var(--paper); font-size: 20px; font-weight: 800; }
+body.manhua .touch-btn.on { background: var(--pop); }
+body.manhua #btn-land { width: auto; padding: 0 16px; font-size: 18px; background: var(--pop); }
+body.manhua #touch-btns { gap: 8px; }
+@media (pointer: coarse) {
+  body.manhua #credit { font-size:10px; top:calc(46px + env(safe-area-inset-top)); right:8px; background:rgba(16,24,32,.82); max-width:calc(100vw - 154px); }
+  body.manhua #minimap { top:calc(46px + env(safe-area-inset-top)) !important; bottom:auto; left:8px !important; padding:3px !important; }
+  body.manhua #minimap { width:118px; } body.manhua #minimap canvas { width:118px; height:118px; display:block; }
+  body.manhua #osm-road-hud { display:none; }
+  body.manhua #prompt-bar { bottom:auto; top:calc(216px + env(safe-area-inset-top)); width:max-content; max-width:calc(100vw - 32px); }
+  body.manhua #event-card { bottom:auto; top:calc(216px + env(safe-area-inset-top)); }
+  body.manhua #toast { bottom:calc(288px + env(safe-area-inset-bottom)); max-width:calc(100vw - 32px); font-size:24px; -webkit-text-stroke-width:6px; }
+  body.manhua #interact-row { bottom:calc(168px + env(safe-area-inset-bottom)); }
+  body.manhua #help { bottom:calc(300px + env(safe-area-inset-bottom)); max-width:calc(100vw - 32px); font-size:14px; }
+  body.manhua #uiToggle { bottom:calc(88px + env(safe-area-inset-bottom)); right:16px !important; }
+  body.manhua #menuBtn { bottom:calc(152px + env(safe-area-inset-bottom)); right:16px !important; }
+  body.manhua #btn-land { bottom:calc(216px + env(safe-area-inset-bottom)); right:16px; }
+  body.manhua #photoBtn { left:16px !important; right:auto !important; bottom:calc(156px + env(safe-area-inset-bottom)) !important; }
+  body.manhua #fastTravelBtn { left:16px !important; right:auto !important; bottom:calc(220px + env(safe-area-inset-bottom)) !important; }
+  body.manhua #fastTravelPanel { left:16px; right:auto !important; bottom:calc(284px + env(safe-area-inset-bottom)) !important; width:min(320px, calc(100vw - 32px)) !important; max-height:calc(100dvh - 340px); }
+  body.manhua #touch-btns { right:16px; bottom:max(16px, env(safe-area-inset-bottom)); }
+  body.manhua #joy { left:16px; bottom:max(16px, env(safe-area-inset-bottom)); }
+  body.manhua #nav-hud { top:calc(216px + env(safe-area-inset-top)); right:16px; padding:8px 16px; }
+  body.manhua #nav-speed { font-size:44px; }
+  body.manhua #nav-nav { font-size:14px; }
+  body.manhua #tiles-preheat { left:16px; right:16px; width:auto; box-sizing:border-box; bottom:auto; top:calc(216px + env(safe-area-inset-top)); }
+  body.manhua .touch-btn { font-size:20px; }
+}
+/* a narrow desktop window gets the phone page too: keep in step with the block above */
+body.manhua.is-mobile #credit { font-size:10px; top:calc(46px + env(safe-area-inset-top)); right:8px; background:rgba(16,24,32,.82); max-width:calc(100vw - 154px); }
+body.manhua.is-mobile #minimap { top:calc(46px + env(safe-area-inset-top)) !important; bottom:auto; left:8px !important; padding:3px !important; }
+body.manhua.is-mobile #minimap { width:118px; } body.manhua.is-mobile #minimap canvas { width:118px; height:118px; display:block; }
+body.manhua.is-mobile #osm-road-hud { display:none; }
+body.manhua.is-mobile #prompt-bar { bottom:auto; top:calc(216px + env(safe-area-inset-top)); width:max-content; max-width:calc(100vw - 32px); }
+body.manhua.is-mobile #event-card { bottom:auto; top:calc(216px + env(safe-area-inset-top)); }
+body.manhua.is-mobile #toast { bottom:calc(288px + env(safe-area-inset-bottom)); max-width:calc(100vw - 32px); font-size:24px; -webkit-text-stroke-width:6px; }
+body.manhua.is-mobile #interact-row { bottom:calc(168px + env(safe-area-inset-bottom)); }
+body.manhua.is-mobile #help { bottom:calc(300px + env(safe-area-inset-bottom)); max-width:calc(100vw - 32px); font-size:14px; }
+body.manhua.is-mobile #uiToggle { bottom:calc(88px + env(safe-area-inset-bottom)); right:16px !important; }
+body.manhua.is-mobile #menuBtn { bottom:calc(152px + env(safe-area-inset-bottom)); right:16px !important; }
+body.manhua.is-mobile #btn-land { bottom:calc(216px + env(safe-area-inset-bottom)); right:16px; }
+body.manhua.is-mobile #photoBtn { left:16px !important; right:auto !important; bottom:calc(156px + env(safe-area-inset-bottom)) !important; }
+body.manhua.is-mobile #fastTravelBtn { left:16px !important; right:auto !important; bottom:calc(220px + env(safe-area-inset-bottom)) !important; }
+body.manhua.is-mobile #fastTravelPanel { left:16px; right:auto !important; bottom:calc(284px + env(safe-area-inset-bottom)) !important; width:min(320px, calc(100vw - 32px)) !important; max-height:calc(100dvh - 340px); }
+body.manhua.is-mobile #touch-btns { right:16px; bottom:max(16px, env(safe-area-inset-bottom)); }
+body.manhua.is-mobile #joy { left:16px; bottom:max(16px, env(safe-area-inset-bottom)); }
+body.manhua.is-mobile #nav-hud { top:calc(216px + env(safe-area-inset-top)); right:16px; padding:8px 16px; }
+body.manhua.is-mobile #nav-speed { font-size:44px; }
+body.manhua.is-mobile #nav-nav { font-size:14px; }
+body.manhua.is-mobile #tiles-preheat { left:16px; right:16px; width:auto; box-sizing:border-box; bottom:auto; top:calc(216px + env(safe-area-inset-top)); }
+body.manhua.is-mobile .touch-btn { font-size:20px; }
+/* a phone on its side: little height, so the map steps clear of the buttons and the words go up */
+@media (max-height: 480px) {
+  body.manhua #minimap, body.manhua.is-mobile #minimap { left: 88px !important; }
+  body.manhua #credit, body.manhua.is-mobile #credit { max-width: 46vw; }
+  body.manhua #prompt-bar, body.manhua.is-mobile #prompt-bar { top: calc(112px + env(safe-area-inset-top)); padding: 8px 16px; }
+  body.manhua #toast, body.manhua.is-mobile #toast { bottom: 88px; }
+  body.manhua #fastTravelPanel, body.manhua.is-mobile #fastTravelPanel { left: 88px; bottom: 8px !important; max-height: calc(100dvh - 16px); }
+  body.manhua .mh-narration { top: 16px; } body.manhua .mh-box { padding: 8px 16px; font-size: 24px; }
+  body.manhua .mh-card { min-width: 360px; } body.manhua .mh-words { inset: 5vh 6% 20vh 30%; }
+  body.manhua .mh-seal { right: auto; left: 24%; bottom: auto; top: 8vh; }
+}
+
+/* ---------- the first page and the character card ---------- */
+body.manhua .mh-lines { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 8; pointer-events: none; display: none; }
+body.manhua .mh-narration, body.manhua .mh-card, body.manhua .mh-skip { position: fixed; visibility: hidden; z-index: 29; }
+body.manhua.mh-playing .mh-narration, body.manhua.mh-playing .mh-card.on, body.manhua.mh-playing .mh-skip { visibility: visible; }
+body.mh-playing #hud, body.mh-playing #help, body.mh-playing #prompt-bar, body.mh-playing #interact-row, body.mh-playing #touch-ui, body.mh-playing #compass-bar, body.mh-playing #minimap,
+body.mh-playing #osm-road-hud, body.mh-playing #tiles-preheat, body.mh-playing #uiToggle, body.mh-playing #menuBtn, body.mh-playing #photoBtn, body.mh-playing #fastTravelBtn, body.mh-playing #toast { visibility: hidden !important; }
+body.manhua .mh-narration { left: max(32px, env(safe-area-inset-left)); top: max(32px, env(safe-area-inset-top)); display: flex; flex-direction: column; align-items: flex-start; gap: 20px; pointer-events: none; }
+body.manhua .mh-box { margin: 0; padding: 12px 24px; font: 400 clamp(26px, 3.4vw, 40px)/1.35 var(--kai); opacity: 0; transform: translateX(-16px); transition: opacity .18s ease-out, transform .24s cubic-bezier(.16,1,.3,1); }
+body.manhua .mh-box:nth-child(2) { position: fixed; right: calc(var(--side) + 128px); bottom: max(40px, env(safe-area-inset-bottom)); } /* read down the page: top left, then bottom right, never over the figure */
+body.mh-playing:has(.mh-card.on) #credit { right: auto; left: 12px; text-align: left; max-width: 48vw; } /* the card never covers the credits */
+body.manhua .mh-box.on { opacity: 1; transform: none; }
+body.manhua .mh-skip { right: var(--side); bottom: var(--foot); min-width: 96px; font-size: 20px; }
+
+body.manhua .mh-card { inset: 0 0 0 auto; width: 46vw; min-width: 420px; max-width: 760px; color: var(--ink); transform: translateX(100%); transition: transform .34s cubic-bezier(.16,1,.3,1); pointer-events: none; }
+body.manhua .mh-card.on { transform: none; }
+body.manhua .mh-sheet, body.manhua .mh-sheet::before { position: absolute; inset: 0; clip-path: polygon(22% 0, 100% 0, 100% 100%, 0 100%); background: var(--ink); content: ""; }
+body.manhua .mh-sheet::before { left: 8px; background: var(--paper); }
+body.manhua .mh-emblem { position: absolute; right: -6%; top: -4%; font-size: min(34vh, 22vw); line-height: 1; color: #e6d8b8; }
+body.manhua .mh-emblem .ico { width: 1.5em; height: 1.5em; }
+body.manhua .mh-words { position: absolute; inset: 7vh 7% 24vh 24%; display: flex; flex-direction: row-reverse; justify-content: flex-start; gap: 7%; writing-mode: horizontal-tb; }
+body.manhua .mh-words h2, body.manhua .mh-verse { margin: 0; writing-mode: vertical-rl; font-family: var(--kai); font-weight: 400; }
+body.manhua .mh-words h2 { font-size: min(13vh, 92px); line-height: 1; letter-spacing: .04em; white-space: nowrap; }
+body.manhua .mh-verse { font-size: min(5.2vh, 34px); line-height: 1.65; letter-spacing: .06em; }
+body.manhua .mh-verse span { display: block; white-space: nowrap; }
+body.manhua .mh-card dl { position: absolute; left: 14%; bottom: max(7vh, 24px); margin: 0; display: grid; gap: 4px; font-size: 20px; font-weight: 700; }
+body.manhua .mh-card dl div { display: flex; gap: 16px; } body.manhua .mh-card dt { color: var(--dim); } body.manhua .mh-card dd { margin: 0; }
+body.manhua .mh-seal { position: absolute; right: 9%; bottom: calc(var(--foot) + 76px); width: 1.35em; height: 1.35em; display: grid; place-items: center; background: var(--seal); color: var(--paper); border-radius: 4px; font: 400 min(7vh, 44px)/1 var(--kai); }
+
+/* upright phones: the card is the lower half, cut on the slant */
+@media (max-aspect-ratio: 1/1) {
+  body.manhua .mh-narration { left: 16px; right: 16px; top: calc(176px + env(safe-area-inset-top)); }
+  body.manhua .mh-box { font-size: 26px; padding: 12px 16px; } body.manhua .mh-box:nth-child(2) { left: 16px; right: 128px; bottom: max(16px, env(safe-area-inset-bottom)); }
+  body.manhua .mh-card { inset: auto 0 0 0; width: auto; min-width: 0; max-width: none; height: 56dvh; transform: translateY(100%); }
+  body.manhua .mh-sheet, body.manhua .mh-sheet::before { clip-path: polygon(0 16%, 100% 0, 100% 100%, 0 100%); } body.manhua .mh-sheet::before { left: 0; top: 8px; }
+  body.manhua .mh-emblem { right: auto; left: -4%; top: 34%; font-size: 44vw; }
+  body.manhua .mh-words { inset: 15% 24px 112px 24px; gap: 20px; }
+  body.manhua .mh-words h2 { font-size: min(8.4dvh, 68px); } body.manhua .mh-verse { font-size: min(3.5dvh, 28px); line-height: 1.6; }
+  body.manhua .mh-card dl { left: 24px; bottom: calc(var(--foot) + 4px); font-size: 18px; }
+  body.manhua .mh-seal { right: auto; left: 24px; bottom: calc(var(--foot) + 76px); font-size: 36px; }
+}
+@media (prefers-reduced-motion: reduce) { body.manhua .mh-card, body.manhua .mh-box { transform: none; } }

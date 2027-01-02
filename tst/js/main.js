@@ -26,7 +26,7 @@ import {
   shadowsOn, shadowsUserSet, setShadowsUserSet, throttleLevel,
   updateFpsThrottle, setLastFps, setLastFrameMs, updateShadowFocus,
   roadCollisionState, camCollisionState, gpuName, ktx2DebugInfo, basePixelRatio,
-  tilesWanted, setSurfaceProvider,
+  tilesWanted, setSurfaceProvider, getSunDir,
 } from './engine.js';
 import {
   initPlayer, charGroup, keys, flying, bryce,
@@ -34,7 +34,7 @@ import {
   setCamOverride, spawnCharacter, updateWalkCamera, streetGroundY,
   returnToGround, resetView, startAction, loadBryce,
   resetBryceAttempts, applyRideLean, applyRideIK, playLoco,
-  playOneShot, updateWalk, updateHero,
+  playOneShot, updateWalk, updateHero, snapCamera, showWings, heroReady,
 } from './player.js';
 import { initWorld, updateFerry, updatePet, setPetLook, setRigidMerge } from './world.js';
 import { initNpc, updateNpcs, nearestTalkNpc, talkToNpc, npcs, setNpcReach } from './npc.js';
@@ -55,6 +55,8 @@ import { updateTileSound } from './tile-sound.js';
 import { dressStall, dressCar, dressBed, dressDog } from './tile-props.js';
 import { postOn, renderPost, dropPost } from './tile-post.js';
 import { updateBatches } from './tile-batch.js';
+import { installInkTone } from './ink.js';
+import { initOpening, updateOpening } from './opening.js';
 import { mergeRigid } from './batch-kit.js';
 import { initSubway, updateSubway } from './tile-subway.js';
 import { initOsmRoad } from './osm-road.js';
@@ -116,6 +118,7 @@ function animate() {
   applyRideLean(dt); // riding tuck, after the mixer so it isn't overwritten
   applyRideIK(); // riding hands onto the grips, right after the lean
   updateHero(dt); // hair trails the body, after every pose change
+  updateOpening(dt, charPos, charYaw); // the first page, and the speed lines
   updateNpcs(dt);
   updatePet(dt);
   updateContextButton();
@@ -204,11 +207,12 @@ async function boot() {
   await stage('engine', () => {
   initEngine({ spawnCharacter, loadBryce,
                getBryce: () => bryce, resetBryceAttempts, setCamOverride });
+  installInkTone(renderer); // before the first material compiles
   initPlayer({ scene, camera, renderer, loader, clock, SPAWN_RAW,
     groundHeight, terrainHeight, clampToBounds, collideFootprint,
     resolvePlayerAABB, clampCameraToBuildings,
     getCamBoxes: () => camBoxes, getFootGrid: () => footGrid,
-    getIsMobile: () => isMobile });
+    getIsMobile: () => isMobile, getSunDir, getShadowsOn: () => shadowsOn });
   });
   await stage('systems', () => {
   initWorld({ scene, clock, SPAWN_RAW, lampHeadDimMat,
@@ -265,6 +269,10 @@ async function boot() {
   initGamepad({ keys, showToast, getCamYaw: () => camYaw, getCamPitch: () => camPitch, setCamYaw, setCamPitch });
   initCompass({ getCamYaw: () => camYaw, showToast });
   initProps({ scene, groundHeight });
+  initOpening({ camera, setCamOverride, snapCamera, showWings, showToast, setPauseMenu, lsGet, lsSet, booted: heroReady,
+    onFoot: () => !inRoom && carState === 'none' && bikeState === 'none',
+    keyHeld: () => Object.values(keys).some(Boolean) || joy.active,
+    ready: () => { const q = window.__tiles; return heroReady() && (!tilesActive || (!!q && q.settled && q.resident.every((n) => q.street[n]))); } });
   });
 
   await stage('entry', async () => {
@@ -329,7 +337,7 @@ window.addEventListener('resize', () => {
 
 // Measurement test hook: mounts only with ?debug=1 (see engine.js).
 // Measurement tooling must add ?debug=1 to the URL.
-import { charPos, carState, bikeState } from './state.js';
+import { charPos, charYaw, carState, bikeState } from './state.js';
 import { sitState } from './vehicles.js';
 import { dressupOpen } from './room.js';
 import { pauseOpen, settingsOpen, uiCollapsed, eventCardOpen } from './ui.js';

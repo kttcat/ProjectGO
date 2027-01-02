@@ -37,6 +37,43 @@ export function makeBlobShadow(radius=0.55){
   return m;
 }
 
+// The player's own contact shadow: two footprints that tighten and darken as
+// each sole meets the ground, the body's soft occlusion between them, and,
+// where there is no live shadow map (phones), the shape the sun throws. One
+// quad, one draw, the same price as the disc above.
+// sun: { uniforms, head, expr } optional GLSL that says how sunlit a point is,
+// so nothing is thrown on ground a building already shades.
+const REACH = 3.2;
+export function makeContactShadow(sun = null) {
+  if (new URLSearchParams(location.search).get('blob') === '0') return null;
+  const U = { uFoot: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uAim: { value: [new THREE.Vector2(0, 1), new THREE.Vector2(0, 1)] }, uCast: { value: new THREE.Vector4() }, uLift: { value: 0 } };
+  const mat = new THREE.ShaderMaterial({ uniforms: { ...(sun ? sun.uniforms : {}), ...U }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+    vertexShader: 'varying vec2 vP; varying vec3 vW; void main(){ vP = position.xz; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `varying vec2 vP; varying vec3 vW; uniform vec4 uFoot[2], uCast; uniform vec2 uAim[2]; uniform float uLift; ${sun ? sun.head : ''}
+    float sole(vec4 f, vec2 a){ vec2 q = vP - f.xz; q = vec2(dot(q, a), dot(q, vec2(-a.y, a.x))); float s = 1.0 + f.y * 7.0, r = length(q / (vec2(0.170, 0.074) * s)); return exp(-pow(r, 2.6) * 0.9) / (s * s); }
+    void main(){
+      float d = length(vP), body = exp(-d * d * 5.5) * 0.36 * exp(-uLift * 1.6), k = (1.0 - 0.80 * sole(uFoot[0], uAim[0])) * (1.0 - 0.80 * sole(uFoot[1], uAim[1])) * (1.0 - body);
+      if (uCast.w > 0.0) { float L = length(uCast.xy), t = clamp(dot(vP, uCast.xy) / max(L * L, 1e-4), 0.0, 1.0), e = length(vP - uCast.xy * t), w = mix(0.15, 0.24, smoothstep(0.0, 0.7, t)) * (1.0 - 0.45 * smoothstep(0.84, 1.0, t)), b = 0.03 + 0.10 * t;
+        k *= 1.0 - uCast.w * smoothstep(w + b, w - b, e) * smoothstep(0.0, 0.05, t) * (1.0 - 0.35 * t) ${sun ? `* (${sun.expr})` : ''}; }
+      gl_FragColor = vec4(0.006, 0.009, 0.016, (1.0 - k) * smoothstep(${REACH.toFixed(2)}, ${(REACH * 0.85).toFixed(2)}, d));
+    }` });
+  const g = new THREE.PlaneGeometry(REACH * 2, REACH * 2); g.rotateX(-Math.PI / 2);
+  const mesh = new THREE.Mesh(g, mat), A = new THREE.Vector3(), B = new THREE.Vector3(); mesh.renderOrder = 5; mesh.name = 'contact-shadow';
+  // joint(name, out) gives a world position; ground: height under the feet;
+  // sunDir: towards the sun; cast: 0 when a live shadow map already does it.
+  mesh.userData.place = (pos, ground, joint, sunDir, cast) => {
+    mesh.position.set(pos.x, ground + 0.03, pos.z); U.uLift.value = Math.max(0, pos.y - ground);
+    ['Left', 'Right'].forEach((s, i) => {
+      if (!joint(s + 'Foot', A) || !joint(s + 'ToeBase', B)) return U.uFoot.value[i].set(i ? 0.1 : -0.1, U.uLift.value, 0, 0);
+      const l = Math.hypot(B.x - A.x, B.z - A.z) || 1; U.uAim.value[i].set((B.x - A.x) / l, (B.z - A.z) / l);
+      return U.uFoot.value[i].set((A.x * 0.42 + B.x * 0.58) - pos.x, Math.max(0, Math.min(A.y - 0.095, B.y - 0.022) - ground), (A.z * 0.42 + B.z * 0.58) - pos.z, 0);
+    });
+    const r = sunDir.y > 0.12 ? Math.min(2.6, 1.74 * Math.hypot(sunDir.x, sunDir.z) / sunDir.y) : 0, h = Math.hypot(sunDir.x, sunDir.z) || 1;
+    U.uCast.value.set(-sunDir.x / h * r, -sunDir.z / h * r, 0, r && U.uLift.value < 0.3 ? cast : 0);
+  };
+  return mesh;
+}
+
 const RADIUS = 420;       // wall band extent from spawn (m)
 const CURB_RADIUS = 320;  // curb extent from spawn (m)
 const BAND = 1.2;         // each darkening step width (m)

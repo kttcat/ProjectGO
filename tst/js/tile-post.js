@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { renderer, liteLevel, isMobile, params, getSunDir } from './engine.js';
 import { lookUniforms } from './tile-look.js';
 import { FINISH_ON } from './surfaces.js';
+import { MANHUA, INK, INK_LINES } from './ink.js';
 
 const WANT = params.get('fx') !== '0' && !liteLevel, FORCE = params.get('fx') === '1'; // 1 = keep it on when the frame-rate guard would drop it
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -77,7 +78,7 @@ function make() {
   void main(){ vec3 c = vec3(0.0); for (int i = 0; i < 4; i++) { vec3 s = min(texture2D(tSrc, vUv + (vec2(float(i & 1), float(i >> 1)) * 2.0 - 1.0) * uPx).rgb, vec3(12.0)); float l = max(s.r, max(s.g, s.b)); c += s * smoothstep(0.75, 2.2, l); }
     gl_FragColor = vec4(c * 0.25, air()); }`);
   const mOut = pass({ tSrc: { value: rt.texture }, tAo: { value: aoB.texture }, tGlow: { value: glow.texture }, uNight: lookUniforms.uNight, uFull: { value: new THREE.Vector2() }, ...shared }, `varying vec2 vUv;
-  uniform sampler2D tSrc, tAo, tGlow; uniform vec2 uPx, uFull; uniform float uNight; uniform vec4 uSun; ${DEPTH}
+  uniform sampler2D tSrc, tAo, tGlow; uniform vec2 uPx, uFull; uniform float uNight; uniform vec4 uSun; ${DEPTH}${MANHUA ? INK_LINES : ''}
   vec3 glowAt(float lod){ vec2 o = exp2(lod) * 2.0 * uPx * 0.75; return 0.25 * (textureLod(tGlow, vUv + o, lod).rgb + textureLod(tGlow, vUv - o, lod).rgb + textureLod(tGlow, vUv + vec2(o.x, -o.y), lod).rgb + textureLod(tGlow, vUv + vec2(-o.x, o.y), lod).rgb); }
   float lum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
   void main(){
@@ -100,6 +101,7 @@ function make() {
     c *= mix(vec3(0.965, 0.995, 1.05), vec3(1.025, 1.0, 0.955), smoothstep(0.05, 0.62, L)); // cool shade, warm light
     float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), sa = (mx - mn) / max(mx, 0.05), leafy = smoothstep(0.0, 0.10, c.g - max(c.r, c.b)); // pale things paler, signs, taxis and paint fuller
     c = mix(vec3(lum(c)), c, mix(0.94, mix(1.20, 0.94, leafy), smoothstep(0.30, 0.62, sa)));
+    ${MANHUA ? `c = mix(c, vec3(${INK.join(', ')}), inkLines(vUv, z) * 0.94);` : ''}
     vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.34;
     c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 200.0; // dither: no banding in the sky
     gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);

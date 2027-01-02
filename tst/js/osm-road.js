@@ -43,6 +43,7 @@ import * as THREE from 'three';
 import { scene, params, terrainHeight, roadHeight, roadCollisionState, tilesActive } from './engine.js';
 import { model, modelCenter, charPos, loadOsmFull } from './state.js';
 import { disposeGroup } from './dispose.js';
+import { label } from './icons.js';
 import { classifyGround } from './vendor-mapmoor-materials.js'; // trial ?groundmat=1, mapmoor de35dac MIT
 
 const DEFAULT_LANES = {
@@ -476,12 +477,14 @@ async function build() {
   hud.style.cssText = 'position:fixed;left:12px;bottom:92px;z-index:9;color:#f2ead8;' +
     'background:rgba(10,14,20,.72);border:2px solid rgba(242,234,216,.7);border-radius:8px;' +
     'padding:6px 12px;font:14px sans-serif;pointer-events:none';
-  hud.textContent = '🛣 OSM 道路試作（4D 一磚）';
+  label(hud, 'road', '附近道路');
   document.body.appendChild(hud);
+  let shown = '';
   setInterval(() => {
     const near = nearestRoad(charPos.x + modelCenter.x, charPos.z + modelCenter.z);
     if (near && near.dist < 60) {
-      hud.textContent = `🛣 ${near.nameZh || near.nameEn} ${near.nameEn && near.nameZh ? near.nameEn + ' ' : ''}· ${near.dist.toFixed(0)}m`;
+      const t = `${near.nameZh || near.nameEn} ${near.nameEn && near.nameZh ? near.nameEn + ' ' : ''}· ${near.dist.toFixed(0)}m`;
+      if (t !== shown) label(hud, 'road', shown = t);
     }
   }, 300);
 

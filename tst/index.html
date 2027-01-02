@@ -18,7 +18,8 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232b2620'/%3E%3Ctext x='32' y='42' font-size='28' font-family='sans-serif' font-weight='700' fill='%23f4efe6' text-anchor='middle'%3EPG%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://pub-416445574a884243bd824c17d0b5a289.r2.dev" crossorigin>
-<link rel="stylesheet" href="./style.css?v=2027-01-02-six-pillars">
+<link rel="stylesheet" href="./style.css?v=2027-01-02-hk-manhua">
+<link rel="stylesheet" href="./manhua.css?v=2027-01-02-hk-manhua">
 <!-- Submodule cache-bust: every tst/js module except the entry
      (main.js, versioned in its script tag), the classic crash-guard
      (versioned likewise) and merge-worker.js (inherits ?v= from
@@ -31,59 +32,65 @@
   "imports": {
     "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-    "./js/baker.js": "./js/baker.js?v=2027-01-02-six-pillars",
-    "./js/batch-kit.js": "./js/batch-kit.js?v=2027-01-02-six-pillars",
-    "./js/blank-facade.js": "./js/blank-facade.js?v=2027-01-02-six-pillars",
-    "./js/compass.js": "./js/compass.js?v=2027-01-02-six-pillars",
-    "./js/config.js": "./js/config.js?v=2027-01-02-six-pillars",
-    "./js/dawn.js": "./js/dawn.js?v=2027-01-02-six-pillars",
-    "./js/diag.js": "./js/diag.js?v=2027-01-02-six-pillars",
-    "./js/dispose.js": "./js/dispose.js?v=2027-01-02-six-pillars",
-    "./js/dynres.js": "./js/dynres.js?v=2027-01-02-six-pillars",
-    "./js/engine.js": "./js/engine.js?v=2027-01-02-six-pillars",
-    "./js/fast-travel.js": "./js/fast-travel.js?v=2027-01-02-six-pillars",
-    "./js/gamepad.js": "./js/gamepad.js?v=2027-01-02-six-pillars",
-    "./js/grounding.js": "./js/grounding.js?v=2027-01-02-six-pillars",
-    "./js/hero.js": "./js/hero.js?v=2027-01-02-six-pillars",
-    "./js/manifest.js": "./js/manifest.js?v=2027-01-02-six-pillars",
-    "./js/merge-client.js": "./js/merge-client.js?v=2027-01-02-six-pillars",
-    "./js/minimap.js": "./js/minimap.js?v=2027-01-02-six-pillars",
-    "./js/npc.js": "./js/npc.js?v=2027-01-02-six-pillars",
-    "./js/osm-road.js": "./js/osm-road.js?v=2027-01-02-six-pillars",
-    "./js/photo.js": "./js/photo.js?v=2027-01-02-six-pillars",
-    "./js/player.js": "./js/player.js?v=2027-01-02-six-pillars",
-    "./js/proc-buildings.js": "./js/proc-buildings.js?v=2027-01-02-six-pillars",
-    "./js/props.js": "./js/props.js?v=2027-01-02-six-pillars",
-    "./js/quest.js": "./js/quest.js?v=2027-01-02-six-pillars",
-    "./js/room.js": "./js/room.js?v=2027-01-02-six-pillars",
-    "./js/sound.js": "./js/sound.js?v=2027-01-02-six-pillars",
-    "./js/state.js": "./js/state.js?v=2027-01-02-six-pillars",
-    "./js/street-props.js": "./js/street-props.js?v=2027-01-02-six-pillars",
-    "./js/sun-map.js": "./js/sun-map.js?v=2027-01-02-six-pillars",
-    "./js/surfaces.js": "./js/surfaces.js?v=2027-01-02-six-pillars",
-    "./js/tile-batch.js": "./js/tile-batch.js?v=2027-01-02-six-pillars",
-    "./js/tile-ground.js": "./js/tile-ground.js?v=2027-01-02-six-pillars",
-    "./js/tile-look.js": "./js/tile-look.js?v=2027-01-02-six-pillars",
-    "./js/tile-paint.js": "./js/tile-paint.js?v=2027-01-02-six-pillars",
-    "./js/tile-people.js": "./js/tile-people.js?v=2027-01-02-six-pillars",
-    "./js/tile-post.js": "./js/tile-post.js?v=2027-01-02-six-pillars",
-    "./js/tile-props.js": "./js/tile-props.js?v=2027-01-02-six-pillars",
-    "./js/tile-sound.js": "./js/tile-sound.js?v=2027-01-02-six-pillars",
-    "./js/tile-square.js": "./js/tile-square.js?v=2027-01-02-six-pillars",
-    "./js/tile-street.js": "./js/tile-street.js?v=2027-01-02-six-pillars",
-    "./js/tile-subway.js": "./js/tile-subway.js?v=2027-01-02-six-pillars",
-    "./js/tile-sun.js": "./js/tile-sun.js?v=2027-01-02-six-pillars",
-    "./js/tile-traffic.js": "./js/tile-traffic.js?v=2027-01-02-six-pillars",
-    "./js/tile-walls.js": "./js/tile-walls.js?v=2027-01-02-six-pillars",
-    "./js/tile5a.js": "./js/tile5a.js?v=2027-01-02-six-pillars",
-    "./js/tiles.js": "./js/tiles.js?v=2027-01-02-six-pillars",
-    "./js/train.js": "./js/train.js?v=2027-01-02-six-pillars",
-    "./js/trees.js": "./js/trees.js?v=2027-01-02-six-pillars",
-    "./js/ui.js": "./js/ui.js?v=2027-01-02-six-pillars",
-    "./js/vehicles.js": "./js/vehicles.js?v=2027-01-02-six-pillars",
-    "./js/vendor-mapmoor-materials.js": "./js/vendor-mapmoor-materials.js?v=2027-01-02-six-pillars",
-    "./js/weather.js": "./js/weather.js?v=2027-01-02-six-pillars",
-    "./js/world.js": "./js/world.js?v=2027-01-02-six-pillars"
+    "./js/baker.js": "./js/baker.js?v=2027-01-02-hk-manhua",
+    "./js/batch-kit.js": "./js/batch-kit.js?v=2027-01-02-hk-manhua",
+    "./js/blank-facade.js": "./js/blank-facade.js?v=2027-01-02-hk-manhua",
+    "./js/compass.js": "./js/compass.js?v=2027-01-02-hk-manhua",
+    "./js/config.js": "./js/config.js?v=2027-01-02-hk-manhua",
+    "./js/dawn.js": "./js/dawn.js?v=2027-01-02-hk-manhua",
+    "./js/diag.js": "./js/diag.js?v=2027-01-02-hk-manhua",
+    "./js/dispose.js": "./js/dispose.js?v=2027-01-02-hk-manhua",
+    "./js/dynres.js": "./js/dynres.js?v=2027-01-02-hk-manhua",
+    "./js/engine.js": "./js/engine.js?v=2027-01-02-hk-manhua",
+    "./js/fast-travel.js": "./js/fast-travel.js?v=2027-01-02-hk-manhua",
+    "./js/gamepad.js": "./js/gamepad.js?v=2027-01-02-hk-manhua",
+    "./js/grounding.js": "./js/grounding.js?v=2027-01-02-hk-manhua",
+    "./js/hero.js": "./js/hero.js?v=2027-01-02-hk-manhua",
+    "./js/icons.js": "./js/icons.js?v=2027-01-02-hk-manhua",
+    "./js/ink.js": "./js/ink.js?v=2027-01-02-hk-manhua",
+    "./js/manhua.js": "./js/manhua.js?v=2027-01-02-hk-manhua",
+    "./js/manifest.js": "./js/manifest.js?v=2027-01-02-hk-manhua",
+    "./js/merge-client.js": "./js/merge-client.js?v=2027-01-02-hk-manhua",
+    "./js/minimap.js": "./js/minimap.js?v=2027-01-02-hk-manhua",
+    "./js/npc.js": "./js/npc.js?v=2027-01-02-hk-manhua",
+    "./js/opening.js": "./js/opening.js?v=2027-01-02-hk-manhua",
+    "./js/osm-road.js": "./js/osm-road.js?v=2027-01-02-hk-manhua",
+    "./js/photo.js": "./js/photo.js?v=2027-01-02-hk-manhua",
+    "./js/player.js": "./js/player.js?v=2027-01-02-hk-manhua",
+    "./js/proc-buildings.js": "./js/proc-buildings.js?v=2027-01-02-hk-manhua",
+    "./js/props.js": "./js/props.js?v=2027-01-02-hk-manhua",
+    "./js/quest.js": "./js/quest.js?v=2027-01-02-hk-manhua",
+    "./js/room.js": "./js/room.js?v=2027-01-02-hk-manhua",
+    "./js/sound.js": "./js/sound.js?v=2027-01-02-hk-manhua",
+    "./js/state.js": "./js/state.js?v=2027-01-02-hk-manhua",
+    "./js/street-props.js": "./js/street-props.js?v=2027-01-02-hk-manhua",
+    "./js/sun-map.js": "./js/sun-map.js?v=2027-01-02-hk-manhua",
+    "./js/surfaces.js": "./js/surfaces.js?v=2027-01-02-hk-manhua",
+    "./js/tile-batch.js": "./js/tile-batch.js?v=2027-01-02-hk-manhua",
+    "./js/tile-ground.js": "./js/tile-ground.js?v=2027-01-02-hk-manhua",
+    "./js/tile-look.js": "./js/tile-look.js?v=2027-01-02-hk-manhua",
+    "./js/tile-paint.js": "./js/tile-paint.js?v=2027-01-02-hk-manhua",
+    "./js/tile-people.js": "./js/tile-people.js?v=2027-01-02-hk-manhua",
+    "./js/tile-post.js": "./js/tile-post.js?v=2027-01-02-hk-manhua",
+    "./js/tile-props.js": "./js/tile-props.js?v=2027-01-02-hk-manhua",
+    "./js/tile-site.js": "./js/tile-site.js?v=2027-01-02-hk-manhua",
+    "./js/tile-sound.js": "./js/tile-sound.js?v=2027-01-02-hk-manhua",
+    "./js/tile-square.js": "./js/tile-square.js?v=2027-01-02-hk-manhua",
+    "./js/tile-street.js": "./js/tile-street.js?v=2027-01-02-hk-manhua",
+    "./js/tile-subway.js": "./js/tile-subway.js?v=2027-01-02-hk-manhua",
+    "./js/tile-sun.js": "./js/tile-sun.js?v=2027-01-02-hk-manhua",
+    "./js/tile-traffic.js": "./js/tile-traffic.js?v=2027-01-02-hk-manhua",
+    "./js/tile-walls.js": "./js/tile-walls.js?v=2027-01-02-hk-manhua",
+    "./js/tile5a.js": "./js/tile5a.js?v=2027-01-02-hk-manhua",
+    "./js/tiles.js": "./js/tiles.js?v=2027-01-02-hk-manhua",
+    "./js/train.js": "./js/train.js?v=2027-01-02-hk-manhua",
+    "./js/trees.js": "./js/trees.js?v=2027-01-02-hk-manhua",
+    "./js/ui.js": "./js/ui.js?v=2027-01-02-hk-manhua",
+    "./js/vehicles.js": "./js/vehicles.js?v=2027-01-02-hk-manhua",
+    "./js/vendor-mapmoor-materials.js": "./js/vendor-mapmoor-materials.js?v=2027-01-02-hk-manhua",
+    "./js/weather.js": "./js/weather.js?v=2027-01-02-hk-manhua",
+    "./js/wings.js": "./js/wings.js?v=2027-01-02-hk-manhua",
+    "./js/world.js": "./js/world.js?v=2027-01-02-hk-manhua"
   }
 }
 </script>
@@ -92,7 +99,7 @@
 <!-- Cold start: fetch three + entry module in parallel with HTML parse
      instead of discovering them after importmap/main.js (2026-12-23). -->
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js" crossorigin>
-<link rel="modulepreload" href="./js/main.js?v=2027-01-02-six-pillars">
+<link rel="modulepreload" href="./js/main.js?v=2027-01-02-hk-manhua">
 </head>
 <body>
 <div id="app"></div>
@@ -106,7 +113,7 @@
   <p id="status">正在載入模型…</p>
   <div class="row" id="retry-row" style="display:none"><button id="retryLoad" class="secondary">重試載入</button></div>
   <div id="combat-group">
-    <button id="combatToggle" class="secondary">🥊 戰鬥 ▸</button>
+    <button id="combatToggle" class="secondary">戰鬥 ▸</button>
     <div id="combatGrid">
       <button id="punchBtn" class="secondary">拳 (J)</button>
       <button id="kickBtn" class="secondary">腿 (K)</button>
@@ -141,7 +148,7 @@
   </div>
   <button id="btn-land" class="touch-btn" style="display:none">回地面</button>
 </div>
-<button id="uiToggle" title="收起／展開介面 (H)" aria-label="收起／展開介面">☰</button>
+<button id="uiToggle" title="收起／展開介面 (H)" aria-label="收起／展開介面"></button>
 <button id="menuBtn" title="手機 (Esc)">手機</button>
 <div id="drop-hint">放開以載入 .glb</div>
 <div id="pause-menu">
@@ -150,6 +157,7 @@
     <p class="sub">ProjectGO · 尖沙咀 3D</p>
     <button id="pause-resume" class="menu-primary">繼續遊戲</button>
     <div class="ios-group">
+      <button id="pause-card" class="qc-btn ios-row" hidden>角色卡<span class="ios-chevron">›</span></button>
       <button id="pause-settings" class="qc-btn ios-row">設定<span class="ios-chevron">›</span></button>
     </div>
     <p class="menu-section">即時列車</p>
@@ -233,11 +241,11 @@
 <!-- P0-3 boot guard: lite 0/1/2 崩潰降級＋分段開機進度＋繁中錯誤畫面。
      必須在 crash-guard 與 module entry 之前（engine.js eval 時讀 lite 級）。
      Rollback: ?nobootguard=1 -->
-<script src="./js/boot-guard.js?v=2027-01-02-six-pillars"></script>
+<script src="./js/boot-guard.js?v=2027-01-02-hk-manhua"></script>
 <!-- Runtime crash guard: classic script before the module entry so
      module-eval and post-boot errors get a recovery card instead of
      a frozen page (2026-12-23). Rollback: ?nocrashguard=1 -->
-<script src="./js/crash-guard.js?v=2027-01-02-six-pillars"></script>
+<script src="./js/crash-guard.js?v=2027-01-02-hk-manhua"></script>
 <script>
 // Boot watchdog: if three.js (CDN) fails to load, or WebGL is
 // unavailable, the module below never gets going and the page is
@@ -264,6 +272,6 @@ window.__pgBootTimer = setTimeout(function () {
 </script>
 
 
-<script type="module" src="./js/main.js?v=2027-01-02-six-pillars" onerror="window.__pgBootGuard&&window.__pgBootGuard.fail('network','main.js')"></script>
+<script type="module" src="./js/main.js?v=2027-01-02-hk-manhua" onerror="window.__pgBootGuard&&window.__pgBootGuard.fail('network','main.js')"></script>
 </body>
 </html>
