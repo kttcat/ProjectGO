@@ -38,7 +38,7 @@
 <noscript>這一頁需要 JavaScript，以及支援 WebGPU 或 WebGL 2 的瀏覽器。</noscript>
 
 <script type="module">
-import('../trip/shell.js?v=2027-01-02-littoral-trip-v0.2.1').then((m) => m.open(document.getElementById('shell'), () => import('../trip/trip.js?v=2027-01-02-littoral-trip-v0.2.1'))).catch((e) => {
+import('../trip/shell.js?v=2027-01-02-littoral-trip-v0.2.2').then((m) => m.open(document.getElementById('shell'), () => import('../trip/trip.js?v=2027-01-02-littoral-trip-v0.2.2'))).catch((e) => {
   console.error(e); document.body.dataset.phase = 'failed';
   const p = document.createElement('p'); p.setAttribute('role', 'alert'); p.style.padding = '24px';
   p.textContent = '載入失敗。請檢查網路後重新整理；瀏覽器需要支援 WebGPU 或 WebGL 2。'; document.getElementById('shell').append(p);

@@ -1,12 +1,12 @@
 // The shell: everything on the page that is not the picture. React, without a
 // build step; it mounts the simulation once, listens to the bridge, and sends
 // commands back. It holds no game state and never runs per frame.
-import { createElement as h, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { createElement as h, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { makeBridge } from './bridge.js';
 import { stampForm } from '../north/js/form.js';
 
-const bridge = makeBridge({ phase: 'loading', chapter: 'north', line: null, act: '', no: false, busy: false, san: 80, late: false, halt: 'road', mind: '', rack: [], tide: '', way: false, hint: '', muted: false, shade: 'black', veiled: false, end: null, debug: false });
+const bridge = makeBridge({ phase: 'loading', chapter: 'north', line: null, act: '', no: false, busy: false, san: 80, late: false, halt: 'road', mind: '', rack: [], tide: '', way: false, hint: '', muted: false, shade: 'black', veiled: false, end: null, debug: false, book: null, stock: [], pay: null });
 const use = () => useSyncExternalStore(bridge.hear, bridge.get), slot = bridge.slot, send = (...a) => () => bridge.send(...a);
 const A = (href, text) => h('a', { href, key: href }, text), P = (id, more) => h('p', { id, ref: slot(id), ...more });
 const B = (id, text, onClick, more) => h('button', { id, type: 'button', onClick, ...more }, text);
@@ -29,10 +29,12 @@ const Way = ({ way, hint }) => h('p', { id: 'way', hidden: !way }, h('span', { i
 const Film = ({ line }) => h('div', { id: 'film', role: 'status', hidden: !line }, h('p', { id: 'zh', lang: 'zh-Hant' }, line?.[0]), h('p', { id: 'en', lang: 'en' }, line?.[1]));
 
 const KEYS = [['W A S D', '開車、走路、騎車'], ['拖曳', '轉頭'], ['E', '動手、上下車'], ['Space', '手煞車'], ['C', '換鏡頭'], ['R', '回到路上'], ['Esc', '暫停']];
-const Title = ({ phase }) => h('main', { id: 'title', className: 'sheet' },
+// What was kept from other nights. Said once, before setting out.
+function Kept({ book }) { const [ask, setAsk] = useState(false); if (!book?.nights) return null; return h('p', { id: 'kept' }, h('span', null, `走過 ${book.nights} 晚，還有 ${book.lights} 盞燈${book.names.length ? `，營地有${book.names.join('、')}` : ''}。`), h('button', { type: 'button', onClick: () => { if (ask) bridge.send('forget'); setAsk(!ask); }, onBlur: () => setAsk(false) }, ask ? '真的清空？' : '清空紀錄')); }
+const Title = ({ phase, book }) => h('main', { id: 'title', className: 'sheet' },
   h('h1', null, '岸川 ', h('span', null, '過北界')), h('p', { className: 'tagline', lang: 'la' }, 'A Mari Usque Ad Mare'),
   h('p', null, '夜又回到三點五十九分。公路往北開到落馬洲的舊口岸，蓋一個章，走路過三道關，再騎車進一座退潮才露出來的城。全程一鏡，不換頁。'), h('p', null, '過了口岸就不在地圖上了。字幕的兩行會開始說不一樣的話，你信哪一行，海就往哪邊走。海漲得高，人也會跟著累。'),
-  h('div', { className: 'row' }, B('go', [h('span', { key: 1, className: 'when-ready' }, '上路'), h('span', { key: 2, className: 'when-loading' }, '正在鋪路')], send('start'))),
+  h('div', { className: 'row' }, B('go', [h('span', { key: 1, className: 'when-ready' }, '上路'), h('span', { key: 2, className: 'when-loading' }, '正在鋪路')], send('start'))), h(Kept, { book }),
   h('p', { id: 'fault', role: 'alert', hidden: phase !== 'failed' }, '載入失敗。請檢查網路後重新整理；瀏覽器需要支援 WebGPU 或 WebGL 2。'),
   phase === 'ready' && h('p', { className: 'from' }, '從中途開始：', B(null, '落馬洲蓋章', send('start', 'post')), B(null, '離境大堂', send('start', 'border')), B(null, '廢墟', send('start', 'ruins')), B(null, '漲潮的街', send('start', 'tide'))),
   h('dl', { className: 'keys' }, KEYS.map(([k, t]) => h('div', { key: k }, h('dt', null, k), h('dd', null, t)))), h('p', { className: 'touch-only' }, '開車、騎車：左手轉向，右手油門和煞車。走路：左邊拖曳移動，右邊拖曳轉頭。'), h('nav', { 'aria-label': '連結' }, LINKS));
@@ -52,11 +54,13 @@ const Sources = () => h('details', { className: 'source' }, h('summary', null, '
   h('p', null, '地名由來是地方傳說，說法不只一種。龍躍頭見', S('https://www.amo.gov.hk/filemanager/amo/common/download-area/pamphlet/LYTHT_pamphlet.pdf', '古物古蹟辦事處小冊'), '，打鼓嶺見', S('https://www.jointpublishing.com/wp-content/uploads/2024/10/9789620452833_sample.pdf', '《新安縣志》引文'), '，落馬洲見', S('https://epaper.tkww.hk/a/202603/02/AP69a4a0b6e4b04773b069da6e.html', '報章整理的兩種說法'), '。'),
   h('p', null, '土地公祠設在村落交界，有界定領域、守護地方的作用，見', S('https://sign.hakka.gov.tw/Content/Content?NodeID=34&PageID=47128', '客家委員會'), '。石敢當「鎮風防沙、抑浪阻水」，見', S('https://tcmb.culture.tw/zh-tw/detail?indexCode=Culture_Object&id=304298', '國家文化記憶庫'), '。潮水會停在它前面，是這裡編的。'),
   h('p', null, '臺灣的戒嚴在', S('https://art.archives.gov.tw/tw/art/2159.html', '一九八七年七月十五日零時解除'), '，那天之後', S('https://www.archives.gov.tw/tw/arctw/69.html?stage=cp&dataId=5bdac5fc77a31882b261e3c1620f004c', '海岸仍有一部分管制'), '。海邊「禁止留步觀望」的牌子見', S('https://www.nmmst.gov.tw/chhtml/contenttab/220/1594/572', '國立海洋科技博物館'), '，桅杆上每天換顏色的燈號見', S('https://culture-tourism.hualien.gov.tw/review_dt.php?id=24', '花蓮縣文化局的口述紀錄'), '。'));
-function End({ phase, end }) {
+// Counting, and then the camp. Nobody has to: the night is over either way.
+const Pay = ({ pay }) => pay && h('div', { id: 'pay' }, h('h3', null, '這一晚'), h('table', { 'aria-label': '這一晚的結算' }, h('tbody', null, pay.rows.map(([t, n]) => h('tr', { key: t }, h('th', { scope: 'row' }, t), h('td', null, `＋${n}`))), h('tr', { className: 'sum' }, h('th', { scope: 'row' }, '一共'), h('td', null, `${pay.sum} 盞燈`)))), !pay.kept && h('p', null, '這個瀏覽器裡有比較新的紀錄，這一晚不會寫進去。'));
+const Stock = ({ book, stock }) => book && h('div', { id: 'stock' }, h('h3', null, '留在營地的 ', h('span', { role: 'status' }, `還有 ${book.lights} 盞燈`)), h('ul', null, stock.map((g) => h('li', { key: g.id }, h('button', { type: 'button', 'aria-disabled': !!g.why, onClick: () => !g.why && bridge.send('buy', g.id) }, h('b', null, g.name, h('i', { 'aria-label': `第 ${g.n} 級，共 ${g.of} 級` }, '●'.repeat(g.n) + '○'.repeat(g.of - g.n))), h('span', null, g.does), h('em', null, g.why || `${g.cost} 盞`))))));
+function End({ phase, end, pay, book, stock }) {
   const ref = useRef(null); useEffect(() => { if (phase !== 'done') return undefined; const t = setTimeout(() => ref.current?.focus({ preventScroll: true }), 1400); return () => clearTimeout(t); }, [phase]);
-  return h('section', { id: 'end', className: 'sheet', 'aria-label': '夜晚' }, end && [h('h2', { key: 't' }, end.title), h('div', { key: 'l', id: 'endLines' }, end.lines.map((t) => h('p', { key: t }, t))), h('p', { key: 's', id: 'endSan' }, end.tally),
-    h('div', { key: 'n', className: 'night' }, end.road && h(Form, { rows: end.road }), h('div', null, end.cross && h(Rows, { label: '三道關，信了哪一行，怎麼過去的', rows: end.cross }), h(Rows, { label: '守邊界的兩位', rows: end.guards }))),
-    h('div', { key: 'r', className: 'row' }, B('again', '從吐露港再走一趟', send('again'), { ref }), B(null, '明天再下去一次', send('again', 'camp')))], h(Sources), h('nav', { 'aria-label': '其他段' }, LINKS));
+  return h('section', { id: 'end', className: 'sheet', 'aria-label': '夜晚' }, end && [h('h2', { key: 't' }, end.title), h('div', { key: 'l', id: 'endLines' }, end.lines.map((t) => h('p', { key: t }, t))), h('p', { key: 's', id: 'endSan' }, end.tally), h('div', { key: 'k', className: 'ledger' }, h(Pay, { pay }), h(Stock, { book, stock })), h('div', { key: 'r', className: 'row' }, B('again', '從吐露港再走一趟', send('again'), { ref }), B(null, '明天再下去一次', send('again', 'camp'))),
+    h('div', { key: 'n', className: 'night' }, end.road && h(Form, { rows: end.road }), h('div', null, end.cross && h(Rows, { label: '三道關，信了哪一行，怎麼過去的', rows: end.cross }), h(Rows, { label: '守邊界的兩位', rows: end.guards })))], h(Sources), h('nav', { 'aria-label': '其他段' }, LINKS));
 }
 
 const hold = (dir, label, text, cls) => h('button', { type: 'button', 'data-hold': dir, 'aria-label': label, className: cls }, text);

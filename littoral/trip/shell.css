@@ -54,3 +54,20 @@ body[data-chapter="ebb"] { --ink: #3d3352; --dim: #6b6080; --paper: #fff6ee; --c
 [data-chapter="ebb"] .sheet > nav { max-width: 36em; } [data-chapter="ebb"] .tagline { color: #b03a32; }
 /* Upright phone on the bike: the words go under the rider, the button to the right of him. */
 @media (pointer: coarse) and (max-aspect-ratio: 1) { [data-chapter="ebb"][data-phase="ride"] #film { bottom: 148px; } body[data-chapter="ebb"][data-phase="ride"] #act:not([hidden]) { left: auto; right: 18px; bottom: 262px; transform: none; } }
+
+/* The night counted, and what the camp keeps: ledger.js. */
+#kept { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 15px; } #kept button { min-height: 36px; padding: 8px 12px; font-size: 14px; }
+.ledger { display: flex; flex-wrap: wrap; gap: 18px 40px; align-items: flex-start; width: min(100%, 60em); } .ledger h3 { font-size: 17px; line-height: 1.3; margin-bottom: 8px; } .ledger h3 span { font-weight: 500; color: var(--dim); margin-left: 8px; } #pay { min-width: 16em; } #pay td { text-align: right; padding-right: 0; font-variant-numeric: tabular-nums; } #pay .sum :is(th, td) { color: var(--ink); font-weight: 700; border-bottom: 0; } #pay p { font-size: 14px; max-width: 20em; }
+#stock { flex: 1 1 22em; max-width: 36em; } #stock ul { list-style: none; padding: 0; display: grid; gap: 6px; } #stock button { background: rgba(20, 24, 32, .82); width: 100%; min-height: 48px; padding: 9px 14px; display: grid; grid-template-columns: 7.4em 1fr auto; gap: 4px 12px; align-items: center; text-align: left; font-size: 15px; line-height: 1.35; } #stock b { white-space: nowrap; } #stock i { font-style: normal; font-size: 11px; letter-spacing: 1px; margin-left: 7px; color: var(--coral, var(--sodium)); } #stock em { font-style: normal; font-weight: 700; white-space: nowrap; } #stock [aria-disabled="true"] { cursor: default; border-style: dashed; } #stock [aria-disabled="true"] em { font-weight: 400; color: var(--dim); }
+[data-chapter="ebb"] #stock button { background: rgba(255, 246, 238, .93); } [data-chapter="ebb"] #stock h3 span { color: var(--ink); } [data-chapter="ebb"] #stock [aria-disabled="true"] { background: rgba(244, 231, 224, .9); }
+/* Taller than the screen, a sheet starts at its title and scrolls: pushed up from the
+   bottom, what sticks out at the top could never be reached. With room for two
+   columns the camp's list goes up beside the night, and the deck stays in view. */
+.sheet { justify-content: flex-start; }
+@media (min-width: 760px) and (min-aspect-ratio: 1) {
+  [data-chapter="ebb"] #end { display: grid; grid-template-columns: minmax(17em, 21em) minmax(20em, 34em); column-gap: clamp(28px, 4vw, 56px); row-gap: 12px; align-content: start; padding-top: clamp(20px, 6vh, 64px); } [data-chapter="ebb"] #end > * { grid-column: 1 / -1; margin-top: 0; } [data-chapter="ebb"] #end > :is(h2, #endLines, #endSan, .row) { grid-column: 1; }
+  [data-chapter="ebb"] #end > .row { flex-wrap: nowrap; width: max-content; } .ledger { display: contents; } #pay { grid-column: 1; } #stock { grid-column: 2; grid-row: 1 / span 5; align-self: start; max-width: none; }
+}
+/* The night is read out line by line, as the lanterns come on outside. */
+@media (prefers-reduced-motion: no-preference) { [data-phase="done"] #pay tr { animation: told .7s both; } #pay tr:nth-child(2) { animation-delay: .5s !important; } #pay tr:nth-child(3) { animation-delay: 1s !important; } #pay tr:nth-child(4) { animation-delay: 1.5s !important; } #pay tr:nth-child(n + 5) { animation-delay: 2s !important; } @keyframes told { from { opacity: 0; transform: translateY(6px); } } #stock button { transition: background .2s, transform .12s; } #stock button:active { transform: scale(.985); } }
+@media (max-width: 520px) { #stock button { grid-template-columns: 1fr auto; } #stock button span { grid-column: 1 / -1; grid-row: 2; } }
