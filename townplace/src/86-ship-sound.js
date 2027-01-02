@@ -42,6 +42,7 @@ export class ShipSound {
       case 'wrong': T(174.6, 1.4, 0.13, { to: 155, type: 'triangle' }); T(184.9, 1.4, 0.1, { to: 146, type: 'triangle' }); break;
       case 'step': P(260, 0.07, 0.11, { Q: 1.4 }); break;
       case 'creak': T(92 + k * 30, 0.5, 0.025, { to: 118 + k * 30, type: 'sawtooth', attack: 0.18 }); break;
+      case 'tie': [392, 494, 587].forEach((f, i) => T(f * 2 ** (Math.min(k, 10) / 24), 0.5, 0.075, { at: i * 0.07, type: 'triangle' })); break;
       case 'dawn': [392, 494, 587].forEach((f, i) => T(f, 1.4, 0.05, { at: i * 0.22, attack: 0.1 })); break;
       default:
     }

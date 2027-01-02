@@ -4,12 +4,15 @@
 // so a good night looks one short and a bad night looks exactly right.
 // What happened by day is what you can ask about at night.
 // Every number that changes the feel is in TUNE.
+import { Errands, parseErrands, TAGS } from './88-ship-errand.js';
 export const SHIP_SAVE_KEY = 'townplace_save_ship';
 export const TUNE = {
   san: { start: 72, floor: 5 },
   leg: 3, night: 6, talk: 2,        // SAN: one leg at sea, one night awake, first talk of the day
   meal: [6, 18],                    // burnt or raw .. just right
   right: 10, wrong: 10, slip: 4,    // log correct, log false, forgot yourself
+  errand: { thing: 2, fit: 3, off: 1, ring: 4 }, // delivered, said so it is heard, said flat, ring closed
+  bottle: 2, treat: 4,              // a letter read aloud; the boat nobody ordered
   asks: 3,                          // questions the lamp oil lasts for
   day: 190,                         // s of daylight at anchor before the bell
   cook: 0.105,                      // doneness per second
@@ -49,14 +52,14 @@ export const FISH = [
 // the colours and a colour is an address; in the second a curator did,
 // and every object has a label. Layouts are invented, not surveyed.
 export const PLACES = [
-  { id: 'sheko', name: '石澳', line: '顏色就是門牌。從海上認得出來的，才算住址。', ask: '喊一個顏色',
+  { id: 'sheko', name: '石澳', line: '顏色就是門牌。從海上認得出來的，才算住址。', ask: '喊一個顏色', treat: 2,
     spots: [
       { name: '粉紅屋', color: '#e58fa0', gives: '番茄', word: '番茄' },
       { name: '藍屋', color: '#6fb1cf', gives: '海鹽', word: '鹽燒' },
       { name: '黃屋', color: '#edc15a', gives: '薑', word: '薑絲' },
       { name: '綠屋', color: '#86bf97', gives: '蔥', word: '蔥燒' },
     ] },
-  { id: 'mawan', name: '馬灣', line: '策展過的村。每樣東西都有說明牌，燈一次只准亮一盞。', ask: '點一件展品',
+  { id: 'mawan', name: '馬灣', line: '策展過的村。每樣東西都有說明牌，燈一次只准亮一盞。', ask: '點一件展品', treat: 3,
     spots: [
       { name: '稅廠碑', color: '#b9b2a4', gives: '粗鹽', word: '粗鹽' },
       { name: '棚屋', color: '#c98a5b', gives: '冬菜', word: '冬菜' },
@@ -70,6 +73,7 @@ export const FACTS = {
   dish: { q: '今晚吃什麼？', none: '沒開飯' },
   fish: { q: '今天釣到什麼？', none: '什麼都沒釣到' },
   spot: { q: '今天誰送的菜？', none: '沒有人送菜' },
+  errand: { q: '我今天帶什麼給你？', none: '兩手空空' },
 };
 
 // Night 1 teaches the count, night 2 breaks it, night 3 turns it round.
@@ -88,11 +92,13 @@ export class Voyage {
     this.san = saved?.san ?? TUNE.san.start;
     this.register = saved?.register ?? 0;    // what the customs paper says, 0 = not signed yet
     this.log = saved?.log ?? [];
+    this.letters = saved?.letters ?? [];     // letters already read, by issue number
+    this.errand = new Errands(saved?.errand);
     this.newDay();
   }
   newDay() {
     this.day = { fish: null, hold: null, spot: null, dish: null, quality: 0, talked: new Set() };
-    this.plan = null; this.asks = TUNE.asks; this.misses = 0; this.done = null;
+    this.errand.newDay(); this.plan = null; this.asks = TUNE.asks; this.misses = 0; this.done = null;
   }
   get place() { return placeOf(this.night); }
   feel(d) { this.san = clamp(this.san + d, TUNE.san.floor, 100); return d; }
@@ -116,22 +122,31 @@ export class Voyage {
     return this.feel(TUNE.meal[0] + (TUNE.meal[1] - TUNE.meal[0]) * quality);
   }
 
+  // You carried it all the way. What it is worth depends on how you said it.
+  deliver(i, pick = 0) {
+    const r = this.errand.give(i, pick), t = TUNE.errand; if (!r) return null;
+    this.feel((r.kind === 'thing' ? t.thing : r.fit ? t.fit : t.off) + (r.end ? t.ring : 0)); return r;
+  }
+  read(n) { if (Number.isInteger(n) && !this.letters.includes(n)) { this.letters.push(n); if (this.letters.length > 200) this.letters.shift(); } }
+  // Close today's ring, then call the one address that likes sweets.
+  treat(i) { return this.errand.rest && i === this.place.treat; }
+
   // --- night ---
   startNight() { this.plan = planNight(this.night, this.rand); this.feel(-TUNE.night); return this.plan; }
   get present() { return CREW.map((_, i) => !(this.plan?.kind === 'ashore' && this.plan.who === i)); }
   get seen() { return this.present.filter(Boolean).length + (this.plan?.kind === 'guest' ? 1 : 0); }
-  fact(key) {
+  fact(key, i) {
     const d = this.day;
-    const v = key === 'dish' ? d.dish : key === 'fish' ? d.fish?.name : d.spot === null ? null : this.place.spots[d.spot].name;
+    const v = key === 'errand' ? this.errand.got[i] : key === 'dish' ? d.dish : key === 'fish' ? d.fish?.name : d.spot === null ? null : this.place.spots[d.spot].name;
     return v ?? FACTS[key].none;
   }
-  // A guest overheard one thing today and makes up the other two.
+  // A guest overheard one thing today and makes up the rest.
   ask(i, key, guest = false) {
     if (this.asks <= 0) return null;
     this.asks--;
-    let v = this.fact(key);
+    let v = this.fact(key, i);
     if (guest && key !== this.plan.heard) {
-      const pool = key === 'fish' ? FISH.map((f) => f.name)
+      const pool = key === 'errand' ? TAGS : key === 'fish' ? FISH.map((f) => f.name)
         : key === 'spot' ? this.place.spots.map((s) => s.name)
         : FISH.map((f, k) => `${this.place.spots[k % 4].word}${f.name}`);
       const other = pool.filter((p) => p !== v);
@@ -186,10 +201,10 @@ export class Voyage {
   dawn() {
     const entry = { night: this.night, place: this.place.name, dish: this.day.dish, note: this.done?.note ?? '沒有點名', ok: !!this.done?.ok };
     this.log.push(entry); if (this.log.length > 30) this.log.shift();
-    this.night++; this.feel(-TUNE.leg); this.newDay();
-    return entry;
+    const ring = this.errand.rest; this.night++; this.feel(-TUNE.leg); this.newDay();
+    return { ...entry, ring };
   }
-  save() { return { v: 1, night: this.night, san: Math.round(this.san), register: this.register, log: this.log }; }
+  save() { return { v: 1, night: this.night, san: Math.round(this.san), register: this.register, log: this.log, letters: this.letters, errand: this.errand.save() }; }
 }
 
 export function parseVoyage(raw) {
@@ -199,7 +214,8 @@ export function parseVoyage(raw) {
   const log = s.log.filter((e) => e && int(e.night, 1, 1e5) && [e.place, e.note].every((t) => typeof t === 'string' && t.length < 60)
     && (e.dish === null || (typeof e.dish === 'string' && e.dish.length < 20))).slice(-30)
     .map(({ night, place, dish, note, ok }) => ({ night, place, dish, note, ok: !!ok }));
-  return { night: s.night, san: Math.max(TUNE.san.floor, s.san), register: s.register, log };
+  return { night: s.night, san: Math.max(TUNE.san.floor, s.san), register: s.register, log,
+    letters: Array.isArray(s.letters) ? s.letters.filter((n) => int(n, 1, 1e9)).slice(-200) : [], errand: parseErrands(s.errand) };
 }
 
 // Table talk: who says what over the dish. Night 1 carries the one rule
