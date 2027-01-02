@@ -113,5 +113,7 @@ jobs:
         run: node tools/test_townplace_sw_client.mjs
       - name: Version tools negative control
         run: node tools/test_version_tools.mjs
+      - name: Message bottles, issue to Draft PR (simulated GitHub + refusals)
+        run: node tools/test_bottles_pr.mjs
       - name: BUILD_VERSION bump guard
         run: node tools/check_version_bump.mjs origin/${{ github.base_ref }}

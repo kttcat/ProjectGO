@@ -1,0 +1,39 @@
+name: bottles
+
+# An approved letter becomes a Draft PR. Nothing here can reach the game by
+# itself: it pushes one bot branch, and a person merges.
+# Runs when the repo owner puts `bottle-ok` on an issue. The rules for what
+# counts as approved live in tools/pull_bottles.mjs, not here.
+# Needs Settings > Actions > General > "Allow GitHub Actions to create and
+# approve pull requests". Without it the branch is pushed and the run fails
+# with a link to open the PR by hand.
+"on":
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+# One at a time, and every approval keeps its place in the queue.
+concurrency:
+  group: bottles
+  queue: max
+
+jobs:
+  draft-pr:
+    if: github.event.label.name == 'bottle-ok' && github.event.sender.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # push bot/townplace-bottles
+      pull-requests: write # open or update the Draft PR
+      issues: read # read the letters
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main # today's main, also on a re-run
+
+      - name: Snapshot the approved letters and open a Draft PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: node tools/open_bottles_pr.mjs

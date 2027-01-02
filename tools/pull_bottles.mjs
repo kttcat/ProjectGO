@@ -7,7 +7,8 @@
 // or when the text was edited after the label: authors can always edit
 // their own issue, so a label alone says nothing about today's text.
 // Taking the label off and running this again takes the letter out.
-// It changes files only. Commit, PR and merge stay with you.
+// It changes files only. .github/workflows/bottles.yml runs it and opens a
+// Draft PR (tools/open_bottles_pr.mjs). Merging stays with you.
 // Usage: node tools/pull_bottles.mjs        (needs a signed-in gh)
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -15,7 +16,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { REPO, fault, parseBottles } from '../townplace/src/89-ship-bottle.js';
 
-export const LABEL = 'bottle-ok';
+export const LABEL = 'bottle-ok', FORM_LABEL = 'bottle';
 const [OWNER, NAME] = REPO.split('/');
 
 // Issue forms come back as "### label" followed by the answer.
@@ -25,11 +26,12 @@ export function readForm(body) {
 }
 // One issue in, { bottle } or { no: reason } out.
 export function review(issue) {
-  const has = (issue.labels?.nodes ?? []).some((l) => l.name === LABEL), marks = (issue.timelineItems?.nodes ?? []).filter((e) => e.label?.name === LABEL);
+  const on = (name) => (issue.labels?.nodes ?? []).some((l) => l.name === name), marks = (issue.timelineItems?.nodes ?? []).filter((e) => e.label?.name === LABEL);
   const mark = marks.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).at(-1);
-  if (!has || !mark) return { no: `沒有 ${LABEL} 標籤` };
+  if (!on(LABEL) || !mark) return { no: `沒有 ${LABEL} 標籤` };
+  if (!on(FORM_LABEL)) return { no: `沒有 ${FORM_LABEL} 標籤，不是從表單來的` };
   if (mark.actor?.login !== OWNER) return { no: `標籤不是 ${OWNER} 貼的` };
-  if (issue.lastEditedAt && !(Date.parse(issue.lastEditedAt) <= Date.parse(mark.createdAt))) return { no: '審核後改過內文，請重讀再重貼標籤' };
+  if (issue.lastEditedAt && !(Date.parse(issue.lastEditedAt) < Date.parse(mark.createdAt))) return { no: '審核後改過內文，請重讀再重貼標籤' };
   const b = readForm(issue.body), bad = fault(b); if (bad) return { no: bad };
   return { bottle: parseBottles({ v: 1, bottles: [{ n: issue.number, ...b }] })[0] };
 }

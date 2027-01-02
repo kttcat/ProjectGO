@@ -5,7 +5,7 @@ import { ABOARD, CREW, NIGHT, POSTS, SPOT, deal, faced, lit, slide, FACTS, FISH,
 import { readFileSync } from 'node:fs';
 import { Errands, ME, PAIRS, RINGS, TAGS, pairOf, parseErrands } from '../src/88-ship-errand.js';
 import { CREW_NOTES, HEARD, LIMIT, REPO, WRITE_URL, fault, parseBottles, pickBottle } from '../src/89-ship-bottle.js';
-import { LABEL, readForm, review, snapshot } from '../../tools/pull_bottles.mjs';
+import { FORM_LABEL, LABEL, readForm, review, snapshot } from '../../tools/pull_bottles.mjs';
 
 export function testShip() {
   let bad = 0;
@@ -167,11 +167,11 @@ function testBottles(check) {
 
   const body = '### 留言\n\n海很大，\n你不是一個人。\n\n### 署名\n\n_No response_\n\n### 確認\n\n- [x] 這是我自己寫的';
   const ev = (at, who = 'kttcat', name = LABEL) => ({ createdAt: at, actor: { login: who }, label: { name } });
-  const issue = (o = {}) => ({ number: 12, body, lastEditedAt: null, labels: { nodes: [{ name: LABEL }] }, timelineItems: { nodes: [ev('2027-01-03T10:00:00Z')] }, ...o });
+  const issue = (o = {}) => ({ number: 12, body, lastEditedAt: null, labels: { nodes: [{ name: FORM_LABEL }, { name: LABEL }] }, timelineItems: { nodes: [ev('2027-01-03T10:00:00Z')] }, ...o });
   check('the form is read back', readForm(body).text === '海很大，\n你不是一個人。' && readForm(body).from === '');
   check('approved goes in', review(issue()).bottle?.text === '海很大， 你不是一個人。' && !('login' in review(issue()).bottle));
   check('edited before approval is fine', !!review(issue({ lastEditedAt: '2027-01-03T09:00:00Z' })).bottle);
-  for (const [why, o] of [['edited after approval', { lastEditedAt: '2027-01-03T10:00:01Z' }], ['label taken off', { labels: { nodes: [] } }], ['label set by somebody else', { timelineItems: { nodes: [ev('2027-01-03T10:00:00Z', 'visitor')] } }], ['relabelled by somebody else', { timelineItems: { nodes: [ev('2027-01-03T10:00:00Z'), ev('2027-01-04T10:00:00Z', 'visitor')] } }], ['only the pending label', { labels: { nodes: [{ name: 'bottle' }] }, timelineItems: { nodes: [ev('2027-01-03T10:00:00Z', 'kttcat', 'bottle')] } }], ['a link inside', { body: body.replace('海很大', 'https://x.y') }], ['empty body', { body: null }]]) check(`${why} stays out`, !!review(issue(o)).no && !review(issue(o)).bottle);
+  for (const [why, o] of [['edited after approval', { lastEditedAt: '2027-01-03T10:00:01Z' }], ['edited in the same second', { lastEditedAt: '2027-01-03T10:00:00Z' }], ['not from the form', { labels: { nodes: [{ name: LABEL }] } }], ['label taken off', { labels: { nodes: [] } }], ['label set by somebody else', { timelineItems: { nodes: [ev('2027-01-03T10:00:00Z', 'visitor')] } }], ['relabelled by somebody else', { timelineItems: { nodes: [ev('2027-01-03T10:00:00Z'), ev('2027-01-04T10:00:00Z', 'visitor')] } }], ['only the pending label', { labels: { nodes: [{ name: 'bottle' }] }, timelineItems: { nodes: [ev('2027-01-03T10:00:00Z', 'kttcat', 'bottle')] } }], ['a link inside', { body: body.replace('海很大', 'https://x.y') }], ['empty body', { body: null }]]) check(`${why} stays out`, !!review(issue(o)).no && !review(issue(o)).bottle);
   check('approved again after the edit goes in', !!review(issue({ lastEditedAt: '2027-01-03T11:00:00Z', timelineItems: { nodes: [ev('2027-01-03T10:00:00Z'), ev('2027-01-03T12:00:00Z')] } })).bottle);
 
   const some = [{ n: 3, text: 'a' }, { n: 5, text: 'b' }]; check('unread first, then round again', pickBottle(some, [], 1).n === 3 && pickBottle(some, [3], 1).n === 5 && [3, 5].includes(pickBottle(some, [3, 5], 4).n));
