@@ -1,0 +1,35 @@
+# Sensory-bus style environment. Schema source: the-seed templates/environment.yaml
+# PROVISIONAL: every value below is a placeholder, NOT measured on site and
+# NOT read from the Littoral web build. diameter_km is left out on purpose:
+# this zone is text only and carries no route or layout geometry.
+schema: "the-seed/sensory-bus/v1"
+zone_id: "zone-03-littoral"
+zone_name: "Littoral: Yuen Chau Tsai Camp"
+gravity_g: 1.0
+
+atmosphere:  # provisional, unmeasured
+  temperature_c: 26.0
+  humidity_pct: 88
+  wind_speed_ms: 2.0
+  wind_direction: "E"
+
+sight:  # provisional, unmeasured
+  sky_preset: "predawn_overcast"
+
+hearing:  # provisional, unmeasured
+  acoustic_profile: "open_waterfront"
+  layers: ["slow_water", "vending_machine_hum", "distant_road"]
+
+touch:  # provisional, unmeasured
+  ground_materials: ["wet_stone_slab", "pier_timber", "wet_asphalt"]
+
+smell:  # provisional, unmeasured
+  primary_notes: ["sea_salt", "rain_on_asphalt", "wet_timber"]
+
+# Littoral is always before dawn (#383), so the day is one phase. It must stay
+# 1440 minutes: a pack with shared_flags needs main cycles of one length, and
+# the other zones use the default 1440-minute day.
+cycles:
+  - id: "held_night"
+    phases:
+      - {id: "before_dawn", name: "凌晨", duration_min: 1440, temp_c_range: [26, 26], note: "天還沒亮，一直是凌晨"}

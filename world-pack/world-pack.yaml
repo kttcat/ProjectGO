@@ -3,7 +3,7 @@
 # world-pack/world-pack.yaml is a byte-identical mirror for pack-local
 # tooling (validate_pack.py reads it); edit this file, then re-copy.
 # Schema: waterdolphinkiller/the-seed kernel/world-pack.schema.yaml
-#         + templates/world-pack.yaml (checked 2026-12-19, main b1a9a9b).
+#         + templates/world-pack.yaml (checked 2027-01-02, main aab5a89).
 # Public name is Townplace; ProjectGO is the repository name only.
 # world_id stays "project-go" so the existing #002 registration holds.
 # Townplace-specific extension data lives in world-pack/townplace-extension.yaml:
@@ -19,7 +19,7 @@ non_commercial: false  # base map + system is the commercial layer; content stay
 
 topology:
   type: "archipelago"
-  total_zones: 1
+  total_zones: 2
   scale_unit: "meters"
 
 ruleset:
@@ -28,6 +28,14 @@ ruleset:
   permadeath_mode: "none"
   currency_name: "settlement_tokens"
   skill_proficiency_cap: 1000
+
+# Flags that travel between zones. Only the owner zone may set one; other zones
+# read it as "<zone_id>/<flag>". Flags are never withdrawn, so values that go
+# up and down (SAN, food, wood, tide) stay in the web builds. With this block
+# the pack is all or nothing: one broken zone stops every zone.
+shared_flags:
+  tp_boarded:
+    owner: "zone-01-townplace"
 
 nexus_compatibility:
   accepts_inbound_avatars: true

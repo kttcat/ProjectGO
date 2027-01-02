@@ -28,7 +28,7 @@
 git checkout 51cdbe8 -- world-pack/zones/zone-02-tst
 ```
 
-再把 `world-pack.yaml` 與鏡像的 `total_zones` 改回 2，並改寫該區 README 的開場引言，因為那一段會原樣送進模型。
+再把 `world-pack.yaml` 與鏡像的 `total_zones` 加 1（2 → 3），並改寫該區 README 的開場引言，因為那一段會原樣送進模型。
 
 ## 驗證
 
@@ -37,6 +37,12 @@ python3 world-pack/scripts/validate_pack.py
 ```
 
 注意：the-seed 的 `scripts/validate_world.py` 驗的是 the-seed 核心倉本身（必要核心檔、模板鍵、IP 防火牆），不是外部 world-pack；把它複製進本包跑必然因缺核心檔失敗。本包的 `validate_pack.py` 是本地對映檢查：YAML 可解析、必填鍵齊、拓撲／魔法枚舉合法、frontmatter 齊、無第三方商標詞。
+
+## 從主島到岸川
+
+`zones/zone-03-littoral/` 是岸川的元洲仔營地，只有文字與一個紮營任務，不含路線幾何。它和主島用一個共用旗標接起來：主島的離島任務成立 `tp_boarded`，岸川才開放紮營。
+
+用了共用旗標，任何一區壞掉，整個世界包都不能玩。改任何一區之後，請用 the-seed 的 `seed audit --strict` 檢查整包。
 
 ## 授權
 
